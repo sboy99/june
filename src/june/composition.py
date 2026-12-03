@@ -5,6 +5,11 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from june.composition_scheduling import build_job_runner, scheduled_chat
+from june.composition_tooling import (
+    warn_unregistered_sub_agent_tools,
+    wire_tooling,
+)
 from june.config import McpServerConfig, Settings
 from june.conversation import SessionStore
 from june.conversation.adapters.sqlite import SqliteSessionStore
@@ -31,14 +36,9 @@ from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.observability import get_logger
 from june.runtime import (
     AgentLoop,
-    AllowlistToolRunner,
-    Budget,
     ChatService,
-    Compactor,
     ContextBuilder,
-    GatedToolRunner,
     SessionCloser,
-    SubAgentLoopRunner,
     ToolRunner,
 )
 from june.safety import (
@@ -62,24 +62,20 @@ from june.shared import (
     SystemClock,
     UuidGenerator,
 )
-from june.tool_runner import RegistryToolRunner
 from june.tooling import McpTransport, Sandbox, Tool, ToolRegistry
 from june.tooling.adapters.docker_sandbox import DockerSandbox
 from june.tooling.adapters.files import ReadFileTool, WriteFileTool
 from june.tooling.adapters.local_sandbox import LocalSandbox
 from june.tooling.adapters.mcp_stdio import STARTUP_TIMEOUT_SECONDS, connect_stdio
-from june.tooling.adapters.mcp_tool import MCP_TOOL_PREFIX, build_mcp_tools
+from june.tooling.adapters.mcp_tool import build_mcp_tools
 from june.tooling.adapters.run_command import RunCommandTool
 from june.tooling.adapters.web_fetch import WebFetchTool
-from june.tooling.delegate import DelegateTool
 
 _log = get_logger(__name__)
 MEMORY_DB_FILE = "memory.db"
 SKILLS_DIR = "skills"
 SESSIONS_DB_FILE = "sessions.db"
 JOBS_DB_FILE = "jobs.db"
-WRITE_TOOLS = frozenset({"write_file", "manage_skill"})
-SKILL_TOOLS = frozenset({"manage_skill"})
 
 
 @dataclass(frozen=True)
@@ -179,16 +175,6 @@ def build_sandbox(settings: Settings, workspace: Path) -> Sandbox:
     )
 
 
-@dataclass(frozen=True)
-class ToolWiring:
-    """The tool parts that must be rebuilt together: registry, its gate, runner and main loop."""
-
-    registry: ToolRegistry
-    gate: ToolGate
-    runner: ToolRunner
-    agent_loop: AgentLoop
-
-
 def _ensure_data_dir(settings: Settings) -> None:
     try:
         settings.data_dir.mkdir(parents=True, exist_ok=True)
@@ -262,40 +248,6 @@ def build_base_registry(
     return ToolRegistry([*file_tools, WebFetchTool(), RunCommandTool(sandbox)])
 
 
-def scheduled_chat(
-    chat_service: ChatService, chat_model: ChatModel, tools: ToolRunner, settings: Settings
-) -> ChatService:
-    """The Chat service running its turns on a loop under the scheduled Budget."""
-    return chat_service.with_agent_loop(
-        build_agent_loop(chat_model, tools, settings.scheduled_budget)
-    )
-
-
-def build_job_runner(
-    *,
-    chat_service: ChatService,
-    chat_model: ChatModel,
-    tools: ToolRunner,
-    memory: MemoryParts,
-    job_store: JobStore,
-    run_store: RunStore,
-    settings: Settings,
-    clock: Clock,
-    ids: IdGenerator,
-) -> JobRunner:
-    """The Job runner, chatting through the Chat service with a loop under the scheduled Budget."""
-    return JobRunner(
-        chat=scheduled_chat(chat_service, chat_model, tools, settings),
-        consolidation=memory.consolidate,
-        sessions=memory.session_store,
-        jobs=job_store,
-        runs=run_store,
-        clock=clock,
-        ids=ids,
-        config=settings.scheduler_config,
-    )
-
-
 def build_app(settings: Settings) -> App:
     """Build the application from explicit settings; each part is built once and shared."""
     soul = load_persona(settings)
@@ -324,7 +276,8 @@ def build_app(settings: Settings) -> App:
         chat_service=chat_service,
         chat_model=chat_model,
         tools=tooling.runner,
-        memory=memory,
+        consolidation=memory.consolidate,
+        sessions=memory.session_store,
         job_store=job_store,
         run_store=run_store,
         settings=settings,
@@ -356,79 +309,6 @@ def build_app(settings: Settings) -> App:
         protected=protected,
         base_tool_registry=base_registry,
     )
-
-
-def gate_registry(registry: ToolRegistry, protected: ProtectedPaths) -> tuple[ToolGate, ToolRunner]:
-    """The Tool gate rating the registry's tools, and the gated runner over the registry."""
-    gate = ToolGate(
-        registry.risks,
-        protected=protected,
-        write_tools=WRITE_TOOLS,
-        skill_tools=SKILL_TOOLS,
-    )
-    return gate, GatedToolRunner(RegistryToolRunner(registry), gate)
-
-
-def build_agent_loop(
-    chat_model: ChatModel, tools: ToolRunner, budget: Budget | None = None
-) -> AgentLoop:
-    """An agent loop able to call every registered tool through the gated runner."""
-    return AgentLoop(chat_model, tools, budget=budget, compactor=Compactor())
-
-
-def with_delegate(
-    base_registry: ToolRegistry,
-    *,
-    settings: Settings,
-    chat_model: ChatModel,
-    protected: ProtectedPaths,
-) -> tuple[ToolRegistry, ToolGate, ToolRunner]:
-    """Add `delegate` to `base_registry` and gate the result.
-
-    Sub-agents get the allowlisted tools of a gated runner over `base_registry`, which has no
-    `delegate`, so the depth limit is 1 by construction. Both gates rate tools by the same rules.
-    """
-    _, base_runner = gate_registry(base_registry, protected)
-    helper_tools = AllowlistToolRunner(base_runner, settings.sub_agent_tools)
-    delegate = DelegateTool(
-        SubAgentLoopRunner(chat_model, helper_tools, settings.sub_agent_budget),
-        max_goals=settings.sub_agent_max_goals,
-        timeout_seconds=settings.sub_agent_timeout_seconds,
-    )
-    registry = base_registry.with_tools([delegate])
-    gate, runner = gate_registry(registry, protected)
-    return registry, gate, runner
-
-
-def wire_tooling(
-    base_registry: ToolRegistry,
-    *,
-    settings: Settings,
-    chat_model: ChatModel,
-    protected: ProtectedPaths,
-    mcp_pending: bool,
-) -> ToolWiring:
-    """Wire `delegate`, the gate and the main loop over `base_registry`, warning about gaps.
-
-    `mcp_pending` is true while configured MCP servers have not started: their tool names are
-    not warned about yet, but every other allowlisted name with no tool is.
-    """
-    registry, gate, runner = with_delegate(
-        base_registry, settings=settings, chat_model=chat_model, protected=protected
-    )
-    warn_unregistered_sub_agent_tools(settings, registry, skip_mcp=mcp_pending)
-    return ToolWiring(registry, gate, runner, build_agent_loop(chat_model, runner))
-
-
-def warn_unregistered_sub_agent_tools(
-    settings: Settings, registry: ToolRegistry, *, skip_mcp: bool = False
-) -> None:
-    """Warn about allowlisted Sub-agent tool names no registered tool has; they are ignored."""
-    known = {definition.name for definition in registry.definitions}
-    for name in settings.sub_agent_tools:
-        if name in known or (skip_mcp and name.startswith(MCP_TOOL_PREFIX)):
-            continue
-        _log.warning("sub-agent tool %s is not registered; ignoring it", name)
 
 
 McpConnector = Callable[[McpServerConfig, Path], Awaitable[McpTransport]]

@@ -14,7 +14,7 @@ A modular agent whose boundaries are enforced by tooling, so vendors can change 
 - `interfaces`: the CLI
 - `observability`, `shared`: logging, errors, ids, clock
 - `config.py`: the only reader of environment variables
-- `composition.py`: the only place where wiring happens
+- `composition.py`: the only place where wiring happens (`build_app`, `App`, MCP start and stop). Two sibling modules hold cohesive groups it calls: `composition_tooling.py` (the Tool gate, `delegate` and the main loop) and `composition_scheduling.py` (the Job runner). They are part of the composition root and follow the same import rules
 
 ## Dependency rule and the five contracts
 Higher layers import lower ones, never the reverse. Layers, top to bottom: interfaces and scheduling; runtime; conversation, memory, safety, tooling and llm (independent of each other); observability; shared (observability may import shared, never the reverse; see [ADR 0007](adr/0007-observability-above-shared-layer.md)). The contracts in `.importlinter`, run by `make arch`:
