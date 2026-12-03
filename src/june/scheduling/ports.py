@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Protocol
 
 from june.scheduling.job import Job
+from june.scheduling.run import JobRun
 
 
 class JobStore(Protocol):
@@ -48,3 +49,34 @@ class JobStore(Protocol):
         new_next_run_at: datetime,
         claimed_at: datetime,
     ) -> bool: ...
+
+
+class RunStore(Protocol):
+    """Port: persists Job runs; `JobRun.id` is the identity.
+
+    Contract every adapter must meet:
+
+    - `save` stores a new run; a duplicate id raises `PermanentAdapterError`.
+    - `update` replaces the stored run with the same id; an unknown id raises
+      `PermanentAdapterError`.
+    - `list_recent` returns at most `limit` runs of one Job, newest first
+      (by `started_at`, ties by id).
+    - `mark_interrupted` sets every `running` run to `interrupted` with
+      `finished_at = now` and returns how many it changed.
+    - `prune` keeps the newest `RUN_RETENTION` runs of one Job, deletes the rest and
+      returns the Session ids of the deleted runs that had one (the caller deletes
+      those Sessions).
+    - A blank id raises `PermanentAdapterError`.
+    - Only `TransientAdapterError` and `PermanentAdapterError` (from `june.shared`)
+      escape; error text never contains secrets.
+    """
+
+    async def save(self, run: JobRun) -> None: ...
+
+    async def update(self, run: JobRun) -> None: ...
+
+    async def list_recent(self, job_id: str, limit: int) -> list[JobRun]: ...
+
+    async def mark_interrupted(self, now: datetime) -> int: ...
+
+    async def prune(self, job_id: str) -> list[str]: ...

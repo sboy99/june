@@ -16,7 +16,7 @@ import httpx
 import pytest
 
 from fake_mcp import FakeMcpTransport
-from june import composition
+from june import composition, composition_tooling
 from june.composition import App, build_app, start_mcp_servers
 from june.config import McpServerConfig, Settings
 from june.llm import ChatResponse, Message, ToolCall, Usage
@@ -205,7 +205,9 @@ def make_app(
     )
     if approver is not None:
         monkeypatch.setattr(
-            composition, "ToolGate", lambda *a, **kw: ToolGate(*a, approver=approver, **kw)
+            composition_tooling,
+            "ToolGate",
+            lambda *a, **kw: ToolGate(*a, approver=approver, **kw),
         )
     return build_app(
         Settings(

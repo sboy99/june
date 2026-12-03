@@ -10,6 +10,7 @@ from june.scheduling import (
     MAX_PROMPT_LENGTH,
     InvalidSchedule,
     Job,
+    JobKind,
     Schedule,
 )
 from june.shared import DomainError, FixedClock
@@ -111,3 +112,30 @@ def test_with_enabled_false_keeps_next_run_and_true_recomputes_from_now():
     assert reenabled.enabled is True
     assert reenabled.next_run_at == datetime(2026, 1, 4, 13, 0, tzinfo=UTC)
     assert job.enabled is True
+
+
+def test_a_job_defaults_to_the_prompt_kind():
+    assert make().kind is JobKind.PROMPT
+
+
+def test_create_of_a_consolidate_job_takes_an_empty_prompt():
+    job = make(kind=JobKind.CONSOLIDATE, prompt="")
+
+    assert job.kind is JobKind.CONSOLIDATE
+    assert job.prompt == ""
+
+
+@pytest.mark.parametrize("prompt", ["", "   "])
+def test_a_prompt_job_rejects_a_blank_prompt(prompt):
+    with pytest.raises(DomainError):
+        make(prompt=prompt)
+
+
+def test_a_consolidate_job_rejects_a_non_empty_prompt():
+    with pytest.raises(DomainError):
+        make(kind=JobKind.CONSOLIDATE, prompt="remember this")
+
+
+def test_a_consolidate_job_rejects_a_whitespace_prompt():
+    with pytest.raises(DomainError):
+        make(kind=JobKind.CONSOLIDATE, prompt=" ")
