@@ -151,6 +151,7 @@ def test_registers_file_tools_and_web_fetch_and_creates_the_workspace(persona, t
         "write_file": "high",
         "web_fetch": "medium",
         "run_command": "high",
+        "delegate": "low",
     }
 
 

@@ -1,6 +1,6 @@
 import pytest
-from fake_tool import FakeTool
 
+from fake_tool import FakeTool
 from june.shared.errors import SafetyDenied, ToolError
 from june.tooling import Tool, ToolRegistry
 
@@ -191,3 +191,16 @@ async def test_unexpected_exception_log_carries_no_traceback(caplog):
     assert all(r.exc_info is None for r in records)
     assert "sk-leak" not in caplog.text
     assert "RuntimeError" in caplog.text
+
+
+async def test_array_items_are_checked_against_their_type():
+    schema = {
+        "type": "object",
+        "properties": {"xs": {"type": "array", "items": {"type": "string"}}},
+        "required": ["xs"],
+    }
+    registry = ToolRegistry([FakeTool(parameters=schema)])
+
+    assert await registry.run("fake", {"xs": ["a", "b"]}) == "ok"
+    with pytest.raises(ToolError, match="xs"):
+        await registry.run("fake", {"xs": ["a", 2]})

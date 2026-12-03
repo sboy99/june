@@ -3,15 +3,15 @@ import gzip
 
 import httpx
 import pytest
+
+from june.shared.errors import ToolError
+from june.tooling.adapters.web_fetch import WebFetchLimits
 from web_fetch_support import (
     fetch,
     make_tool,
     redirect,
     text_response,
 )
-
-from june.shared.errors import ToolError
-from june.tooling.adapters.web_fetch import WebFetchLimits
 
 pytestmark = pytest.mark.unit
 
