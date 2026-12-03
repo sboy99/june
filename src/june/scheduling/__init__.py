@@ -10,6 +10,7 @@ from june.scheduling.job import (
 )
 from june.scheduling.ports import JobStore, RunStore
 from june.scheduling.run import RUN_RETENTION, JobRun
+from june.scheduling.runner import JobRunner
 from june.scheduling.schedule import InvalidSchedule, Schedule
 from june.scheduling.tick import tick
 
@@ -23,6 +24,7 @@ __all__ = [
     "Job",
     "JobKind",
     "JobRun",
+    "JobRunner",
     "JobStore",
     "RunStore",
     "Schedule",
