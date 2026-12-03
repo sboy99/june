@@ -270,6 +270,9 @@ async def _start_server(
         _log.warning("mcp server %s skipped: listing tools failed (%s)", config.name, exc)
         await transport.close()
         return None
+    except BaseException:
+        await transport.close()
+        raise
     return transport, list(tools)
 
 
@@ -306,4 +309,10 @@ async def start_mcp_servers(app: App, connector: McpConnector = connect_mcp_serv
 
 async def stop_mcp_servers(app: App) -> None:
     """Close every MCP server transport the app started."""
-    await asyncio.gather(*(t.close() for t in app.mcp_transports), return_exceptions=True)
+    transports = app.mcp_transports
+    outcomes = await asyncio.gather(*(t.close() for t in transports), return_exceptions=True)
+    for transport, outcome in zip(transports, outcomes, strict=True):
+        if isinstance(outcome, BaseException):
+            _log.warning(
+                "mcp server %s: close failed (%s)", transport.server_name, type(outcome).__name__
+            )

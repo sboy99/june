@@ -17,6 +17,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from june.observability import get_logger
 from june.shared.errors import ToolError
 from june.tooling.adapters.local_sandbox import scrubbed_environment
 from june.tooling.ports import McpCallResult, McpToolDescriptor
@@ -27,10 +28,13 @@ MAX_OUTPUT_BYTES = 64 * 1024
 MAX_LINE_BYTES = 1024 * 1024
 MAX_LIST_PAGES = 10
 PROTOCOL_VERSION = "2025-06-18"
+CLIENT_VERSION = "0"
 NON_TEXT_NOTE = "[non-text content omitted]"
 _STDERR_CHUNK_BYTES = 8192
 _CLOSE_WAIT_SECONDS = 2.0
 _METHOD_NOT_FOUND = -32601
+
+_log = get_logger(__name__)
 
 
 class StdioMcpTransport:
@@ -60,8 +64,8 @@ class StdioMcpTransport:
             result = await self._request("tools/list", params)
             entries = result.get("tools")
             if not isinstance(entries, list):
-                raise self._fail("sent an invalid tool list", kill=True)
-            tools.extend(d for d in map(_descriptor, entries) if d is not None)
+                raise self._failure("sent an invalid tool list", kill=True)
+            tools.extend(d for e in entries if (d := _descriptor(self.server_name, e)) is not None)
             cursor = result.get("nextCursor")
             if not isinstance(cursor, str) or not cursor:
                 break
@@ -71,7 +75,7 @@ class StdioMcpTransport:
         result = await self._request("tools/call", {"name": name, "arguments": dict(arguments)})
         content = result.get("content")
         if not isinstance(content, list):
-            raise self._fail("sent an invalid tool result", kill=True)
+            raise self._failure("sent an invalid tool result", kill=True)
         text = "\n".join(_block_text(block) for block in content)
         encoded = text.encode("utf-8")
         truncated = len(encoded) > self._max_output_bytes
@@ -86,7 +90,7 @@ class StdioMcpTransport:
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {},
-                "clientInfo": {"name": "june", "version": "0"},
+                "clientInfo": {"name": "june", "version": CLIENT_VERSION},
             },
         )
         await self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
@@ -95,18 +99,21 @@ class StdioMcpTransport:
         self._closed = True
         self._kill()
         self._stderr_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError, Exception):
-            await self._stderr_task
-        with contextlib.suppress(TimeoutError, Exception):
+        # gather hands back the stderr task's own cancellation but still raises ours.
+        await asyncio.gather(self._stderr_task, return_exceptions=True)
+        with contextlib.suppress(TimeoutError, OSError):
             async with asyncio.timeout(_CLOSE_WAIT_SECONDS):
                 await self._process.wait()
         if self._process.stdin is not None:
-            with contextlib.suppress(Exception):
+            with contextlib.suppress(OSError, RuntimeError):
                 self._process.stdin.close()
 
-    def _fail(self, reason: str, kill: bool = False) -> ToolError:
+    def _failure(self, reason: str, kill: bool = False) -> ToolError:
         if kill:
             self._kill()
+        return self._server_error(reason)
+
+    def _server_error(self, reason: str) -> ToolError:
         return ToolError(f"mcp {self.server_name}: server {reason}")
 
     def _kill(self) -> None:
@@ -123,7 +130,7 @@ class StdioMcpTransport:
     async def _request(self, method: str, params: Mapping[str, Any]) -> Mapping[str, Any]:
         async with self._lock:
             if self._closed or self._process.returncode is not None:
-                raise ToolError(f"mcp {self.server_name}: server is not running")
+                raise self._server_error("is not running")
             self._next_id += 1
             request_id = self._next_id
             await self._send(
@@ -133,17 +140,17 @@ class StdioMcpTransport:
                 async with asyncio.timeout(self._call_timeout):
                     return await self._await_response(request_id)
             except TimeoutError:
-                raise self._fail("timed out", kill=True) from None
+                raise self._failure("timed out", kill=True) from None
 
     async def _send(self, message: Mapping[str, Any]) -> None:
         stdin = self._process.stdin
         if stdin is None:
-            raise self._fail("closed its connection")
+            raise self._failure("closed its connection")
         try:
             stdin.write(json.dumps(message).encode("utf-8") + b"\n")
             await stdin.drain()
         except (ConnectionError, OSError):
-            raise self._fail("closed its connection", kill=True) from None
+            raise self._failure("closed its connection", kill=True) from None
 
     async def _await_response(self, request_id: int) -> Mapping[str, Any]:
         while True:
@@ -154,10 +161,10 @@ class StdioMcpTransport:
             if message.get("id") != request_id:
                 continue
             if "error" in message:
-                raise self._fail("returned a protocol error")
+                raise self._failure("returned a protocol error")
             result = message.get("result")
             if not isinstance(result, dict):
-                raise self._fail("sent an invalid response", kill=True)
+                raise self._failure("sent an invalid response", kill=True)
             return result
 
     async def _answer_server_message(self, message: Mapping[str, Any]) -> None:
@@ -170,24 +177,25 @@ class StdioMcpTransport:
     async def _read_message(self) -> Mapping[str, Any]:
         stream = self._process.stdout
         if stream is None:
-            raise self._fail("closed its connection")
+            raise self._failure("closed its connection")
         try:
             line = await stream.readline()
         except ValueError:
-            raise self._fail("sent a line that is too long", kill=True) from None
+            raise self._failure("sent a line that is too long", kill=True) from None
         if not line:
-            raise self._fail("closed its connection", kill=True)
+            raise self._failure("closed its connection", kill=True)
         try:
             message = json.loads(line)
         except ValueError:
-            raise self._fail("sent invalid JSON", kill=True) from None
+            raise self._failure("sent invalid JSON", kill=True) from None
         if not isinstance(message, dict):
-            raise self._fail("sent an invalid message", kill=True)
+            raise self._failure("sent an invalid message", kill=True)
         return message
 
 
-def _descriptor(entry: object) -> McpToolDescriptor | None:
+def _descriptor(server: str, entry: object) -> McpToolDescriptor | None:
     if not isinstance(entry, dict):
+        _log.warning("mcp server %s: dropped a tool entry that is not an object", server)
         return None
     name, description, schema = (
         entry.get("name"),
@@ -195,6 +203,7 @@ def _descriptor(entry: object) -> McpToolDescriptor | None:
         entry.get("inputSchema"),
     )
     if not isinstance(name, str) or not name:
+        _log.warning("mcp server %s: dropped a tool entry without a name", server)
         return None
     return McpToolDescriptor(
         name=name,

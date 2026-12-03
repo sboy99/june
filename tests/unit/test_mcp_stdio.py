@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from june.shared.errors import ToolError
-from june.tooling.adapters.mcp_stdio import StdioMcpTransport, connect_stdio
+from june.tooling.adapters.mcp_stdio import StdioMcpTransport, _descriptor, connect_stdio
 
 pytestmark = pytest.mark.unit
 
@@ -201,3 +201,28 @@ async def test_missing_command_raises_a_tool_error(tmp_path):
             call_timeout=1.0,
             startup_timeout=1.0,
         )
+
+
+async def test_close_does_not_swallow_cancellation(opened):
+    transport = await opened()
+    never = asyncio.Event()
+
+    async def hang():
+        await never.wait()
+
+    transport._process.wait = hang  # type: ignore[method-assign]
+    task = asyncio.create_task(transport.close())
+    await asyncio.sleep(0.05)
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+async def test_dropped_tool_entries_are_logged_without_their_content(caplog):
+    with caplog.at_level("WARNING"):
+        assert _descriptor("fake", "secret-text") is None
+        assert _descriptor("fake", {"name": ""}) is None
+
+    assert "fake" in caplog.text
+    assert "secret-text" not in caplog.text

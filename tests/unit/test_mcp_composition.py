@@ -1,5 +1,6 @@
 """MCP startup and shutdown steps of the composition root."""
 
+import asyncio
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -138,3 +139,30 @@ async def test_real_stdio_server_adds_tools_and_runs_a_call(tmp_path):
         await stop_mcp_servers(started)
 
     assert output.startswith("[untrusted mcp content from fake/echo]\necho:")
+
+
+async def test_cancellation_while_listing_tools_closes_the_transport(tmp_path):
+    app = make_app(tmp_path, "docs")
+    transport = FakeMcpTransport("docs", list_error=asyncio.CancelledError())
+
+    with pytest.raises(asyncio.CancelledError):
+        await start_mcp_servers(app, connector_for({"docs": transport}))
+
+    assert transport.closed
+
+
+async def test_stop_logs_a_warning_when_a_close_fails(tmp_path, caplog):
+    app = make_app(tmp_path, "docs")
+    transport = FakeMcpTransport("docs")
+    started = await start_mcp_servers(app, connector_for({"docs": transport}))
+
+    async def broken_close():
+        raise OSError("boom secret")
+
+    transport.close = broken_close  # type: ignore[method-assign]
+
+    with caplog.at_level("WARNING"):
+        await stop_mcp_servers(started)
+
+    assert "docs" in caplog.text
+    assert "secret" not in caplog.text
