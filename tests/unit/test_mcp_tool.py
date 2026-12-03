@@ -1,8 +1,8 @@
 """McpTool and the tool list built from a transport, driven through a fake transport."""
 
 import pytest
-from fake_mcp import FakeMcpTransport, descriptor, tool_error
 
+from fake_mcp import FakeMcpTransport, descriptor, tool_error
 from june.llm import ToolCall
 from june.runtime import GatedToolRunner
 from june.safety import ToolGate

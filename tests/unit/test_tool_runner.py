@@ -1,6 +1,6 @@
 import pytest
-from fake_tool import FakeTool
 
+from fake_tool import FakeTool
 from june.composition import build_app
 from june.config import Settings
 from june.llm import ToolCall, ToolSpec
