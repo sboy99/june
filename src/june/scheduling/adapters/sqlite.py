@@ -5,7 +5,6 @@ from datetime import datetime
 from pathlib import Path
 
 from june.observability import get_logger
-from june.scheduling.adapters.sqlite_common import BUSY_TIMEOUT_SECONDS as BUSY_TIMEOUT_SECONDS
 from june.scheduling.adapters.sqlite_common import SqliteExecutor, stamp
 from june.scheduling.job import MAX_JOBS_PER_USER, Job, JobKind
 from june.scheduling.schedule import Schedule
@@ -71,22 +70,18 @@ def _select_owned(conn: sqlite3.Connection, user_id: str, job_id: str) -> sqlite
     return row
 
 
+def _add_missing_columns(conn: sqlite3.Connection) -> None:
+    """Bring a `jobs` table created before the `kind` column up to date."""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
+    if "kind" not in columns:
+        conn.execute("ALTER TABLE jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'prompt'")
+
+
 class SqliteJobStore:
     """Persists Jobs in a SQLite file; claims are a single compare-and-set UPDATE."""
 
     def __init__(self, path: Path | str) -> None:
-        self._executor = SqliteExecutor(path, _SCHEMA)
-        self._conn = self._executor.connection
-        self._add_missing_columns()
-
-    def _add_missing_columns(self) -> None:
-        """Bring a `jobs` table created before the `kind` column up to date."""
-        columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(jobs)")}
-        if "kind" not in columns:
-            with self._conn:
-                self._conn.execute(
-                    "ALTER TABLE jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'prompt'"
-                )
+        self._executor = SqliteExecutor(path, _SCHEMA, migrate=_add_missing_columns)
 
     def close(self) -> None:
         self._executor.close()

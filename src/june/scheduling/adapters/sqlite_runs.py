@@ -74,7 +74,6 @@ class SqliteRunStore:
 
     def __init__(self, path: Path | str) -> None:
         self._executor = SqliteExecutor(path, _SCHEMA)
-        self._conn = self._executor.connection
 
     def close(self) -> None:
         self._executor.close()

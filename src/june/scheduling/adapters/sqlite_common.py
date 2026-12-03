@@ -14,7 +14,7 @@ BUSY_TIMEOUT_SECONDS = 5.0
 
 
 def translate(exc: sqlite3.Error) -> AdapterError:
-    text = f"sqlite job store failed: {type(exc).__name__}"
+    text = f"sqlite store failed: {type(exc).__name__}"
     if isinstance(exc, sqlite3.OperationalError) and any(
         marker in str(exc).lower() for marker in _BUSY_MARKERS
     ):
@@ -30,7 +30,12 @@ def stamp(value: datetime) -> str:
 class SqliteExecutor:
     """One SQLite connection behind a lock; work runs in a worker thread, errors are translated."""
 
-    def __init__(self, path: Path | str, schema: str) -> None:
+    def __init__(
+        self,
+        path: Path | str,
+        schema: str,
+        migrate: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> None:
         self._lock = threading.Lock()
         try:
             self._conn = sqlite3.connect(
@@ -38,12 +43,15 @@ class SqliteExecutor:
             )
             self._conn.row_factory = sqlite3.Row
             self._conn.executescript(schema)
+            if migrate is not None:
+                with self._conn:
+                    migrate(self._conn)
         except sqlite3.Error as exc:
             raise translate(exc) from exc
 
     @property
     def connection(self) -> sqlite3.Connection:
-        """The raw connection, for setup before the executor is shared between threads."""
+        """The raw connection, for tests and diagnostics; real work goes through `run`."""
         return self._conn
 
     def close(self) -> None:

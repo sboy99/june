@@ -213,7 +213,7 @@ async def test_sqlite_busy_database_raises_transient_adapter_error(tmp_path):
     first = SqliteJobStore(path)
     await first.add(job())
     second = SqliteJobStore(path)
-    second._conn.execute("PRAGMA busy_timeout = 0")
+    second._executor.connection.execute("PRAGMA busy_timeout = 0")
     blocker = sqlite3.connect(path)
     blocker.execute("BEGIN EXCLUSIVE")
 
@@ -243,11 +243,11 @@ async def test_sqlite_disabling_never_writes_next_run_at(tmp_path):
 
 
 async def test_sqlite_sets_an_explicit_busy_timeout(tmp_path):
-    from june.scheduling.adapters.sqlite import BUSY_TIMEOUT_SECONDS
+    from june.scheduling.adapters.sqlite_common import BUSY_TIMEOUT_SECONDS
 
     sqlite_store = SqliteJobStore(tmp_path / "jobs.db")
 
-    timeout_ms = sqlite_store._conn.execute("PRAGMA busy_timeout").fetchone()[0]
+    timeout_ms = sqlite_store._executor.connection.execute("PRAGMA busy_timeout").fetchone()[0]
     assert timeout_ms == int(BUSY_TIMEOUT_SECONDS * 1000)
 
 

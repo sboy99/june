@@ -4,8 +4,7 @@ from june.composition_tooling import build_agent_loop
 from june.config import Settings
 from june.llm import ChatModel
 from june.runtime import ChatService, ToolRunner
-from june.scheduling import JobRunner, JobStore, RunStore
-from june.scheduling.runner import ConsolidationPort, SessionDeleter
+from june.scheduling import ConsolidationPort, JobRunner, JobStore, RunStore, SessionDeleter
 from june.shared import Clock, IdGenerator
 
 

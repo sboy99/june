@@ -1,7 +1,6 @@
 """The `JobRunner`: ticks, then runs each Claimed job and records a `JobRun` for it."""
 
 import asyncio
-import copy
 import time
 from collections.abc import Collection
 from dataclasses import dataclass, replace
@@ -105,10 +104,17 @@ class JobRunner:
         self._closing = False
 
     def with_chat(self, chat: ChatPort) -> "JobRunner":
-        """A runner with the same settings and stores but another chat port."""
-        clone = copy.copy(self)
-        clone._chat = chat
-        return clone
+        """A new runner with the same settings and stores but another chat port."""
+        return JobRunner(
+            chat=chat,
+            consolidation=self._consolidation,
+            sessions=self._sessions,
+            jobs=self._jobs,
+            runs=self._runs,
+            clock=self._clock,
+            ids=self._ids,
+            config=self._config,
+        )
 
     async def recover(self) -> int:
         """Mark runs left `running` by a crash as `interrupted`; return how many."""
