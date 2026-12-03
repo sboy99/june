@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -183,3 +184,21 @@ def test_build_sandbox_selects_the_adapter_by_backend(tmp_path):
 
     assert isinstance(local, LocalSandbox)
     assert isinstance(docker, DockerSandbox)
+
+
+async def test_app_exposes_a_working_job_store_under_the_data_dir(persona, tmp_path):
+    from june.scheduling import Job, tick
+    from june.shared import FixedClock, UuidGenerator
+
+    data_dir = tmp_path / "data"
+    app = build_app(Settings(persona_path=persona, data_dir=data_dir))
+    clock = FixedClock(datetime(2026, 1, 1, tzinfo=UTC))
+    job = Job.create(
+        user_id="u1", name="n", prompt="p", schedule="@every 1h", clock=clock, ids=UuidGenerator()
+    )
+
+    await app.job_store.add(job)
+    clock.advance(timedelta(hours=1))
+
+    assert (data_dir / "jobs.db").is_file()
+    assert [c.job.id for c in await tick(app.job_store, clock)] == [job.id]
