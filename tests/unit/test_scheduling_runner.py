@@ -7,12 +7,18 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from june.composition import build_app
-from june.config import Settings
+from june.config import (
+    DEFAULT_RUN_TIMEOUT_SECONDS,
+    DEFAULT_SCHEDULER_MAX_CONCURRENT,
+    DEFAULT_SCHEDULER_POLL_SECONDS,
+    DEFAULT_SCHEDULER_SHUTDOWN_GRACE_SECONDS,
+    Settings,
+)
 from june.conversation import Session
 from june.conversation.adapters.in_memory import InMemorySessionStore
 from june.llm.adapters.mock import MockChatModel
 from june.runtime import AgentLoop, ChatReply, LoopStop
-from june.scheduling import RUN_RETENTION, Job, JobKind, JobRun, JobRunner
+from june.scheduling import RUN_RETENTION, Job, JobKind, JobRun, JobRunner, SchedulerConfig
 from june.scheduling.adapters.in_memory import InMemoryJobStore
 from june.scheduling.adapters.in_memory_runs import InMemoryRunStore
 from june.shared import FixedClock, PermanentAdapterError, SafetyDenied
@@ -85,6 +91,16 @@ class FakeConsolidation:
         return Counts()
 
 
+def scheduler_config(**overrides: float) -> SchedulerConfig:
+    defaults: dict[str, float] = {
+        "max_concurrent": DEFAULT_SCHEDULER_MAX_CONCURRENT,
+        "poll_seconds": DEFAULT_SCHEDULER_POLL_SECONDS,
+        "shutdown_grace_seconds": DEFAULT_SCHEDULER_SHUTDOWN_GRACE_SECONDS,
+        "run_timeout_seconds": DEFAULT_RUN_TIMEOUT_SECONDS,
+    }
+    return SchedulerConfig(**{**defaults, **overrides})  # type: ignore[arg-type]
+
+
 class World:
     def __init__(self, **runner_options: float) -> None:
         self.clock = FixedClock(START)
@@ -102,7 +118,7 @@ class World:
             runs=self.runs,
             clock=self.clock,
             ids=self.ids,
-            **runner_options,
+            config=scheduler_config(**runner_options),
         )
 
     async def add(self, prompt: str = "p", kind: JobKind = JobKind.PROMPT, user: str = "u1") -> Job:
@@ -454,6 +470,7 @@ async def test_real_chat_service_run_stores_prompt_and_reply_without_ending_sess
         runs=world.runs,
         clock=world.clock,
         ids=world.ids,
+        config=scheduler_config(),
     )
     await world.add("say done")
     world.clock.advance(timedelta(minutes=11))

@@ -16,6 +16,7 @@ ignore_imports =
     june.composition -> june.scheduling.adapters.sqlite
     june.composition -> june.scheduling.adapters.sqlite_runs
     june.interfaces.cli_jobs -> june.scheduling
+    june.config -> june.scheduling
 
 [importlinter:contract:2]
 name = Inside memory

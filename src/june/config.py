@@ -8,6 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic_settings.exceptions import SettingsError
 
 from june.runtime.loop import Budget
+from june.scheduling import SchedulerConfig
 from june.shared import ConfigError
 
 DEFAULT_SUB_AGENT_TOOLS = ("read_file", "web_fetch")
@@ -118,6 +119,16 @@ class Settings(BaseSettings):
             max_steps=self.scheduled_max_steps,
             max_total_tokens=self.scheduled_max_total_tokens,
             max_seconds=self.scheduled_timeout_seconds,
+        )
+
+    @property
+    def scheduler_config(self) -> SchedulerConfig:
+        """The settings the Job runner runs under; a run may outlast its Budget by a margin."""
+        return SchedulerConfig(
+            max_concurrent=self.scheduler_max_concurrent,
+            poll_seconds=self.scheduler_poll_seconds,
+            shutdown_grace_seconds=self.scheduler_shutdown_grace_seconds,
+            run_timeout_seconds=self.scheduled_timeout_seconds + RUN_TIMEOUT_MARGIN_SECONDS,
         )
 
     @property

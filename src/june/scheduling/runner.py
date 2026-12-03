@@ -8,12 +8,6 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Protocol
 
-from june.config import (
-    DEFAULT_RUN_TIMEOUT_SECONDS,
-    DEFAULT_SCHEDULER_MAX_CONCURRENT,
-    DEFAULT_SCHEDULER_POLL_SECONDS,
-    DEFAULT_SCHEDULER_SHUTDOWN_GRACE_SECONDS,
-)
 from june.conversation import Session
 from june.observability import get_logger
 from june.runtime import ChatReply, LoopStop
@@ -25,6 +19,7 @@ from june.scheduling.run import (
     OUTCOME_INTERRUPTED,
     JobRun,
 )
+from june.scheduling.scheduler_config import SchedulerConfig
 from june.scheduling.tick import tick
 from june.shared import AgentError, Clock, IdGenerator
 
@@ -96,10 +91,7 @@ class JobRunner:
         runs: RunStore,
         clock: Clock,
         ids: IdGenerator,
-        max_concurrent: int = DEFAULT_SCHEDULER_MAX_CONCURRENT,
-        poll_seconds: float = DEFAULT_SCHEDULER_POLL_SECONDS,
-        shutdown_grace_seconds: float = DEFAULT_SCHEDULER_SHUTDOWN_GRACE_SECONDS,
-        run_timeout_seconds: float = DEFAULT_RUN_TIMEOUT_SECONDS,
+        config: SchedulerConfig,
     ) -> None:
         self._chat = chat
         self._consolidation = consolidation
@@ -108,11 +100,8 @@ class JobRunner:
         self._runs = runs
         self._clock = clock
         self._ids = ids
-        self._max_concurrent = max_concurrent
-        self._slots = asyncio.Semaphore(max_concurrent)
-        self._poll_seconds = poll_seconds
-        self._grace = shutdown_grace_seconds
-        self._timeout = run_timeout_seconds
+        self._config = config
+        self._slots = asyncio.Semaphore(config.max_concurrent)
         self._closing = False
 
     def with_chat(self, chat: ChatPort) -> "JobRunner":
@@ -139,7 +128,7 @@ class JobRunner:
             while True:
                 in_flight.update(await self._launch(self._clock.now()))
                 in_flight = {task for task in in_flight if not task.done()}
-                await asyncio.sleep(self._poll_seconds)
+                await asyncio.sleep(self._config.poll_seconds)
         except asyncio.CancelledError:
             self._closing = True
             await self._drain(in_flight)
@@ -153,7 +142,7 @@ class JobRunner:
         pending = {task for task in tasks if not task.done()}
         if not pending:
             return
-        _, pending = await asyncio.wait(pending, timeout=self._grace)
+        _, pending = await asyncio.wait(pending, timeout=self._config.shutdown_grace_seconds)
         for task in pending:
             task.cancel()
         if pending:
@@ -181,7 +170,7 @@ class JobRunner:
 
     async def _execute(self, claimed: ClaimedJob, run: JobRun) -> JobRun:
         try:
-            async with asyncio.timeout(self._timeout):
+            async with asyncio.timeout(self._config.run_timeout_seconds):
                 if claimed.job.kind is JobKind.CONSOLIDATE:
                     return await self._consolidate(claimed, run)
                 session = await self._chat.start_session(claimed.job.user_id)

@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from june.config import RUN_TIMEOUT_MARGIN_SECONDS, McpServerConfig, Settings
+from june.config import McpServerConfig, Settings
 from june.conversation import SessionStore
 from june.conversation.adapters.sqlite import SqliteSessionStore
 from june.llm import ChatModel
@@ -284,7 +284,6 @@ def build_job_runner(
     ids: IdGenerator,
 ) -> JobRunner:
     """The Job runner, chatting through the Chat service with a loop under the scheduled Budget."""
-    max_seconds = settings.scheduled_budget.max_seconds or settings.scheduled_timeout_seconds
     return JobRunner(
         chat=scheduled_chat(chat_service, chat_model, tools, settings),
         consolidation=memory.consolidate,
@@ -293,10 +292,7 @@ def build_job_runner(
         runs=run_store,
         clock=clock,
         ids=ids,
-        max_concurrent=settings.scheduler_max_concurrent,
-        poll_seconds=settings.scheduler_poll_seconds,
-        shutdown_grace_seconds=settings.scheduler_shutdown_grace_seconds,
-        run_timeout_seconds=max_seconds + RUN_TIMEOUT_MARGIN_SECONDS,
+        config=settings.scheduler_config,
     )
 
 
