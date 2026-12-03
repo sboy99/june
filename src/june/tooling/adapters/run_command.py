@@ -20,9 +20,8 @@ class RunCommandTool:
 
     risk: RiskLevel = "high"
 
-    def __init__(self, sandbox: Sandbox, timeout_seconds: float) -> None:
+    def __init__(self, sandbox: Sandbox) -> None:
         self._sandbox = sandbox
-        self._timeout_seconds = timeout_seconds
         self.definition = ToolDefinition(
             name=TOOL_NAME,
             description=(
@@ -49,7 +48,7 @@ class RunCommandTool:
         if result.truncated:
             text += "\n[output truncated]"
         if result.timed_out:
-            text += f"\n[timed out after {self._timeout_seconds:g} s]"
+            text += f"\n[timed out after {self._sandbox.timeout_seconds:g} s]"
         return text
 
 

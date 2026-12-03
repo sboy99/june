@@ -16,8 +16,9 @@ TIMEOUT = 30.0
 
 
 class FakeSandbox:
-    def __init__(self, result: SandboxResult) -> None:
+    def __init__(self, result: SandboxResult, timeout_seconds: float = TIMEOUT) -> None:
         self.result = result
+        self.timeout_seconds = timeout_seconds
         self.commands: list[str] = []
 
     async def run(self, command: str) -> SandboxResult:
@@ -25,9 +26,11 @@ class FakeSandbox:
         return self.result
 
 
-def tool(result: SandboxResult | None = None) -> tuple[RunCommandTool, FakeSandbox]:
-    sandbox = FakeSandbox(result or SandboxResult(exit_code=0, output="hi\n"))
-    return RunCommandTool(sandbox, timeout_seconds=TIMEOUT), sandbox
+def tool(
+    result: SandboxResult | None = None, timeout_seconds: float = TIMEOUT
+) -> tuple[RunCommandTool, FakeSandbox]:
+    sandbox = FakeSandbox(result or SandboxResult(exit_code=0, output="hi\n"), timeout_seconds)
+    return RunCommandTool(sandbox), sandbox
 
 
 def test_is_named_run_command_and_rated_high():
@@ -68,6 +71,14 @@ async def test_timeout_is_reported_with_the_limit():
 
     assert text.endswith("\n[timed out after 30 s]")
     assert "part" in text
+
+
+async def test_timeout_note_uses_the_sandbox_limit():
+    run_command, _ = tool(SandboxResult(exit_code=-9, output="", timed_out=True), 7.0)
+
+    text = await run_command.run({"command": "sleep 99"})
+
+    assert text.endswith("\n[timed out after 7 s]")
 
 
 @pytest.mark.parametrize(

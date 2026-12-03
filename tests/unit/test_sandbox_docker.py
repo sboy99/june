@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from june.shared.errors import ToolError
+from june.shared.errors import ConfigError, ToolError
 from june.tooling import SandboxResult
 from june.tooling.adapters.docker_sandbox import DockerSandbox
 from june.tooling.adapters.process_output import run_process
@@ -30,6 +30,7 @@ def ok(output: str = "") -> SandboxResult:
 
 
 def sandbox(workspace: Path, runner: FakeRunner, **kwargs) -> DockerSandbox:
+    kwargs.setdefault("timeout_seconds", 30.0)
     return DockerSandbox(workspace, image=IMAGE, runner=runner, user="1000:1000", **kwargs)
 
 
@@ -58,9 +59,17 @@ async def test_runs_one_isolated_container(tmp_path):
     assert flag_value(argv, "--user") == "1000:1000"
     assert flag_value(argv, "--memory")
     assert flag_value(argv, "--pids-limit")
-    assert flag_value(argv, "-v") == f"{tmp_path.resolve()}:/workspace"
+    assert flag_value(argv, "--mount") == f"type=bind,src={tmp_path.resolve()},dst=/workspace"
     assert flag_value(argv, "-w") == "/workspace"
     assert argv[-4:] == [IMAGE, "sh", "-c", "ls -la"]
+
+
+async def test_colon_in_the_workspace_path_is_mounted_intact(tmp_path):
+    runner = FakeRunner(ok())
+
+    await sandbox(tmp_path / "a:b", runner).run("true")
+
+    assert f"src={tmp_path.resolve() / 'a:b'}," in flag_value(runner.calls[0][0], "--mount")
 
 
 async def test_only_the_workspace_is_mounted(tmp_path):
@@ -69,7 +78,7 @@ async def test_only_the_workspace_is_mounted(tmp_path):
     await sandbox(tmp_path, runner).run("true")
 
     argv, _ = runner.calls[0]
-    assert argv.count("-v") == 1
+    assert argv.count("--mount") == 1 and "-v" not in argv
     assert "-e" not in argv and "--env" not in argv
 
 
@@ -131,9 +140,63 @@ async def test_docker_failure_exit_code_is_a_tool_error_without_output(tmp_path)
     assert "docker" in str(caught.value)
 
 
+async def test_docker_failure_message_names_a_safe_reason(tmp_path):
+    runner = FakeRunner(SandboxResult(exit_code=125, output="daemon says secret-detail"))
+
+    with pytest.raises(ToolError) as caught:
+        await sandbox(tmp_path, runner).run("true")
+
+    message = str(caught.value)
+    assert "daemon is running" in message and "image can be pulled" in message
+
+
+async def test_exit_125_after_a_timeout_is_a_result_not_an_error(tmp_path):
+    timed_out = SandboxResult(exit_code=125, output="", timed_out=True)
+    runner = FakeRunner(timed_out, ok())
+
+    result = await sandbox(tmp_path, runner).run("sleep 99")
+
+    assert result.timed_out
+
+
+async def test_failing_kill_still_returns_the_timed_out_result(tmp_path):
+    timed_out = SandboxResult(exit_code=-9, output="", timed_out=True)
+    runner = FakeRunner(timed_out, SandboxResult(exit_code=1, output="no such container"))
+
+    result = await sandbox(tmp_path, runner).run("sleep 99")
+
+    assert result == timed_out
+
+
+async def test_kill_that_cannot_start_does_not_hide_the_timed_out_result(tmp_path):
+    timed_out = SandboxResult(exit_code=-9, output="", timed_out=True)
+
+    class KillCannotStart(FakeRunner):
+        async def __call__(self, argv, **kwargs):
+            if argv[1] == "kill":
+                raise ToolError("run_command: could not start 'docker'")
+            return await super().__call__(argv, **kwargs)
+
+    result = await sandbox(tmp_path, KillCannotStart(timed_out)).run("sleep 99")
+
+    assert result == timed_out
+
+
+@pytest.mark.parametrize("name", ["a,b", 'a"b', "a\nb"])
+def test_workspace_path_that_breaks_the_mount_is_refused(tmp_path, name):
+    with pytest.raises(ConfigError) as caught:
+        sandbox(tmp_path / name, FakeRunner())
+
+    assert "workspace path" in str(caught.value)
+
+
+def test_exposes_its_timeout_limit(tmp_path):
+    assert sandbox(tmp_path, FakeRunner(), timeout_seconds=9.0).timeout_seconds == 9.0
+
+
 async def test_missing_docker_binary_is_a_tool_error(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path))
-    docker = DockerSandbox(tmp_path, image=IMAGE, user="1000:1000")
+    docker = DockerSandbox(tmp_path, image=IMAGE, timeout_seconds=30.0, user="1000:1000")
 
     with pytest.raises(ToolError) as caught:
         await docker.run("echo secret-output")

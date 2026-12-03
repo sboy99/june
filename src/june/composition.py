@@ -194,7 +194,7 @@ def build_app(settings: Settings) -> App:
     )
     file_tools = build_file_tools(settings.workspace_dir, base_dir, protected_roots)
     sandbox = build_sandbox(settings, settings.workspace_dir)
-    run_command = RunCommandTool(sandbox, settings.sandbox_timeout_seconds)
+    run_command = RunCommandTool(sandbox)
     tool_registry = ToolRegistry([*file_tools, WebFetchTool(), run_command])
     tool_gate = ToolGate(
         tool_registry.risks,

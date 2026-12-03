@@ -16,7 +16,6 @@ from typing import Protocol
 from june.shared.errors import ToolError
 from june.tooling.ports import SandboxResult
 
-DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_MAX_OUTPUT_BYTES = 64 * 1024
 READ_CHUNK_BYTES = 8192
 DRAIN_TIMEOUT_SECONDS = 2.0

@@ -55,11 +55,15 @@ class Sandbox(Protocol):
     Contract every implementation must meet:
 
     - `run` returns a `SandboxResult`; a non-zero exit code is a result, not an error.
+    - `timeout_seconds` is the command time limit: the single source of truth, also reported to
+      the model when a command times out.
     - Limits (timeout, output cap) are set at construction; a timeout kills the command and
       everything it started, and sets `timed_out`; output past the cap is dropped and sets
       `truncated`.
     - A command that cannot be started raises `ToolError`; the text never contains command output.
     """
+
+    timeout_seconds: float
 
     async def run(self, command: str) -> SandboxResult: ...
 

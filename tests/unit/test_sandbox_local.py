@@ -97,3 +97,7 @@ def _is_gone(pid: int) -> bool:
             return True
         time.sleep(0.05)
     return False
+
+
+def test_exposes_its_timeout_limit(tmp_path):
+    assert sandbox(tmp_path, timeout=4.5).timeout_seconds == 4.5

@@ -12,7 +12,6 @@ from pathlib import Path
 
 from june.tooling.adapters.process_output import (
     DEFAULT_MAX_OUTPUT_BYTES,
-    DEFAULT_TIMEOUT_SECONDS,
     ProcessRunner,
     run_process,
 )
@@ -34,12 +33,12 @@ class LocalSandbox:
     def __init__(
         self,
         workspace: Path,
-        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        timeout_seconds: float,
         max_output_bytes: int = DEFAULT_MAX_OUTPUT_BYTES,
         runner: ProcessRunner = run_process,
     ) -> None:
         self._workspace = workspace.resolve()
-        self._timeout_seconds = timeout_seconds
+        self.timeout_seconds = timeout_seconds
         self._max_output_bytes = max_output_bytes
         self._runner = runner
 
@@ -48,6 +47,6 @@ class LocalSandbox:
             [SHELL, "-c", command],
             cwd=self._workspace,
             env=scrubbed_environment(self._workspace),
-            timeout_seconds=self._timeout_seconds,
+            timeout_seconds=self.timeout_seconds,
             max_output_bytes=self._max_output_bytes,
         )
