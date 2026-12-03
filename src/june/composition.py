@@ -49,6 +49,8 @@ from june.safety import (
     injection_classifier,
     memory_write_classifier,
 )
+from june.scheduling import JobStore
+from june.scheduling.adapters.sqlite import SqliteJobStore
 from june.shared import (
     AgentError,
     Clock,
@@ -73,6 +75,7 @@ _log = get_logger(__name__)
 MEMORY_DB_FILE = "memory.db"
 SKILLS_DIR = "skills"
 SESSIONS_DB_FILE = "sessions.db"
+JOBS_DB_FILE = "jobs.db"
 WRITE_TOOLS = frozenset({"write_file", "manage_skill"})
 SKILL_TOOLS = frozenset({"manage_skill"})
 
@@ -92,6 +95,7 @@ class App:
     recall: Recall
     forget: Forget
     session_store: SessionStore
+    job_store: JobStore
     context_builder: ContextBuilder
     agent_loop: AgentLoop
     session_closer: SessionCloser
@@ -287,6 +291,7 @@ def build_app(settings: Settings) -> App:
         recall=memory.recall,
         forget=Forget(memory.index),
         session_store=memory.session_store,
+        job_store=SqliteJobStore(settings.data_dir / JOBS_DB_FILE),
         context_builder=context_builder,
         agent_loop=tooling.agent_loop,
         session_closer=memory.closer,
