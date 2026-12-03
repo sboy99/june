@@ -1,6 +1,6 @@
 # Scheduled runs through the runtime (SHIP-346, P6.2)
 
-Status: ready-for-agent
+Status: resolved
 Source: Linear SHIP-346, milestone "Phase 6: Scheduling and interfaces"
 Branch: `contactsagarbera/ship-346-p62-scheduled-runs-through-the`
 Depends on: SHIP-345 (Schedule, `Job`, `JobStore`, `tick`), spec in `.scratch/cron-semantics-and-job-store/spec.md`. It is not implemented yet on this branch; it must land first, or be built first in this branch. This ticket adds `kind` to `Job` (SHIP-345 listed it as out of scope).
