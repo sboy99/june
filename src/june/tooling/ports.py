@@ -39,8 +39,29 @@ class Tool(Protocol):
     async def run(self, arguments: Mapping[str, Any]) -> str: ...
 
 
+@dataclass(frozen=True)
+class SandboxResult:
+    """What one sandboxed command produced: exit code and merged stdout and stderr text."""
+
+    exit_code: int
+    output: str
+    truncated: bool = False
+    timed_out: bool = False
+
+
 class Sandbox(Protocol):
-    """Port: Sandbox. Stub until the first adapter lands."""
+    """Port: runs one shell command with the Workspace as working directory.
+
+    Contract every implementation must meet:
+
+    - `run` returns a `SandboxResult`; a non-zero exit code is a result, not an error.
+    - Limits (timeout, output cap) are set at construction; a timeout kills the command and
+      everything it started, and sets `timed_out`; output past the cap is dropped and sets
+      `truncated`.
+    - A command that cannot be started raises `ToolError`; the text never contains command output.
+    """
+
+    async def run(self, command: str) -> SandboxResult: ...
 
 
 class McpTransport(Protocol):
