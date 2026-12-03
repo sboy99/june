@@ -7,7 +7,8 @@ from june.scheduling.job import (
     ClaimedJob,
     Job,
 )
-from june.scheduling.ports import JobStore
+from june.scheduling.ports import JobStore, RunStore
+from june.scheduling.run import RUN_RETENTION, JobRun
 from june.scheduling.schedule import InvalidSchedule, Schedule
 from june.scheduling.tick import tick
 
@@ -15,10 +16,13 @@ __all__ = [
     "MAX_JOBS_PER_USER",
     "MAX_NAME_LENGTH",
     "MAX_PROMPT_LENGTH",
+    "RUN_RETENTION",
     "ClaimedJob",
     "InvalidSchedule",
     "Job",
+    "JobRun",
     "JobStore",
+    "RunStore",
     "Schedule",
     "tick",
 ]
