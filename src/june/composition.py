@@ -1,10 +1,11 @@
 """Composition root: the only place where the application is wired together."""
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+import asyncio
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from june.config import Settings
+from june.config import McpServerConfig, Settings
 from june.conversation import SessionStore
 from june.conversation.adapters.sqlite import SqliteSessionStore
 from june.llm import ChatModel
@@ -27,6 +28,7 @@ from june.memory.adapters.file_skill_store import FileSkillStore
 from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
+from june.observability import get_logger
 from june.runtime import (
     AgentLoop,
     ChatService,
@@ -45,15 +47,18 @@ from june.safety import (
     injection_classifier,
     memory_write_classifier,
 )
-from june.shared import ConfigError, PersonaNotFound, SystemClock, UuidGenerator
+from june.shared import AgentError, ConfigError, PersonaNotFound, SystemClock, UuidGenerator
 from june.tool_runner import RegistryToolRunner
-from june.tooling import Sandbox, Tool, ToolRegistry
+from june.tooling import McpTransport, Sandbox, Tool, ToolRegistry
 from june.tooling.adapters.docker_sandbox import DockerSandbox
 from june.tooling.adapters.files import ReadFileTool, WriteFileTool
 from june.tooling.adapters.local_sandbox import LocalSandbox
+from june.tooling.adapters.mcp_stdio import STARTUP_TIMEOUT_SECONDS, connect_stdio
+from june.tooling.adapters.mcp_tool import build_mcp_tools
 from june.tooling.adapters.run_command import RunCommandTool
 from june.tooling.adapters.web_fetch import WebFetchTool
 
+_log = get_logger(__name__)
 MEMORY_DB_FILE = "memory.db"
 SKILLS_DIR = "skills"
 SESSIONS_DB_FILE = "sessions.db"
@@ -83,6 +88,8 @@ class App:
     tool_gate: ToolGate
     tool_registry: ToolRegistry
     tool_runner: ToolRunner
+    protected: ProtectedPaths
+    mcp_transports: tuple[McpTransport, ...] = ()
 
 
 def load_persona(settings: Settings) -> str:
@@ -196,13 +203,7 @@ def build_app(settings: Settings) -> App:
     sandbox = build_sandbox(settings, settings.workspace_dir)
     run_command = RunCommandTool(sandbox)
     tool_registry = ToolRegistry([*file_tools, WebFetchTool(), run_command])
-    tool_gate = ToolGate(
-        tool_registry.risks,
-        protected=protected,
-        write_tools=WRITE_TOOLS,
-        skill_tools=SKILL_TOOLS,
-    )
-    tool_runner = GatedToolRunner(RegistryToolRunner(tool_registry), tool_gate)
+    tool_gate, tool_runner = wire_tool_runner(tool_registry, protected)
     return App(
         settings=settings,
         soul=soul,
@@ -222,4 +223,96 @@ def build_app(settings: Settings) -> App:
         tool_gate=tool_gate,
         tool_registry=tool_registry,
         tool_runner=tool_runner,
+        protected=protected,
     )
+
+
+def wire_tool_runner(
+    registry: ToolRegistry, protected: ProtectedPaths
+) -> tuple[ToolGate, ToolRunner]:
+    """The Tool gate rating the registry's tools, and the gated runner over the registry."""
+    gate = ToolGate(
+        registry.risks,
+        protected=protected,
+        write_tools=WRITE_TOOLS,
+        skill_tools=SKILL_TOOLS,
+    )
+    return gate, GatedToolRunner(RegistryToolRunner(registry), gate)
+
+
+McpConnector = Callable[[McpServerConfig, Path], Awaitable[McpTransport]]
+
+
+async def connect_mcp_server(config: McpServerConfig, workspace: Path) -> McpTransport:
+    """Start one configured server over stdio and complete the handshake."""
+    return await connect_stdio(
+        name=config.name,
+        command=config.command,
+        args=config.args,
+        env=config.env,
+        workspace=workspace,
+    )
+
+
+async def _start_server(
+    config: McpServerConfig, workspace: Path, connector: McpConnector
+) -> tuple[McpTransport, list[Tool]] | None:
+    """Connect and list one server's tools; a failure is logged and the server skipped."""
+    try:
+        transport = await connector(config, workspace)
+    except AgentError as exc:
+        _log.warning("mcp server %s skipped: %s", config.name, exc)
+        return None
+    try:
+        async with asyncio.timeout(STARTUP_TIMEOUT_SECONDS):
+            tools = await build_mcp_tools(transport)
+    except (AgentError, TimeoutError) as exc:
+        _log.warning("mcp server %s skipped: listing tools failed (%s)", config.name, exc)
+        await transport.close()
+        return None
+    except BaseException:
+        await transport.close()
+        raise
+    return transport, list(tools)
+
+
+async def start_mcp_servers(app: App, connector: McpConnector = connect_mcp_server) -> App:
+    """Connect the configured MCP servers and return the app with their tools registered.
+
+    Called by the interface entry point before the first turn; `build_app` starts nothing. A server
+    that fails to start or list its tools is logged and skipped. A tool name collision raises
+    `ConfigError` after closing every server.
+    """
+    workspace = app.settings.workspace_dir
+    started = [
+        s
+        for config in app.settings.mcp_servers
+        if (s := await _start_server(config, workspace, connector)) is not None
+    ]
+    if not started:
+        return app
+    transports = tuple(transport for transport, _ in started)
+    try:
+        registry = app.tool_registry.with_tools(tool for _, tools in started for tool in tools)
+    except ValueError as exc:
+        await asyncio.gather(*(t.close() for t in transports))
+        raise ConfigError(f"invalid configuration: {exc}") from exc
+    gate, runner = wire_tool_runner(registry, app.protected)
+    return replace(
+        app,
+        tool_registry=registry,
+        tool_gate=gate,
+        tool_runner=runner,
+        mcp_transports=(*app.mcp_transports, *transports),
+    )
+
+
+async def stop_mcp_servers(app: App) -> None:
+    """Close every MCP server transport the app started."""
+    transports = app.mcp_transports
+    outcomes = await asyncio.gather(*(t.close() for t in transports), return_exceptions=True)
+    for transport, outcome in zip(transports, outcomes, strict=True):
+        if isinstance(outcome, BaseException):
+            _log.warning(
+                "mcp server %s: close failed (%s)", transport.server_name, type(outcome).__name__
+            )

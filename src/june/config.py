@@ -3,10 +3,30 @@
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import Field, SecretStr, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings.exceptions import SettingsError
 
 from june.shared import ConfigError
+
+MCP_SERVER_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9-]{0,31}$"
+
+
+class McpServerConfig(BaseModel):
+    """One MCP server the operator chose: how to start it and the variables it may see."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str = Field(pattern=MCP_SERVER_NAME_PATTERN)
+    command: str
+    args: tuple[str, ...] = ()
+    env: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _require_command(self) -> Self:
+        if not self.command.strip():
+            raise ValueError("mcp server command is blank")
+        return self
 
 
 class Settings(BaseSettings):
@@ -34,6 +54,7 @@ class Settings(BaseSettings):
     sandbox_backend: Literal["local", "docker"] = "docker"
     sandbox_image: str = Field(default="python:3.12-slim", pattern=r"^[A-Za-z0-9][^\s]*$")
     sandbox_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
+    mcp_servers: tuple[McpServerConfig, ...] = ()
 
     @property
     def effective_embedder_api_key(self) -> SecretStr | None:
@@ -44,6 +65,13 @@ class Settings(BaseSettings):
     def effective_embedder_base_url(self) -> str | None:
         """The embedder base URL, falling back to the LLM base URL."""
         return self.embedder_base_url or self.llm_base_url
+
+    @model_validator(mode="after")
+    def _require_unique_mcp_server_names(self) -> Self:
+        names = [server.name for server in self.mcp_servers]
+        if len(set(names)) != len(names):
+            raise ValueError("JUNE_MCP_SERVERS has duplicate server names")
+        return self
 
     @model_validator(mode="after")
     def _require_credentials_for_real_embedder(self) -> Self:
@@ -71,6 +99,8 @@ def load_settings() -> Settings:
     """Load settings, reporting invalid values as a `ConfigError`."""
     try:
         return Settings()
+    except SettingsError as exc:
+        raise ConfigError("invalid configuration: a JUNE_ setting is not valid JSON") from exc
     except ValidationError as exc:
         problems = "; ".join(_describe_problem(err["loc"], err["msg"]) for err in exc.errors())
         raise ConfigError(f"invalid configuration: {problems}") from exc

@@ -1,6 +1,6 @@
 """Ports (interfaces) of the tooling module."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Literal, Protocol
@@ -68,8 +68,49 @@ class Sandbox(Protocol):
     async def run(self, command: str) -> SandboxResult: ...
 
 
+@dataclass(frozen=True)
+class McpToolDescriptor:
+    """One tool an MCP server advertises: its own name, description and argument schema."""
+
+    name: str
+    description: str
+    input_schema: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "input_schema", MappingProxyType(dict(self.input_schema)))
+
+
+@dataclass(frozen=True)
+class McpCallResult:
+    """What one MCP tool call returned: joined text, the server's error flag, a truncation flag."""
+
+    text: str
+    is_error: bool = False
+    truncated: bool = False
+
+
 class McpTransport(Protocol):
-    """Port: McpTransport. Stub until the first adapter lands."""
+    """Port: a connection to one MCP server.
+
+    Contract every implementation must meet:
+
+    - `server_name` names the server (the operator's configured name).
+    - `list_tools` returns the server's tools; `call_tool` calls one by its own name and returns
+      text only (non-text content is replaced by a short note).
+    - Limits (call timeout, output cap) are set at construction; output past the cap is dropped
+      and sets `truncated`.
+    - Any failure (crash, closed pipe, timeout, invalid or oversized message, protocol error)
+      raises `ToolError` with a safe reason; the text never contains server output or stderr.
+    - After `close` or a dead server, calls raise `ToolError`; there is no automatic restart.
+    """
+
+    server_name: str
+
+    async def list_tools(self) -> Sequence[McpToolDescriptor]: ...
+
+    async def call_tool(self, name: str, arguments: Mapping[str, Any]) -> McpCallResult: ...
+
+    async def close(self) -> None: ...
 
 
 class SubAgentRunner(Protocol):

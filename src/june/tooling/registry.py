@@ -26,6 +26,10 @@ class ToolRegistry:
             by_name[name] = tool
         self._tools: Mapping[str, Tool] = MappingProxyType(by_name)
 
+    def with_tools(self, tools: Iterable[Tool]) -> "ToolRegistry":
+        """A new registry holding these tools and `tools`; a duplicate name raises `ValueError`."""
+        return ToolRegistry([*self._tools.values(), *tools])
+
     @property
     def definitions(self) -> Sequence[ToolDefinition]:
         return tuple(tool.definition for tool in self._tools.values())
