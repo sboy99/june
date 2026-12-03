@@ -6,8 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from fake_mcp import FakeMcpTransport, descriptor
 
+from fake_mcp import FakeMcpTransport, descriptor
 from june.composition import build_app, start_mcp_servers, stop_mcp_servers
 from june.config import McpServerConfig, Settings
 from june.llm import ToolCall

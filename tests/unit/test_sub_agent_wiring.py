@@ -3,8 +3,8 @@
 from collections.abc import Sequence
 
 import pytest
-from fake_mcp import FakeMcpTransport
 
+from fake_mcp import FakeMcpTransport
 from june import composition
 from june.composition import build_app, start_mcp_servers
 from june.config import McpServerConfig, Settings

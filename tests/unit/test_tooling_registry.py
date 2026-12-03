@@ -1,6 +1,6 @@
 import pytest
-from fake_tool import FakeTool
 
+from fake_tool import FakeTool
 from june.shared.errors import SafetyDenied, ToolError
 from june.tooling import Tool, ToolRegistry
 

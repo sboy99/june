@@ -1,5 +1,8 @@
 import httpx
 import pytest
+
+from june.shared.errors import ToolError
+from june.tooling.adapters.web_fetch import WebFetchTool
 from web_fetch_support import (
     OTHER_PUBLIC,
     PUBLIC,
@@ -8,9 +11,6 @@ from web_fetch_support import (
     redirect,
     text_response,
 )
-
-from june.shared.errors import ToolError
-from june.tooling.adapters.web_fetch import WebFetchTool
 
 pytestmark = pytest.mark.unit
 

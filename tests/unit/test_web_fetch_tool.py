@@ -1,14 +1,14 @@
 import httpx
 import pytest
+
+from june.shared.errors import ToolError
+from june.tooling.adapters.web_fetch import WebFetchTool, default_client
 from web_fetch_support import (
     PUBLIC,
     fetch,
     make_tool,
     text_response,
 )
-
-from june.shared.errors import ToolError
-from june.tooling.adapters.web_fetch import WebFetchTool, default_client
 
 pytestmark = pytest.mark.unit
 
