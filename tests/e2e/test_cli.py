@@ -68,3 +68,27 @@ def test_default_persona_path_is_resolved_relative_to_working_directory(run_june
 
     assert result.returncode == 0
     assert "persona: 5 chars" in result.stdout
+
+
+def test_a_broken_mcp_server_does_not_stop_boot(run_june, tmp_path: Path):
+    persona = tmp_path / "SOUL.md"
+    persona.write_text("hello", encoding="utf-8")
+
+    result = run_june(
+        JUNE_PERSONA_PATH=str(persona),
+        JUNE_MCP_SERVERS='[{"name": "gone", "command": "/nonexistent/server"}]',
+    )
+
+    assert result.returncode == 0
+    assert result.stdout.strip() == "june 0.1.0 ready (persona: 5 chars)"
+    assert "gone" in result.stderr
+
+
+def test_invalid_mcp_servers_fail_fast_with_one_line_error(run_june, tmp_path: Path):
+    persona = tmp_path / "SOUL.md"
+    persona.write_text("hello", encoding="utf-8")
+
+    result = run_june(JUNE_PERSONA_PATH=str(persona), JUNE_MCP_SERVERS="not json")
+
+    assert result.returncode != 0
+    assert len(result.stderr.strip().splitlines()) == 1
