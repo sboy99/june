@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from june.observability import get_logger
-from june.scheduling.job import MAX_JOBS_PER_USER, Job
+from june.scheduling.job import MAX_JOBS_PER_USER, Job, JobKind
 from june.scheduling.schedule import Schedule
 from june.shared import (
     AdapterError,
@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     enabled INTEGER NOT NULL,
     next_run_at TEXT NOT NULL,
     last_run_at TEXT,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'prompt'
 );
 CREATE INDEX IF NOT EXISTS jobs_user ON jobs (user_id, created_at, id);
 CREATE INDEX IF NOT EXISTS jobs_due ON jobs (enabled, next_run_at);
@@ -66,6 +67,7 @@ def _load(row: sqlite3.Row) -> Job:
                 None if row["last_run_at"] is None else datetime.fromisoformat(row["last_run_at"])
             ),
             created_at=datetime.fromisoformat(row["created_at"]),
+            kind=JobKind(row["kind"]),
         )
     except (ValueError, TypeError, DomainError) as exc:
         raise PermanentAdapterError("stored job is corrupt", cause=exc) from exc
@@ -99,8 +101,18 @@ class SqliteJobStore:
             )
             self._conn.row_factory = sqlite3.Row
             self._conn.executescript(_SCHEMA)
+            self._add_missing_columns()
         except sqlite3.Error as exc:
             raise _translate(exc) from exc
+
+    def _add_missing_columns(self) -> None:
+        """Bring a `jobs` table created before the `kind` column up to date."""
+        columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(jobs)")}
+        if "kind" not in columns:
+            with self._conn:
+                self._conn.execute(
+                    "ALTER TABLE jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'prompt'"
+                )
 
     def close(self) -> None:
         with self._lock:
@@ -109,7 +121,8 @@ class SqliteJobStore:
     async def add(self, job: Job) -> None:
         def write(conn: sqlite3.Connection) -> None:
             inserted = conn.execute(
-                "INSERT INTO jobs SELECT ?,?,?,?,?,?,?,?,? "
+                "INSERT INTO jobs (id, user_id, name, prompt, schedule, enabled, "
+                "next_run_at, last_run_at, created_at, kind) SELECT ?,?,?,?,?,?,?,?,?,? "
                 "WHERE (SELECT COUNT(*) FROM jobs WHERE user_id = ?) < ?",
                 (
                     job.id,
@@ -121,6 +134,7 @@ class SqliteJobStore:
                     _stamp(job.next_run_at),
                     None if job.last_run_at is None else _stamp(job.last_run_at),
                     _stamp(job.created_at),
+                    job.kind.value,
                     job.user_id,
                     MAX_JOBS_PER_USER,
                 ),
