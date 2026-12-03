@@ -31,11 +31,14 @@ from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.observability import get_logger
 from june.runtime import (
     AgentLoop,
+    AllowlistToolRunner,
+    Budget,
     ChatService,
     Compactor,
     ContextBuilder,
     GatedToolRunner,
     SessionCloser,
+    SubAgentLoopRunner,
     ToolRunner,
 )
 from june.safety import (
@@ -57,6 +60,7 @@ from june.tooling.adapters.mcp_stdio import STARTUP_TIMEOUT_SECONDS, connect_std
 from june.tooling.adapters.mcp_tool import build_mcp_tools
 from june.tooling.adapters.run_command import RunCommandTool
 from june.tooling.adapters.web_fetch import WebFetchTool
+from june.tooling.delegate import DelegateTool
 
 _log = get_logger(__name__)
 MEMORY_DB_FILE = "memory.db"
@@ -89,6 +93,7 @@ class App:
     tool_registry: ToolRegistry
     tool_runner: ToolRunner
     protected: ProtectedPaths
+    base_tool_registry: ToolRegistry
     mcp_transports: tuple[McpTransport, ...] = ()
 
 
@@ -181,11 +186,19 @@ def build_app(settings: Settings) -> App:
     skill_store = GuardedSkillStore(FileSkillStore(settings.data_dir / SKILLS_DIR), memory_gate)
     session_store = SqliteSessionStore(settings.data_dir / SESSIONS_DB_FILE)
     context_builder = ContextBuilder(soul)
-    agent_loop = AgentLoop(chat_model, compactor=Compactor())
     closer = SessionCloser(
         RememberConversation(summarizer, remember_episode),
         Consolidate(index, summarizer, remember_fact),
     )
+    file_tools = build_file_tools(settings.workspace_dir, base_dir, protected_roots)
+    sandbox = build_sandbox(settings, settings.workspace_dir)
+    base_registry = ToolRegistry([*file_tools, WebFetchTool(), RunCommandTool(sandbox)])
+    tool_registry, tool_gate, tool_runner = wire_tools(
+        base_registry, settings=settings, chat_model=chat_model, protected=protected
+    )
+    if not settings.mcp_servers:
+        warn_unregistered_sub_agent_tools(settings, tool_registry)
+    agent_loop = build_agent_loop(chat_model, tool_runner)
     chat_service = ChatService(
         sessions=session_store,
         context_builder=context_builder,
@@ -199,11 +212,6 @@ def build_app(settings: Settings) -> App:
         input_guard=InputGate(injection_classifier()),
         reply_guard=EndLoopGate(),
     )
-    file_tools = build_file_tools(settings.workspace_dir, base_dir, protected_roots)
-    sandbox = build_sandbox(settings, settings.workspace_dir)
-    run_command = RunCommandTool(sandbox)
-    tool_registry = ToolRegistry([*file_tools, WebFetchTool(), run_command])
-    tool_gate, tool_runner = wire_tool_runner(tool_registry, protected)
     return App(
         settings=settings,
         soul=soul,
@@ -224,6 +232,7 @@ def build_app(settings: Settings) -> App:
         tool_registry=tool_registry,
         tool_runner=tool_runner,
         protected=protected,
+        base_tool_registry=base_registry,
     )
 
 
@@ -238,6 +247,48 @@ def wire_tool_runner(
         skill_tools=SKILL_TOOLS,
     )
     return gate, GatedToolRunner(RegistryToolRunner(registry), gate)
+
+
+def build_agent_loop(chat_model: ChatModel, tools: ToolRunner) -> AgentLoop:
+    """The main agent loop, able to call every registered tool through the gated runner."""
+    return AgentLoop(chat_model, tools, compactor=Compactor())
+
+
+def wire_tools(
+    base_registry: ToolRegistry,
+    *,
+    settings: Settings,
+    chat_model: ChatModel,
+    protected: ProtectedPaths,
+) -> tuple[ToolRegistry, ToolGate, ToolRunner]:
+    """Add `delegate` to `base_registry` and gate the result.
+
+    Sub-agents get the allowlisted tools of a gated runner over `base_registry`, which has no
+    `delegate`, so the depth limit is 1 by construction. Both gates rate tools by the same rules.
+    """
+    _, base_runner = wire_tool_runner(base_registry, protected)
+    helper_tools = AllowlistToolRunner(base_runner, settings.sub_agent_tools)
+    budget = Budget(
+        max_steps=settings.sub_agent_max_steps,
+        max_total_tokens=settings.sub_agent_max_total_tokens,
+        max_seconds=settings.sub_agent_timeout_seconds,
+    )
+    delegate = DelegateTool(
+        SubAgentLoopRunner(chat_model, helper_tools, budget),
+        max_goals=settings.sub_agent_max_goals,
+        timeout_seconds=settings.sub_agent_timeout_seconds,
+    )
+    registry = base_registry.with_tools([delegate])
+    gate, runner = wire_tool_runner(registry, protected)
+    return registry, gate, runner
+
+
+def warn_unregistered_sub_agent_tools(settings: Settings, registry: ToolRegistry) -> None:
+    """Warn about allowlisted Sub-agent tool names no registered tool has; they are ignored."""
+    known = {definition.name for definition in registry.definitions}
+    for name in settings.sub_agent_tools:
+        if name not in known:
+            _log.warning("sub-agent tool %s is not registered; ignoring it", name)
 
 
 McpConnector = Callable[[McpServerConfig, Path], Awaitable[McpTransport]]
@@ -290,19 +341,29 @@ async def start_mcp_servers(app: App, connector: McpConnector = connect_mcp_serv
         if (s := await _start_server(config, workspace, connector)) is not None
     ]
     if not started:
+        warn_unregistered_sub_agent_tools(app.settings, app.tool_registry)
         return app
     transports = tuple(transport for transport, _ in started)
     try:
-        registry = app.tool_registry.with_tools(tool for _, tools in started for tool in tools)
+        base_registry = app.base_tool_registry.with_tools(
+            tool for _, tools in started for tool in tools
+        )
     except ValueError as exc:
         await asyncio.gather(*(t.close() for t in transports))
         raise ConfigError(f"invalid configuration: {exc}") from exc
-    gate, runner = wire_tool_runner(registry, app.protected)
+    registry, gate, runner = wire_tools(
+        base_registry, settings=app.settings, chat_model=app.chat_model, protected=app.protected
+    )
+    warn_unregistered_sub_agent_tools(app.settings, registry)
+    agent_loop = build_agent_loop(app.chat_model, runner)
     return replace(
         app,
         tool_registry=registry,
+        base_tool_registry=base_registry,
         tool_gate=gate,
         tool_runner=runner,
+        agent_loop=agent_loop,
+        chat_service=app.chat_service.with_agent_loop(agent_loop),
         mcp_transports=(*app.mcp_transports, *transports),
     )
 

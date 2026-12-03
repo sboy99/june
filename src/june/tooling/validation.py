@@ -43,6 +43,16 @@ def _in_enum(value: object, allowed: Iterable[object]) -> bool:
     )
 
 
+def _items_match(value: object, items: object) -> bool:
+    """True unless `value` is a list whose `items` rule names a type some element lacks."""
+    if not isinstance(value, (list, tuple)) or not isinstance(items, Mapping):
+        return True
+    expected = items.get("type")
+    if expected is None:
+        return True
+    return all(_matches_any_type(element, expected) for element in value)
+
+
 def validate_arguments(schema: Mapping[str, Any], arguments: Mapping[str, Any]) -> None:
     """Raise `ToolError` naming the first offending field."""
     properties: Mapping[str, Any] = schema.get("properties", {})
@@ -58,5 +68,7 @@ def validate_arguments(schema: Mapping[str, Any], arguments: Mapping[str, Any]) 
         expected = rule.get("type")
         if expected is not None and not _matches_any_type(value, expected):
             raise ToolError(f"invalid arguments: field '{key}' has an invalid type")
+        if not _items_match(value, rule.get("items")):
+            raise ToolError(f"invalid arguments: field '{key}' has an invalid item type")
         if "enum" in rule and not _in_enum(value, rule["enum"]):
             raise ToolError(f"invalid arguments: field '{key}' is not an allowed value")
