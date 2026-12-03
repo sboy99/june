@@ -1,14 +1,12 @@
-"""`JobStore` adapter on SQLite: one connection, a lock, work in a worker thread."""
+"""`JobStore` adapter on SQLite, on a shared `SqliteExecutor`."""
 
-import asyncio
 import sqlite3
-import threading
-from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
 from june.observability import get_logger
-from june.scheduling.adapters.sqlite_common import stamp, translate
+from june.scheduling.adapters.sqlite_common import BUSY_TIMEOUT_SECONDS as BUSY_TIMEOUT_SECONDS
+from june.scheduling.adapters.sqlite_common import SqliteExecutor, stamp
 from june.scheduling.job import MAX_JOBS_PER_USER, Job, JobKind
 from june.scheduling.schedule import Schedule
 from june.shared import (
@@ -34,7 +32,6 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE INDEX IF NOT EXISTS jobs_user ON jobs (user_id, created_at, id);
 CREATE INDEX IF NOT EXISTS jobs_due ON jobs (enabled, next_run_at);
 """
-BUSY_TIMEOUT_SECONDS = 5.0
 
 
 def _load(row: sqlite3.Row) -> Job:
@@ -78,16 +75,9 @@ class SqliteJobStore:
     """Persists Jobs in a SQLite file; claims are a single compare-and-set UPDATE."""
 
     def __init__(self, path: Path | str) -> None:
-        self._lock = threading.Lock()
-        try:
-            self._conn = sqlite3.connect(
-                str(path), timeout=BUSY_TIMEOUT_SECONDS, check_same_thread=False
-            )
-            self._conn.row_factory = sqlite3.Row
-            self._conn.executescript(_SCHEMA)
-            self._add_missing_columns()
-        except sqlite3.Error as exc:
-            raise translate(exc) from exc
+        self._executor = SqliteExecutor(path, _SCHEMA)
+        self._conn = self._executor.connection
+        self._add_missing_columns()
 
     def _add_missing_columns(self) -> None:
         """Bring a `jobs` table created before the `kind` column up to date."""
@@ -99,8 +89,7 @@ class SqliteJobStore:
                 )
 
     def close(self) -> None:
-        with self._lock:
-            self._conn.close()
+        self._executor.close()
 
     async def add(self, job: Job) -> None:
         def write(conn: sqlite3.Connection) -> None:
@@ -126,7 +115,7 @@ class SqliteJobStore:
             if inserted.rowcount == 0:
                 raise DomainError(f"a user may have at most {MAX_JOBS_PER_USER} jobs")
 
-        await self._run(write)
+        await self._executor.run(write)
 
     async def get(self, user_id: str, job_id: str) -> Job | None:
         require_adapter_text(user_id, "user id")
@@ -136,7 +125,7 @@ class SqliteJobStore:
             row = _select_owned(conn, user_id, job_id)
             return None if row is None else _load(row)
 
-        return await self._run(read)
+        return await self._executor.run(read)
 
     async def list_for_user(self, user_id: str) -> list[Job]:
         require_adapter_text(user_id, "user id")
@@ -147,12 +136,12 @@ class SqliteJobStore:
             ).fetchall()
             return [_load(row) for row in rows]
 
-        return await self._run(read)
+        return await self._executor.run(read)
 
     async def remove(self, user_id: str, job_id: str) -> bool:
         require_adapter_text(user_id, "user id")
         require_adapter_text(job_id, "job id")
-        return await self._run(
+        return await self._executor.run(
             lambda conn: (
                 conn.execute(
                     "DELETE FROM jobs WHERE id = ? AND user_id = ?", (job_id, user_id)
@@ -185,7 +174,7 @@ class SqliteJobStore:
                 conn.execute("UPDATE jobs SET enabled = 0 WHERE id = ?", (job_id,))
             return updated
 
-        return await self._run(write)
+        return await self._executor.run(write)
 
     async def list_due(self, now: datetime) -> list[Job]:
         def read(conn: sqlite3.Connection) -> list[Job]:
@@ -196,7 +185,7 @@ class SqliteJobStore:
             ).fetchall()
             return _load_readable(rows)
 
-        return await self._run(read)
+        return await self._executor.run(read)
 
     async def claim(
         self,
@@ -206,7 +195,7 @@ class SqliteJobStore:
         claimed_at: datetime,
     ) -> bool:
         require_adapter_text(job_id, "job id")
-        return await self._run(
+        return await self._executor.run(
             lambda conn: (
                 conn.execute(
                     "UPDATE jobs SET next_run_at = ?, last_run_at = ? "
@@ -221,14 +210,3 @@ class SqliteJobStore:
                 > 0
             )
         )
-
-    async def _run[T](self, work: Callable[[sqlite3.Connection], T]) -> T:
-        return await asyncio.to_thread(self._run_locked, work)
-
-    def _run_locked[T](self, work: Callable[[sqlite3.Connection], T]) -> T:
-        with self._lock:
-            try:
-                with self._conn:
-                    return work(self._conn)
-            except sqlite3.Error as exc:
-                raise translate(exc) from exc
