@@ -20,6 +20,15 @@ DEFAULT_SUB_AGENT_MAX_TOTAL_TOKENS = 20_000
 MAX_SUB_AGENT_TOTAL_TOKENS = 1_000_000
 DEFAULT_SUB_AGENT_TIMEOUT_SECONDS = 60.0
 MAX_SUB_AGENT_TIMEOUT_SECONDS = 600
+DEFAULT_SCHEDULER_MAX_CONCURRENT = 3
+MAX_SCHEDULER_MAX_CONCURRENT = 32
+DEFAULT_SCHEDULER_POLL_SECONDS = 30.0
+DEFAULT_SCHEDULER_SHUTDOWN_GRACE_SECONDS = 30.0
+MAX_SCHEDULER_SECONDS = 3600
+DEFAULT_SCHEDULED_MAX_STEPS = 10
+DEFAULT_SCHEDULED_MAX_TOTAL_TOKENS = 50_000
+DEFAULT_SCHEDULED_TIMEOUT_SECONDS = 120.0
+MAX_SCHEDULED_TIMEOUT_SECONDS = 3600
 MCP_SERVER_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9-]{0,31}$"
 
 
@@ -79,6 +88,33 @@ class Settings(BaseSettings):
     sub_agent_timeout_seconds: float = Field(
         default=DEFAULT_SUB_AGENT_TIMEOUT_SECONDS, gt=0, le=MAX_SUB_AGENT_TIMEOUT_SECONDS
     )
+    scheduler_max_concurrent: int = Field(
+        default=DEFAULT_SCHEDULER_MAX_CONCURRENT, ge=1, le=MAX_SCHEDULER_MAX_CONCURRENT
+    )
+    scheduler_poll_seconds: float = Field(
+        default=DEFAULT_SCHEDULER_POLL_SECONDS, gt=0, le=MAX_SCHEDULER_SECONDS
+    )
+    scheduler_shutdown_grace_seconds: float = Field(
+        default=DEFAULT_SCHEDULER_SHUTDOWN_GRACE_SECONDS, ge=0, le=MAX_SCHEDULER_SECONDS
+    )
+    scheduled_max_steps: int = Field(
+        default=DEFAULT_SCHEDULED_MAX_STEPS, ge=1, le=MAX_SUB_AGENT_STEPS
+    )
+    scheduled_max_total_tokens: int = Field(
+        default=DEFAULT_SCHEDULED_MAX_TOTAL_TOKENS, ge=1, le=MAX_SUB_AGENT_TOTAL_TOKENS
+    )
+    scheduled_timeout_seconds: float = Field(
+        default=DEFAULT_SCHEDULED_TIMEOUT_SECONDS, gt=0, le=MAX_SCHEDULED_TIMEOUT_SECONDS
+    )
+
+    @property
+    def scheduled_budget(self) -> Budget:
+        """The Budget each Scheduled run's Loop runs under."""
+        return Budget(
+            max_steps=self.scheduled_max_steps,
+            max_total_tokens=self.scheduled_max_total_tokens,
+            max_seconds=self.scheduled_timeout_seconds,
+        )
 
     @property
     def sub_agent_budget(self) -> Budget:

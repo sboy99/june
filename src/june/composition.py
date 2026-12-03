@@ -32,6 +32,7 @@ from june.observability import get_logger
 from june.runtime import (
     AgentLoop,
     AllowlistToolRunner,
+    Budget,
     ChatService,
     Compactor,
     ContextBuilder,
@@ -49,8 +50,9 @@ from june.safety import (
     injection_classifier,
     memory_write_classifier,
 )
-from june.scheduling import JobStore
+from june.scheduling import JobRunner, JobStore, RunStore
 from june.scheduling.adapters.sqlite import SqliteJobStore
+from june.scheduling.adapters.sqlite_runs import SqliteRunStore
 from june.shared import (
     AgentError,
     Clock,
@@ -76,6 +78,7 @@ MEMORY_DB_FILE = "memory.db"
 SKILLS_DIR = "skills"
 SESSIONS_DB_FILE = "sessions.db"
 JOBS_DB_FILE = "jobs.db"
+RUN_TIMEOUT_MARGIN_SECONDS = 5.0
 WRITE_TOOLS = frozenset({"write_file", "manage_skill"})
 SKILL_TOOLS = frozenset({"manage_skill"})
 
@@ -96,6 +99,8 @@ class App:
     forget: Forget
     session_store: SessionStore
     job_store: JobStore
+    run_store: RunStore
+    job_runner: JobRunner
     context_builder: ContextBuilder
     agent_loop: AgentLoop
     session_closer: SessionCloser
@@ -203,6 +208,7 @@ class MemoryParts:
     remember_episode: RememberEpisode
     recall: Recall
     closer: SessionCloser
+    consolidate: Consolidate
 
 
 def _build_memory(
@@ -212,10 +218,8 @@ def _build_memory(
     remember_fact = RememberFact(index, embedder, clock, ids, guard=guard)
     remember_episode = RememberEpisode(index, embedder, clock, ids, guard=guard)
     summarizer = ExtractiveSummarizer()
-    closer = SessionCloser(
-        RememberConversation(summarizer, remember_episode),
-        Consolidate(index, summarizer, remember_fact),
-    )
+    consolidate = Consolidate(index, summarizer, remember_fact)
+    closer = SessionCloser(RememberConversation(summarizer, remember_episode), consolidate)
     return MemoryParts(
         index=index,
         skill_store=GuardedSkillStore(FileSkillStore(settings.data_dir / SKILLS_DIR), guard),
@@ -224,6 +228,7 @@ def _build_memory(
         remember_episode=remember_episode,
         recall=Recall(index, embedder, clock),
         closer=closer,
+        consolidate=consolidate,
     )
 
 
@@ -258,6 +263,37 @@ def build_base_registry(
     return ToolRegistry([*file_tools, WebFetchTool(), RunCommandTool(sandbox)])
 
 
+def build_job_runner(
+    *,
+    chat_service: ChatService,
+    chat_model: ChatModel,
+    tools: ToolRunner,
+    memory: MemoryParts,
+    job_store: JobStore,
+    run_store: RunStore,
+    settings: Settings,
+    clock: Clock,
+    ids: IdGenerator,
+) -> JobRunner:
+    """The Job runner, chatting through the Chat service with a loop under the scheduled Budget."""
+    budget = settings.scheduled_budget
+    scheduled_loop = build_agent_loop(chat_model, tools, budget)
+    max_seconds = budget.max_seconds or settings.scheduled_timeout_seconds
+    return JobRunner(
+        chat=chat_service.with_agent_loop(scheduled_loop),
+        consolidation=memory.consolidate,
+        sessions=memory.session_store,
+        jobs=job_store,
+        runs=run_store,
+        clock=clock,
+        ids=ids,
+        max_concurrent=settings.scheduler_max_concurrent,
+        poll_seconds=settings.scheduler_poll_seconds,
+        shutdown_grace_seconds=settings.scheduler_shutdown_grace_seconds,
+        run_timeout_seconds=max_seconds + RUN_TIMEOUT_MARGIN_SECONDS,
+    )
+
+
 def build_app(settings: Settings) -> App:
     """Build the application from explicit settings; each part is built once and shared."""
     soul = load_persona(settings)
@@ -279,6 +315,20 @@ def build_app(settings: Settings) -> App:
         protected=protected,
         mcp_pending=bool(settings.mcp_servers),
     )
+    job_store = SqliteJobStore(settings.data_dir / JOBS_DB_FILE)
+    run_store = SqliteRunStore(settings.data_dir / JOBS_DB_FILE)
+    chat_service = _build_chat_service(memory, context_builder, tooling.agent_loop, clock, ids)
+    job_runner = build_job_runner(
+        chat_service=chat_service,
+        chat_model=chat_model,
+        tools=tooling.runner,
+        memory=memory,
+        job_store=job_store,
+        run_store=run_store,
+        settings=settings,
+        clock=clock,
+        ids=ids,
+    )
     return App(
         settings=settings,
         soul=soul,
@@ -291,11 +341,13 @@ def build_app(settings: Settings) -> App:
         recall=memory.recall,
         forget=Forget(memory.index),
         session_store=memory.session_store,
-        job_store=SqliteJobStore(settings.data_dir / JOBS_DB_FILE),
+        job_store=job_store,
+        run_store=run_store,
+        job_runner=job_runner,
         context_builder=context_builder,
         agent_loop=tooling.agent_loop,
         session_closer=memory.closer,
-        chat_service=_build_chat_service(memory, context_builder, tooling.agent_loop, clock, ids),
+        chat_service=chat_service,
         tool_gate=tooling.gate,
         tool_registry=tooling.registry,
         tool_runner=tooling.runner,
@@ -315,9 +367,11 @@ def gate_registry(registry: ToolRegistry, protected: ProtectedPaths) -> tuple[To
     return gate, GatedToolRunner(RegistryToolRunner(registry), gate)
 
 
-def build_agent_loop(chat_model: ChatModel, tools: ToolRunner) -> AgentLoop:
-    """The main agent loop, able to call every registered tool through the gated runner."""
-    return AgentLoop(chat_model, tools, compactor=Compactor())
+def build_agent_loop(
+    chat_model: ChatModel, tools: ToolRunner, budget: Budget | None = None
+) -> AgentLoop:
+    """An agent loop able to call every registered tool through the gated runner."""
+    return AgentLoop(chat_model, tools, budget=budget, compactor=Compactor())
 
 
 def with_delegate(
@@ -450,6 +504,11 @@ async def start_mcp_servers(app: App, connector: McpConnector = connect_mcp_serv
         tool_runner=tooling.runner,
         agent_loop=tooling.agent_loop,
         chat_service=app.chat_service.with_agent_loop(tooling.agent_loop),
+        job_runner=app.job_runner.with_chat(
+            app.chat_service.with_agent_loop(
+                build_agent_loop(app.chat_model, tooling.runner, app.settings.scheduled_budget)
+            )
+        ),
         mcp_transports=(*app.mcp_transports, *transports),
     )
 

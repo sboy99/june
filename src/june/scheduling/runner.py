@@ -105,10 +105,27 @@ class JobRunner:
         self._runs = runs
         self._clock = clock
         self._ids = ids
+        self._max_concurrent = max_concurrent
         self._slots = asyncio.Semaphore(max_concurrent)
         self._poll_seconds = poll_seconds
         self._grace = shutdown_grace_seconds
         self._timeout = run_timeout_seconds
+
+    def with_chat(self, chat: ChatPort) -> "JobRunner":
+        """A runner with the same settings and stores but another chat port."""
+        return JobRunner(
+            chat=chat,
+            consolidation=self._consolidation,
+            sessions=self._sessions,
+            jobs=self._jobs,
+            runs=self._runs,
+            clock=self._clock,
+            ids=self._ids,
+            max_concurrent=self._max_concurrent,
+            poll_seconds=self._poll_seconds,
+            shutdown_grace_seconds=self._grace,
+            run_timeout_seconds=self._timeout,
+        )
 
     async def recover(self) -> int:
         """Mark runs left `running` by a crash as `interrupted`; return how many."""
