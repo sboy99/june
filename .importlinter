@@ -14,6 +14,7 @@ layers =
 ignore_imports =
     june.composition -> june.scheduling
     june.composition -> june.scheduling.adapters.sqlite
+    june.interfaces.cli_jobs -> june.scheduling
 
 [importlinter:contract:2]
 name = Inside memory
