@@ -6,6 +6,7 @@ from june.scheduling.job import (
     MAX_PROMPT_LENGTH,
     ClaimedJob,
     Job,
+    JobKind,
 )
 from june.scheduling.ports import JobStore, RunStore
 from june.scheduling.run import RUN_RETENTION, JobRun
@@ -20,6 +21,7 @@ __all__ = [
     "ClaimedJob",
     "InvalidSchedule",
     "Job",
+    "JobKind",
     "JobRun",
     "JobStore",
     "RunStore",

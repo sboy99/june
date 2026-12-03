@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from june.scheduling import MAX_JOBS_PER_USER, Job, JobStore, Schedule
+from june.scheduling import MAX_JOBS_PER_USER, Job, JobKind, JobStore, Schedule
 from june.scheduling.adapters.in_memory import InMemoryJobStore
 from june.scheduling.adapters.sqlite import SqliteJobStore
 from june.shared import DomainError, PermanentAdapterError, TransientAdapterError
@@ -249,3 +249,54 @@ async def test_sqlite_sets_an_explicit_busy_timeout(tmp_path):
 
     timeout_ms = sqlite_store._conn.execute("PRAGMA busy_timeout").fetchone()[0]
     assert timeout_ms == int(BUSY_TIMEOUT_SECONDS * 1000)
+
+
+async def test_a_consolidate_job_round_trips_its_kind(store):
+    original = job(kind=JobKind.CONSOLIDATE, prompt="")
+    await store.add(original)
+
+    assert await store.get("u1", "j1") == original
+
+
+async def test_sqlite_stores_the_kind_in_a_kind_column(tmp_path):
+    path = tmp_path / "jobs.db"
+    sqlite_store = SqliteJobStore(path)
+    await sqlite_store.add(job("j1", kind=JobKind.CONSOLIDATE, prompt=""))
+    await sqlite_store.add(job("j2"))
+
+    conn = sqlite3.connect(path)
+    kinds = dict(conn.execute("SELECT id, kind FROM jobs").fetchall())
+    conn.close()
+    assert kinds == {"j1": "consolidate", "j2": "prompt"}
+
+
+async def test_sqlite_adds_the_kind_column_to_a_database_that_lacks_it(tmp_path):
+    path = tmp_path / "jobs.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE jobs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, "
+        "prompt TEXT NOT NULL, schedule TEXT NOT NULL, enabled INTEGER NOT NULL, "
+        "next_run_at TEXT NOT NULL, last_run_at TEXT, created_at TEXT NOT NULL)"
+    )
+    conn.execute(
+        "INSERT INTO jobs VALUES ('old','u1','n','do it','*/10 * * * *',1,"
+        "'2026-01-01T00:10:00.000000+00:00',NULL,'2026-01-01T00:00:00.000000+00:00')"
+    )
+    conn.commit()
+    conn.close()
+
+    sqlite_store = SqliteJobStore(path)
+
+    loaded = await sqlite_store.get("u1", "old")
+    assert loaded is not None
+    assert loaded.kind is JobKind.PROMPT
+
+
+async def test_sqlite_corrupt_kind_is_reported_as_a_corrupt_job(tmp_path):
+    path = tmp_path / "jobs.db"
+    sqlite_store = SqliteJobStore(path)
+    await sqlite_store.add(job())
+    _corrupt(path, "kind", "nonsense")
+
+    with pytest.raises(PermanentAdapterError, match="stored job is corrupt"):
+        await sqlite_store.get("u1", "j1")
