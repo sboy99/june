@@ -9,6 +9,8 @@ from pydantic_settings.exceptions import SettingsError
 
 from june.shared import ConfigError
 
+DEFAULT_SUB_AGENT_TOOLS = ("read_file", "web_fetch")
+DELEGATE_TOOL_NAME = "delegate"
 MCP_SERVER_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9-]{0,31}$"
 
 
@@ -55,6 +57,11 @@ class Settings(BaseSettings):
     sandbox_image: str = Field(default="python:3.12-slim", pattern=r"^[A-Za-z0-9][^\s]*$")
     sandbox_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
     mcp_servers: tuple[McpServerConfig, ...] = ()
+    sub_agent_tools: tuple[str, ...] = DEFAULT_SUB_AGENT_TOOLS
+    sub_agent_max_goals: int = Field(default=4, ge=1, le=16)
+    sub_agent_max_steps: int = Field(default=5, ge=1, le=20)
+    sub_agent_max_total_tokens: int = Field(default=20_000, ge=1, le=1_000_000)
+    sub_agent_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
 
     @property
     def effective_embedder_api_key(self) -> SecretStr | None:
@@ -65,6 +72,14 @@ class Settings(BaseSettings):
     def effective_embedder_base_url(self) -> str | None:
         """The embedder base URL, falling back to the LLM base URL."""
         return self.embedder_base_url or self.llm_base_url
+
+    @model_validator(mode="after")
+    def _require_valid_sub_agent_tools(self) -> Self:
+        if any(not name.strip() for name in self.sub_agent_tools):
+            raise ValueError("JUNE_SUB_AGENT_TOOLS has a blank tool name")
+        if DELEGATE_TOOL_NAME in self.sub_agent_tools:
+            raise ValueError("JUNE_SUB_AGENT_TOOLS must not list delegate (depth limit is 1)")
+        return self
 
     @model_validator(mode="after")
     def _require_unique_mcp_server_names(self) -> Self:
