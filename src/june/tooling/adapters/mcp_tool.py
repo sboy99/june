@@ -17,7 +17,7 @@ MAX_TOOL_NAME_CHARS = 64
 MAX_DESCRIPTION_CHARS = 500
 ERROR_NOTE = "[the tool reported an error]"
 TRUNCATED_NOTE = "[output truncated]"
-_NAME_PREFIX = "mcp__"
+MCP_TOOL_PREFIX = "mcp__"
 _UNSAFE_NAME_CHARS = re.compile(r"[^A-Za-z0-9_-]")
 _WHITESPACE = re.compile(r"\s+")
 _SCHEMA_KEYS = frozenset(
@@ -35,7 +35,7 @@ def _sanitize(text: str) -> str:
 
 def namespaced_name(server: str, tool: str) -> str:
     """`mcp__<server>__<tool>`, sanitized and cut to the model's tool-name limit."""
-    prefix = f"{_NAME_PREFIX}{server}__"
+    prefix = f"{MCP_TOOL_PREFIX}{server}__"
     return prefix + _sanitize(tool)[: MAX_TOOL_NAME_CHARS - len(prefix)]
 
 

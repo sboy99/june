@@ -4,10 +4,11 @@ import asyncio
 
 import pytest
 
+from june.config import DEFAULT_SUB_AGENT_MAX_GOALS, DEFAULT_SUB_AGENT_TIMEOUT_SECONDS
+from june.observability import request_context
 from june.shared.errors import ToolError
 from june.tooling import SubAgentResult, ToolRegistry
 from june.tooling.delegate import (
-    DEFAULT_MAX_GOALS,
     MAX_ANSWER_BYTES,
     MAX_GOAL_CHARS,
     DelegateTool,
@@ -37,6 +38,8 @@ class FakeRunner:
 
 
 def make_tool(runner=None, **kwargs):
+    kwargs.setdefault("max_goals", DEFAULT_SUB_AGENT_MAX_GOALS)
+    kwargs.setdefault("timeout_seconds", DEFAULT_SUB_AGENT_TIMEOUT_SECONDS)
     return DelegateTool(runner or FakeRunner(), **kwargs)
 
 
@@ -71,7 +74,13 @@ async def test_goals_run_concurrently():
 
 @pytest.mark.parametrize(
     "goals",
-    [[], ["ok", "  "], [""], ["x"] * (DEFAULT_MAX_GOALS + 1), ["y" * (MAX_GOAL_CHARS + 1)]],
+    [
+        [],
+        ["ok", "  "],
+        [""],
+        ["x"] * (DEFAULT_SUB_AGENT_MAX_GOALS + 1),
+        ["y" * (MAX_GOAL_CHARS + 1)],
+    ],
 )
 async def test_bad_goal_lists_are_a_tool_error_and_nothing_runs(goals):
     runner = FakeRunner()
@@ -160,3 +169,22 @@ async def test_the_registry_validates_the_goals_array():
     with pytest.raises(ToolError):
         await registry.run("delegate", {"goals": "not a list"})
     assert "answer to a" in await registry.run("delegate", {"goals": ["a"]})
+
+
+async def test_each_run_is_one_log_record_with_goal_stop_steps_usage_and_the_parent_trace_id(
+    log_output,
+):
+    _, lines = log_output
+    runner = FakeRunner(
+        outcomes={"secret goal": SubAgentResult("secret answer", "answered", False, 3, 40, 7)}
+    )
+
+    with request_context(trace_id="parent-trace"):
+        await make_tool(runner).run({"goals": ["secret goal"]})
+
+    (record,) = [line for line in lines() if "sub-agent run" in line["message"]]
+    assert record["trace_id"] == "parent-trace"
+    assert record["message"] == (
+        "sub-agent run: goal=1 stop=answered steps=3 input_tokens=40 output_tokens=7"
+    )
+    assert all("secret" not in line["message"] for line in lines())

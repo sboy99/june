@@ -115,7 +115,8 @@ class McpTransport(Protocol):
 
 @dataclass(frozen=True)
 class SubAgentResult:
-    """How one Sub-agent ended: its answer text, the Loop stop name, whether the text was cut.
+    """How one Sub-agent ended: its answer text, the Loop stop name, whether the text was cut,
+    and its cost (steps and token usage) for the run log.
 
     `stop` is a plain string (`answered`, `max_steps`, ...) because `tooling` cannot import
     `runtime`. `answer` is only meaningful when `stop` is `answered`.
@@ -124,6 +125,9 @@ class SubAgentResult:
     answer: str
     stop: str
     truncated: bool = False
+    steps: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 class SubAgentRunner(Protocol):

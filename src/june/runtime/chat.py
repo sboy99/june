@@ -5,7 +5,6 @@ build the context, run the agent loop, save the answered Turn. Ending a
 Session hands it to the Session closer, which works in the background.
 """
 
-import copy
 from dataclasses import dataclass
 
 from june.conversation import Session, SessionStore, Turn
@@ -69,10 +68,20 @@ class ChatService:
         self._reply_guard = reply_guard
 
     def with_agent_loop(self, agent_loop: AgentLoop) -> "ChatService":
-        """A copy of this service that runs turns on `agent_loop`; this one is unchanged."""
-        clone = copy.copy(self)
-        clone._agent_loop = agent_loop
-        return clone
+        """A new service that runs turns on `agent_loop`; this one is unchanged."""
+        return ChatService(
+            sessions=self._sessions,
+            context_builder=self._context_builder,
+            agent_loop=agent_loop,
+            recall=self._recall,
+            index=self._index,
+            skills=self._skills,
+            clock=self._clock,
+            ids=self._ids,
+            closer=self._closer,
+            input_guard=self._input_guard,
+            reply_guard=self._reply_guard,
+        )
 
     async def start_session(self, user_id: str) -> Session:
         session = Session.start(user_id, self._ids.new_id(), self._clock.now())

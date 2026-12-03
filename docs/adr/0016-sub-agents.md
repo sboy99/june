@@ -15,7 +15,7 @@ Independent subtasks (read three documents, check four URLs) fill the main conte
 - Goals are model-authored, so the Input gate is not applied to them. With the default allowlist helpers cannot write, so the Memory-write gate is unreachable; if an operator allowlists a write tool, the Tool gate's protected-path rules still apply. The End-loop gate still checks the main agent's final reply.
 - `delegate` is Risk `low`: it does nothing itself, and its Sub-agents' calls are gated one by one.
 - Logs per Sub-agent: goal number, Loop stop, steps and token usage; never goal or answer text. The trace id comes from the request context variables.
-- Composition ([ADR 0006](0006-one-composition-root.md)): `wire_tools` builds `delegate` and the gated runner from a base registry (built-in plus MCP tools). `start_mcp_servers` re-runs it so helpers see the final registry and rebuilds the main `AgentLoop` and `ChatService` with the new runner. The main loop is now given the gated runner, so registered tools are reachable from a chat turn.
+- Composition ([ADR 0006](0006-one-composition-root.md)): `wire_tooling` (via `with_delegate` and `gate_registry`) builds `delegate`, the gated runner and the main loop from a base registry (built-in plus MCP tools). `start_mcp_servers` re-runs it so helpers see the final registry and rebuilds the main `AgentLoop` and `ChatService` with the new runner. The main loop is now given the gated runner, so registered tools are reachable from a chat turn.
 - `ToolRegistry` argument validation checks the `type` of array `items`.
 
 ## Consequences

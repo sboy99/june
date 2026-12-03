@@ -7,10 +7,19 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, m
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic_settings.exceptions import SettingsError
 
+from june.runtime.loop import Budget
 from june.shared import ConfigError
 
 DEFAULT_SUB_AGENT_TOOLS = ("read_file", "web_fetch")
 DELEGATE_TOOL_NAME = "delegate"
+DEFAULT_SUB_AGENT_MAX_GOALS = 4
+MAX_SUB_AGENT_GOALS = 16
+DEFAULT_SUB_AGENT_MAX_STEPS = 5
+MAX_SUB_AGENT_STEPS = 20
+DEFAULT_SUB_AGENT_MAX_TOTAL_TOKENS = 20_000
+MAX_SUB_AGENT_TOTAL_TOKENS = 1_000_000
+DEFAULT_SUB_AGENT_TIMEOUT_SECONDS = 60.0
+MAX_SUB_AGENT_TIMEOUT_SECONDS = 600
 MCP_SERVER_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9-]{0,31}$"
 
 
@@ -58,10 +67,27 @@ class Settings(BaseSettings):
     sandbox_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
     mcp_servers: tuple[McpServerConfig, ...] = ()
     sub_agent_tools: tuple[str, ...] = DEFAULT_SUB_AGENT_TOOLS
-    sub_agent_max_goals: int = Field(default=4, ge=1, le=16)
-    sub_agent_max_steps: int = Field(default=5, ge=1, le=20)
-    sub_agent_max_total_tokens: int = Field(default=20_000, ge=1, le=1_000_000)
-    sub_agent_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    sub_agent_max_goals: int = Field(
+        default=DEFAULT_SUB_AGENT_MAX_GOALS, ge=1, le=MAX_SUB_AGENT_GOALS
+    )
+    sub_agent_max_steps: int = Field(
+        default=DEFAULT_SUB_AGENT_MAX_STEPS, ge=1, le=MAX_SUB_AGENT_STEPS
+    )
+    sub_agent_max_total_tokens: int = Field(
+        default=DEFAULT_SUB_AGENT_MAX_TOTAL_TOKENS, ge=1, le=MAX_SUB_AGENT_TOTAL_TOKENS
+    )
+    sub_agent_timeout_seconds: float = Field(
+        default=DEFAULT_SUB_AGENT_TIMEOUT_SECONDS, gt=0, le=MAX_SUB_AGENT_TIMEOUT_SECONDS
+    )
+
+    @property
+    def sub_agent_budget(self) -> Budget:
+        """The Budget each Sub-agent runs under."""
+        return Budget(
+            max_steps=self.sub_agent_max_steps,
+            max_total_tokens=self.sub_agent_max_total_tokens,
+            max_seconds=self.sub_agent_timeout_seconds,
+        )
 
     @property
     def effective_embedder_api_key(self) -> SecretStr | None:

@@ -7,7 +7,7 @@ import pytest
 from june.llm import ChatResponse, Message, ToolCall, ToolResult, ToolSpec, Usage
 from june.llm.adapters.mock import MockChatModel
 from june.runtime import AllowlistToolRunner, Budget, SubAgentLoopRunner
-from june.shared.errors import PermanentAdapterError, ToolError
+from june.shared.errors import AgentError, PermanentAdapterError, ToolError
 
 pytestmark = pytest.mark.unit
 
@@ -98,9 +98,14 @@ async def test_a_model_error_is_a_non_answered_result_not_an_exception():
     assert (result.stop, result.answer) == ("model_error", "")
 
 
-async def test_a_long_answer_is_capped_and_flagged():
-    _, runner = make(["x" * 100], max_answer_bytes=10)
+async def test_the_result_carries_steps_and_usage_for_the_run_log():
+    _, runner = make([tool_use("read_file", path="a"), "final"])
 
     result = await runner.run("g")
 
-    assert (result.answer, result.truncated) == ("x" * 10, True)
+    assert result.steps == 2
+    assert result.input_tokens > 0 and result.output_tokens > 0
+
+
+def test_a_tool_error_is_an_agent_error_so_the_loop_turns_it_into_an_error_result():
+    assert issubclass(ToolError, AgentError)
