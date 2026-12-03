@@ -49,11 +49,15 @@ class FakeChat:
         self.stop = LoopStop.ANSWERED
         self.failures: dict[str, BaseException] = {}
         self.gate: asyncio.Event | None = None
+        self.held: set[str] = set()
+        self.session_gate: asyncio.Event | None = None
         self.active = 0
         self.peak = 0
         self.prompts: list[str] = []
 
     async def start_session(self, user_id: str) -> Session:
+        if self.session_gate is not None:
+            await self.session_gate.wait()
         session = Session.start(user_id, f"s{self.ids.new_id()}", self.clock.now())
         await self.sessions.save(session)
         return session
@@ -63,7 +67,7 @@ class FakeChat:
         self.active += 1
         self.peak = max(self.peak, self.active)
         try:
-            if self.gate is not None:
+            if self.gate is not None and (not self.held or message in self.held):
                 await self.gate.wait()
             if message in self.failures:
                 raise self.failures[message]
@@ -325,6 +329,109 @@ async def test_run_record_failure_does_not_stop_the_runner():
     world.runs.save = broken  # type: ignore[method-assign]
 
     assert await world.run_due() == []
+
+
+async def _wait_until_active(world: World) -> None:
+    for _ in range(100):
+        await asyncio.sleep(0.01)
+        if world.chat.active:
+            return
+
+
+async def test_queued_jobs_do_not_start_once_shutdown_begins():
+    world = World(max_concurrent=1, shutdown_grace_seconds=5, poll_seconds=0.01)
+    first = await world.add("first")
+    second = await world.add("second")
+    world.chat.gate = asyncio.Event()
+    world.clock.advance(timedelta(minutes=11))
+
+    loop = asyncio.ensure_future(world.runner.run())
+    await _wait_until_active(world)
+    loop.cancel()
+    await asyncio.sleep(0.01)
+    world.chat.gate.set()
+    with pytest.raises(asyncio.CancelledError):
+        await loop
+
+    recorded = [
+        *await world.runs.list_recent(first.id, 5),
+        *await world.runs.list_recent(second.id, 5),
+    ]
+    assert len(world.chat.prompts) == 1 and len(recorded) == 1
+
+
+async def test_hung_session_start_is_cut_by_the_timeout():
+    world = World(run_timeout_seconds=0.05)
+    await world.add()
+    world.chat.session_gate = asyncio.Event()
+
+    [run] = await world.run_due()
+
+    assert (run.outcome, run.error_code, run.session_id) == ("failed", "run_timeout", None)
+
+
+async def test_slow_run_does_not_delay_later_ticks():
+    world = World(shutdown_grace_seconds=0.01, poll_seconds=0.01)
+    await world.add("slow")
+    world.chat.gate = asyncio.Event()
+    world.chat.held = {"slow"}
+    world.clock.advance(timedelta(minutes=11))
+
+    loop = asyncio.ensure_future(world.runner.run())
+    await _wait_until_active(world)
+    await world.add("later")
+    world.clock.advance(timedelta(minutes=11))
+    for _ in range(100):
+        await asyncio.sleep(0.01)
+        if "later" in world.chat.prompts:
+            break
+    loop.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await loop
+
+    assert "later" in world.chat.prompts
+
+
+async def test_cancelling_during_the_tick_stops_cleanly():
+    world = World(poll_seconds=0.01)
+    blocked = asyncio.Event()
+
+    async def hang(now: datetime) -> list[Job]:
+        await blocked.wait()
+        return []
+
+    world.jobs.list_due = hang  # type: ignore[method-assign]
+    loop = asyncio.ensure_future(world.runner.run())
+    await asyncio.sleep(0.02)
+    loop.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await loop
+
+
+async def test_interrupted_record_survives_a_second_cancellation():
+    world = World()
+    job = await world.add()
+    world.chat.gate = asyncio.Event()
+    real_update = world.runs.update
+
+    async def slow_update(run: JobRun) -> None:
+        await asyncio.sleep(0.05)
+        await real_update(run)
+
+    world.runs.update = slow_update  # type: ignore[method-assign]
+    world.clock.advance(timedelta(minutes=11))
+    task = asyncio.ensure_future(world.runner.run_once(world.clock.now()))
+    await _wait_until_active(world)
+    task.cancel()
+    await asyncio.sleep(0.01)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    await asyncio.sleep(0.2)
+
+    [run] = await world.runs.list_recent(job.id, 1)
+    assert run.outcome == "interrupted" and run.finished_at is not None
 
 
 async def _world_with_job(prompt: str = "p") -> World:

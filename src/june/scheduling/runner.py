@@ -1,12 +1,19 @@
 """The `JobRunner`: ticks, then runs each Claimed job and records a `JobRun` for it."""
 
 import asyncio
+import copy
 import time
 from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Protocol
 
+from june.config import (
+    DEFAULT_RUN_TIMEOUT_SECONDS,
+    DEFAULT_SCHEDULER_MAX_CONCURRENT,
+    DEFAULT_SCHEDULER_POLL_SECONDS,
+    DEFAULT_SCHEDULER_SHUTDOWN_GRACE_SECONDS,
+)
 from june.conversation import Session
 from june.observability import get_logger
 from june.runtime import ChatReply, LoopStop
@@ -23,10 +30,6 @@ from june.shared import AgentError, Clock, IdGenerator
 
 _log = get_logger(__name__)
 
-DEFAULT_MAX_CONCURRENT = 3
-DEFAULT_POLL_SECONDS = 30.0
-DEFAULT_SHUTDOWN_GRACE_SECONDS = 30.0
-DEFAULT_RUN_TIMEOUT_SECONDS = 125.0
 TIMEOUT_ERROR_CODE = "run_timeout"
 INTERNAL_ERROR_CODE = "internal_error"
 
@@ -93,9 +96,9 @@ class JobRunner:
         runs: RunStore,
         clock: Clock,
         ids: IdGenerator,
-        max_concurrent: int = DEFAULT_MAX_CONCURRENT,
-        poll_seconds: float = DEFAULT_POLL_SECONDS,
-        shutdown_grace_seconds: float = DEFAULT_SHUTDOWN_GRACE_SECONDS,
+        max_concurrent: int = DEFAULT_SCHEDULER_MAX_CONCURRENT,
+        poll_seconds: float = DEFAULT_SCHEDULER_POLL_SECONDS,
+        shutdown_grace_seconds: float = DEFAULT_SCHEDULER_SHUTDOWN_GRACE_SECONDS,
         run_timeout_seconds: float = DEFAULT_RUN_TIMEOUT_SECONDS,
     ) -> None:
         self._chat = chat
@@ -110,22 +113,13 @@ class JobRunner:
         self._poll_seconds = poll_seconds
         self._grace = shutdown_grace_seconds
         self._timeout = run_timeout_seconds
+        self._closing = False
 
     def with_chat(self, chat: ChatPort) -> "JobRunner":
         """A runner with the same settings and stores but another chat port."""
-        return JobRunner(
-            chat=chat,
-            consolidation=self._consolidation,
-            sessions=self._sessions,
-            jobs=self._jobs,
-            runs=self._runs,
-            clock=self._clock,
-            ids=self._ids,
-            max_concurrent=self._max_concurrent,
-            poll_seconds=self._poll_seconds,
-            shutdown_grace_seconds=self._grace,
-            run_timeout_seconds=self._timeout,
-        )
+        clone = copy.copy(self)
+        clone._chat = chat
+        return clone
 
     async def recover(self) -> int:
         """Mark runs left `running` by a crash as `interrupted`; return how many."""
@@ -138,17 +132,18 @@ class JobRunner:
         return [run for run in finished if run is not None]
 
     async def run(self) -> None:
-        """Recover, then poll until cancelled; on cancel, give runs the grace period."""
+        """Recover, then keep ticking until cancelled; on cancel, give runs the grace period."""
         await self.recover()
-        while True:
-            tasks = await self._launch(self._clock.now())
-            try:
-                if tasks:
-                    await asyncio.wait(tasks)
+        in_flight: set[asyncio.Task[JobRun | None]] = set()
+        try:
+            while True:
+                in_flight.update(await self._launch(self._clock.now()))
+                in_flight = {task for task in in_flight if not task.done()}
                 await asyncio.sleep(self._poll_seconds)
-            except asyncio.CancelledError:
-                await self._drain(tasks)
-                raise
+        except asyncio.CancelledError:
+            self._closing = True
+            await self._drain(in_flight)
+            raise
 
     async def _launch(self, now: datetime) -> list["asyncio.Task[JobRun | None]"]:
         claimed = await tick(self._jobs, _At(now))
@@ -166,6 +161,8 @@ class JobRunner:
 
     async def _run_claimed(self, claimed: ClaimedJob) -> JobRun | None:
         async with self._slots:
+            if self._closing:
+                return None
             run = JobRun(
                 id=self._ids.new_id(),
                 job_id=claimed.job.id,
@@ -184,15 +181,15 @@ class JobRunner:
 
     async def _execute(self, claimed: ClaimedJob, run: JobRun) -> JobRun:
         try:
-            if claimed.job.kind is JobKind.PROMPT:
-                session = await self._chat.start_session(claimed.job.user_id)
-                run = replace(run, session_id=session.id)
             async with asyncio.timeout(self._timeout):
                 if claimed.job.kind is JobKind.CONSOLIDATE:
                     return await self._consolidate(claimed, run)
+                session = await self._chat.start_session(claimed.job.user_id)
+                run = replace(run, session_id=session.id)
                 return await self._prompt(claimed, run, session)
         except asyncio.CancelledError:
-            await self._finish(claimed, self._ended(run, OUTCOME_INTERRUPTED), 0.0)
+            interrupted = self._ended(run, OUTCOME_INTERRUPTED)
+            await asyncio.shield(self._finish(claimed, interrupted, 0.0))
             raise
         except TimeoutError:
             return self._ended(run, OUTCOME_FAILED, error_code=TIMEOUT_ERROR_CODE)

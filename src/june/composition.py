@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from june.config import McpServerConfig, Settings
+from june.config import RUN_TIMEOUT_MARGIN_SECONDS, McpServerConfig, Settings
 from june.conversation import SessionStore
 from june.conversation.adapters.sqlite import SqliteSessionStore
 from june.llm import ChatModel
@@ -78,7 +78,6 @@ MEMORY_DB_FILE = "memory.db"
 SKILLS_DIR = "skills"
 SESSIONS_DB_FILE = "sessions.db"
 JOBS_DB_FILE = "jobs.db"
-RUN_TIMEOUT_MARGIN_SECONDS = 5.0
 WRITE_TOOLS = frozenset({"write_file", "manage_skill"})
 SKILL_TOOLS = frozenset({"manage_skill"})
 
@@ -263,6 +262,15 @@ def build_base_registry(
     return ToolRegistry([*file_tools, WebFetchTool(), RunCommandTool(sandbox)])
 
 
+def scheduled_chat(
+    chat_service: ChatService, chat_model: ChatModel, tools: ToolRunner, settings: Settings
+) -> ChatService:
+    """The Chat service running its turns on a loop under the scheduled Budget."""
+    return chat_service.with_agent_loop(
+        build_agent_loop(chat_model, tools, settings.scheduled_budget)
+    )
+
+
 def build_job_runner(
     *,
     chat_service: ChatService,
@@ -276,11 +284,9 @@ def build_job_runner(
     ids: IdGenerator,
 ) -> JobRunner:
     """The Job runner, chatting through the Chat service with a loop under the scheduled Budget."""
-    budget = settings.scheduled_budget
-    scheduled_loop = build_agent_loop(chat_model, tools, budget)
-    max_seconds = budget.max_seconds or settings.scheduled_timeout_seconds
+    max_seconds = settings.scheduled_budget.max_seconds or settings.scheduled_timeout_seconds
     return JobRunner(
-        chat=chat_service.with_agent_loop(scheduled_loop),
+        chat=scheduled_chat(chat_service, chat_model, tools, settings),
         consolidation=memory.consolidate,
         sessions=memory.session_store,
         jobs=job_store,
@@ -505,9 +511,7 @@ async def start_mcp_servers(app: App, connector: McpConnector = connect_mcp_serv
         agent_loop=tooling.agent_loop,
         chat_service=app.chat_service.with_agent_loop(tooling.agent_loop),
         job_runner=app.job_runner.with_chat(
-            app.chat_service.with_agent_loop(
-                build_agent_loop(app.chat_model, tooling.runner, app.settings.scheduled_budget)
-            )
+            scheduled_chat(app.chat_service, app.chat_model, tooling.runner, app.settings)
         ),
         mcp_transports=(*app.mcp_transports, *transports),
     )

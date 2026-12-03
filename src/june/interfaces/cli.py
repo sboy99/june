@@ -46,7 +46,7 @@ async def _run(app: App) -> None:
         await stop_mcp_servers(started)
 
 
-async def run_scheduler(app: App) -> None:
+async def _run_scheduler(app: App) -> None:
     """Start the MCP servers, run the Job runner until cancelled, then stop the servers."""
     started = await start_mcp_servers(app)
     try:
@@ -57,7 +57,7 @@ async def run_scheduler(app: App) -> None:
 
 async def _serve_scheduler(app: App) -> None:
     """Run the scheduler; SIGTERM cancels it like Ctrl-C, which triggers the graceful shutdown."""
-    task = asyncio.ensure_future(run_scheduler(app))
+    task = asyncio.ensure_future(_run_scheduler(app))
     asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)
     with contextlib.suppress(asyncio.CancelledError):
         await task

@@ -109,7 +109,7 @@ async def test_scheduler_starts_servers_runs_the_loop_and_stops_them(tmp_path, m
     monkeypatch.setattr(cli, "start_mcp_servers", lambda a: real_start(a, connect))
     await add_job(app)
 
-    task = asyncio.ensure_future(cli.run_scheduler(app))
+    task = asyncio.ensure_future(cli._run_scheduler(app))
     await asyncio.sleep(0.2)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):

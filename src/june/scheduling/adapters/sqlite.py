@@ -8,13 +8,12 @@ from datetime import datetime
 from pathlib import Path
 
 from june.observability import get_logger
+from june.scheduling.adapters.sqlite_common import stamp, translate
 from june.scheduling.job import MAX_JOBS_PER_USER, Job, JobKind
 from june.scheduling.schedule import Schedule
 from june.shared import (
-    AdapterError,
     DomainError,
     PermanentAdapterError,
-    TransientAdapterError,
 )
 from june.shared.helpers import require_adapter_text
 
@@ -36,21 +35,6 @@ CREATE INDEX IF NOT EXISTS jobs_user ON jobs (user_id, created_at, id);
 CREATE INDEX IF NOT EXISTS jobs_due ON jobs (enabled, next_run_at);
 """
 BUSY_TIMEOUT_SECONDS = 5.0
-_BUSY_MARKERS = ("locked", "busy")
-
-
-def _translate(exc: sqlite3.Error) -> AdapterError:
-    text = f"sqlite job store failed: {type(exc).__name__}"
-    if isinstance(exc, sqlite3.OperationalError) and any(
-        marker in str(exc).lower() for marker in _BUSY_MARKERS
-    ):
-        return TransientAdapterError(text, cause=exc)
-    return PermanentAdapterError(text, cause=exc)
-
-
-def _stamp(value: datetime) -> str:
-    """Fixed-width UTC text, so string order equals time order."""
-    return value.isoformat(timespec="microseconds")
 
 
 def _load(row: sqlite3.Row) -> Job:
@@ -103,7 +87,7 @@ class SqliteJobStore:
             self._conn.executescript(_SCHEMA)
             self._add_missing_columns()
         except sqlite3.Error as exc:
-            raise _translate(exc) from exc
+            raise translate(exc) from exc
 
     def _add_missing_columns(self) -> None:
         """Bring a `jobs` table created before the `kind` column up to date."""
@@ -131,9 +115,9 @@ class SqliteJobStore:
                     job.prompt,
                     job.schedule.text,
                     int(job.enabled),
-                    _stamp(job.next_run_at),
-                    None if job.last_run_at is None else _stamp(job.last_run_at),
-                    _stamp(job.created_at),
+                    stamp(job.next_run_at),
+                    None if job.last_run_at is None else stamp(job.last_run_at),
+                    stamp(job.created_at),
                     job.kind.value,
                     job.user_id,
                     MAX_JOBS_PER_USER,
@@ -195,7 +179,7 @@ class SqliteJobStore:
             if enabled:
                 conn.execute(
                     "UPDATE jobs SET enabled = 1, next_run_at = ? WHERE id = ?",
-                    (_stamp(updated.next_run_at), job_id),
+                    (stamp(updated.next_run_at), job_id),
                 )
             else:
                 conn.execute("UPDATE jobs SET enabled = 0 WHERE id = ?", (job_id,))
@@ -208,7 +192,7 @@ class SqliteJobStore:
             rows = conn.execute(
                 "SELECT * FROM jobs WHERE enabled = 1 AND next_run_at <= ? "
                 "ORDER BY next_run_at, id",
-                (_stamp(now),),
+                (stamp(now),),
             ).fetchall()
             return _load_readable(rows)
 
@@ -228,10 +212,10 @@ class SqliteJobStore:
                     "UPDATE jobs SET next_run_at = ?, last_run_at = ? "
                     "WHERE id = ? AND enabled = 1 AND next_run_at = ?",
                     (
-                        _stamp(new_next_run_at),
-                        _stamp(claimed_at),
+                        stamp(new_next_run_at),
+                        stamp(claimed_at),
                         job_id,
-                        _stamp(expected_next_run_at),
+                        stamp(expected_next_run_at),
                     ),
                 ).rowcount
                 > 0
@@ -247,4 +231,4 @@ class SqliteJobStore:
                 with self._conn:
                     return work(self._conn)
             except sqlite3.Error as exc:
-                raise _translate(exc) from exc
+                raise translate(exc) from exc

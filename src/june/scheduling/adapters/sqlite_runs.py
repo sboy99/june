@@ -7,7 +7,8 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from june.scheduling.adapters.sqlite import BUSY_TIMEOUT_SECONDS, _stamp, _translate
+from june.scheduling.adapters.sqlite import BUSY_TIMEOUT_SECONDS
+from june.scheduling.adapters.sqlite_common import stamp, translate
 from june.scheduling.run import OUTCOME_INTERRUPTED, OUTCOME_RUNNING, RUN_RETENTION, JobRun
 from june.shared import DomainError, PermanentAdapterError
 from june.shared.helpers import require_adapter_text
@@ -36,12 +37,12 @@ _COLUMNS = (
 
 
 def _values(run: JobRun) -> tuple[object, ...]:
-    finished = None if run.finished_at is None else _stamp(run.finished_at)
+    finished = None if run.finished_at is None else stamp(run.finished_at)
     return (
         run.id,
         run.job_id,
-        _stamp(run.occurrence),
-        _stamp(run.started_at),
+        stamp(run.occurrence),
+        stamp(run.started_at),
         run.outcome,
         finished,
         run.error_code,
@@ -84,7 +85,7 @@ class SqliteRunStore:
             self._conn.row_factory = sqlite3.Row
             self._conn.executescript(_SCHEMA)
         except sqlite3.Error as exc:
-            raise _translate(exc) from exc
+            raise translate(exc) from exc
 
     def close(self) -> None:
         with self._lock:
@@ -134,7 +135,7 @@ class SqliteRunStore:
             lambda conn: (
                 conn.execute(
                     "UPDATE job_runs SET outcome = ?, finished_at = ? WHERE outcome = ?",
-                    (OUTCOME_INTERRUPTED, _stamp(now), OUTCOME_RUNNING),
+                    (OUTCOME_INTERRUPTED, stamp(now), OUTCOME_RUNNING),
                 ).rowcount
             )
         )
@@ -162,4 +163,4 @@ class SqliteRunStore:
                 with self._conn:
                     return work(self._conn)
             except sqlite3.Error as exc:
-                raise _translate(exc) from exc
+                raise translate(exc) from exc
