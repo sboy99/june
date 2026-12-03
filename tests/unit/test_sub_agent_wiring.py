@@ -206,3 +206,12 @@ async def test_a_still_missing_mcp_allowlist_name_is_warned_about_after_startup(
         await start_mcp_servers(app, connector(FakeMcpTransport("docs")))
 
     assert "mcp__docs__gone" in caplog.text
+
+
+async def test_a_non_mcp_unregistered_name_is_warned_about_even_when_servers_never_start(
+    tmp_path, monkeypatch, caplog
+):
+    with caplog.at_level("WARNING"):
+        mcp_app(tmp_path, monkeypatch, DelegatingModel(), ("read_file", "ghost"))
+
+    assert "ghost" in caplog.text

@@ -13,10 +13,8 @@ from june.observability import get_logger
 from june.shared.errors import ToolError
 from june.tooling.ports import RiskLevel, SubAgentResult, SubAgentRunner, ToolDefinition
 
-DEFAULT_MAX_GOALS = 4
 MAX_GOAL_CHARS = 2000
 MAX_ANSWER_BYTES = 8 * 1024
-DEFAULT_TIMEOUT_SECONDS = 60.0
 TRUNCATED_NOTE = "[output truncated]"
 ANSWERED = "answered"
 ERROR_STOP = "error"
@@ -61,8 +59,8 @@ class DelegateTool:
         self,
         runner: SubAgentRunner,
         *,
-        max_goals: int = DEFAULT_MAX_GOALS,
-        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        max_goals: int,
+        timeout_seconds: float,
     ) -> None:
         self._runner = runner
         self._max_goals = max_goals
@@ -118,5 +116,12 @@ class DelegateTool:
         except Exception as exc:
             _log.warning("sub-agent goal %d failed: %s", number, type(exc).__name__)
             result = SubAgentResult("", ERROR_STOP)
-        _log.info("sub-agent goal %d ended: stop=%s", number, _safe_stop(result.stop))
+        _log.info(
+            "sub-agent run: goal=%d stop=%s steps=%d input_tokens=%d output_tokens=%d",
+            number,
+            _safe_stop(result.stop),
+            result.steps,
+            result.input_tokens,
+            result.output_tokens,
+        )
         return _frame(number, result)
