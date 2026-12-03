@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from june.composition import build_app, build_chat_model, build_embedder
+from june.composition import build_app, build_chat_model, build_embedder, build_sandbox
 from june.config import Settings
 from june.llm.adapters.mock import MockChatModel
 from june.llm.adapters.openai_compatible import OpenAICompatibleChatModel
@@ -13,6 +13,8 @@ from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.shared import ConfigError
+from june.tooling.adapters.docker_sandbox import DockerSandbox
+from june.tooling.adapters.local_sandbox import LocalSandbox
 
 pytestmark = pytest.mark.unit
 
@@ -148,4 +150,35 @@ def test_registers_file_tools_and_web_fetch_and_creates_the_workspace(persona, t
         "read_file": "low",
         "write_file": "high",
         "web_fetch": "medium",
+        "run_command": "high",
     }
+
+
+def test_default_settings_build_the_docker_sandbox_without_docker_installed(
+    persona, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    app = build_app(Settings(persona_path=persona, data_dir=tmp_path))
+
+    assert app.tool_registry.risks["run_command"] == "high"
+
+
+async def test_local_backend_runs_commands_in_the_workspace(persona, tmp_path):
+    workspace = tmp_path / "ws"
+    settings = Settings(
+        persona_path=persona, data_dir=tmp_path, workspace_dir=workspace, sandbox_backend="local"
+    )
+    app = build_app(settings)
+
+    output = await app.tool_registry.run("run_command", {"command": "pwd"})
+
+    assert output == f"exit code: 0\n{workspace.resolve()}\n"
+
+
+def test_build_sandbox_selects_the_adapter_by_backend(tmp_path):
+    local = build_sandbox(Settings(sandbox_backend="local"), tmp_path)
+    docker = build_sandbox(Settings(sandbox_backend="docker"), tmp_path)
+
+    assert isinstance(local, LocalSandbox)
+    assert isinstance(docker, DockerSandbox)

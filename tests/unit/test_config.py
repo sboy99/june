@@ -142,3 +142,40 @@ def test_env_example_lists_every_setting():
     expected = {f"JUNE_{name.upper()}" for name in config.Settings.model_fields}
 
     assert expected <= listed
+
+
+def test_sandbox_defaults_are_the_safe_ones():
+    settings = config.Settings(_env_file=None)
+
+    assert settings.sandbox_backend == "docker"
+    assert settings.sandbox_image == "python:3.12-slim"
+    assert settings.sandbox_timeout_seconds == 30.0
+
+
+def test_sandbox_settings_come_from_the_environment(monkeypatch):
+    monkeypatch.setenv("JUNE_SANDBOX_BACKEND", "local")
+    monkeypatch.setenv("JUNE_SANDBOX_IMAGE", "alpine:3")
+    monkeypatch.setenv("JUNE_SANDBOX_TIMEOUT_SECONDS", "5")
+
+    settings = config.load_settings()
+
+    assert (settings.sandbox_backend, settings.sandbox_image) == ("local", "alpine:3")
+    assert settings.sandbox_timeout_seconds == 5.0
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("JUNE_SANDBOX_BACKEND", "podman"),
+        ("JUNE_SANDBOX_TIMEOUT_SECONDS", "0"),
+        ("JUNE_SANDBOX_TIMEOUT_SECONDS", "-1"),
+        ("JUNE_SANDBOX_TIMEOUT_SECONDS", "601"),
+        ("JUNE_SANDBOX_IMAGE", ""),
+        ("JUNE_SANDBOX_IMAGE", "-v/:/host"),
+    ],
+)
+def test_invalid_sandbox_settings_are_config_errors(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ConfigError):
+        config.load_settings()

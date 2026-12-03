@@ -47,8 +47,11 @@ from june.safety import (
 )
 from june.shared import ConfigError, PersonaNotFound, SystemClock, UuidGenerator
 from june.tool_runner import RegistryToolRunner
-from june.tooling import Tool, ToolRegistry
+from june.tooling import Sandbox, Tool, ToolRegistry
+from june.tooling.adapters.docker_sandbox import DockerSandbox
 from june.tooling.adapters.files import ReadFileTool, WriteFileTool
+from june.tooling.adapters.local_sandbox import LocalSandbox
+from june.tooling.adapters.run_command import RunCommandTool
 from june.tooling.adapters.web_fetch import WebFetchTool
 
 MEMORY_DB_FILE = "memory.db"
@@ -138,6 +141,17 @@ def build_file_tools(
     return [ReadFileTool(workspace), WriteFileTool(workspace, absolute_roots)]
 
 
+def build_sandbox(settings: Settings, workspace: Path) -> Sandbox:
+    """Build the sandbox selected by `sandbox_backend`; nothing is started or checked here."""
+    if settings.sandbox_backend == "local":
+        return LocalSandbox(workspace, timeout_seconds=settings.sandbox_timeout_seconds)
+    return DockerSandbox(
+        workspace,
+        image=settings.sandbox_image,
+        timeout_seconds=settings.sandbox_timeout_seconds,
+    )
+
+
 def build_app(settings: Settings) -> App:
     """Build the application from explicit settings; each part is built once and shared."""
     soul = load_persona(settings)
@@ -179,7 +193,9 @@ def build_app(settings: Settings) -> App:
         reply_guard=EndLoopGate(),
     )
     file_tools = build_file_tools(settings.workspace_dir, base_dir, protected_roots)
-    tool_registry = ToolRegistry([*file_tools, WebFetchTool()])
+    sandbox = build_sandbox(settings, settings.workspace_dir)
+    run_command = RunCommandTool(sandbox)
+    tool_registry = ToolRegistry([*file_tools, WebFetchTool(), run_command])
     tool_gate = ToolGate(
         tool_registry.risks,
         protected=protected,
