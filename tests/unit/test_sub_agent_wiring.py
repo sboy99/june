@@ -130,6 +130,19 @@ async def test_a_tool_outside_the_allowlist_is_unknown_to_the_helper(tmp_path, m
     assert not (tmp_path / "ws" / "x.txt").exists()
 
 
+async def test_remember_is_unknown_to_a_helper_built_from_the_default_allowlist(
+    tmp_path, monkeypatch
+):
+    model = DelegatingModel("remember", {"text": "I like tea"})
+    app = make_app(tmp_path, monkeypatch, model)
+
+    await ask(app)
+
+    assert "remember" in app.tool_registry.risks
+    assert "unknown tool: remember" in delegate_result(model)
+    assert await app.vector_index.list(app.settings.user_id) == []
+
+
 def mcp_app(tmp_path, monkeypatch, model, tools):
     return make_app(
         tmp_path,

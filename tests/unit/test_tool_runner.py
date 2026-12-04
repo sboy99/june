@@ -48,6 +48,7 @@ async def test_built_app_gates_every_call(tmp_path):
         "write_file",
         "web_fetch",
         "run_command",
+        "remember",
         "delegate",
     ]
     with pytest.raises(SafetyDenied):

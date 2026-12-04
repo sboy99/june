@@ -70,12 +70,14 @@ from june.tooling.adapters.mcp_stdio import STARTUP_TIMEOUT_SECONDS, connect_std
 from june.tooling.adapters.mcp_tool import build_mcp_tools
 from june.tooling.adapters.run_command import RunCommandTool
 from june.tooling.adapters.web_fetch import WebFetchTool
+from june.tooling.remember import RememberTool
 
 _log = get_logger(__name__)
 MEMORY_DB_FILE = "memory.db"
 SKILLS_DIR = "skills"
 SESSIONS_DB_FILE = "sessions.db"
 JOBS_DB_FILE = "jobs.db"
+AGENT_SOURCE = "agent"
 
 
 @dataclass(frozen=True)
@@ -240,13 +242,29 @@ def _build_chat_service(
     )
 
 
+@dataclass(frozen=True)
+class AgentFactSaver:
+    """Fills the `FactSaver` port: saves Facts of one user through `RememberFact` as `agent`."""
+
+    remember_fact: RememberFact
+    user_id: str
+
+    async def save(self, text: str, profile_key: str | None) -> str:
+        fact = await self.remember_fact.execute(self.user_id, text, AGENT_SOURCE, profile_key)
+        return fact.text
+
+
 def build_base_registry(
-    settings: Settings, base_dir: Path, protected_roots: Sequence[Path]
+    settings: Settings,
+    base_dir: Path,
+    protected_roots: Sequence[Path],
+    remember_fact: RememberFact,
 ) -> ToolRegistry:
     """The built-in tools; `delegate` and MCP tools are added later."""
+    remember = RememberTool(AgentFactSaver(remember_fact, settings.user_id))
     file_tools = build_file_tools(settings.workspace_dir, base_dir, protected_roots)
     sandbox = build_sandbox(settings, settings.workspace_dir)
-    return ToolRegistry([*file_tools, WebFetchTool(), RunCommandTool(sandbox)])
+    return ToolRegistry([*file_tools, WebFetchTool(), RunCommandTool(sandbox), remember])
 
 
 def build_app(settings: Settings) -> App:
@@ -262,7 +280,7 @@ def build_app(settings: Settings) -> App:
     memory_gate = MemoryWriteGate(memory_write_classifier(protected))
     memory = _build_memory(settings, embedder, clock, ids, memory_gate)
     context_builder = ContextBuilder(soul)
-    base_registry = build_base_registry(settings, base_dir, protected_roots)
+    base_registry = build_base_registry(settings, base_dir, protected_roots, memory.remember_fact)
     tooling = wire_tooling(
         base_registry,
         settings=settings,
