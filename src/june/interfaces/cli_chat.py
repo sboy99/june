@@ -1,6 +1,5 @@
 """`june chat`: many turns on one Session, replies on stdout, errors on stderr (ADR 0019)."""
 
-import argparse
 import asyncio
 import signal
 from collections.abc import Iterator, Sequence
@@ -11,8 +10,9 @@ from typing import Final, TextIO
 
 from june.composition import App
 from june.conversation import Session
-from june.interfaces.cli_errors import parse_args, render_error, render_stop
+from june.interfaces.cli_errors import command_parser, parse_args, render_error, render_stop
 from june.interfaces.cli_session import end_session_bounded, with_mcp_servers
+from june.interfaces.cli_signals import Terminated
 from june.runtime import ChatService
 from june.runtime.loop import LoopStop
 from june.shared import AgentError
@@ -31,30 +31,43 @@ class ChatRequest:
 
 def parse_chat(argv: Sequence[str], stdout: TextIO, stderr: TextIO) -> ChatRequest:
     """Validate the `chat` command line before any app work; exits via `SystemExit`."""
-    parser = argparse.ArgumentParser(prog="june chat", description="Talk to the agent.")
+    parser = command_parser("june chat", "Talk to the agent.")
     parser.add_argument("--user", help="user to chat as (default: JUNE_USER_ID)")
     return ChatRequest(user_id=parse_args(parser, argv, stdout, stderr).user)
 
 
 class _TurnInterrupt:
-    """SIGINT handler: cancels the running turn; outside a turn it raises `KeyboardInterrupt`."""
+    """SIGINT handler: cancels the running turn; outside a turn it raises `KeyboardInterrupt`.
+
+    `terminate` is the SIGTERM handler: it cancels the running turn and marks the chat as
+    terminated, or outside a turn (a blocking read) raises `Terminated`.
+    """
 
     def __init__(self) -> None:
         self.turn: asyncio.Task[object] | None = None
+        self.terminated = False
 
     def __call__(self, _signum: int, _frame: FrameType | None) -> None:
         if self.turn is None or self.turn.done():
             raise KeyboardInterrupt
         self.turn.cancel()
 
+    def terminate(self, _signum: int, _frame: FrameType | None) -> None:
+        if self.turn is None or self.turn.done():
+            raise Terminated
+        self.terminated = True
+        self.turn.cancel()
+
 
 @contextmanager
 def _interrupts_cancel_turns(interrupt: _TurnInterrupt) -> Iterator[None]:
-    previous = signal.signal(signal.SIGINT, interrupt)
+    previous_int = signal.signal(signal.SIGINT, interrupt)
+    previous_term = signal.signal(signal.SIGTERM, interrupt.terminate)
     try:
         yield
     finally:
-        signal.signal(signal.SIGINT, previous)
+        signal.signal(signal.SIGINT, previous_int)
+        signal.signal(signal.SIGTERM, previous_term)
 
 
 async def run_chat(
@@ -116,6 +129,8 @@ async def _turn(
     try:
         reply = await interrupt.turn
     except asyncio.CancelledError:
+        if interrupt.terminated:
+            raise Terminated from None
         if _outer_cancel_requested():
             raise
         print(file=stderr)

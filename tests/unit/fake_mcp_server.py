@@ -75,6 +75,9 @@ def handle_call(request_id: int, params: dict) -> None:
 def main() -> None:
     if MODE == "exit_on_init":
         sys.exit(1)
+    if MODE == "pid_on_start":
+        with open(os.environ["PID_FILE"], "w") as handle:
+            handle.write(str(os.getpid()))
     if MODE == "chatty":
         sys.stderr.write("e" * 5_000_000)
         sys.stderr.flush()

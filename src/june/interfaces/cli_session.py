@@ -30,3 +30,5 @@ async def end_session_bounded(chat: ChatService, session: Session) -> None:
         await asyncio.wait_for(chat.drain(), SESSION_DRAIN_TIMEOUT_SECONDS)
     except TimeoutError:
         _log.warning("session close did not finish within %.0f s", SESSION_DRAIN_TIMEOUT_SECONDS)
+    except asyncio.CancelledError:
+        _log.warning("session close abandoned: interrupted while waiting for the closer")
