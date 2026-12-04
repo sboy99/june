@@ -5,6 +5,7 @@ import contextlib
 from collections.abc import Sequence
 from typing import Final, TextIO
 
+from june.runtime.loop import LoopStop
 from june.shared import AgentError
 
 MAX_MESSAGE_CHARS: Final = 500
@@ -33,6 +34,27 @@ def exit_code_for(error: AgentError) -> int:
         if code in EXIT_CODES:
             return EXIT_CODES[code]
     return EXIT_RUNTIME_FAILURE
+
+
+_STOP_EXIT_CODES: Final[dict[LoopStop, int]] = {
+    LoopStop.ANSWERED: 0,
+    LoopStop.SAFETY_DENIED: EXIT_SAFETY_DENIED,
+    LoopStop.MAX_STEPS: EXIT_BUDGET,
+    LoopStop.TOKEN_BUDGET: EXIT_BUDGET,
+    LoopStop.TIME_BUDGET: EXIT_BUDGET,
+    LoopStop.LOOP_DETECTED: EXIT_BUDGET,
+}
+
+
+def exit_code_for_stop(stop: LoopStop) -> int:
+    """Exit code for a turn's Loop stop: 0 only for `answered`, 1 for any unlisted stop."""
+    return _STOP_EXIT_CODES.get(stop, EXIT_RUNTIME_FAILURE)
+
+
+def render_stop(stop: LoopStop, error_code: str | None) -> str:
+    """The single stderr line for a turn that ended without an answer."""
+    suffix = f" [{error_code}]" if error_code else ""
+    return f"june: error: turn stopped: {stop.value}{suffix}"
 
 
 def render_error(error: AgentError) -> str:
