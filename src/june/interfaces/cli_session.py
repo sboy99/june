@@ -32,3 +32,24 @@ async def end_session_bounded(chat: ChatService, session: Session) -> None:
         _log.warning("session close did not finish within %.0f s", SESSION_DRAIN_TIMEOUT_SECONDS)
     except asyncio.CancelledError:
         _log.warning("session close abandoned: interrupted while waiting for the closer")
+
+
+def resolve_user_id(app: App, requested: str | None) -> str:
+    """The `--user` the operator gave, else the configured default user."""
+    return requested or app.settings.user_id
+
+
+async def run_in_session[T](
+    chat: ChatService, user_id: str, body: Callable[[Session], Awaitable[tuple[T, Session]]]
+) -> T:
+    """Start a Session, run `body`, and end whichever Session it reached on every exit path.
+
+    `body` returns its result with the Session to end (a turn may have replaced it).
+    """
+    session = await chat.start_session(user_id)
+    ended = session
+    try:
+        result, ended = await body(session)
+    finally:
+        await end_session_bounded(chat, ended)
+    return result

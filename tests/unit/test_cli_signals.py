@@ -168,6 +168,19 @@ def test_ask_ctrl_c_while_waiting_for_the_closer_abandons_the_wait_and_keeps_the
     assert_mcp_server_gone(mcp_pid_file)
 
 
+@pytest.mark.parametrize("command", [("ask", "hello"), ("chat",)])
+def test_sigterm_while_waiting_for_the_closer_abandons_the_wait_and_exits_143(
+    mcp_pid_file, monkeypatch, command
+):
+    wrap_chat(monkeypatch, lambda real: HangingCloser(real, signal.SIGTERM, []))
+    streams = Streams(io.StringIO("hi\n"))
+
+    result = streams.run(*command)
+
+    assert result == EXIT_TERMINATED
+    assert_mcp_server_gone(mcp_pid_file)
+
+
 def test_chat_ctrl_c_while_waiting_for_the_closer_abandons_the_wait_and_exits_zero(
     mcp_pid_file, monkeypatch
 ):

@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from june import composition
 from june.interfaces import cli
 from june.interfaces.cli import main
 from june.shared import (
@@ -210,3 +211,33 @@ def test_jobs_remove_of_an_unknown_job_is_a_domain_error_exiting_1(persona, stre
     assert code == 1
     assert streams.stdout.getvalue() == ""
     assert streams.stderr.getvalue() == "june: error: no job 'ghost' for user 'u1' [domain_error]\n"
+
+
+def test_scheduler_failure_uses_the_shared_rendering_and_exit_codes(persona, streams, monkeypatch):
+    async def fail_to_start(_app):
+        raise BudgetExceeded("no budget left")
+
+    monkeypatch.setattr(cli, "start_mcp_servers", fail_to_start)
+
+    code = streams.run("scheduler")
+
+    assert code == 5
+    assert streams.stdout.getvalue() == ""
+    assert streams.stderr.getvalue() == "june: error: no budget left [budget_exceeded]\n"
+
+
+class FailingModel:
+    async def complete(self, messages, *, tools=(), max_tokens=None):
+        raise TransientAdapterError("model is down")
+
+
+def test_a_failing_model_adapter_is_a_runtime_failure_exiting_1(persona, streams, monkeypatch):
+    monkeypatch.setattr(composition, "build_chat_model", lambda _settings: FailingModel())
+
+    code = streams.run("ask", "hello")
+
+    assert code == 1
+    assert streams.stdout.getvalue() == ""
+    assert streams.stderr.getvalue().endswith(
+        "june: error: turn stopped: model_error [adapter_transient]\n"
+    )

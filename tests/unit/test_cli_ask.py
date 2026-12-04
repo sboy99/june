@@ -170,6 +170,32 @@ def test_unusable_stdin_is_a_usage_error_before_any_app_work(persona, built_apps
     assert built_apps == []
 
 
+@pytest.mark.parametrize(
+    ("stdin", "expected"),
+    [
+        (TtyStringIO(""), "pipe it on stdin"),
+        (io.StringIO("x" * (MAX_STDIN_BYTES + 1)), f"pipe at most {MAX_STDIN_BYTES} bytes"),
+    ],
+    ids=["terminal", "piped"],
+)
+def test_no_message_usage_error_says_what_to_do_for_that_stdin(persona, stdin, expected):
+    streams = Streams(stdin)
+
+    streams.run()
+
+    assert expected in streams.stderr.getvalue()
+
+
+def test_stdin_limit_counts_bytes_from_the_binary_buffer(persona, built_apps):
+    raw = io.BytesIO(("é" * (MAX_STDIN_BYTES // 2 + 1)).encode())
+    streams = Streams(io.TextIOWrapper(raw, encoding="utf-8"))
+
+    code = streams.run()
+
+    assert code == 2
+    assert built_apps == []
+
+
 def test_blank_argument_is_a_usage_error_before_any_app_work(persona, built_apps):
     persona.unlink()
     streams = Streams()
