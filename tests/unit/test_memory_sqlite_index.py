@@ -275,3 +275,37 @@ async def test_sqlite_failures_become_permanent_adapter_errors(tmp_path):
         await adapter.get("u1", "f1")
 
     assert "sqlite3" not in type(caught.value).__module__
+
+
+async def test_facts_and_episodes_views_expose_typed_columns(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "memory.db"
+    adapter = SqliteVectorIndex(path)
+    await adapter.upsert([entry(fact("f1", profile_key="city")), entry(episode("e1"))])
+    adapter.close()
+
+    with sqlite3.connect(path) as conn:
+        facts = conn.execute("SELECT id, text, profile_key FROM facts").fetchall()
+        episodes = conn.execute("SELECT id, summary, status FROM episodes").fetchall()
+
+    assert [row[0] for row in facts] == ["f1"] and facts[0][2] == "city"
+    assert [row[0] for row in episodes] == ["e1"] and episodes[0][2] == "pending"
+
+
+async def test_views_replace_a_stale_definition_in_an_existing_database(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "memory.db"
+    first = SqliteVectorIndex(path)
+    await first.upsert([entry(fact("f1"))])
+    first.close()
+    with sqlite3.connect(path) as conn:
+        conn.execute("DROP VIEW facts")
+        conn.execute("CREATE VIEW facts AS SELECT id AS old_shape FROM entries")
+
+    SqliteVectorIndex(path).close()
+
+    with sqlite3.connect(path) as conn:
+        columns = [row[1] for row in conn.execute("PRAGMA table_info(facts)")]
+    assert "text" in columns and "old_shape" not in columns

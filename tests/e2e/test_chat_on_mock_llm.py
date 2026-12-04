@@ -113,7 +113,7 @@ async def test_consolidated_facts_with_a_profile_key_reach_the_prompt(app):
         async def summarize(self, turns):
             return "talked about names"
 
-        async def distill(self, episodes):
+        async def distill(self, episodes, known_facts):
             return [FactCandidate("the user is called Ada", "name")]
 
     closer = app.session_closer

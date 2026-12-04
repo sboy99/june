@@ -12,6 +12,8 @@ from june.scheduling import SchedulerConfig
 from june.shared import ConfigError
 
 DEFAULT_USER_ID = "default"
+DEFAULT_CONSOLIDATE_EVERY_N_EPISODES = 3
+MAX_CONSOLIDATE_EVERY_N_EPISODES = 1000
 DEFAULT_SUB_AGENT_TOOLS = ("read_file", "web_fetch")
 DELEGATE_TOOL_NAME = "delegate"
 DEFAULT_SUB_AGENT_MAX_GOALS = 4
@@ -79,6 +81,15 @@ class Settings(BaseSettings):
     embedder_api_key: SecretStr | None = None
     embedder_base_url: str | None = None
     embedder_asymmetric: bool = False
+    summarizer_provider: Literal["extractive", "openai"] = "extractive"
+    summarizer_model: str = "gpt-4o-mini"
+    summarizer_distill_model: str | None = None
+    summarizer_api_key: SecretStr | None = None
+    summarizer_base_url: str | None = None
+    summarizer_json_mode: bool = True
+    consolidate_every_n_episodes: int = Field(
+        default=DEFAULT_CONSOLIDATE_EVERY_N_EPISODES, ge=1, le=MAX_CONSOLIDATE_EVERY_N_EPISODES
+    )
     sandbox_backend: Literal["local", "docker"] = "docker"
     sandbox_image: str = Field(default="python:3.12-slim", pattern=r"^[A-Za-z0-9][^\s]*$")
     sandbox_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
@@ -152,6 +163,27 @@ class Settings(BaseSettings):
     def effective_embedder_base_url(self) -> str | None:
         """The embedder base URL, falling back to the LLM base URL."""
         return self.embedder_base_url or self.llm_base_url
+
+    @property
+    def effective_summarizer_api_key(self) -> SecretStr | None:
+        """The summarizer key, falling back to the LLM key."""
+        return self.summarizer_api_key or self.llm_api_key
+
+    @property
+    def effective_summarizer_base_url(self) -> str | None:
+        """The summarizer base URL, falling back to the LLM base URL."""
+        return self.summarizer_base_url or self.llm_base_url
+
+    @model_validator(mode="after")
+    def _require_credentials_for_real_summarizer(self) -> Self:
+        if self.summarizer_provider == "extractive":
+            return self
+        key = self.effective_summarizer_api_key
+        if key is None or not key.get_secret_value().strip():
+            raise ValueError("JUNE_SUMMARIZER_API_KEY is required when summarizer_provider=openai")
+        if not self.summarizer_model.strip():
+            raise ValueError("JUNE_SUMMARIZER_MODEL is required when summarizer_provider=openai")
+        return self
 
     @model_validator(mode="after")
     def _require_valid_sub_agent_tools(self) -> Self:

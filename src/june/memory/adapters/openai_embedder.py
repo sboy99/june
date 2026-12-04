@@ -7,28 +7,13 @@ import httpx2
 import openai
 from openai.types import Embedding
 
+from june.memory.adapters.openai_errors import translate_openai_error
 from june.memory.ports import EmbedderInfo, EmbedRole, Vector
-from june.shared import AdapterError, PermanentAdapterError, TransientAdapterError
+from june.shared import PermanentAdapterError
 
 _VERSION = "1"
-_TRANSIENT_STATUSES = frozenset({408, 409, 429})
-_SERVER_ERROR_FLOOR = 500
 # Vendor wire values for asymmetric models (`input_type`).
 _INPUT_TYPES: dict[EmbedRole, str] = {"query": "query", "document": "passage"}
-
-
-def _translate_error(exc: openai.OpenAIError) -> AdapterError:
-    """Map an SDK exception to a june adapter error; never echo bodies or keys."""
-    if isinstance(exc, openai.APIStatusError):
-        status = exc.status_code
-        text = f"openai embeddings request failed: {type(exc).__name__} (status {status})"
-        if status in _TRANSIENT_STATUSES or status >= _SERVER_ERROR_FLOOR:
-            return TransientAdapterError(text, cause=exc)
-        return PermanentAdapterError(text, cause=exc)
-    text = f"openai embeddings request failed: {type(exc).__name__}"
-    if isinstance(exc, openai.APIConnectionError):
-        return TransientAdapterError(text, cause=exc)
-    return PermanentAdapterError(text, cause=exc)
 
 
 class OpenAICompatibleEmbedder:
@@ -71,7 +56,7 @@ class OpenAICompatibleEmbedder:
                 extra_body=self._extra_body(role),
             )
         except openai.OpenAIError as exc:
-            raise _translate_error(exc) from exc
+            raise translate_openai_error(exc, "embeddings") from exc
         return self._to_vectors(response.data, expected=len(texts))
 
     def _extra_body(self, role: EmbedRole) -> dict[str, str] | None:

@@ -241,7 +241,9 @@ class FakeSummarizer:
     async def summarize(self, turns: Sequence[TranscriptTurn]) -> str:
         return " / ".join(t.content for t in turns)
 
-    async def distill(self, episodes: Sequence[Episode]) -> list[FactCandidate]:
+    async def distill(
+        self, episodes: Sequence[Episode], known_facts: Sequence[Fact]
+    ) -> list[FactCandidate]:
         return [FactCandidate(text=e.summary) for e in episodes]
 
 
@@ -249,7 +251,7 @@ async def test_fake_summarizer_satisfies_port():
     summarizer: Summarizer = FakeSummarizer()
 
     summary = await summarizer.summarize([TranscriptTurn(role="user", content="hi")])
-    candidates = await summarizer.distill([make_episode()])
+    candidates = await summarizer.distill([make_episode()], [])
 
     assert summary == "hi"
     assert candidates == [FactCandidate(text="talked")]

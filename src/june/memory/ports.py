@@ -238,7 +238,9 @@ class Summarizer(Protocol):
     - `summarize` raises `PermanentAdapterError` for an empty sequence and
       returns non-blank text otherwise.
     - `distill` returns an empty list for an empty sequence without calling
-      the vendor; every candidate has non-blank text.
+      the vendor; every candidate has non-blank text. `known_facts` are the
+      user's active Facts, given as context so the model does not re-propose
+      them and can reuse their Profile keys; they are never echoed back.
     - It neither stores nor deduplicates; domain rules and use cases do.
     - Only `TransientAdapterError` and `PermanentAdapterError` (from
       `june.shared`) escape; error text never contains transcript content,
@@ -247,7 +249,9 @@ class Summarizer(Protocol):
 
     async def summarize(self, turns: Sequence[TranscriptTurn]) -> str: ...
 
-    async def distill(self, episodes: Sequence[Episode]) -> list[FactCandidate]: ...
+    async def distill(
+        self, episodes: Sequence[Episode], known_facts: Sequence[Fact]
+    ) -> list[FactCandidate]: ...
 
 
 class WriteGuard(Protocol):

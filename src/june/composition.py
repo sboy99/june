@@ -26,12 +26,14 @@ from june.memory import (
     RememberEpisode,
     RememberFact,
     SkillStore,
+    Summarizer,
     VectorIndex,
 )
 from june.memory.adapters.extractive_summarizer import ExtractiveSummarizer
 from june.memory.adapters.file_skill_store import FileSkillStore
 from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
+from june.memory.adapters.openai_summarizer import OpenAICompatibleSummarizer
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.observability import get_logger
 from june.runtime import (
@@ -155,6 +157,24 @@ def build_embedder(settings: Settings) -> Embedder:
     )
 
 
+def build_summarizer(settings: Settings) -> Summarizer:
+    """Build the summarizer selected by `summarizer_provider`."""
+    if settings.summarizer_provider == "extractive":
+        return ExtractiveSummarizer()
+    api_key = settings.effective_summarizer_api_key
+    if api_key is None:
+        raise ConfigError("invalid configuration: JUNE_SUMMARIZER_API_KEY is required")
+    return OpenAICompatibleSummarizer(
+        model=settings.summarizer_model,
+        distill_model=settings.summarizer_distill_model,
+        api_key=api_key.get_secret_value().strip(),
+        base_url=settings.effective_summarizer_base_url,
+        json_mode=settings.summarizer_json_mode,
+        timeout_seconds=settings.llm_timeout_seconds,
+        max_retries=settings.llm_max_retries,
+    )
+
+
 def build_file_tools(
     workspace: Path, base_dir: Path, protected_roots: Sequence[Path]
 ) -> list[Tool]:
@@ -205,9 +225,13 @@ def _build_memory(
     index = SqliteVectorIndex(settings.data_dir / MEMORY_DB_FILE)
     remember_fact = RememberFact(index, embedder, clock, ids, guard=guard)
     remember_episode = RememberEpisode(index, embedder, clock, ids, guard=guard)
-    summarizer = ExtractiveSummarizer()
+    summarizer = build_summarizer(settings)
     consolidate = Consolidate(index, summarizer, remember_fact)
-    closer = SessionCloser(RememberConversation(summarizer, remember_episode), consolidate)
+    closer = SessionCloser(
+        RememberConversation(summarizer, remember_episode),
+        consolidate,
+        every_n_episodes=settings.consolidate_every_n_episodes,
+    )
     return MemoryParts(
         index=index,
         skill_store=GuardedSkillStore(FileSkillStore(settings.data_dir / SKILLS_DIR), guard),

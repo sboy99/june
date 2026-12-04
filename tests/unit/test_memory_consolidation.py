@@ -47,6 +47,8 @@ class FakeSummarizer:
         self.delay = delay
         self.summarize_calls = []
         self.distill_calls = 0
+        self.batches = []
+        self.fail_on_call: int | None = None
 
     async def summarize(self, turns):
         self.summarize_calls.append(list(turns))
@@ -54,8 +56,12 @@ class FakeSummarizer:
             raise self.error
         return self.summary
 
-    async def distill(self, episodes):
+    async def distill(self, episodes, known_facts):
+        self.known_facts_seen = list(known_facts)
         self.distill_calls += 1
+        self.batches.append([episode.summary for episode in episodes])
+        if self.fail_on_call == self.distill_calls:
+            raise PermanentAdapterError("second batch fails")
         if self.delay:
             await asyncio.sleep(self.delay)
         if self.error:
@@ -301,3 +307,88 @@ async def test_different_users_do_not_block_each_other(index, remember_fact, rem
 async def test_blank_user_id_is_rejected(index, remember_fact):
     with pytest.raises(DomainError):
         await consolidator(index, FakeSummarizer(), remember_fact).execute("  ")
+
+
+async def test_distill_receives_only_the_users_active_facts(index, remember_fact, remember_episode):
+    old = await remember_fact.execute("u1", "lives in Oslo", "chat", "city")
+    await remember_fact.execute("u1", "lives in Rome", "chat", "city")
+    await remember_fact.execute("u2", "likes tea", "chat")
+    await remember_episode.execute("u1", "talked")
+    summarizer = FakeSummarizer()
+
+    await consolidator(index, summarizer, remember_fact).execute("u1")
+
+    assert [fact.text for fact in summarizer.known_facts_seen] == ["lives in Rome"]
+    assert old.id not in {fact.id for fact in summarizer.known_facts_seen}
+
+
+async def test_pending_count_counts_only_the_users_pending_episodes(
+    index, remember_fact, remember_episode
+):
+    await remember_episode.execute("u1", "one")
+    await remember_episode.execute("u1", "two")
+    await remember_episode.execute("u2", "other")
+    use_case = consolidator(index, FakeSummarizer(), remember_fact)
+
+    assert await use_case.pending_count("u1") == 2
+
+    await use_case.execute("u1")
+
+    assert await use_case.pending_count("u1") == 0
+    assert await use_case.pending_count("u2") == 1
+
+
+async def test_episodes_are_distilled_in_batches_that_fit_the_size_limit(
+    index, remember_fact, remember_episode
+):
+    for name in ("a" * 40, "b" * 40, "c" * 40, "d" * 40):
+        await remember_episode.execute("u1", name)
+    summarizer = FakeSummarizer([FactCandidate("likes tea")])
+    use_case = Consolidate(index, summarizer, remember_fact, max_batch_chars=100)
+
+    result = await use_case.execute("u1")
+
+    assert summarizer.batches == [["a" * 40, "b" * 40], ["c" * 40, "d" * 40]]
+    assert result.episodes_consolidated == 4
+    assert await use_case.pending_count("u1") == 0
+
+
+async def test_an_episode_larger_than_the_limit_gets_a_batch_of_its_own(
+    index, remember_fact, remember_episode
+):
+    await remember_episode.execute("u1", "x" * 500)
+    await remember_episode.execute("u1", "y")
+    summarizer = FakeSummarizer()
+
+    await Consolidate(index, summarizer, remember_fact, max_batch_chars=100).execute("u1")
+
+    assert summarizer.batches == [["x" * 500], ["y"]]
+
+
+async def test_a_failing_batch_leaves_only_its_episodes_and_later_ones_pending(
+    index, remember_fact, remember_episode
+):
+    for name in ("a" * 40, "b" * 40, "c" * 40, "d" * 40):
+        await remember_episode.execute("u1", name)
+    summarizer = FakeSummarizer([FactCandidate("likes tea")])
+    summarizer.fail_on_call = 2
+    use_case = Consolidate(index, summarizer, remember_fact, max_batch_chars=100)
+
+    with pytest.raises(PermanentAdapterError):
+        await use_case.execute("u1")
+
+    assert await use_case.pending_count("u1") == 2
+    assert len(await index.list("u1", SearchFilter(kind="fact"))) == 1
+
+
+async def test_later_batches_see_facts_stored_by_earlier_ones(
+    index, remember_fact, remember_episode
+):
+    for name in ("a" * 40, "b" * 40, "c" * 40):
+        await remember_episode.execute("u1", name)
+    summarizer = FakeSummarizer([FactCandidate("likes tea")])
+
+    result = await Consolidate(index, summarizer, remember_fact, max_batch_chars=60).execute("u1")
+
+    assert [fact.text for fact in summarizer.known_facts_seen] == ["likes tea"]
+    assert (result.facts_stored, result.facts_skipped) == (1, 2)

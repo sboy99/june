@@ -1,21 +1,30 @@
 """Session closer: memory work when a Session ends, off the reply path.
 
 `end_session` schedules a background task and returns at once. The task stores
-the transcript as a pending Episode and, every N ended sessions of a user,
-runs Consolidation. Failures are logged and never reach the caller.
+the transcript as a pending Episode and, once a user has at least N pending
+Episodes, runs Consolidation outside the per-user lock (storing the next Episode
+never waits for a model call; one Consolidation runs per user at a time). The
+count is read from the index, so it survives restarts. A failed Consolidation is
+retried only after a per-user cooldown that doubles with each consecutive failure
+(a permanent adapter error waits the longest), so a broken model endpoint is not
+called on every ended Session.
+Failures are logged and never reach the caller.
 """
 
 import asyncio
-from collections import Counter
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from typing import Protocol
 
 from june.conversation import Session
 from june.memory import ConsolidationResult, Episode, TranscriptTurn
 from june.observability import get_logger
-from june.shared import AgentError, DomainError
+from june.shared import AgentError, DomainError, PermanentAdapterError
 
-DEFAULT_EVERY_N_SESSIONS = 3
+DEFAULT_EVERY_N_EPISODES = 3
+TRANSIENT_BACKOFF_BASE_SECONDS = 30.0
+BACKOFF_MAX_SECONDS = 3600.0
+MAX_DOUBLINGS = 20
 
 _log = get_logger(__name__)
 
@@ -31,6 +40,8 @@ class Consolidating(Protocol):
 
     async def execute(self, user_id: str) -> ConsolidationResult: ...
 
+    async def pending_count(self, user_id: str) -> int: ...
+
 
 def _transcript(session: Session) -> list[TranscriptTurn]:
     return [
@@ -44,20 +55,24 @@ def _transcript(session: Session) -> list[TranscriptTurn]:
 
 
 class SessionCloser:
-    """Stores ended Sessions as Episodes and triggers Consolidation every N of them."""
+    """Stores ended Sessions as Episodes and triggers Consolidation at N pending Episodes."""
 
     def __init__(
         self,
         remember_conversation: ConversationRemembering,
         consolidate: Consolidating,
-        every_n_sessions: int = DEFAULT_EVERY_N_SESSIONS,
+        every_n_episodes: int = DEFAULT_EVERY_N_EPISODES,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        if every_n_sessions < 1:
-            raise DomainError("every_n_sessions must be at least 1")
+        if every_n_episodes < 1:
+            raise DomainError("every_n_episodes must be at least 1")
         self._remember = remember_conversation
         self._consolidate = consolidate
-        self._every_n = every_n_sessions
-        self._ended: Counter[str] = Counter()
+        self._every_n = every_n_episodes
+        self._clock = clock
+        self._consolidating: set[str] = set()
+        self._failures: dict[str, int] = {}
+        self._retry_at: dict[str, float] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._tasks: set[asyncio.Task[None]] = set()
 
@@ -77,12 +92,46 @@ class SessionCloser:
     async def _close(self, session: Session) -> None:
         lock = self._locks.setdefault(session.user_id, asyncio.Lock())
         async with lock:
-            try:
-                await self._remember.execute(session.user_id, _transcript(session))
-                self._ended[session.user_id] += 1
-                if self._ended[session.user_id] % self._every_n == 0:
-                    await self._consolidate.execute(session.user_id)
-            except AgentError as exc:
-                _log.warning("session close failed: %s", exc.code)
-            except Exception:
-                _log.exception("session close raised an unexpected exception")
+            stored = await self._store_episode(session)
+        if stored:
+            await self._consolidate_if_due(session.user_id)
+
+    async def _store_episode(self, session: Session) -> bool:
+        try:
+            await self._remember.execute(session.user_id, _transcript(session))
+        except AgentError as exc:
+            _log.warning("session close failed: %s", exc.code)
+            return False
+        except Exception:
+            _log.exception("session close raised an unexpected exception")
+            return False
+        return True
+
+    async def _consolidate_if_due(self, user_id: str) -> None:
+        if user_id in self._consolidating or self._clock() < self._retry_at.get(user_id, 0.0):
+            return
+        self._consolidating.add(user_id)
+        try:
+            if await self._consolidate.pending_count(user_id) < self._every_n:
+                return
+            await self._consolidate.execute(user_id)
+        except AgentError as exc:
+            _log.warning("consolidation failed: %s", exc.code)
+            self._back_off(user_id, permanent=isinstance(exc, PermanentAdapterError))
+        except Exception:
+            _log.exception("consolidation raised an unexpected exception")
+            self._back_off(user_id, permanent=False)
+        else:
+            self._failures.pop(user_id, None)
+            self._retry_at.pop(user_id, None)
+        finally:
+            self._consolidating.discard(user_id)
+
+    def _back_off(self, user_id: str, *, permanent: bool) -> None:
+        failures = self._failures.get(user_id, 0) + 1
+        self._failures[user_id] = failures
+        delay = BACKOFF_MAX_SECONDS
+        if not permanent:
+            doublings = min(failures - 1, MAX_DOUBLINGS)
+            delay = min(TRANSIENT_BACKOFF_BASE_SECONDS * 2**doublings, BACKOFF_MAX_SECONDS)
+        self._retry_at[user_id] = self._clock() + delay
