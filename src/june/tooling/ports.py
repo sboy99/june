@@ -130,6 +130,19 @@ class SubAgentResult:
     output_tokens: int = 0
 
 
+class FactSaver(Protocol):
+    """Port: stores one Fact for the current user.
+
+    Contract every implementation must meet:
+
+    - `save` stores `text` (with an optional Profile key) and returns the text as stored.
+    - The user, the source and every write check are fixed at construction.
+    - A denied write raises `SafetyDenied`; the Remember tool turns it into a safe tool error.
+    """
+
+    async def save(self, text: str, profile_key: str | None) -> str: ...
+
+
 class SubAgentRunner(Protocol):
     """Port: runs one goal in a fresh agent loop with no history, memory or persona.
 

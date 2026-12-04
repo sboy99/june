@@ -1,6 +1,7 @@
 """Tooling: tool contract, registry, sandboxing and sub-agents."""
 
 from june.tooling.ports import (
+    FactSaver,
     McpCallResult,
     McpToolDescriptor,
     McpTransport,
@@ -15,6 +16,7 @@ from june.tooling.ports import (
 from june.tooling.registry import ToolRegistry
 
 __all__ = [
+    "FactSaver",
     "McpCallResult",
     "McpToolDescriptor",
     "McpTransport",
