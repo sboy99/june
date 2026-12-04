@@ -1,22 +1,18 @@
 """`june ask`: one request in, the reply alone on stdout (ADR 0019)."""
 
 import argparse
-import asyncio
 import contextlib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final, TextIO
 
-from june.composition import App, start_mcp_servers, stop_mcp_servers
+from june.composition import App
 from june.interfaces.cli_errors import exit_code_for_stop, parse_args, render_stop
-from june.observability import get_logger
+from june.interfaces.cli_session import end_session_bounded, with_mcp_servers
 from june.runtime import ChatService
 from june.runtime.loop import LoopStop
 
 MAX_STDIN_BYTES: Final = 64 * 1024
-SESSION_DRAIN_TIMEOUT_SECONDS: Final = 30.0
-
-_log = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,17 +65,12 @@ def parse_ask(argv: Sequence[str], stdin: TextIO, stdout: TextIO, stderr: TextIO
 
 async def run_ask(app: App, request: AskRequest, stdout: TextIO, stderr: TextIO) -> int:
     """Run one turn with the MCP servers up, end the Session, and return the exit code."""
-    started = await start_mcp_servers(app)
-    try:
-        return await _ask(
-            started.chat_service,
-            request.user_id or app.settings.user_id,
-            request.message,
-            stdout,
-            stderr,
-        )
-    finally:
-        await stop_mcp_servers(started)
+    user_id = request.user_id or app.settings.user_id
+
+    async def body(chat: ChatService) -> int:
+        return await _ask(chat, user_id, request.message, stdout, stderr)
+
+    return await with_mcp_servers(app, body)
 
 
 async def _ask(
@@ -87,18 +78,9 @@ async def _ask(
 ) -> int:
     session = await chat.start_session(user_id)
     reply = await chat.chat(session, message)
-    chat.end_session(reply.session)
-    await _drain_bounded(chat)
+    await end_session_bounded(chat, reply.session)
     if reply.stop is LoopStop.ANSWERED:
         print(reply.reply, file=stdout)
     else:
         print(render_stop(reply.stop, reply.error_code), file=stderr)
     return exit_code_for_stop(reply.stop)
-
-
-async def _drain_bounded(chat: ChatService) -> None:
-    """Wait for the Session closer; a timeout is logged and never changes the exit code."""
-    try:
-        await asyncio.wait_for(chat.drain(), SESSION_DRAIN_TIMEOUT_SECONDS)
-    except TimeoutError:
-        _log.warning("session close did not finish within %.0f s", SESSION_DRAIN_TIMEOUT_SECONDS)

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from june.interfaces import cli, cli_ask
+from june.interfaces import cli, cli_session
 from june.interfaces.cli import main
 from june.memory.ports import SearchFilter
 from june.runtime import ChatReply
@@ -239,7 +239,7 @@ def test_mcp_servers_are_stopped_even_when_the_turn_fails(persona, monkeypatch):
     async def fake_stop(app):
         stopped.append(True)
 
-    monkeypatch.setattr(cli_ask, "stop_mcp_servers", fake_stop)
+    monkeypatch.setattr(cli_session, "stop_mcp_servers", fake_stop)
     stop_turns_with(monkeypatch, LoopStop.MAX_STEPS)
 
     Streams().run("hi")
@@ -248,7 +248,7 @@ def test_mcp_servers_are_stopped_even_when_the_turn_fails(persona, monkeypatch):
 
 
 def test_a_drain_that_outlasts_the_timeout_warns_and_keeps_the_exit_code(persona, monkeypatch):
-    monkeypatch.setattr(cli_ask, "SESSION_DRAIN_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(cli_session, "SESSION_DRAIN_TIMEOUT_SECONDS", 0.05)
     real_build = cli.build_app
 
     class SlowDrain(StubChat):
