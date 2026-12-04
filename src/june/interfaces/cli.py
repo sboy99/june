@@ -1,47 +1,118 @@
 """Command-line entry point: boots the app, reports readiness and exits."""
 
+import argparse
 import asyncio
 import contextlib
 import signal
 import sys
 from collections.abc import Sequence
 from importlib.metadata import version
+from typing import TextIO
 
 from june.composition import App, build_app, start_mcp_servers, stop_mcp_servers
 from june.config import load_settings
-from june.interfaces.cli_jobs import run_jobs
-from june.observability import configure_logging
+from june.interfaces.cli_errors import (
+    EXIT_CODES_HELP,
+    EXIT_INTERNAL_ERROR,
+    EXIT_USAGE,
+    exit_code_for,
+    parse_args,
+    render_error,
+    render_internal_error,
+)
+from june.interfaces.cli_jobs import parse_jobs_args, run_jobs
+from june.observability import configure_logging, get_logger
 from june.shared import AgentError, SystemClock, UuidGenerator
+
+logger = get_logger(__name__)
 
 JOBS_COMMAND = "jobs"
 SCHEDULER_COMMAND = "scheduler"
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Boot the application and print a readiness line, or run `june jobs ...`."""
+def _top_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="june",
+        description="june agent. With no command, boots the app and prints a readiness line.",
+        epilog=EXIT_CODES_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--version", action="version", version=f"june {version('june')}")
+    parser.add_argument(
+        "command",
+        nargs="?",
+        choices=(JOBS_COMMAND, SCHEDULER_COMMAND),
+        help="jobs: manage scheduled Jobs; scheduler: run the Job runner",
+    )
+    return parser
+
+
+def _scheduler_parser() -> argparse.ArgumentParser:
+    return argparse.ArgumentParser(prog="june scheduler", description="Run the Job runner.")
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    stdin: TextIO | None = None,
+    stdout: TextIO | None = None,
+    stderr: TextIO | None = None,
+) -> int:
+    """Run one `june` command and return its exit code (ADR 0019).
+
+    The streams default to the process streams; tests inject their own.
+    """
     args = list(sys.argv[1:] if argv is None else argv)
+    out = sys.stdout if stdout is None else stdout
+    err = sys.stderr if stderr is None else stderr
+    try:
+        command = _parse_command(args, out, err)
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else EXIT_USAGE
     try:
         settings = load_settings()
-        configure_logging(settings.log_level)
+        configure_logging(settings.log_level, stream=err)
         app = build_app(settings)
-        if args[:1] == [JOBS_COMMAND]:
-            jobs = run_jobs(app.job_store, args[1:], clock=SystemClock(), ids=UuidGenerator())
+        if command == JOBS_COMMAND:
+            jobs = run_jobs(
+                app.job_store,
+                args[1:],
+                clock=SystemClock(),
+                ids=UuidGenerator(),
+                stdout=out,
+                stderr=err,
+            )
             return asyncio.run(jobs)
-        if args[:1] == [SCHEDULER_COMMAND]:
+        if command == SCHEDULER_COMMAND:
             asyncio.run(_serve_scheduler(app))
             return 0
-        asyncio.run(_run(app))
+        asyncio.run(_run(app, out))
     except AgentError as exc:
-        print(f"june: error: {exc}", file=sys.stderr)
-        return 1
+        print(render_error(exc), file=err)
+        return exit_code_for(exc)
+    except Exception as exc:
+        logger.debug("unexpected error", exc_info=True)
+        print(render_internal_error(exc), file=err)
+        return EXIT_INTERNAL_ERROR
     return 0
 
 
-async def _run(app: App) -> None:
+def _parse_command(args: list[str], out: TextIO, err: TextIO) -> str | None:
+    """Validate the whole command line before any app work; exits via `SystemExit`."""
+    if args[:1] == [JOBS_COMMAND]:
+        parse_jobs_args(args[1:], out, err)
+        return JOBS_COMMAND
+    if args[:1] == [SCHEDULER_COMMAND]:
+        parse_args(_scheduler_parser(), args[1:], out, err)
+        return SCHEDULER_COMMAND
+    command: str | None = parse_args(_top_parser(), args, out, err).command
+    return command
+
+
+async def _run(app: App, stdout: TextIO) -> None:
     """Start the MCP servers before the first turn, report readiness, then close them."""
     started = await start_mcp_servers(app)
     try:
-        print(f"june {version('june')} ready (persona: {len(started.soul)} chars)")
+        print(f"june {version('june')} ready (persona: {len(started.soul)} chars)", file=stdout)
     finally:
         await stop_mcp_servers(started)
 
