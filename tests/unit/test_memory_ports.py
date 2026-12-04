@@ -7,6 +7,7 @@ import pytest
 from june.memory import (
     Embedder,
     EmbedderInfo,
+    EmbedRole,
     FactCandidate,
     IndexEntry,
     SearchFilter,
@@ -55,14 +56,14 @@ class FakeEmbedder:
     def info(self) -> EmbedderInfo:
         return EmbedderInfo(name="fake", version="1", dimensions=2)
 
-    async def embed(self, texts: Sequence[str]) -> list[Vector]:
+    async def embed(self, texts: Sequence[str], *, role: EmbedRole) -> list[Vector]:
         return [(float(len(t)), 1.0) for t in texts]
 
 
 async def test_fake_embedder_satisfies_port():
     embedder: Embedder = FakeEmbedder()
 
-    vectors = await embedder.embed(["ab", "c"])
+    vectors = await embedder.embed(["ab", "c"], role="document")
 
     assert vectors == [(2.0, 1.0), (1.0, 1.0)]
     assert embedder.info.dimensions == 2

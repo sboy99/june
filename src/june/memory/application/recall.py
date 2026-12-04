@@ -54,7 +54,7 @@ class Recall:
         require_text(query, "query")
         if limit < 1:
             raise DomainError("limit must be at least 1")
-        [vector] = await self._embedder.embed([query])
+        [vector] = await self._embedder.embed([query], role="query")
         hits = await self._index.search(
             user_id,
             vector,

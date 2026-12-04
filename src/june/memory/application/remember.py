@@ -44,7 +44,7 @@ class RememberFact:
         duplicate = find_duplicate(existing, fact)
         if duplicate is not None:
             return duplicate
-        [vector] = await self._embedder.embed([fact.text])
+        [vector] = await self._embedder.embed([fact.text], role="document")
         superseded = {old.id: old for old in supersede(existing, fact)}
         updated = [
             replace(entry, item=superseded[entry.id])
@@ -82,7 +82,7 @@ class RememberEpisode:
             summary=summary,
             created_at=self._clock.now(),
         )
-        [vector] = await self._embedder.embed([episode.summary])
+        [vector] = await self._embedder.embed([episode.summary], role="document")
         await self._index.upsert(
             [IndexEntry(item=episode, vector=vector, embedder=self._embedder.info)]
         )

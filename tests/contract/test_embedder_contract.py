@@ -87,18 +87,18 @@ def harness(request: pytest.FixtureRequest) -> Harness:
 async def test_one_vector_per_text_in_input_order(harness):
     embedder = harness.build()
 
-    vectors = await embedder.embed(["a", "b", "c"])
+    vectors = await embedder.embed(["a", "b", "c"], role="document")
 
     assert len(vectors) == 3
     if harness.name == "hashing":
-        assert vectors[0] == (await embedder.embed(["a"]))[0]
-        assert vectors[2] == (await embedder.embed(["c"]))[0]
+        assert vectors[0] == (await embedder.embed(["a"], role="document"))[0]
+        assert vectors[2] == (await embedder.embed(["c"], role="document"))[0]
 
 
 async def test_vectors_have_declared_dimensions_and_are_finite(harness):
     embedder = harness.build()
 
-    vectors = await embedder.embed(["hello", "world"])
+    vectors = await embedder.embed(["hello", "world"], role="document")
 
     assert all(len(v) == embedder.info.dimensions == DIMS for v in vectors)
     assert all(math.isfinite(x) for v in vectors for x in v)
@@ -107,18 +107,18 @@ async def test_vectors_have_declared_dimensions_and_are_finite(harness):
 async def test_same_text_gives_the_same_vector(harness):
     embedder = harness.build()
 
-    [first] = await embedder.embed(["repeat me"])
-    [second] = await embedder.embed(["repeat me"])
+    [first] = await embedder.embed(["repeat me"], role="document")
+    [second] = await embedder.embed(["repeat me"], role="document")
 
     assert first == second
 
 
 async def test_empty_batch_returns_empty_list(harness):
-    assert await harness.build().embed([]) == []
+    assert await harness.build().embed([], role="document") == []
 
 
 async def test_blank_text_is_allowed(harness):
-    [vector] = await harness.build().embed(["   "])
+    [vector] = await harness.build().embed(["   "], role="document")
 
     assert len(vector) == DIMS
 
@@ -138,6 +138,6 @@ async def test_failures_are_translated_without_leaking_the_key(harness, status, 
         pytest.skip(f"{harness.name} cannot fail")
 
     with pytest.raises(error) as raised:
-        await harness.failing(status).embed(["x"])
+        await harness.failing(status).embed(["x"], role="document")
 
     assert PLANTED_KEY not in str(raised.value)

@@ -78,6 +78,7 @@ class Settings(BaseSettings):
     embedder_dimensions: int = Field(default=256, ge=1, le=8192)
     embedder_api_key: SecretStr | None = None
     embedder_base_url: str | None = None
+    embedder_asymmetric: bool = False
     sandbox_backend: Literal["local", "docker"] = "docker"
     sandbox_image: str = Field(default="python:3.12-slim", pattern=r"^[A-Za-z0-9][^\s]*$")
     sandbox_timeout_seconds: float = Field(default=30.0, gt=0, le=600)

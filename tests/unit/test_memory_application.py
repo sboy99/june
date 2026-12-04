@@ -33,9 +33,9 @@ class SpyEmbedder(HashingEmbedder):
         super().__init__()
         self.calls = 0
 
-    async def embed(self, texts):
+    async def embed(self, texts, *, role):
         self.calls += 1
-        return await super().embed(texts)
+        return await super().embed(texts, role=role)
 
 
 @pytest.fixture
@@ -282,7 +282,7 @@ async def test_forget_everything_removes_only_that_user(remember_fact, remember_
 @pytest.mark.parametrize("error", [TransientAdapterError("t"), PermanentAdapterError("p")])
 async def test_adapter_errors_pass_through_unchanged(clock, error):
     class Failing(HashingEmbedder):
-        async def embed(self, texts):
+        async def embed(self, texts, *, role):
             raise error
 
     index = SqliteVectorIndex(":memory:")

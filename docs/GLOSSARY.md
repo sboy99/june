@@ -16,6 +16,7 @@ One definition per term. The owning module is in brackets. A new concept needs a
 - **Retention** [memory]: the rules for when old memory may be forgotten: consolidated Episodes after a retention period, superseded Facts after a grace period; pending Episodes and active Facts never expire.
 - **Retention policy** [memory]: the two non-negative durations (episode retention, superseded grace) that Retention rules apply.
 - **Episode status** [memory]: `pending` (not yet consolidated; never expires) or `consolidated` (turned into durable memory; expires after the retention period).
+- **Embed role** [memory] (`EmbedRole`): whether a text being embedded is a search `query` or a stored `document`; asymmetric embedding models embed the two differently.
 - **Embedder identity** [memory] (`EmbedderInfo`): the name, version and dimension count of an embedder; stored with every vector so a model change is detectable.
 - **Index entry** [memory]: a Fact or Episode stored in the vector index together with its vector and Embedder identity.
 - **Vector** [memory]: an immutable tuple of finite floats an Embedder produces for a text.

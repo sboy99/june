@@ -15,6 +15,7 @@ from june.memory.domain import Episode, Fact, Skill
 from june.memory.ports import (
     Embedder,
     EmbedderInfo,
+    EmbedRole,
     EntryKind,
     FactCandidate,
     IndexEntry,
@@ -43,6 +44,7 @@ __all__ = [
     "RememberFact",
     "Embedder",
     "EmbedderInfo",
+    "EmbedRole",
     "EntryKind",
     "FactCandidate",
     "IndexEntry",
