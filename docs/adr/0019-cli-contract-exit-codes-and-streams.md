@@ -19,11 +19,11 @@
   | 4 | safety denied |
   | 5 | budget: `budget_exceeded` or a `max_steps`, `token_budget`, `time_budget` or `loop_detected` stop |
   | 70 | unexpected internal error |
-  | 130 | interrupted by Ctrl-C (`ask`) |
-  | 143 | terminated by SIGTERM |
+  | 130 | interrupted by Ctrl-C (`ask`, or `chat` outside the prompt and turn loop, e.g. at startup) |
+  | 143 | terminated by SIGTERM (`ask`, `chat`, `scheduler`), also while waiting for the Session closer |
 
 - **Sharing**: `chat`, `ask`, `jobs` and `scheduler` use the same renderer and table.
-- **Interactive exit**: leaving `chat` by `/exit`, `/quit`, end of input or Ctrl-C at the prompt is `0`.
+- **Interactive exit**: leaving `chat` by `/exit`, `/quit`, end of input or Ctrl-C at the prompt is `0`. Ctrl-C during a `chat` turn cancels only that turn; Ctrl-C while waiting for the Session closer abandons the wait and keeps the command's own code.
 - **Exit work**: both commands end the Session through the Session closer and wait for it (bounded by a timeout) before returning, then stop MCP servers.
 
 ## Consequences

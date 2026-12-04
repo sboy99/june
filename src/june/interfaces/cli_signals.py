@@ -19,7 +19,8 @@ async def run_until_signalled(command: Coroutine[object, object, int]) -> int:
     """Run `command`; a signal cancels it so its `finally` blocks clean up, then returns 130/143.
 
     The first signal fixes the exit code; later ones only cancel again, which abandons
-    a bounded wait. A command that finishes anyway keeps its own exit code. The handlers are
+    a bounded wait. A command that finishes anyway keeps its own exit code after Ctrl-C, but a
+    SIGTERM always ends with 143 even when the command absorbed the cancel. The handlers are
     plain `signal.signal` ones, so a command may swap its own in and out (chat does while it
     reads and runs turns) without this one also firing.
     """
@@ -38,7 +39,9 @@ async def run_until_signalled(command: Coroutine[object, object, int]) -> int:
         number: signal.signal(number, handler_for(code)) for number, code in _SIGNAL_EXIT_CODES
     }
     try:
-        return await task
+        code = await task
+        # A SIGTERM whose cancel a bounded wait absorbed must still end with 143.
+        return EXIT_TERMINATED if EXIT_TERMINATED in received else code
     except Terminated:
         return EXIT_TERMINATED
     except asyncio.CancelledError:

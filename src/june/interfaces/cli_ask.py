@@ -7,14 +7,15 @@ from dataclasses import dataclass
 from typing import Final, TextIO
 
 from june.composition import App
+from june.conversation import Session
 from june.interfaces.cli_errors import (
     command_parser,
     exit_code_for_stop,
     parse_args,
     render_stop,
 )
-from june.interfaces.cli_session import end_session_bounded, with_mcp_servers
-from june.runtime import ChatService
+from june.interfaces.cli_session import resolve_user_id, run_in_session, with_mcp_servers
+from june.runtime import ChatReply, ChatService
 from june.runtime.loop import LoopStop
 
 MAX_STDIN_BYTES: Final = 64 * 1024
@@ -41,11 +42,21 @@ def _usage_error(parser: argparse.ArgumentParser, problem: str, stderr: TextIO) 
 
 
 def _read_stdin(stdin: TextIO) -> str | None:
-    """The piped message, or None when stdin is a terminal or over the limit."""
+    """The piped message, or None when stdin is a terminal or over the byte limit."""
     if stdin.isatty():
         return None
+    buffer = getattr(stdin, "buffer", None)
+    if buffer is not None:
+        raw = buffer.read(MAX_STDIN_BYTES + 1)
+        return raw.decode(errors="replace").strip() if len(raw) <= MAX_STDIN_BYTES else None
     text = stdin.read(MAX_STDIN_BYTES + 1)
     return text.strip() if len(text.encode()) <= MAX_STDIN_BYTES else None
+
+
+def _no_message_problem(stdin: TextIO) -> str:
+    if stdin.isatty():
+        return "no message: pass one as an argument or pipe it on stdin"
+    return f"no message: pass one as an argument or pipe at most {MAX_STDIN_BYTES} bytes"
 
 
 def parse_ask(argv: Sequence[str], stdin: TextIO, stdout: TextIO, stderr: TextIO) -> AskRequest:
@@ -57,9 +68,7 @@ def parse_ask(argv: Sequence[str], stdin: TextIO, stdout: TextIO, stderr: TextIO
     else:
         piped = _read_stdin(stdin)
         if piped is None:
-            _usage_error(
-                parser, f"no message: pass one or pipe at most {MAX_STDIN_BYTES} bytes", stderr
-            )
+            _usage_error(parser, _no_message_problem(stdin), stderr)
         message = piped
     if not message.strip():
         _usage_error(parser, "the message is blank", stderr)
@@ -68,7 +77,7 @@ def parse_ask(argv: Sequence[str], stdin: TextIO, stdout: TextIO, stderr: TextIO
 
 async def run_ask(app: App, request: AskRequest, stdout: TextIO, stderr: TextIO) -> int:
     """Run one turn with the MCP servers up, end the Session, and return the exit code."""
-    user_id = request.user_id or app.settings.user_id
+    user_id = resolve_user_id(app, request.user_id)
 
     async def body(chat: ChatService) -> int:
         return await _ask(chat, user_id, request.message, stdout, stderr)
@@ -79,13 +88,11 @@ async def run_ask(app: App, request: AskRequest, stdout: TextIO, stderr: TextIO)
 async def _ask(
     chat: ChatService, user_id: str, message: str, stdout: TextIO, stderr: TextIO
 ) -> int:
-    session = await chat.start_session(user_id)
-    ended = session
-    try:
+    async def turn(session: Session) -> tuple[ChatReply, Session]:
         reply = await chat.chat(session, message)
-        ended = reply.session
-    finally:
-        await end_session_bounded(chat, ended)
+        return reply, reply.session
+
+    reply = await run_in_session(chat, user_id, turn)
     if reply.stop is LoopStop.ANSWERED:
         print(reply.reply, file=stdout)
     else:

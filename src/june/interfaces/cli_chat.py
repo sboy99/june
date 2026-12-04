@@ -11,7 +11,7 @@ from typing import Final, TextIO
 from june.composition import App
 from june.conversation import Session
 from june.interfaces.cli_errors import command_parser, parse_args, render_error, render_stop
-from june.interfaces.cli_session import end_session_bounded, with_mcp_servers
+from june.interfaces.cli_session import resolve_user_id, run_in_session, with_mcp_servers
 from june.interfaces.cli_signals import Terminated
 from june.runtime import ChatService
 from june.runtime.loop import LoopStop
@@ -74,15 +74,13 @@ async def run_chat(
     app: App, request: ChatRequest, stdin: TextIO, stdout: TextIO, stderr: TextIO
 ) -> int:
     """Converse until `/exit`, end of input or Ctrl-C at the prompt; always returns 0."""
-    user_id = request.user_id or app.settings.user_id
+    user_id = resolve_user_id(app, request.user_id)
 
     async def body(chat: ChatService) -> int:
-        session = await chat.start_session(user_id)
-        try:
-            session = await _converse(chat, session, stdin, stdout, stderr)
-        finally:
-            await end_session_bounded(chat, session)
-        return 0
+        async def converse(session: Session) -> tuple[int, Session]:
+            return 0, await _converse(chat, session, stdin, stdout, stderr)
+
+        return await run_in_session(chat, user_id, converse)
 
     return await with_mcp_servers(app, body)
 
@@ -110,8 +108,6 @@ def _read_line(stdin: TextIO, stdout: TextIO, interactive: bool) -> str | None:
     try:
         line = stdin.readline()
     except KeyboardInterrupt:
-        if interactive:
-            print(file=stdout)
         return None
     return line.strip() if line else None
 
@@ -133,7 +129,6 @@ async def _turn(
             raise Terminated from None
         if _outer_cancel_requested():
             raise
-        print(file=stderr)
         return session
     except AgentError as exc:
         print(render_error(exc), file=stderr)
