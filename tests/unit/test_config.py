@@ -179,3 +179,12 @@ def test_invalid_sandbox_settings_are_config_errors(monkeypatch, name, value):
 
     with pytest.raises(ConfigError):
         config.load_settings()
+
+
+def test_user_id_defaults_to_default_and_rejects_a_blank_value(monkeypatch):
+    monkeypatch.delenv("JUNE_USER_ID", raising=False)
+    assert config.load_settings().user_id == "default"
+
+    monkeypatch.setenv("JUNE_USER_ID", "  ")
+    with pytest.raises(ConfigError):
+        config.load_settings()

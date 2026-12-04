@@ -6,15 +6,17 @@ Deliberately not exposed as an agent tool or HTTP route (ADR 0018).
 import argparse
 import sys
 from collections.abc import Sequence
+from typing import TextIO
 
+from june.interfaces.cli_errors import command_parser, exit_code_for, parse_args, render_error
 from june.scheduling import Job, JobKind, JobStore
-from june.shared import AgentError, Clock, IdGenerator
+from june.shared import AgentError, Clock, DomainError, IdGenerator
 
 _USER_HELP = "owner of the Job"
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="june jobs", description="Manage scheduled Jobs.")
+    parser = command_parser("june jobs", "Manage scheduled Jobs.")
     commands = parser.add_subparsers(dest="command", required=True)
 
     add = commands.add_parser("add", help="create a Job")
@@ -35,21 +37,38 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-async def run_jobs(store: JobStore, argv: Sequence[str], *, clock: Clock, ids: IdGenerator) -> int:
+def parse_jobs_args(argv: Sequence[str], stdout: TextIO, stderr: TextIO) -> argparse.Namespace:
+    """Parse `jobs` arguments; exits via `SystemExit` on `--help` or bad arguments."""
+    return parse_args(_parser(), argv, stdout, stderr)
+
+
+async def run_jobs(
+    store: JobStore,
+    argv: Sequence[str],
+    *,
+    clock: Clock,
+    ids: IdGenerator,
+    stdout: TextIO | None = None,
+    stderr: TextIO | None = None,
+) -> int:
     """Run one `jobs` subcommand; returns the process exit code."""
-    args = _parser().parse_args(argv)
+    out = sys.stdout if stdout is None else stdout
+    err = sys.stderr if stderr is None else stderr
+    args = parse_jobs_args(argv, out, err)
     try:
         if args.command == "add":
-            return await _add(store, args, clock, ids)
+            return await _add(store, args, clock, ids, out)
         if args.command == "list":
-            return await _list(store, args.user)
-        return await _change(store, args, clock)
+            return await _list(store, args.user, out)
+        return await _change(store, args, clock, out)
     except AgentError as exc:
-        print(f"june: error: {exc}", file=sys.stderr)
-        return 1
+        print(render_error(exc), file=err)
+        return exit_code_for(exc)
 
 
-async def _add(store: JobStore, args: argparse.Namespace, clock: Clock, ids: IdGenerator) -> int:
+async def _add(
+    store: JobStore, args: argparse.Namespace, clock: Clock, ids: IdGenerator, out: TextIO
+) -> int:
     kind = JobKind.CONSOLIDATE if args.consolidate else JobKind.PROMPT
     job = Job.create(
         user_id=args.user,
@@ -61,29 +80,29 @@ async def _add(store: JobStore, args: argparse.Namespace, clock: Clock, ids: IdG
         kind=kind,
     )
     await store.add(job)
-    print(f"added {job.id}")
+    print(f"added {job.id}", file=out)
     return 0
 
 
-async def _list(store: JobStore, user: str) -> int:
+async def _list(store: JobStore, user: str, out: TextIO) -> int:
     for job in await store.list_for_user(user):
         state = "enabled" if job.enabled else "disabled"
         print(
             f"{job.id}\t{job.name}\t{job.kind.value}\t{job.schedule.text}\t{state}"
-            f"\tnext {job.next_run_at.isoformat()}"
+            f"\tnext {job.next_run_at.isoformat()}",
+            file=out,
         )
     return 0
 
 
-async def _change(store: JobStore, args: argparse.Namespace, clock: Clock) -> int:
+async def _change(store: JobStore, args: argparse.Namespace, clock: Clock, out: TextIO) -> int:
     if args.command == "remove":
         done = await store.remove(args.user, args.job_id)
     else:
         job = await store.set_enabled(args.user, args.job_id, args.command == "enable", clock.now())
         done = job is not None
     if not done:
-        print(f"june: error: no job {args.job_id!r} for user {args.user!r}", file=sys.stderr)
-        return 1
+        raise DomainError(f"no job {args.job_id!r} for user {args.user!r}")
     past = "removed" if args.command == "remove" else f"{args.command}d"
-    print(f"{past} {args.job_id}")
+    print(f"{past} {args.job_id}", file=out)
     return 0
