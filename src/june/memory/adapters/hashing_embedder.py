@@ -5,7 +5,7 @@ import math
 from collections.abc import Sequence
 
 from june.memory.domain.types import normalize_text
-from june.memory.ports import EmbedderInfo, Vector
+from june.memory.ports import EmbedderInfo, EmbedRole, Vector
 
 _NAME = "hashing"
 _VERSION = "1"
@@ -40,5 +40,5 @@ class HashingEmbedder:
     def info(self) -> EmbedderInfo:
         return self._info
 
-    async def embed(self, texts: Sequence[str]) -> list[Vector]:
+    async def embed(self, texts: Sequence[str], *, role: EmbedRole) -> list[Vector]:
         return [_embed_one(text, self._info.dimensions) for text in texts]

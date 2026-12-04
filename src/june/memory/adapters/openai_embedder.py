@@ -7,12 +7,14 @@ import httpx2
 import openai
 from openai.types import Embedding
 
-from june.memory.ports import EmbedderInfo, Vector
+from june.memory.ports import EmbedderInfo, EmbedRole, Vector
 from june.shared import AdapterError, PermanentAdapterError, TransientAdapterError
 
 _VERSION = "1"
 _TRANSIENT_STATUSES = frozenset({408, 409, 429})
 _SERVER_ERROR_FLOOR = 500
+# Vendor wire values for asymmetric models (`input_type`).
+_INPUT_TYPES: dict[EmbedRole, str] = {"query": "query", "document": "passage"}
 
 
 def _translate_error(exc: openai.OpenAIError) -> AdapterError:
@@ -41,8 +43,10 @@ class OpenAICompatibleEmbedder:
         base_url: str | None = None,
         timeout_seconds: float = 30.0,
         max_retries: int = 2,
+        asymmetric: bool = False,
         http_client: httpx2.AsyncClient | None = None,
     ) -> None:
+        self._asymmetric = asymmetric
         self._info = EmbedderInfo(name=model, version=_VERSION, dimensions=dimensions)
         self._client = openai.AsyncOpenAI(
             api_key=api_key,
@@ -56,7 +60,7 @@ class OpenAICompatibleEmbedder:
     def info(self) -> EmbedderInfo:
         return self._info
 
-    async def embed(self, texts: Sequence[str]) -> list[Vector]:
+    async def embed(self, texts: Sequence[str], *, role: EmbedRole) -> list[Vector]:
         if not texts:
             return []
         try:
@@ -64,10 +68,14 @@ class OpenAICompatibleEmbedder:
                 model=self._info.name,
                 input=list(texts),
                 dimensions=self._info.dimensions,
+                extra_body=self._extra_body(role),
             )
         except openai.OpenAIError as exc:
             raise _translate_error(exc) from exc
         return self._to_vectors(response.data, expected=len(texts))
+
+    def _extra_body(self, role: EmbedRole) -> dict[str, str] | None:
+        return {"input_type": _INPUT_TYPES[role]} if self._asymmetric else None
 
     def _to_vectors(self, data: Sequence[Embedding], expected: int) -> list[Vector]:
         ordered = sorted(data, key=lambda item: item.index)

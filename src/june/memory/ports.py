@@ -16,6 +16,7 @@ from june.shared import DomainError
 from june.shared.helpers import require_text
 
 Vector = tuple[float, ...]
+EmbedRole = Literal["query", "document"]
 SCORE_TOLERANCE = 1e-6
 
 
@@ -39,6 +40,8 @@ class Embedder(Protocol):
 
     Contract every adapter must meet:
 
+    - `role` says whether the texts are search queries or stored documents;
+      asymmetric models embed the two differently, symmetric ones ignore it.
     - Return exactly one vector per input text, in input order, each with
       `info.dimensions` finite floats.
     - The same text gives the same vector for the same `info.name` and
@@ -54,7 +57,7 @@ class Embedder(Protocol):
     @property
     def info(self) -> EmbedderInfo: ...
 
-    async def embed(self, texts: Sequence[str]) -> list[Vector]: ...
+    async def embed(self, texts: Sequence[str], *, role: EmbedRole) -> list[Vector]: ...
 
 
 EntryKind = Literal["fact", "episode"]

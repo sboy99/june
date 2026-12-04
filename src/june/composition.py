@@ -146,6 +146,7 @@ def build_embedder(settings: Settings) -> Embedder:
         model=settings.embedder_model,
         api_key=api_key.get_secret_value(),
         dimensions=settings.embedder_dimensions,
+        asymmetric=settings.embedder_asymmetric,
         base_url=settings.effective_embedder_base_url,
         timeout_seconds=settings.llm_timeout_seconds,
         max_retries=settings.llm_max_retries,
