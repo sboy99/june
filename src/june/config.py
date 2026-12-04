@@ -11,6 +11,7 @@ from june.runtime.loop import Budget
 from june.scheduling import SchedulerConfig
 from june.shared import ConfigError
 
+DEFAULT_USER_ID = "default"
 DEFAULT_SUB_AGENT_TOOLS = ("read_file", "web_fetch")
 DELEGATE_TOOL_NAME = "delegate"
 DEFAULT_SUB_AGENT_MAX_GOALS = 4
@@ -65,6 +66,7 @@ class Settings(BaseSettings):
     data_dir: Path = Path("./data")
     workspace_dir: Path = Path("./workspace")
     log_level: str = "INFO"
+    user_id: str = Field(default=DEFAULT_USER_ID, min_length=1, pattern=r"\S")
     llm_provider: Literal["mock", "openai"] = "mock"
     llm_model: str = "mock"
     llm_api_key: SecretStr | None = None

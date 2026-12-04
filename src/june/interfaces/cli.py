@@ -11,6 +11,7 @@ from typing import TextIO
 
 from june.composition import App, build_app, start_mcp_servers, stop_mcp_servers
 from june.config import load_settings
+from june.interfaces.cli_ask import AskRequest, parse_ask, run_ask
 from june.interfaces.cli_errors import (
     EXIT_CODES_HELP,
     EXIT_INTERNAL_ERROR,
@@ -26,6 +27,7 @@ from june.shared import AgentError, SystemClock, UuidGenerator
 
 logger = get_logger(__name__)
 
+ASK_COMMAND = "ask"
 JOBS_COMMAND = "jobs"
 SCHEDULER_COMMAND = "scheduler"
 
@@ -41,8 +43,8 @@ def _top_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "command",
         nargs="?",
-        choices=(JOBS_COMMAND, SCHEDULER_COMMAND),
-        help="jobs: manage scheduled Jobs; scheduler: run the Job runner",
+        choices=(ASK_COMMAND, JOBS_COMMAND, SCHEDULER_COMMAND),
+        help="ask: send one request; jobs: manage scheduled Jobs; scheduler: run the Job runner",
     )
     return parser
 
@@ -62,16 +64,19 @@ def main(
     The streams default to the process streams; tests inject their own.
     """
     args = list(sys.argv[1:] if argv is None else argv)
+    stdin_stream = sys.stdin if stdin is None else stdin
     out = sys.stdout if stdout is None else stdout
     err = sys.stderr if stderr is None else stderr
     try:
-        command = _parse_command(args, out, err)
+        command, ask_request = _parse_command(args, stdin_stream, out, err)
     except SystemExit as exc:
         return exc.code if isinstance(exc.code, int) else EXIT_USAGE
     try:
         settings = load_settings()
         configure_logging(settings.log_level, stream=err)
         app = build_app(settings)
+        if ask_request is not None:
+            return asyncio.run(run_ask(app, ask_request, out, err))
         if command == JOBS_COMMAND:
             jobs = run_jobs(
                 app.job_store,
@@ -96,16 +101,20 @@ def main(
     return 0
 
 
-def _parse_command(args: list[str], out: TextIO, err: TextIO) -> str | None:
+def _parse_command(
+    args: list[str], stdin: TextIO, out: TextIO, err: TextIO
+) -> tuple[str | None, AskRequest | None]:
     """Validate the whole command line before any app work; exits via `SystemExit`."""
+    if args[:1] == [ASK_COMMAND]:
+        return ASK_COMMAND, parse_ask(args[1:], stdin, out, err)
     if args[:1] == [JOBS_COMMAND]:
         parse_jobs_args(args[1:], out, err)
-        return JOBS_COMMAND
+        return JOBS_COMMAND, None
     if args[:1] == [SCHEDULER_COMMAND]:
         parse_args(_scheduler_parser(), args[1:], out, err)
-        return SCHEDULER_COMMAND
+        return SCHEDULER_COMMAND, None
     command: str | None = parse_args(_top_parser(), args, out, err).command
-    return command
+    return command, None
 
 
 async def _run(app: App, stdout: TextIO) -> None:
