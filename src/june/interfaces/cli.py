@@ -17,12 +17,14 @@ from june.interfaces.cli_errors import (
     EXIT_CODES_HELP,
     EXIT_INTERNAL_ERROR,
     EXIT_USAGE,
+    command_parser,
     exit_code_for,
     parse_args,
     render_error,
     render_internal_error,
 )
 from june.interfaces.cli_jobs import parse_jobs_args, run_jobs
+from june.interfaces.cli_signals import run_until_signalled
 from june.observability import configure_logging, get_logger
 from june.shared import AgentError, SystemClock, UuidGenerator
 
@@ -55,7 +57,7 @@ def _top_parser() -> argparse.ArgumentParser:
 
 
 def _scheduler_parser() -> argparse.ArgumentParser:
-    return argparse.ArgumentParser(prog="june scheduler", description="Run the Job runner.")
+    return command_parser("june scheduler", "Run the Job runner.")
 
 
 def main(
@@ -81,9 +83,10 @@ def main(
         configure_logging(settings.log_level, stream=err)
         app = build_app(settings)
         if isinstance(request, AskRequest):
-            return asyncio.run(run_ask(app, request, out, err))
+            return asyncio.run(run_until_signalled(run_ask(app, request, out, err)))
         if isinstance(request, ChatRequest):
-            return asyncio.run(run_chat(app, request, stdin_stream, out, err))
+            chat = run_chat(app, request, stdin_stream, out, err)
+            return asyncio.run(run_until_signalled(chat))
         if command == JOBS_COMMAND:
             jobs = run_jobs(
                 app.job_store,

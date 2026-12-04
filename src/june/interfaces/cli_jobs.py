@@ -8,7 +8,7 @@ import sys
 from collections.abc import Sequence
 from typing import TextIO
 
-from june.interfaces.cli_errors import exit_code_for, parse_args, render_error
+from june.interfaces.cli_errors import command_parser, exit_code_for, parse_args, render_error
 from june.scheduling import Job, JobKind, JobStore
 from june.shared import AgentError, Clock, DomainError, IdGenerator
 
@@ -16,7 +16,7 @@ _USER_HELP = "owner of the Job"
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="june jobs", description="Manage scheduled Jobs.")
+    parser = command_parser("june jobs", "Manage scheduled Jobs.")
     commands = parser.add_subparsers(dest="command", required=True)
 
     add = commands.add_parser("add", help="create a Job")

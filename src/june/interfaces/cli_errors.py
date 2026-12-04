@@ -15,6 +15,8 @@ EXIT_CONFIG: Final = 3
 EXIT_SAFETY_DENIED: Final = 4
 EXIT_BUDGET: Final = 5
 EXIT_INTERNAL_ERROR: Final = 70
+EXIT_INTERRUPTED: Final = 130
+EXIT_TERMINATED: Final = 143
 
 # Keyed by `AgentError.code`. Rows are added, never renumbered. A subclass without
 # its own row inherits its nearest ancestor's row.
@@ -80,6 +82,16 @@ EXIT_CODES_HELP: Final = """exit codes:
   130  interrupted (Ctrl-C)
   143  terminated (SIGTERM)
 """
+
+
+def command_parser(prog: str, description: str) -> argparse.ArgumentParser:
+    """A parser whose `--help` ends with the exit-code table."""
+    return argparse.ArgumentParser(
+        prog=prog,
+        description=description,
+        epilog=EXIT_CODES_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
 
 
 def parse_args(

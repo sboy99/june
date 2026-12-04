@@ -7,7 +7,12 @@ from dataclasses import dataclass
 from typing import Final, TextIO
 
 from june.composition import App
-from june.interfaces.cli_errors import exit_code_for_stop, parse_args, render_stop
+from june.interfaces.cli_errors import (
+    command_parser,
+    exit_code_for_stop,
+    parse_args,
+    render_stop,
+)
 from june.interfaces.cli_session import end_session_bounded, with_mcp_servers
 from june.runtime import ChatService
 from june.runtime.loop import LoopStop
@@ -24,9 +29,7 @@ class AskRequest:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="june ask", description="Send one request, print the reply."
-    )
+    parser = command_parser("june ask", "Send one request, print the reply.")
     parser.add_argument("--user", help="user to ask as (default: JUNE_USER_ID)")
     parser.add_argument("message", nargs="?", help="the request; read from stdin when omitted")
     return parser
@@ -77,8 +80,12 @@ async def _ask(
     chat: ChatService, user_id: str, message: str, stdout: TextIO, stderr: TextIO
 ) -> int:
     session = await chat.start_session(user_id)
-    reply = await chat.chat(session, message)
-    await end_session_bounded(chat, reply.session)
+    ended = session
+    try:
+        reply = await chat.chat(session, message)
+        ended = reply.session
+    finally:
+        await end_session_bounded(chat, ended)
     if reply.stop is LoopStop.ANSWERED:
         print(reply.reply, file=stdout)
     else:
