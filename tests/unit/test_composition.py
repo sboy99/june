@@ -13,11 +13,17 @@ from june.memory.adapters.file_skill_store import FileSkillStore
 from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
+from june.memory.domain import Episode, Fact
 from june.shared import ConfigError
 from june.tooling.adapters.docker_sandbox import DockerSandbox
 from june.tooling.adapters.local_sandbox import LocalSandbox
 
 pytestmark = pytest.mark.unit
+
+
+def _fact_text(item: Fact | Episode) -> str:
+    assert isinstance(item, Fact)
+    return item.text
 
 
 @pytest.fixture
@@ -105,7 +111,7 @@ async def test_wired_memory_remembers_and_recalls(persona, tmp_path):
     recalled = await app.recall.execute("u1", "green tea")
     await app.forget.everything("u1")
 
-    assert [m.item.text for m in recalled] == ["likes green tea"]
+    assert [_fact_text(m.item) for m in recalled] == ["likes green tea"]
     assert await app.recall.execute("u1", "green tea") == []
 
 

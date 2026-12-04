@@ -14,7 +14,7 @@ from june.memory import (
 )
 from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
-from june.memory.domain import EpisodeStatus, Fact
+from june.memory.domain import Episode, EpisodeStatus, Fact
 from june.memory.ports import SearchFilter
 from june.shared import DomainError, FixedClock, PermanentAdapterError, TransientAdapterError
 
@@ -23,6 +23,11 @@ pytestmark = pytest.mark.unit
 NOW = datetime(2026, 6, 1, tzinfo=UTC)
 PENDING = SearchFilter(kind="episode", episode_status=EpisodeStatus.PENDING)
 FACTS = SearchFilter(kind="fact")
+
+
+def _fact_text(item: Fact | Episode) -> str:
+    assert isinstance(item, Fact)
+    return item.text
 
 
 class CountingIds:
@@ -218,7 +223,7 @@ async def test_failure_while_storing_facts_leaves_episodes_pending_and_rerun_ded
     result = await use_case.execute("u1")
 
     assert result == ConsolidationResult(episodes_consolidated=1, facts_stored=1, facts_skipped=1)
-    texts = sorted(e.item.text for e in await index.list("u1", FACTS))
+    texts = sorted(_fact_text(e.item) for e in await index.list("u1", FACTS))
     assert texts == ["likes tea", "lives in Oslo"]
 
 
@@ -233,7 +238,7 @@ async def test_secret_candidates_are_never_stored(index, remember_fact, remember
     result = await consolidator(index, summarizer, remember_fact).execute("u1")
 
     assert result == ConsolidationResult(episodes_consolidated=1, facts_stored=1, facts_skipped=1)
-    texts = [e.item.text for e in await index.list("u1", FACTS)]
+    texts = [_fact_text(e.item) for e in await index.list("u1", FACTS)]
     assert texts == ["likes tea"]
 
 

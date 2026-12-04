@@ -5,13 +5,18 @@ import pytest
 from june.memory import Forget, Recall, RememberEpisode, RememberFact
 from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
-from june.memory.domain import EpisodeStatus, Fact
+from june.memory.domain import Episode, EpisodeStatus, Fact
 from june.memory.ports import SearchFilter
 from june.shared import DomainError, FixedClock, PermanentAdapterError, TransientAdapterError
 
 pytestmark = pytest.mark.unit
 
 NOW = datetime(2026, 6, 1, tzinfo=UTC)
+
+
+def _fact_text(item: Fact | Episode) -> str:
+    assert isinstance(item, Fact)
+    return item.text
 
 
 class CountingIds:
@@ -168,17 +173,17 @@ async def test_recall_returns_best_match_first_with_scores(remember_fact, recall
 
     [top, *rest] = await recall.execute("u1", "green tea")
 
-    assert top.item.text == "likes green tea"
+    assert _fact_text(top.item) == "likes green tea"
     assert top.similarity > 0 and top.recency == 1.0
     assert top.score == pytest.approx(top.similarity * top.recency)
-    assert all(m.item.text != "mortgage interest rates" for m in rest)
+    assert all(_fact_text(m.item) != "mortgage interest rates" for m in rest)
 
 
 async def test_recall_excludes_superseded_facts(remember_fact, recall):
     await remember_fact.execute("u1", "lives in Paris", "chat", profile_key="city")
     await remember_fact.execute("u1", "lives in Berlin", "chat", profile_key="city")
 
-    texts = [m.item.text for m in await recall.execute("u1", "lives in")]
+    texts = [_fact_text(m.item) for m in await recall.execute("u1", "lives in")]
 
     assert texts == ["lives in Berlin"]
 
@@ -208,7 +213,7 @@ async def test_recency_can_lift_a_less_similar_newer_memory(remember_fact, recal
 
     memories = await recall.execute("u1", "green tea", limit=1)
 
-    assert memories[0].item.text == "green tea and coffee"
+    assert _fact_text(memories[0].item) == "green tea and coffee"
 
 
 async def test_recall_can_be_restricted_to_a_kind(remember_fact, remember_episode, recall):
@@ -218,7 +223,7 @@ async def test_recall_can_be_restricted_to_a_kind(remember_fact, remember_episod
     facts = await recall.execute("u1", "green tea", kind="fact")
     episodes = await recall.execute("u1", "green tea", kind="episode")
 
-    assert [m.item.text for m in facts] == ["likes green tea"]
+    assert [_fact_text(m.item) for m in facts] == ["likes green tea"]
     assert [m.item.summary for m in episodes] == ["talked about green tea"]
 
 

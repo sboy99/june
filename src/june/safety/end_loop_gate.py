@@ -26,7 +26,7 @@ class EndLoopGate:
         self._classifier = classifier or LengthClassifier(max_chars)
         self._judge = judge
 
-    async def check(self, reply: str) -> str:
-        redacted = redact_text(reply)
+    async def check(self, text: str) -> str:
+        redacted = redact_text(text)
         await enforce("end_loop", redacted, self._classifier, self._judge)
         return redacted
