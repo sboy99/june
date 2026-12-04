@@ -14,9 +14,23 @@ DESCRIPTION = (
 )
 
 
-def _clean_key(value: object) -> str | None:
-    key = str(value).strip() if value is not None else ""
-    return key or None
+def _required_text(arguments: Mapping[str, Any]) -> str:
+    text = arguments.get("text")
+    if not isinstance(text, str):
+        raise ToolError("invalid arguments: text must be a string")
+    text = text.strip()
+    if not text:
+        raise ToolError("invalid arguments: text must not be blank")
+    return text
+
+
+def _optional_key(arguments: Mapping[str, Any]) -> str | None:
+    key = arguments.get("profile_key")
+    if key is None:
+        return None
+    if not isinstance(key, str):
+        raise ToolError("invalid arguments: profile_key must be a string")
+    return key.strip() or None
 
 
 class RememberTool:
@@ -44,10 +58,8 @@ class RememberTool:
         self._saver = saver
 
     async def run(self, arguments: Mapping[str, Any]) -> str:
-        text = str(arguments["text"]).strip()
-        if not text:
-            raise ToolError("invalid arguments: text must not be blank")
-        profile_key = _clean_key(arguments.get("profile_key"))
+        text = _required_text(arguments)
+        profile_key = _optional_key(arguments)
         try:
             stored = await self._saver.save(text, profile_key)
         except SafetyDenied as exc:

@@ -98,6 +98,15 @@ async def test_scheduled_run_sees_mcp_tools_after_servers_start(tmp_path):
     assert any(name.startswith("mcp__docs__") for name in tools)
 
 
+async def test_scheduled_run_sees_the_remember_tool(tmp_path):
+    app = make_app(tmp_path)
+    await add_job(app)
+
+    await app.job_runner.run_once(due())
+
+    assert "remember" in {spec.name for spec in app.chat_model.calls[-1].tools}
+
+
 async def test_scheduler_starts_servers_runs_the_loop_and_stops_them(tmp_path, monkeypatch):
     app = make_app(tmp_path, "docs", scheduler_poll_seconds=0.01)
     transport = FakeMcpTransport("docs")
