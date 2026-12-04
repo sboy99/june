@@ -31,6 +31,19 @@ CREATE TABLE IF NOT EXISTS entries (
     PRIMARY KEY (user_id, id)
 );
 CREATE INDEX IF NOT EXISTS entries_user_kind ON entries (user_id, kind);
+-- Read-only views for inspecting the database; the application reads `entries`.
+DROP VIEW IF EXISTS facts;
+CREATE VIEW facts AS
+SELECT user_id, id, created_at, superseded_by,
+       json_extract(item_json, '$.text') AS text,
+       json_extract(item_json, '$.profile_key') AS profile_key,
+       json_extract(item_json, '$.source') AS source
+FROM entries WHERE kind = 'fact';
+DROP VIEW IF EXISTS episodes;
+CREATE VIEW episodes AS
+SELECT user_id, id, created_at, status,
+       json_extract(item_json, '$.summary') AS summary
+FROM entries WHERE kind = 'episode';
 """
 _BUSY_MARKERS = ("locked", "busy")
 _ListQuery = list[IndexEntry]

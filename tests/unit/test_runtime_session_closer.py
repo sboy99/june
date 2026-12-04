@@ -1,12 +1,14 @@
 import asyncio
 from datetime import UTC, datetime
+from typing import Any, cast
 
 import pytest
 
 from june.conversation import Session, Turn
 from june.memory import TranscriptTurn
 from june.runtime import SessionCloser
-from june.shared import DomainError, ToolError
+from june.runtime.session_closer import BACKOFF_MAX_SECONDS, TRANSIENT_BACKOFF_BASE_SECONDS
+from june.shared import DomainError, PermanentAdapterError, ToolError, TransientAdapterError
 
 pytestmark = pytest.mark.unit
 
@@ -16,8 +18,9 @@ NOW = datetime(2026, 1, 1, tzinfo=UTC)
 class Recorder:
     """Fake for both memory use cases; records calls in one shared log."""
 
-    def __init__(self, log, name, fail=None, gate=None):
-        self.log, self.name, self.fail, self.gate = log, name, fail, gate
+    def __init__(self, log, name, fail=None, gate=None, every=1):
+        self.log, self.name, self.fail, self.gate, self.every = log, name, fail, gate, every
+        self.succeeded = 0
 
     async def execute(self, user_id, turns=None):
         if self.gate is not None:
@@ -25,6 +28,12 @@ class Recorder:
         self.log.append((self.name, user_id, turns))
         if self.fail is not None:
             raise self.fail
+        self.succeeded += 1
+
+    async def pending_count(self, user_id):
+        """Episodes remembered for the user and not yet consolidated."""
+        stored = sum(1 for n, u, _ in self.log if n == "remember" and u == user_id)
+        return stored - self.succeeded * self.every
 
 
 def session(user_id="u1", turns=1) -> Session:
@@ -32,14 +41,36 @@ def session(user_id="u1", turns=1) -> Session:
     return Session(id=f"s-{user_id}", user_id=user_id, created_at=NOW, turns=made)
 
 
-def closer(every=2, remember_fail=None, consolidate_fail=None, gate=None):
+class Clock:
+    """A settable monotonic clock."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+def closer(
+    every=2, remember_fail=None, consolidate_fail=None, gate=None, clock=None, consolidate_gate=None
+):
     log: list = []
     built = SessionCloser(
-        Recorder(log, "remember", remember_fail, gate),
-        Recorder(log, "consolidate", consolidate_fail),
-        every_n_sessions=every,
+        cast(Any, Recorder(log, "remember", remember_fail, gate)),
+        cast(Any, Recorder(log, "consolidate", consolidate_fail, consolidate_gate, every=every)),
+        every_n_episodes=every,
+        clock=clock or Clock(),
     )
     return built, log
+
+
+async def end(built, user="u1"):
+    built.end_session(session(user))
+    await built.drain()
+
+
+def consolidations(log):
+    return [entry for entry in log if entry[0] == "consolidate"]
 
 
 async def test_end_session_returns_before_the_background_work_finishes():
@@ -120,14 +151,99 @@ async def test_a_failed_episode_is_not_counted_and_does_not_consolidate():
     assert [entry[0] for entry in log] == ["remember"]
 
 
-async def test_a_failed_consolidation_does_not_stop_the_next_trigger():
-    built, log = closer(every=1, consolidate_fail=ToolError("boom"))
+async def test_a_failed_consolidation_is_not_retried_during_its_cooldown():
+    clock = Clock()
+    built, log = closer(every=1, consolidate_fail=ToolError("boom"), clock=clock)
 
-    built.end_session(session())
-    built.end_session(session())
-    await built.drain()
+    await end(built)
+    await end(built)
 
-    assert [entry[0] for entry in log].count("consolidate") == 2
+    assert len(consolidations(log)) == 1
+
+
+async def test_a_failed_consolidation_is_retried_after_the_cooldown():
+    clock = Clock()
+    built, log = closer(every=1, consolidate_fail=TransientAdapterError("busy"), clock=clock)
+    await end(built)
+
+    clock.now += TRANSIENT_BACKOFF_BASE_SECONDS
+    await end(built)
+
+    assert len(consolidations(log)) == 2
+
+
+async def test_the_cooldown_doubles_with_each_consecutive_failure_up_to_a_cap():
+    clock = Clock()
+    built, log = closer(every=1, consolidate_fail=TransientAdapterError("busy"), clock=clock)
+    await end(built)
+    clock.now += TRANSIENT_BACKOFF_BASE_SECONDS
+    await end(built)
+
+    clock.now += TRANSIENT_BACKOFF_BASE_SECONDS
+    await end(built)
+    assert len(consolidations(log)) == 2
+
+    clock.now += TRANSIENT_BACKOFF_BASE_SECONDS
+    await end(built)
+    assert len(consolidations(log)) == 3
+
+
+async def test_the_cooldown_never_exceeds_the_cap():
+    clock = Clock()
+    built, log = closer(every=1, consolidate_fail=TransientAdapterError("busy"), clock=clock)
+    await end(built)
+    for _ in range(12):
+        clock.now += BACKOFF_MAX_SECONDS
+        await end(built)
+    attempts = len(consolidations(log))
+
+    clock.now += BACKOFF_MAX_SECONDS - 1
+    await end(built)
+    assert len(consolidations(log)) == attempts
+
+    clock.now += 1
+    await end(built)
+    assert len(consolidations(log)) == attempts + 1
+
+
+async def test_a_permanent_failure_waits_the_longest_cooldown():
+    clock = Clock()
+    built, log = closer(every=1, consolidate_fail=PermanentAdapterError("bad"), clock=clock)
+    await end(built)
+
+    clock.now += BACKOFF_MAX_SECONDS - 1
+    await end(built)
+    assert len(consolidations(log)) == 1
+
+    clock.now += 1
+    await end(built)
+    assert len(consolidations(log)) == 2
+
+
+async def test_a_success_clears_the_failure_count():
+    clock = Clock()
+    built, log = closer(every=1, consolidate_fail=TransientAdapterError("busy"), clock=clock)
+    await end(built)
+    cast(Recorder, built._consolidate).fail = None
+    clock.now += TRANSIENT_BACKOFF_BASE_SECONDS
+    await end(built)
+    cast(Recorder, built._consolidate).fail = TransientAdapterError("busy again")
+
+    await end(built)
+    clock.now += TRANSIENT_BACKOFF_BASE_SECONDS
+
+    await end(built)
+    assert len(consolidations(log)) == 4
+
+
+async def test_the_cooldown_is_kept_per_user():
+    clock = Clock()
+    built, log = closer(every=1, consolidate_fail=ToolError("boom"), clock=clock)
+    await end(built, "u1")
+
+    await end(built, "u2")
+
+    assert [entry[1] for entry in consolidations(log)] == ["u1", "u2"]
 
 
 async def test_unexpected_exceptions_are_contained_and_logged(caplog):
@@ -139,6 +255,49 @@ async def test_unexpected_exceptions_are_contained_and_logged(caplog):
     assert any(record.exc_info for record in caplog.records)
 
 
-def test_every_n_sessions_below_one_is_rejected():
+def test_every_n_episodes_below_one_is_rejected():
     with pytest.raises(DomainError):
         closer(every=0)
+
+
+async def test_a_very_long_failure_streak_does_not_overflow():
+    clock = Clock()
+    built, log = closer(every=1, consolidate_fail=TransientAdapterError("busy"), clock=clock)
+    for _ in range(1500):
+        clock.now += BACKOFF_MAX_SECONDS
+        await end(built)
+
+    assert len(consolidations(log)) == 1500
+
+
+async def settle():
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
+async def test_storing_the_next_episode_does_not_wait_for_a_running_consolidation():
+    gate = asyncio.Event()
+    built, log = closer(every=1, consolidate_gate=gate)
+
+    built.end_session(session())
+    await settle()
+    built.end_session(session())
+    await settle()
+
+    assert [entry[0] for entry in log].count("remember") == 2
+    gate.set()
+    await built.drain()
+
+
+async def test_only_one_consolidation_runs_per_user_at_a_time():
+    gate = asyncio.Event()
+    built, log = closer(every=1, consolidate_gate=gate)
+
+    built.end_session(session())
+    await settle()
+    built.end_session(session())
+    await settle()
+    gate.set()
+    await built.drain()
+
+    assert len(consolidations(log)) == 1

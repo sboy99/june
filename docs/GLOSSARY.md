@@ -41,9 +41,12 @@ One definition per term. The owning module is in brackets. A new concept needs a
 - **Loop stop** [runtime] (`LoopStop`): the named reason a loop run ended: `answered`, `max_steps`, `token_budget`, `time_budget`, `loop_detected`, `truncated` or `model_error` or `safety_denied` (set by the Chat service when a Gate blocks the turn).
 - **Loop guard** [runtime]: the Budget rule that ends a run as `loop_detected` when the model requests the same tool call (name and arguments) the allowed number of times.
 - **Compaction** [runtime] (`Compactor`): replacing the oldest tool results in the working conversation with a short placeholder when it passes its size limit; call ids stay, so every tool call keeps an answer.
-- **Session closer** [runtime] (`SessionCloser`): when a Session ends, stores its transcript as a pending Episode in the background and, every N ended Sessions of a user, runs Consolidation; failures are logged, never raised to the reply path.
+- **Session closer** [runtime] (`SessionCloser`): when a Session ends, stores its transcript as a pending Episode in the background and, once the user has at least N pending Episodes (the Consolidation threshold), runs Consolidation; failures are logged, never raised to the reply path.
 - **Chat service** [runtime] (`ChatService`): starts Sessions, answers one user message (recall, context, loop, save the Turn) and ends Sessions through the Session closer.
-- **Extractive summarizer** [memory] (`ExtractiveSummarizer`): the offline default Summarizer; keeps the transcript text cut to a limit and proposes no Facts.
+- **Extractive summarizer** [memory] (`ExtractiveSummarizer`): the offline default Summarizer; keeps the transcript text cut to a limit and proposes no Facts, so with it Consolidation never stores a Fact.
+- **Model summarizer** [memory] (`OpenAICompatibleSummarizer`): the Summarizer backed by an OpenAI-compatible chat endpoint; `summarize` writes the Episode summary, `distill` proposes Fact candidates from pending Episodes. Each may use its own model.
+- **Consolidation threshold** [runtime]: the number of pending Episodes (`JUNE_CONSOLIDATE_EVERY_N_EPISODES`, default 3) at which the Session closer runs Consolidation. Counted from the index, so it survives restarts.
+- **Known facts** [memory]: a user's newest active Facts (at most 100) handed to `distill` as context, so the model does not repeat them and can reuse their Profile keys.
 - **Remember tool** [tooling] (`remember`): the Tool through which the model stores a Fact for the current user during a turn, with an optional Profile key; Risk `low`, guarded by the Memory-write gate.
 - **Tool runner** [runtime] (`ToolRunner`): the runtime-owned port that lists tool specs and runs one tool call; safety Gates will wrap it.
 - **Agent error** [shared]: an expected failure, rooted at `AgentError`, carrying a stable `code`, a message and a `retryable` flag.

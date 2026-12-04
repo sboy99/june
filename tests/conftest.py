@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from june.config import Settings
 from june.observability import configure_logging
 
 LogLines = Callable[[], list[dict[str, Any]]]
@@ -17,8 +18,31 @@ LogLines = Callable[[], list[dict[str, Any]]]
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
+LIVE_TEST_PREFIX = "JUNE_LIVE_"  # opt-in switches for live contract tests, not app settings
+
+
+def _is_app_setting(name: str) -> bool:
+    return name.startswith("JUNE_") and not name.startswith(LIVE_TEST_PREFIX)
+
+
 @pytest.fixture(autouse=True)
-def _isolated_workspace(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch):
+def _hermetic_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the developer's shell and `.env` out of every test.
+
+    Without this, a local `.env` that selects real providers (and holds real keys) makes
+    tests call real endpoints and fail. Tests that need a setting pass it explicitly.
+    """
+    for name in [name for name in os.environ if _is_app_setting(name)]:
+        monkeypatch.delenv(name)
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_workspace(
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    _hermetic_settings: None,
+):
     """Keep `build_app` from creating ./workspace in the repository."""
     monkeypatch.setenv("JUNE_WORKSPACE_DIR", str(tmp_path_factory.mktemp("workspace")))
 

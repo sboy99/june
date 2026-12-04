@@ -4,14 +4,22 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from june.composition import build_app, build_chat_model, build_embedder, build_sandbox
+from june.composition import (
+    build_app,
+    build_chat_model,
+    build_embedder,
+    build_sandbox,
+    build_summarizer,
+)
 from june.config import Settings
 from june.llm.adapters.mock import MockChatModel
 from june.llm.adapters.openai_compatible import OpenAICompatibleChatModel
 from june.memory import GuardedSkillStore
+from june.memory.adapters.extractive_summarizer import ExtractiveSummarizer
 from june.memory.adapters.file_skill_store import FileSkillStore
 from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
+from june.memory.adapters.openai_summarizer import OpenAICompatibleSummarizer
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.memory.domain import Episode, Fact
 from june.shared import ConfigError
@@ -209,3 +217,49 @@ async def test_app_exposes_a_working_job_store_under_the_data_dir(persona, tmp_p
 
     assert (data_dir / "jobs.db").is_file()
     assert [c.job.id for c in await tick(app.job_store, clock)] == [job.id]
+
+
+def test_default_summarizer_is_extractive_and_needs_no_key(persona, tmp_path):
+    settings = Settings(persona_path=persona, data_dir=tmp_path, summarizer_provider="extractive")
+
+    assert isinstance(build_summarizer(settings), ExtractiveSummarizer)
+
+
+def test_openai_summarizer_falls_back_to_the_llm_key_and_url(persona, tmp_path):
+    settings = Settings(
+        persona_path=persona,
+        data_dir=tmp_path,
+        summarizer_provider="openai",
+        llm_provider="openai",
+        llm_model="gpt-test",
+        llm_api_key=SecretStr("sk-planted-secret-1234567890"),
+        llm_base_url="http://localhost:1234/v1",
+    )
+
+    assert isinstance(build_summarizer(settings), OpenAICompatibleSummarizer)
+
+
+def test_openai_summarizer_without_any_key_is_invalid(persona, tmp_path):
+    with pytest.raises(ValidationError) as caught:
+        Settings(
+            persona_path=persona,
+            data_dir=tmp_path,
+            llm_provider="mock",
+            llm_api_key=None,
+            summarizer_provider="openai",
+            summarizer_api_key=None,
+            _env_file=None,  # pyright: ignore[reportCallIssue]
+        )
+
+    assert "JUNE_SUMMARIZER_API_KEY" in str(caught.value)
+
+
+def test_consolidate_every_n_episodes_must_be_positive(persona, tmp_path):
+    with pytest.raises(ValidationError):
+        Settings(persona_path=persona, data_dir=tmp_path, consolidate_every_n_episodes=0)
+
+
+def test_summarizer_json_mode_is_on_by_default_and_configurable(persona, tmp_path):
+    assert Settings(persona_path=persona, data_dir=tmp_path).summarizer_json_mode is True
+    off = Settings(persona_path=persona, data_dir=tmp_path, summarizer_json_mode=False)
+    assert off.summarizer_json_mode is False
