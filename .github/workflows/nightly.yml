@@ -1,0 +1,106 @@
+name: nightly
+
+# Full test suite with coverage every night, a coverage badge on the default
+# branch, and a single tracking issue for failures.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+      - run: uv sync
+      - name: Run tests with coverage
+        run: uv run pytest --cov --cov-report=xml --cov-report=term --cov-report=html
+      - name: Coverage summary
+        if: always() && matrix.python-version == '3.12' && hashFiles('coverage.xml') != ''
+        run: |
+          {
+            echo "## Coverage (Python 3.12)"
+            echo
+            uv run coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload coverage
+        if: always() && matrix.python-version == '3.12' && hashFiles('coverage.xml') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            coverage.xml
+            htmlcov/
+
+  badge:
+    needs: test
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage
+      - name: Generate badge JSON
+        run: python3 .github/scripts/coverage_badge.py coverage.xml badges/coverage.json
+      - name: Commit badge if changed
+        run: |
+          if git diff --quiet -- badges/coverage.json && [ -z "$(git ls-files --others --exclude-standard badges)" ]; then
+            echo "Badge unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add badges/coverage.json
+          git commit -m "chore: update coverage badge [skip ci]"
+          git push
+
+  alert:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TEST_RESULT: ${{ needs.test.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      LABEL: nightly-failure
+    steps:
+      - name: Open, update or close the failure issue
+        run: |
+          existing="$(gh issue list --label "$LABEL" --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ "$TEST_RESULT" = "success" ]; then
+            if [ -n "$existing" ]; then
+              gh issue close "$existing" --comment "Nightly passed again: $RUN_URL"
+            fi
+            exit 0
+          fi
+          body="Nightly full test ended with result '$TEST_RESULT': $RUN_URL"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh label create "$LABEL" --description "Nightly full test failed" --color B60205 2>/dev/null || true
+            gh issue create --title "Nightly full test failing" --label "$LABEL" --body "$body"
+          fi

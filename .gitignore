@@ -35,3 +35,6 @@ htmlcov/
 
 # Eval results
 evals/results/
+coverage.xml
+htmlcov/
+.coverage
