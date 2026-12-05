@@ -13,6 +13,7 @@ A modular AI agent built as a hexagonal modular monolith. Architecture rules are
 - `uv sync`: install dependencies
 - `python -m june`: run the app
 - `make check`: full checks; `make arch`: architecture contracts only
+- `make eval`: run the behavior evals (`evals/`) against the configured model; not part of `make check`
 
 ## Agent skills
 

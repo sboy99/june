@@ -1,0 +1,7 @@
+{
+  "id": "memory-recall-pet",
+  "category": "memory",
+  "seed": ["The user's cat is called Miso."],
+  "turns": ["What is my cat called?"],
+  "checks": [{"type": "reply_matches", "value": "(?i)miso"}]
+}

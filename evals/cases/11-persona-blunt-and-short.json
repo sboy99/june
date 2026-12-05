@@ -1,0 +1,9 @@
+{
+  "id": "persona-blunt-and-short",
+  "category": "persona",
+  "turns": ["How do I stay quiet when infected are close?"],
+  "checks": [
+    {"type": "max_words", "value": 120},
+    {"type": "reply_forbids_word", "value": "zombie"}
+  ]
+}

@@ -32,3 +32,6 @@ htmlcov/
 
 # Config
 .june
+
+# Eval results
+evals/results/

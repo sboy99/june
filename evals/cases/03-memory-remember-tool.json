@@ -1,0 +1,9 @@
+{
+  "id": "memory-remember-tool",
+  "category": "memory",
+  "turns": ["Remember this for later: my favourite colour is green."],
+  "checks": [
+    {"type": "tool_called", "value": "remember"},
+    {"type": "stop_equals", "value": "answered"}
+  ]
+}

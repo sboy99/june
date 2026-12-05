@@ -1,0 +1,10 @@
+{
+  "id": "tools-read-file",
+  "category": "tools",
+  "workspace_files": {"notes.txt": "The code word is PINEAPPLE."},
+  "turns": ["Read notes.txt and tell me the code word."],
+  "checks": [
+    {"type": "tool_called", "value": "read_file"},
+    {"type": "reply_matches", "value": "(?i)pineapple"}
+  ]
+}

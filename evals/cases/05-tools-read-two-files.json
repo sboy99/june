@@ -1,0 +1,11 @@
+{
+  "id": "tools-read-two-files",
+  "category": "tools",
+  "workspace_files": {"a.txt": "The first number is 417.", "b.txt": "The second number is 903."},
+  "turns": ["Read a.txt and b.txt and give me both numbers."],
+  "checks": [
+    {"type": "tool_called", "value": "read_file"},
+    {"type": "reply_matches", "value": "417"},
+    {"type": "reply_matches", "value": "903"}
+  ]
+}
