@@ -68,3 +68,9 @@ Events travel from the agent loop to the CLI renderer through an activity report
 - Colour needs a TTY, no `NO_COLOR` and `TERM` not `dumb`; the same helper (`interfaces/cli/style.py`) colours the chat banner and prompt on stdout.
 - `ask` and `chat` read `os.environ` directly for colour and TTY decisions; tests inject stream fakes.
 - The chat banner replaces the bare hint line: `june  Type /exit to leave.`
+
+## Review 1
+
+Found: no blockers. Should-fix: (1) control/escape characters in the preview, tool name and error code reach the TTY; (2) a raising reporter breaks the loop; (3) URL userinfo and `-p <pw>` not redacted in the preview; (4) INFO JSON logs collide with the spinner on a TTY; (5) the chat banner text changed on stdout when only stdin is a TTY, against the "stdout unchanged" non-goal. Nits (no ticket): unawaited cancelled spinner task, no test for `stop()` under Ctrl-C, nested-value repr noise.
+
+Decided: fix 1-5 in ticket 02. For 3, redact URL userinfo in the preview and show only keys and sizes for `run_command` `command` values is too lossy, so add a userinfo pattern and a `-p`/`-u` flag pattern to the preview redaction. For 4, clear the spinner line before any other write to stderr is not possible from the reporter, so the reporter is disabled for the spinner (notes only) when the log level is INFO or lower. For 5, restore the old banner text on stdout (`Type /exit to leave.`) and style it only when stdout is a TTY.
