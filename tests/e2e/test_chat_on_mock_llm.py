@@ -109,12 +109,22 @@ async def test_a_blank_message_is_rejected_before_any_model_call(app):
     assert app.chat_model.calls == ()
 
 
-async def test_end_session_returns_before_the_episode_is_stored(app):
+async def test_end_session_returns_before_the_episode_is_stored(app, monkeypatch):
+    remember = app.session_closer._remember
+    release = asyncio.Event()
+    real_execute = remember.execute
+
+    async def held_execute(*args, **kwargs):
+        await release.wait()
+        return await real_execute(*args, **kwargs)
+
+    monkeypatch.setattr(remember, "execute", held_execute)
     session = await app.chat_service.start_session("u1")
     talked = await app.chat_service.chat(session, "remember the milk")
 
     app.chat_service.end_session(talked.session)
     assert await app.vector_index.list("u1") == []
+    release.set()
     await app.chat_service.drain()
 
     assert len(await app.vector_index.list("u1")) == 1
