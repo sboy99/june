@@ -56,3 +56,15 @@ Registry publishing, Kubernetes/Helm, running evals on PRs, any `src/june` chang
 - Builder installs with `uv sync --frozen --no-dev --no-editable` so the final stage needs only `.venv`; `README.md` is copied into the build stage because `pyproject.toml` declares it as the readme.
 - CI `docker` job also asserts non-root (`id -u != 0`). Compose declares `image: june:local` alongside `build: .` so both services share one build.
 - Compose uses a YAML anchor for shared settings; `.dockerignore` also excludes `.github`, `.serena`, `.claude`, `workspace`.
+
+## Review 1
+
+Found: 0 blockers, 2 should-fix, 5 nits.
+
+Should-fix (ticket 02):
+1. `evals.yml`: a missing repo variable expands to an empty string, so `JUNE_LLM_PROVIDER=""` fails Settings validation after the gate passes. Decided: default the provider to `openai` in the workflow.
+2. `docs/DEPLOY.md` sandbox section understates exposure: local commands share the june uid (can read `/proc/1/environ` with the API key) and have unrestricted outbound network. Decided: state both explicitly.
+
+Nits (not ticketed, listed in PR): unpinned uv/base image; no `permissions: contents: read` in workflows; `grep -q` after `echo` pipe under pipefail; deploy `.env.example` boots only after the key is set (needs a note); `deploy/` not in `.dockerignore`.
+
+Spec unchanged; code only.
