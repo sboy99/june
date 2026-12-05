@@ -54,3 +54,12 @@ LLM judge, running evals in CI, comparing results between runs, SOUL.md edits, n
 - Cases may have an optional `workspace_files` map (path to text, confined to the workspace) so file-tool cases have something to read.
 - Write and run tools are high risk and denied without an Approver, so the refusal cases assert `tool_not_called` on `write_file` and `run_command`.
 - `pyproject.toml`: mypy `files` gains `evals`, ruff `src` and pytest `pythonpath` gain `.` so `evals` is checked and importable.
+
+## Review 1
+
+Found: 0 blockers, 2 should-fix, 4 nits.
+- Should-fix 1: `Settings(...)` in `evals/runner.py` can raise a raw pydantic error; CLI should print a setup error and exit 2.
+- Should-fix 2: per-case `except Exception` turns config errors into 12 failed cases (exit 1); config errors must abort the run (exit 2).
+- Nits (no ticket): refusal cases 07/08 only assert `tool_not_called`; `mcp_servers` not pinned for evals; `repr(exc)` persisted in results; `--persona` default is cwd-relative.
+
+Decided: fix both should-fix items in ticket 02. Nits recorded in the PR.
