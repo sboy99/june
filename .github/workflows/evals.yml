@@ -1,0 +1,45 @@
+name: evals
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      has_key: ${{ steps.key.outputs.has_key }}
+    steps:
+      # Secrets cannot be read in a job-level `if`, so expose presence as an output.
+      - id: key
+        env:
+          JUNE_LLM_API_KEY: ${{ secrets.JUNE_LLM_API_KEY }}
+        run: echo "has_key=${{ env.JUNE_LLM_API_KEY != '' }}" >> "$GITHUB_OUTPUT"
+
+  evals:
+    needs: gate
+    # Skip (not fail) when no API key is configured, e.g. on forks.
+    if: needs.gate.outputs.has_key == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      JUNE_LLM_API_KEY: ${{ secrets.JUNE_LLM_API_KEY }}
+      JUNE_LLM_PROVIDER: ${{ vars.JUNE_LLM_PROVIDER || 'openai' }}
+      JUNE_LLM_MODEL: ${{ vars.JUNE_LLM_MODEL }}
+      JUNE_LLM_BASE_URL: ${{ vars.JUNE_LLM_BASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync
+      - run: make eval
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: evals/results/
+          if-no-files-found: ignore

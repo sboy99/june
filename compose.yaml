@@ -1,0 +1,23 @@
+x-june: &june
+  build: .
+  image: june:local
+  env_file:
+    - path: .env
+      required: false
+  volumes:
+    - june-data:/data
+    - june-workspace:/workspace
+
+services:
+  scheduler:
+    <<: *june
+    command: ["scheduler"]
+    restart: unless-stopped
+
+  june:
+    <<: *june
+    profiles: ["cli"]
+
+volumes:
+  june-data:
+  june-workspace:
