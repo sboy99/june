@@ -243,3 +243,14 @@ def test_a_failing_model_adapter_is_a_runtime_failure_exiting_1(persona, streams
     assert streams.stderr.getvalue().endswith(
         "june: error: turn stopped: model_error [adapter_transient]\n"
     )
+
+
+def test_package_main_is_reexport_of_main_module() -> None:
+    # Arrange
+    module = importlib.import_module("june.interfaces.cli.main")
+
+    # Act
+    package_main = importlib.import_module("june.interfaces.cli").main
+
+    # Assert
+    assert package_main is module.main

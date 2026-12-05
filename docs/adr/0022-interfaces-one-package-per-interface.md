@@ -20,3 +20,5 @@ ADR 0019 (CLI behavior, exit codes, streams) is unaffected: it describes behavio
 ## Alternatives considered
 - Keep flat `cli_*.py` files and add `http_*.py`: no structure, prefixes repeat the grouping.
 - Hoist errors, session and signals to `interfaces/` now: speculative with a single interface.
+
+Note: the `.importlinter` contract 1 ignore line moved to `june.interfaces.cli.jobs -> june.scheduling`.

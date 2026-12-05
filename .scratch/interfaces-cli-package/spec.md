@@ -44,7 +44,7 @@ src/june/interfaces/
 - `.importlinter` contract 1 ignore line becomes `june.interfaces.cli.jobs -> june.scheduling`. Contracts 4 and 5 list `june.interfaces` as a whole and need no change.
 - Tests stay flat in `tests/unit/test_cli_*.py`; only their imports change.
 - Test patches: tests do `from june.interfaces import cli` and likely monkeypatch names such as `cli.build_app`. After the move `cli` is the package, so each patch must target `june.interfaces.cli.main` (the module where the name is looked up). Otherwise the patch silently hits the wrong module.
-- Docs: `docs/ARCHITECTURE.md` module map and the `interfaces/<name>/` convention; `docs/GLOSSARY.md` only if a term points at a file path; new ADR `docs/adr/0020-interfaces-one-package-per-interface.md`. ADR 0019 is not edited (it describes behavior, not paths).
+- Docs: `docs/ARCHITECTURE.md` module map and the `interfaces/<name>/` convention; `docs/GLOSSARY.md` only if a term points at a file path; new ADR `docs/adr/0022-interfaces-one-package-per-interface.md`. ADR 0019 is not edited (it describes behavior, not paths).
 
 ## Testing Decisions
 
@@ -65,3 +65,5 @@ src/june/interfaces/
 
 - Do the work on a fresh branch off `main` using the Linear branch name above.
 - Update SHIP-514 to In Progress after this spec is written, and to In Review after the commit or PR (`AGENTS.md`).
+
+Note: ADR numbers 0020 and 0021 were already taken, so this ADR is 0022.
