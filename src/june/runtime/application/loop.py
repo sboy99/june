@@ -10,8 +10,8 @@ import time
 from collections import Counter
 from collections.abc import Callable, Sequence
 
-from june.llm import ChatModel, ChatResponse, Message, ToolCall, ToolResult, Usage
-from june.observability import get_logger
+from june.llm import ChatModel, ChatResponse, Message, ToolCall, ToolResult, ToolSpec, Usage
+from june.observability import content_fields, get_logger, span
 from june.observability.redaction import redact_text
 from june.runtime.application.compaction import Compactor
 from june.runtime.domain import (
@@ -133,12 +133,19 @@ class AgentLoop:
         attempt = 0
         while True:
             try:
-                return await self._model.complete(conversation, tools=specs)
+                return await self._traced_call(conversation, specs, attempt)
             except AgentError as exc:
                 if not exc.retryable or attempt >= self._max_model_retries:
                     raise
                 attempt += 1
                 _log.warning("retrying model call (%d): %s", attempt, exc.code)
+
+    async def _traced_call(
+        self, conversation: Sequence[Message], specs: Sequence[ToolSpec], attempt: int
+    ) -> ChatResponse:
+        prompt = "\n".join(message.content for message in conversation)
+        with span("model.call", attempt=attempt, **content_fields(_log, "prompt", prompt)):
+            return await self._model.complete(conversation, tools=tuple(specs))
 
     async def _run_tools(self, calls: Sequence[ToolCall]) -> list[Message]:
         return [Message.tool(await self._run_tool(call)) for call in calls]
