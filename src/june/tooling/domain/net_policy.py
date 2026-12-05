@@ -93,6 +93,15 @@ def _is_public(ip: IPAddress) -> bool:
     return ip.is_global and not ip.is_multicast
 
 
+def is_literal_ip(host: str) -> bool:
+    """True when `host` is an IP address written out, not a name to resolve."""
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
 def is_public_address(address: str) -> bool:
     """True only for a globally routable unicast address; anything unparseable is refused."""
     try:

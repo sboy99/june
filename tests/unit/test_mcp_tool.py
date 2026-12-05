@@ -10,11 +10,9 @@ from june.shared.errors import SafetyDenied, ToolError
 from june.tool_runner import RegistryToolRunner
 from june.tooling import McpCallResult, ToolExecutor
 from june.tooling.adapters.in_memory_registry import InMemoryToolRegistry
-from june.tooling.application.tools.mcp_tool import (
-    MAX_DESCRIPTION_CHARS,
-    MAX_TOOL_NAME_CHARS,
-    build_mcp_tools,
-)
+from june.tooling.application.mcp_tools import build_mcp_tools
+from june.tooling.application.tools.mcp_tool import MAX_DESCRIPTION_CHARS
+from june.tooling.domain.mcp_naming import MAX_TOOL_NAME_CHARS
 
 pytestmark = pytest.mark.unit
 

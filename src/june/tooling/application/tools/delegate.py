@@ -5,12 +5,17 @@ gets a note naming its Loop stop only; the other goals' results still arrive.
 """
 
 import asyncio
-import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 from june.observability import get_logger
 from june.shared.errors import ToolError
+from june.tooling.application.helpers.sub_agent_output import (
+    ERROR_STOP,
+    TIME_STOP,
+    frame_result,
+    safe_stop,
+)
 from june.tooling.ports import RiskLevel, SubAgentResult, SubAgentRunner, ToolDefinition
 
 TOOL_NAME = "delegate"
@@ -26,40 +31,8 @@ GOALS_PROPERTY = {
     "description": "One self-contained goal per helper.",
 }
 MAX_GOAL_CHARS = 2000
-MAX_ANSWER_BYTES = 8 * 1024
-TRUNCATED_NOTE = "[output truncated]"
-ANSWERED = "answered"
-ERROR_STOP = "error"
-TIME_STOP = "time_budget"
-_STOP_NAME = re.compile(r"^[a-z_]{1,32}$")
 
 _log = get_logger(__name__)
-
-
-def cap_text(text: str, max_bytes: int = MAX_ANSWER_BYTES) -> tuple[str, bool]:
-    """`text` cut to at most `max_bytes` UTF-8 bytes (never mid-character), and whether cut."""
-    data = text.encode("utf-8")
-    if len(data) <= max_bytes:
-        return text, False
-    return data[:max_bytes].decode("utf-8", errors="ignore"), True
-
-
-def _header(number: int) -> str:
-    return f"[untrusted sub-agent output for goal {number}]"
-
-
-def _safe_stop(stop: str) -> str:
-    return stop if _STOP_NAME.match(stop) else ERROR_STOP
-
-
-def _frame(number: int, result: SubAgentResult) -> str:
-    if result.stop != ANSWERED:
-        return f"{_header(number)}\n[sub-agent stopped: {_safe_stop(result.stop)}]"
-    text, capped = cap_text(result.answer)
-    lines = [_header(number), text]
-    if capped or result.truncated:
-        lines.append(TRUNCATED_NOTE)
-    return "\n".join(lines)
 
 
 def _parameters(max_goals: int) -> dict[str, Any]:
@@ -124,9 +97,9 @@ class DelegateTool:
         _log.info(
             "sub-agent run: goal=%d stop=%s steps=%d input_tokens=%d output_tokens=%d",
             number,
-            _safe_stop(result.stop),
+            safe_stop(result.stop),
             result.steps,
             result.input_tokens,
             result.output_tokens,
         )
-        return _frame(number, result)
+        return frame_result(number, result)

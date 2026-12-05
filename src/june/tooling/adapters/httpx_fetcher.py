@@ -10,8 +10,6 @@ address check. Errors name the reason, never response bodies.
 """
 
 import asyncio
-import codecs
-import ipaddress
 import socket
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
@@ -19,15 +17,20 @@ from urllib.parse import urldefrag, urljoin, urlsplit
 
 import httpx
 
-from june.tooling.domain.net_policy import FetchTarget, is_public_address, parse_fetch_url, refuse
+from june.tooling.domain.net_policy import (
+    FetchTarget,
+    is_literal_ip,
+    is_public_address,
+    parse_fetch_url,
+    refuse,
+)
+from june.tooling.domain.web_content import decode_text, is_text_content_type
 from june.tooling.ports import FetchedPage
 
 MAX_REDIRECTS = 5
 TIMEOUT_SECONDS = 15.0
 MAX_RESPONSE_BYTES = 1024 * 1024
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
-_TEXT_APPLICATION_TYPES = frozenset({"application/json", "application/xml"})
-_TEXT_APPLICATION_SUFFIXES = ("+json", "+xml")
 _USER_AGENT = "june-web-fetch"
 _ACCEPT_ENCODING = "identity"
 _ACCEPT = "text/html, text/plain, application/json, application/xml;q=0.9, text/*;q=0.8"
@@ -56,34 +59,6 @@ async def system_resolver(host: str, port: int) -> Sequence[str]:
     """Resolve `host` through the operating system; returns every address as text."""
     infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
     return [str(info[4][0]) for info in infos]
-
-
-def _is_literal_ip(host: str) -> bool:
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    return True
-
-
-def _is_text_content_type(content_type: str) -> bool:
-    media_type = content_type.split(";", 1)[0].strip().lower()
-    return (
-        media_type.startswith("text/")
-        or media_type in _TEXT_APPLICATION_TYPES
-        or (
-            media_type.startswith("application/")
-            and media_type.endswith(_TEXT_APPLICATION_SUFFIXES)
-        )
-    )
-
-
-def _decode(data: bytes, charset: str | None) -> str:
-    try:
-        encoding = codecs.lookup(charset).name if charset else "utf-8"
-    except LookupError:
-        encoding = "utf-8"
-    return data.decode(encoding, errors="replace")
 
 
 class HttpxFetcher:
@@ -153,7 +128,7 @@ class HttpxFetcher:
 
     async def _validated_addresses(self, target: FetchTarget) -> Sequence[str]:
         """Resolve the host once; every address must be public or the whole host is refused."""
-        if _is_literal_ip(target.host):
+        if is_literal_ip(target.host):
             addresses: Sequence[str] = [target.host]
         else:
             try:
@@ -169,7 +144,7 @@ class HttpxFetcher:
     async def _read(self, response: httpx.Response, url: str) -> FetchedPage:
         if not response.is_success:
             raise refuse(f"server returned status {response.status_code}")
-        if not _is_text_content_type(response.headers.get("content-type", "")):
+        if not is_text_content_type(response.headers.get("content-type", "")):
             raise refuse("unsupported content type")
         limit = self._limits.max_bytes
         declared = response.headers.get("content-length", "")
@@ -182,4 +157,4 @@ class HttpxFetcher:
             if total > limit:
                 raise refuse(f"response is too large (limit {limit} bytes)")
             chunks.append(chunk)
-        return FetchedPage(url, _decode(b"".join(chunks), response.charset_encoding))
+        return FetchedPage(url, decode_text(b"".join(chunks), response.charset_encoding))

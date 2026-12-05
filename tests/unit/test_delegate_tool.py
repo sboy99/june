@@ -9,8 +9,8 @@ from june.observability import request_context
 from june.shared.errors import ToolError
 from june.tooling import SubAgentResult, ToolExecutor
 from june.tooling.adapters.in_memory_registry import InMemoryToolRegistry
+from june.tooling.application.helpers.sub_agent_output import MAX_ANSWER_BYTES
 from june.tooling.application.tools.delegate import (
-    MAX_ANSWER_BYTES,
     MAX_GOAL_CHARS,
     DelegateTool,
 )
