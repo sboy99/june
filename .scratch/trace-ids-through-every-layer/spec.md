@@ -1,5 +1,5 @@
 # Trace IDs through every layer (SHIP-349)
-Status: ready-for-agent
+Status: resolved
 Linear: SHIP-349 (project June). Branch: `factory/trace-ids-through-every-layer`.
 
 ## Problem Statement
@@ -36,3 +36,8 @@ OpenTelemetry or any exporter; outbound trace headers; root spans per turn or se
 - Span line is a normal INFO log record with extra fields (reuses the JSON formatter and redaction) rather than a new sink.
 - Span ids come from the shared `IdGenerator`.
 - Only the exception class name is logged on error, to avoid leaking messages.
+- The `model.call` and `tool.call` spans (and `gate.decision`) use a new `content_digest` helper (size and hash, never text, even at DEBUG) instead of `content_fields`, because an existing e2e test requires tool arguments to never appear in logs at any level.
+- `gate.decision` spans carry `gate`, `decision`, `risk` like the existing decision log line, so test helpers that list decision lines now skip `message == "span"`.
+- The tool span is opened in the agent loop (around `ToolRunner.run`), only for known tools; unknown tools get no span. The model span is per attempt with an `attempt` attribute.
+- Work after the turn ends (the Session closer's memory_write Gate and Consolidation) runs in the background after the interface trace is gone and is not traced; out of scope here.
+- Scheduler: `ensure_trace` wraps the whole job run, including consolidate jobs.
