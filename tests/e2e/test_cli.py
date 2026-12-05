@@ -1,8 +1,11 @@
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
 
 pytestmark = pytest.mark.e2e
+
+VERSION = version("june")
 
 
 def test_boots_and_reports_persona_length(run_june, tmp_path: Path):
@@ -12,7 +15,7 @@ def test_boots_and_reports_persona_length(run_june, tmp_path: Path):
     result = run_june(JUNE_PERSONA_PATH=str(persona))
 
     assert result.returncode == 0
-    assert result.stdout.strip() == "june 0.1.0 ready (persona: 42 chars)"
+    assert result.stdout.strip() == f"june {VERSION} ready (persona: 42 chars)"
 
 
 def test_fails_fast_with_one_line_error_when_persona_is_missing(run_june, tmp_path: Path):
@@ -57,7 +60,7 @@ def test_debug_logging_keeps_stdout_clean(run_june, tmp_path: Path):
     result = run_june(JUNE_PERSONA_PATH=str(persona), JUNE_LOG_LEVEL="DEBUG")
 
     assert result.returncode == 0
-    assert result.stdout.strip() == "june 0.1.0 ready (persona: 5 chars)"
+    assert result.stdout.strip() == f"june {VERSION} ready (persona: 5 chars)"
 
 
 def test_default_persona_path_is_resolved_relative_to_working_directory(run_june, tmp_path: Path):
@@ -80,7 +83,7 @@ def test_a_broken_mcp_server_does_not_stop_boot(run_june, tmp_path: Path):
     )
 
     assert result.returncode == 0
-    assert result.stdout.strip() == "june 0.1.0 ready (persona: 5 chars)"
+    assert result.stdout.strip() == f"june {VERSION} ready (persona: 5 chars)"
     assert "gone" in result.stderr
 
 
