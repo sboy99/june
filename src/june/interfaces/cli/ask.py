@@ -2,12 +2,14 @@
 
 import argparse
 import contextlib
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final, TextIO
 
 from june.composition import App
 from june.conversation import Session
+from june.interfaces.cli.activity import activity_scope
 from june.interfaces.cli.errors import (
     command_parser,
     exit_code_for_stop,
@@ -89,7 +91,7 @@ async def _ask(
     chat: ChatService, user_id: str, message: str, stdout: TextIO, stderr: TextIO
 ) -> int:
     async def turn(session: Session) -> tuple[ChatReply, Session]:
-        with ensure_trace():
+        with ensure_trace(), activity_scope(stderr, os.environ):
             reply = await chat.chat(session, message)
         return reply, reply.session
 
