@@ -20,51 +20,20 @@ ignore_imports =
     june.composition_scheduling -> june.scheduling
 
 [importlinter:contract:2]
-name = Inside memory
+name = Inside every module
 type = layers
+containers =
+    june.memory
+    june.tooling
+    june.runtime
+    june.safety
+    june.scheduling
+    june.conversation
+    june.llm
 layers =
-    june.memory.adapters
-    june.memory.application
-    june.memory.domain
-
-[importlinter:contract:2b]
-name = Inside tooling
-type = layers
-layers =
-    june.tooling.adapters
-    june.tooling.application
-    june.tooling.domain
-
-[importlinter:contract:2c]
-name = Inside runtime
-type = layers
-layers =
-    june.runtime.adapters
-    june.runtime.application
-    june.runtime.domain
-
-[importlinter:contract:2d]
-name = Inside safety
-type = layers
-layers =
-    june.safety.adapters
-    june.safety.application
-    june.safety.domain
-
-[importlinter:contract:2e]
-name = Inside scheduling
-type = layers
-layers =
-    june.scheduling.adapters
-    june.scheduling.application
-    june.scheduling.domain
-
-[importlinter:contract:2f]
-name = Inside conversation
-type = layers
-layers =
-    june.conversation.adapters
-    june.conversation.domain
+    adapters
+    (application)
+    (domain)
 
 [importlinter:contract:3]
 name = Pure domain

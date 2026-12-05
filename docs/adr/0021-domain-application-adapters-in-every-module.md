@@ -13,7 +13,7 @@ Every bounded module (`tooling`, `safety`, `runtime`, `scheduling`, `conversatio
 - `application/` holds orchestration and business logic, including combining several ports. In `tooling` every `Tool` lives in `application/tools/`; its `run` validates arguments, calls ports and frames the result.
 - `adapters/` holds implementers of ports and is the only place external calls happen (filesystem, network, subprocess, database, vendor SDK).
 
-Import-linter enforces it: "adapters over application over domain" and "pure domain" for each module, and only the composition root and tests import adapters.
+Import-linter enforces it: "adapters over application over domain" (one contract, `Inside every module`, with each module as a container and absent layers optional) and "pure domain" for each module with a `domain`, and only the composition root and tests import adapters.
 
 The tool registry is a port (`ToolRegistry`), with `InMemoryToolRegistry` as its adapter. A `ToolExecutor` in `application/` runs a tool from any registry, so a file-based registry is a new adapter and no other change.
 

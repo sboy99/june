@@ -1,6 +1,6 @@
 # 07: Generalise the layout contracts and finish the docs
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 03, 04, 05, 06
 
 Implement stories 16, 17 and 18 of `.scratch/ddd-module-layout/spec.md`.
@@ -14,3 +14,5 @@ Implement stories 16, 17 and 18 of `.scratch/ddd-module-layout/spec.md`.
 Done when: `make check` passes and the docs match the code.
 
 ## Comments
+
+Folded contracts 2 to 2f into one `Inside every module` layers contract using `containers` with optional `(application)`/`(domain)` layers. Contracts 3 to 5 already listed every existing domain/application package (llm has none). Updated ARCHITECTURE.md (contracts, llm note, Where to add things) and ADR 0021; GLOSSARY needed no change. Added a contract test for application importing its adapters.

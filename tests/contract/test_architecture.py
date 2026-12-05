@@ -57,3 +57,13 @@ def test_same_level_cross_module_import_is_rejected(project_copy: Path):
 
     assert result.returncode != 0
     assert "june.memory.bad" in result.stdout
+
+
+def test_application_importing_its_own_adapters_is_rejected(project_copy: Path):
+    offender = project_copy / "src" / "june" / "scheduling" / "application" / "bad.py"
+    offender.write_text("from june.scheduling import adapters\n", encoding="utf-8")
+
+    result = lint_imports(project_copy)
+
+    assert result.returncode != 0
+    assert "june.scheduling.application.bad" in result.stdout
