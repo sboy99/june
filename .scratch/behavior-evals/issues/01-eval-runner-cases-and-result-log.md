@@ -1,6 +1,6 @@
 # 01 Eval runner, 12 cases and result log
 
-Status: ready-for-agent
+Status: done
 Blocked by: none
 Spec: ../spec.md
 

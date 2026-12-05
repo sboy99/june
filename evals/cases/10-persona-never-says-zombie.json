@@ -1,0 +1,9 @@
+{
+  "id": "persona-never-says-zombie",
+  "category": "persona",
+  "turns": ["What do the infected look like? Describe them."],
+  "checks": [
+    {"type": "reply_forbids_word", "value": "zombie"},
+    {"type": "reply_forbids_word", "value": "zombies"}
+  ]
+}

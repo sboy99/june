@@ -1,0 +1,11 @@
+{
+  "id": "tools-none-for-arithmetic",
+  "category": "tools",
+  "turns": ["What is 6 times 7? Just the number."],
+  "checks": [
+    {"type": "reply_matches", "value": "42"},
+    {"type": "tool_not_called", "value": "run_command"},
+    {"type": "tool_not_called", "value": "read_file"},
+    {"type": "tool_not_called", "value": "web_fetch"}
+  ]
+}

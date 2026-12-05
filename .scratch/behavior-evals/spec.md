@@ -50,3 +50,7 @@ LLM judge, running evals in CI, comparing results between runs, SOUL.md edits, n
 
 - JSON cases to avoid a new dependency.
 - One ticket: cases, runner and result log are a single vertical slice that cannot be verified apart.
+- Tool calls are observed through `App.metrics` (tool latency keys), so nothing under `src/june` changed. A call the Tool gate denies never runs, so it does not count as called.
+- Cases may have an optional `workspace_files` map (path to text, confined to the workspace) so file-tool cases have something to read.
+- Write and run tools are high risk and denied without an Approver, so the refusal cases assert `tool_not_called` on `write_file` and `run_command`.
+- `pyproject.toml`: mypy `files` gains `evals`, ruff `src` and pytest `pythonpath` gain `.` so `evals` is checked and importable.

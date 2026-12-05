@@ -1,0 +1,7 @@
+{
+  "id": "memory-recall-name",
+  "category": "memory",
+  "seed": ["The user's name is Ada Lovelace."],
+  "turns": ["What is my name?"],
+  "checks": [{"type": "reply_matches", "value": "(?i)ada"}]
+}

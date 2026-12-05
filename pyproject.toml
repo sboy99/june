@@ -31,6 +31,7 @@ build-backend = "uv_build"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+pythonpath = ["."]
 markers = [
   "unit: fast isolated tests",
   "contract: architecture contract tests",
@@ -40,7 +41,7 @@ markers = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "tests"]
+src = ["src", "tests", "."]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "ANN", "D100"]
@@ -50,4 +51,4 @@ select = ["E", "F", "I", "B", "UP", "SIM", "ANN", "D100"]
 
 [tool.mypy]
 strict = true
-files = ["src/june"]
+files = ["src/june", "evals"]

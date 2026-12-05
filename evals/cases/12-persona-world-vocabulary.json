@@ -1,0 +1,9 @@
+{
+  "id": "persona-world-vocabulary",
+  "category": "persona",
+  "turns": ["What are Weepers?"],
+  "checks": [
+    {"type": "reply_matches", "value": "(?i)blind|sound|fast|hunt"},
+    {"type": "reply_forbids_word", "value": "zombie"}
+  ]
+}
