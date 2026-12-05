@@ -9,6 +9,7 @@ from evals.cases import EvalCase, load_cases
 from evals.errors import EvalSetupError
 from evals.report import RunReport, write_report
 from evals.runner import run_cases
+from june.shared import ConfigError
 
 EVALS_DIR = Path(__file__).resolve().parent
 EXIT_OK, EXIT_CASES_FAILED, EXIT_SETUP_ERROR = 0, 1, 2
@@ -47,7 +48,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         cases = _select(load_cases(args.cases), args.case)
         report = asyncio.run(run_cases(cases, args.persona))
         path = write_report(report, args.results)
-    except EvalSetupError as exc:
+    except (EvalSetupError, ConfigError) as exc:
         print(f"evals: {exc}")
         return EXIT_SETUP_ERROR
     print(_summary(report, path))

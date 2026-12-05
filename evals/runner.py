@@ -10,7 +10,8 @@ from evals.errors import EvalSetupError
 from evals.report import CaseResult, RunReport, current_git_sha
 from evals.soul import read_soul
 from june.composition import App, build_app
-from june.config import Settings
+from june.config import Settings, load_settings
+from june.shared import ConfigError
 
 SEED_SOURCE = "eval-seed"
 
@@ -22,9 +23,15 @@ def _write_workspace_files(case: EvalCase, workspace: Path) -> None:
         target.write_text(text, encoding="utf-8")
 
 
-def _settings(persona: Path, root: Path) -> Settings:
-    """Settings from the environment, with persona, data and workspace pinned to `root`."""
-    return Settings(persona_path=persona, data_dir=root / "data", workspace_dir=root / "workspace")
+def _case_settings(base: Settings, persona: Path, root: Path) -> Settings:
+    """`base` with persona, data and workspace pinned to `root`."""
+    return base.model_copy(
+        update={
+            "persona_path": persona,
+            "data_dir": root / "data",
+            "workspace_dir": root / "workspace",
+        }
+    )
 
 
 def _tools_called(app: App) -> frozenset[str]:
@@ -44,13 +51,18 @@ async def _drive(case: EvalCase, app: App) -> Observation:
     return Observation(reply.reply, str(reply.stop), _tools_called(app))
 
 
-async def run_case(case: EvalCase, persona: Path) -> CaseResult:
-    """Run one case; any failure to run is recorded as a failed case, never raised."""
+async def run_case(case: EvalCase, persona: Path, base: Settings) -> CaseResult:
+    """Run one case; any failure to run is recorded as a failed case, never raised.
+
+    A `ConfigError` is not a case failure: it propagates and aborts the run.
+    """
     with tempfile.TemporaryDirectory(prefix="june-eval-") as tmp:
         root = Path(tmp)
         try:
             _write_workspace_files(case, root / "workspace")
-            observation = await _drive(case, build_app(_settings(persona, root)))
+            observation = await _drive(case, build_app(_case_settings(base, persona, root)))
+        except ConfigError:
+            raise
         except Exception as exc:  # one broken case must not stop the run
             return CaseResult(case.id, case.category, False, (f"error: {exc!r}",), "error", "")
     failures = tuple(
@@ -69,8 +81,8 @@ async def run_cases(cases: tuple[EvalCase, ...], persona: Path) -> RunReport:
         validate_check(check)
     started = datetime.now(UTC)
     soul = read_soul(persona)
-    settings = Settings(persona_path=persona)
-    results = tuple([await run_case(case, persona) for case in cases])
+    settings = load_settings()
+    results = tuple([await run_case(case, persona, settings) for case in cases])
     return RunReport(
         started_at=started,
         soul=soul,

@@ -89,3 +89,33 @@ def test_an_unknown_case_id_is_a_setup_error(world):
 
     assert _run(world, "--case", "nope") == EXIT_SETUP_ERROR
     assert not world[2].exists()
+
+
+def test_invalid_settings_exit_2_with_a_message_and_no_traceback(world, monkeypatch, capsys):
+    _write_case(world[1], "echoes", [{"type": "stop_equals", "value": "answered"}])
+    monkeypatch.setenv("JUNE_LLM_PROVIDER", "openai")
+    monkeypatch.delenv("JUNE_LLM_API_KEY", raising=False)
+
+    code = _run(world)
+
+    out = capsys.readouterr().out
+    assert code == EXIT_SETUP_ERROR
+    assert out.startswith("evals: invalid configuration")
+    assert "Traceback" not in out
+    assert not world[2].exists()
+
+
+def test_a_config_error_while_running_a_case_aborts_the_run(world, monkeypatch, capsys):
+    from june.shared import ConfigError
+
+    def broken_build_app(_settings):
+        raise ConfigError("invalid configuration: boom")
+
+    _write_case(world[1], "echoes", [{"type": "stop_equals", "value": "answered"}])
+    monkeypatch.setattr("evals.runner.build_app", broken_build_app)
+
+    code = _run(world)
+
+    assert code == EXIT_SETUP_ERROR
+    assert "evals: invalid configuration: boom" in capsys.readouterr().out
+    assert not world[2].exists()
