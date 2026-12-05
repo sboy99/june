@@ -35,12 +35,21 @@ layers =
     june.tooling.application
     june.tooling.domain
 
+[importlinter:contract:2c]
+name = Inside runtime
+type = layers
+layers =
+    june.runtime.adapters
+    june.runtime.application
+    june.runtime.domain
+
 [importlinter:contract:3]
 name = Pure domain
 type = forbidden
 source_modules =
     june.memory.domain
     june.tooling.domain
+    june.runtime.domain
 forbidden_modules =
     pydantic
     sqlite3
@@ -51,13 +60,16 @@ forbidden_modules =
     asyncio
     june.memory.adapters
     june.tooling.adapters
+    june.runtime.adapters
 
 [importlinter:contract:4]
 name = Adapters private
 type = forbidden
 source_modules =
     june.interfaces
-    june.runtime
+    june.runtime.domain
+    june.runtime.application
+    june.runtime.ports
     june.observability
     june.shared
     june.config
@@ -78,6 +90,7 @@ forbidden_modules =
     june.tooling.adapters
     june.scheduling.adapters
     june.llm.adapters
+    june.runtime.adapters
 allow_indirect_imports = True
 
 [importlinter:contract:5]
@@ -85,7 +98,9 @@ name = Vendor SDKs stay in adapters
 type = forbidden
 source_modules =
     june.interfaces
-    june.runtime
+    june.runtime.domain
+    june.runtime.application
+    june.runtime.ports
     june.observability
     june.shared
     june.config

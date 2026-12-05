@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from june.runtime import LoopStop
-from june.runtime.loop import DEFAULT_MAX_REPEATED_CALLS
+from june.runtime.domain import DEFAULT_MAX_REPEATED_CALLS
 from june.shared.errors import SafetyDenied
 from phase5_support import (
     ANSWER,

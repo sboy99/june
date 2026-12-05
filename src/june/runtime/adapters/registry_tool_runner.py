@@ -1,4 +1,4 @@
-"""Wiring: adapts the tool registry into the runtime `ToolRunner` (see ADR 0012)."""
+"""Adapts the tool registry into the runtime `ToolRunner` (see ADR 0012)."""
 
 from collections.abc import Sequence
 

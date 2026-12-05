@@ -4,9 +4,9 @@ import pytest
 
 from june.llm import ToolCall
 from june.runtime import GatedToolRunner
+from june.runtime.adapters.registry_tool_runner import RegistryToolRunner
 from june.safety import ProtectedPaths, ToolGate
 from june.shared.errors import SafetyDenied, ToolError
-from june.tool_runner import RegistryToolRunner
 from june.tooling import SandboxResult
 from june.tooling.adapters.in_memory_registry import InMemoryToolRegistry
 from june.tooling.application.tools.run_command import MAX_COMMAND_CHARS, RunCommandTool

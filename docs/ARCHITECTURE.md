@@ -5,7 +5,7 @@ A modular agent whose boundaries are enforced by tooling, so vendors can change 
 
 ## Module map
 - `memory`: facts, episodes, skills (domain, application, adapters inside)
-- `runtime`: the loop, budgets and context builder, and the Sub-agent runner (`SubAgentLoopRunner`, `AllowlistToolRunner`)
+- `runtime`: laid out as `domain` (Budget, `LoopStop`, `LoopResult`), `application` (loop, chat, context, compaction, session closer, Sub-agent runner, gated tools) and `adapters` (`RegistryToolRunner`, which wraps the Tool registry in a `ToolExecutor`)
 - `safety`: classifiers and judges behind ports
 - `conversation`: sessions and turns
 - `tooling`: laid out like `memory` (`domain`, `application`, `adapters`, `ports.py`). Ports: `Tool`, `ToolRegistry`, `Sandbox`, `McpTransport`, `Fetcher`, `WorkspaceFiles`, `FactSaver` and `SubAgentRunner`.
@@ -23,7 +23,7 @@ A modular agent whose boundaries are enforced by tooling, so vendors can change 
 Higher layers import lower ones, never the reverse. Layers, top to bottom: interfaces and scheduling; runtime; conversation, memory, safety, tooling and llm (independent of each other); observability; shared (observability may import shared, never the reverse; see [ADR 0007](adr/0007-observability-above-shared-layer.md)). The contracts in `.importlinter`, run by `make arch`:
 
 1. **Module layers**: the ordering above; same-level modules never import each other.
-2. **Inside memory** and **Inside tooling**: adapters over application over domain.
+2. **Inside memory**, **Inside tooling** and **Inside runtime**: adapters over application over domain.
 3. **Pure domain**: `memory.domain` and `tooling.domain` import no pydantic, sqlite3, httpx, anthropic, openai, asyncio or adapters.
 4. **Adapters private**: only the composition root and tests import adapters.
 5. **Vendor SDKs stay in adapters**: anthropic, openai, httpx, sqlite3 and docker only appear inside adapters.

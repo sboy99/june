@@ -16,7 +16,7 @@ from june.interfaces.cli_errors import (
 )
 from june.interfaces.cli_session import resolve_user_id, run_in_session, with_mcp_servers
 from june.runtime import ChatReply, ChatService
-from june.runtime.loop import LoopStop
+from june.runtime.domain import LoopStop
 
 MAX_STDIN_BYTES: Final = 64 * 1024
 

@@ -8,8 +8,9 @@ passes the Tool gate, and `delegate` is never in it, so the depth limit is 1 by 
 from collections.abc import Collection, Sequence
 
 from june.llm import ChatModel, Message, ToolCall, ToolResult, ToolSpec
-from june.runtime.compaction import Compactor
-from june.runtime.loop import AgentLoop, Budget, LoopStop
+from june.runtime.application.compaction import Compactor
+from june.runtime.application.loop import AgentLoop
+from june.runtime.domain import Budget, LoopStop
 from june.runtime.ports import ToolRunner
 from june.shared.errors import ToolError
 from june.tooling import SubAgentResult

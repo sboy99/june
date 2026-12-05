@@ -20,7 +20,7 @@ from june import composition, composition_tooling
 from june.composition import App, build_app, start_mcp_servers
 from june.config import McpServerConfig, Settings
 from june.llm import ChatResponse, Message, ToolCall, Usage
-from june.runtime.sub_agent import HELPER_INSTRUCTION
+from june.runtime.application.sub_agent import HELPER_INSTRUCTION
 from june.safety import ToolGate
 from june.tooling.adapters.httpx_fetcher import HttpxFetcher
 from june.tooling.ports import SandboxResult

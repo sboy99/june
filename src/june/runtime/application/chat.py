@@ -11,10 +11,11 @@ from june.conversation import Session, SessionStore, Turn
 from june.memory import Fact, Recall, SkillStore, VectorIndex
 from june.memory.ports import SearchFilter
 from june.observability import new_trace_id, request_context
-from june.runtime.context import ContextBuilder
-from june.runtime.loop import AgentLoop, LoopStop
+from june.runtime.application.context import ContextBuilder
+from june.runtime.application.loop import AgentLoop
+from june.runtime.application.session_closer import SessionCloser
+from june.runtime.domain import LoopStop
 from june.runtime.ports import TextGuard
-from june.runtime.session_closer import SessionCloser
 from june.shared import Clock, DomainError, IdGenerator, SafetyDenied
 
 RECALL_LIMIT = 5

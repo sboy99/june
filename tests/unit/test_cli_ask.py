@@ -9,7 +9,7 @@ from june.interfaces import cli, cli_session
 from june.interfaces.cli import main
 from june.memory.ports import SearchFilter
 from june.runtime import ChatReply
-from june.runtime.loop import LoopStop
+from june.runtime.domain import LoopStop
 
 pytestmark = pytest.mark.unit
 

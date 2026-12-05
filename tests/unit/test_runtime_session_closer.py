@@ -7,7 +7,10 @@ import pytest
 from june.conversation import Session, Turn
 from june.memory import TranscriptTurn
 from june.runtime import SessionCloser
-from june.runtime.session_closer import BACKOFF_MAX_SECONDS, TRANSIENT_BACKOFF_BASE_SECONDS
+from june.runtime.application.session_closer import (
+    BACKOFF_MAX_SECONDS,
+    TRANSIENT_BACKOFF_BASE_SECONDS,
+)
 from june.shared import DomainError, PermanentAdapterError, ToolError, TransientAdapterError
 
 pytestmark = pytest.mark.unit

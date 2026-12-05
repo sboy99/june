@@ -1,13 +1,14 @@
 """Runtime: the agent loop, budgets and context builder."""
 
-from june.runtime.chat import ChatReply, ChatService
-from june.runtime.compaction import COMPACTED_PLACEHOLDER, Compactor
-from june.runtime.context import ContextBuilder
-from june.runtime.gated_tools import GatedToolRunner
-from june.runtime.loop import AgentLoop, Budget, LoopResult, LoopStop
+from june.runtime.application.chat import ChatReply, ChatService
+from june.runtime.application.compaction import COMPACTED_PLACEHOLDER, Compactor
+from june.runtime.application.context import ContextBuilder
+from june.runtime.application.gated_tools import GatedToolRunner
+from june.runtime.application.loop import AgentLoop
+from june.runtime.application.session_closer import SessionCloser
+from june.runtime.application.sub_agent import AllowlistToolRunner, SubAgentLoopRunner
+from june.runtime.domain import Budget, LoopResult, LoopStop
 from june.runtime.ports import TextGuard, ToolGuard, ToolRunner
-from june.runtime.session_closer import SessionCloser
-from june.runtime.sub_agent import AllowlistToolRunner, SubAgentLoopRunner
 
 __all__ = [
     "COMPACTED_PLACEHOLDER",

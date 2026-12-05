@@ -9,68 +9,23 @@ import json
 import time
 from collections import Counter
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
-from enum import StrEnum
 
 from june.llm import ChatModel, ChatResponse, Message, ToolCall, ToolResult, Usage
 from june.observability import get_logger
 from june.observability.redaction import redact_text
-from june.runtime.compaction import Compactor
+from june.runtime.application.compaction import Compactor
+from june.runtime.domain import (
+    Budget,
+    LoopResult,
+    LoopStop,
+)
 from june.runtime.ports import ToolRunner
 from june.shared import AgentError, DomainError
 
-DEFAULT_MAX_STEPS = 10
 DEFAULT_MAX_MODEL_RETRIES = 2
-DEFAULT_MAX_REPEATED_CALLS = 3
-MIN_REPEATED_CALLS = 2
 UNEXPECTED_TOOL_FAILURE = "tool failed unexpectedly"
 
 _log = get_logger(__name__)
-
-
-class LoopStop(StrEnum):
-    """Why the loop ended."""
-
-    ANSWERED = "answered"
-    MAX_STEPS = "max_steps"
-    TOKEN_BUDGET = "token_budget"
-    TIME_BUDGET = "time_budget"
-    LOOP_DETECTED = "loop_detected"
-    TRUNCATED = "truncated"
-    MODEL_ERROR = "model_error"
-    SAFETY_DENIED = "safety_denied"
-
-
-@dataclass(frozen=True, slots=True)
-class Budget:
-    """Limits for one turn: model calls, total tokens, elapsed time, repeated identical calls."""
-
-    max_steps: int = DEFAULT_MAX_STEPS
-    max_total_tokens: int | None = None
-    max_seconds: float | None = None
-    max_repeated_calls: int = DEFAULT_MAX_REPEATED_CALLS
-
-    def __post_init__(self) -> None:
-        if self.max_steps < 1:
-            raise DomainError("max_steps must be at least 1")
-        if self.max_total_tokens is not None and self.max_total_tokens < 1:
-            raise DomainError("max_total_tokens must be at least 1")
-        if self.max_seconds is not None and self.max_seconds <= 0:
-            raise DomainError("max_seconds must be positive")
-        if self.max_repeated_calls < MIN_REPEATED_CALLS:
-            raise DomainError(f"max_repeated_calls must be at least {MIN_REPEATED_CALLS}")
-
-
-@dataclass(frozen=True, slots=True)
-class LoopResult:
-    """The outcome of one run. `reply` is empty unless answered or truncated."""
-
-    stop: LoopStop
-    reply: str
-    added: tuple[Message, ...]
-    steps: int
-    usage: Usage
-    error_code: str | None = None
 
 
 def _error_result(call: ToolCall, text: str) -> ToolResult:

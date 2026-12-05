@@ -5,9 +5,9 @@ from june.composition import build_app
 from june.config import Settings
 from june.llm import ToolCall, ToolSpec
 from june.runtime import GatedToolRunner
+from june.runtime.adapters.registry_tool_runner import RegistryToolRunner
 from june.safety import ToolGate
 from june.shared.errors import SafetyDenied, ToolError
-from june.tool_runner import RegistryToolRunner
 from june.tooling.adapters.in_memory_registry import InMemoryToolRegistry
 
 pytestmark = pytest.mark.unit
