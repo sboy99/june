@@ -1,15 +1,20 @@
 """Adapts the tool registry into the runtime `ToolRunner` (see ADR 0012)."""
 
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 
 from june.llm import ToolCall, ToolResult, ToolSpec
+from june.observability import ToolCallRecord, record_tool_call
 from june.tooling import ToolExecutor, ToolRegistry
 
 
 class RegistryToolRunner:
     """A `ToolRunner` backed by a `ToolRegistry`."""
 
-    def __init__(self, registry: ToolRegistry) -> None:
+    def __init__(
+        self, registry: ToolRegistry, monotonic: Callable[[], float] = time.monotonic
+    ) -> None:
+        self._monotonic = monotonic
         self._registry = registry
         self._executor = ToolExecutor(registry)
 
@@ -20,5 +25,14 @@ class RegistryToolRunner:
         )
 
     async def run(self, call: ToolCall) -> ToolResult:
-        content = await self._executor.run(call.name, call.arguments)
+        started = self._monotonic()
+        try:
+            content = await self._executor.run(call.name, call.arguments)
+        except BaseException:
+            self._record(call.name, "error", started)
+            raise
+        self._record(call.name, "ok", started)
         return ToolResult(call_id=call.id, content=content)
+
+    def _record(self, tool: str, outcome: str, started: float) -> None:
+        record_tool_call(ToolCallRecord(tool, outcome, self._monotonic() - started))

@@ -1,6 +1,6 @@
 # 03 Tool latency and gate decision counters
 
-Status: ready-for-agent
+Status: done
 Blocked by: 01
 Spec: ../spec.md
 
