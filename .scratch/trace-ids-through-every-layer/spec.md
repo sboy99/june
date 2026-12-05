@@ -41,3 +41,9 @@ OpenTelemetry or any exporter; outbound trace headers; root spans per turn or se
 - The tool span is opened in the agent loop (around `ToolRunner.run`), only for known tools; unknown tools get no span. The model span is per attempt with an `attempt` attribute.
 - Work after the turn ends (the Session closer's memory_write Gate and Consolidation) runs in the background after the interface trace is gone and is not traced; out of scope here.
 - Scheduler: `ensure_trace` wraps the whole job run, including consolidate jobs.
+
+## Review round 1
+Found: 0 blockers, 2 should-fix, 3 nits. `make check` green.
+- Should-fix (ticket 07): the e2e test accepts `parent_span_id` of `None` for the tool Gate span, so it does not prove parenting under `tool.call`. Decision: tighten to equality.
+- Should-fix (ticket 08): the Session closer's background work (`memory_write` Gate) logs `trace_id: null`, and the e2e test filters those lines out. Decision: the spec wants a trace from interface to adapter, so the closer binds its own trace (via `ensure_trace`) and the filter is removed.
+- Nits (no ticket): `object.__setattr__` on a private attribute in `tests/unit/test_runtime_chat.py`; CLI `ensure_trace()` uses the default id generator while the runtime passes its own; a denying Gate span logs `status: ok` by design (decision is data), worth a one-line doc note.
