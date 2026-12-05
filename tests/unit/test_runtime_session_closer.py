@@ -6,6 +6,7 @@ import pytest
 
 from june.conversation import Session, Turn
 from june.memory import TranscriptTurn
+from june.observability import current_context
 from june.runtime import SessionCloser
 from june.runtime.application.session_closer import (
     BACKOFF_MAX_SECONDS,
@@ -304,3 +305,34 @@ async def test_only_one_consolidation_runs_per_user_at_a_time():
     await built.drain()
 
     assert len(consolidations(log)) == 1
+
+
+class FixedIds:
+    def new_id(self):
+        return "closer-trace"
+
+
+class TraceSeeingRecorder(Recorder):
+    """Records the trace id bound while each memory use case runs."""
+
+    async def execute(self, user_id, turns=None):
+        self.log.append((self.name, current_context().trace_id))
+        self.succeeded += 1
+
+    async def pending_count(self, user_id):
+        return 99
+
+
+async def test_background_work_runs_under_a_trace_id_from_the_injected_generator():
+    log: list = []
+    built = SessionCloser(
+        cast(Any, TraceSeeingRecorder(log, "remember")),
+        cast(Any, TraceSeeingRecorder(log, "consolidate")),
+        every_n_episodes=1,
+        ids=FixedIds(),
+    )
+
+    built.end_session(session())
+    await built.drain()
+
+    assert log == [("remember", "closer-trace"), ("consolidate", "closer-trace")]

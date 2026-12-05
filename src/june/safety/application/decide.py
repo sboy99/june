@@ -1,6 +1,6 @@
 """The shared decision step every Gate uses: classify, maybe judge, fail closed, log."""
 
-from june.observability import content_fields, get_logger
+from june.observability import content_digest, content_fields, get_logger, span
 from june.safety.domain.policy import policy_for
 from june.safety.ports import Classifier, GateName, Judge, Verdict
 from june.shared.errors import SafetyDenied
@@ -23,6 +23,15 @@ async def decide(
     error becomes the policy's failure default. A Decision the Gate does not allow
     (such as `ask`) becomes `deny`.
     """
+    with span("gate.decision", gate=gate, **content_digest("subject", subject)) as active:
+        verdict = await _decide(gate, subject, classifier, judge)
+        active.set(decision=verdict.decision, risk=verdict.risk)
+    return verdict
+
+
+async def _decide(
+    gate: GateName, subject: str, classifier: Classifier, judge: Judge | None
+) -> Verdict:
     policy = policy_for(gate)
     try:
         verdict = classifier.classify(subject)

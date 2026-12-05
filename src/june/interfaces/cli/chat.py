@@ -13,6 +13,7 @@ from june.conversation import Session
 from june.interfaces.cli.errors import command_parser, parse_args, render_error, render_stop
 from june.interfaces.cli.session import resolve_user_id, run_in_session, with_mcp_servers
 from june.interfaces.cli.signals import Terminated
+from june.observability import ensure_trace
 from june.runtime import ChatService, LoopStop
 from june.shared import AgentError
 
@@ -120,7 +121,8 @@ async def _turn(
     stderr: TextIO,
 ) -> Session:
     """One turn; returns the Session to continue with (unchanged when the turn failed)."""
-    interrupt.turn = asyncio.ensure_future(chat.chat(session, message))
+    with ensure_trace():  # the task copies the context, so it keeps this turn's trace id
+        interrupt.turn = asyncio.ensure_future(chat.chat(session, message))
     try:
         reply = await interrupt.turn
     except asyncio.CancelledError:

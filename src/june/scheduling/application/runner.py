@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Protocol
 
 from june.conversation import Session
-from june.observability import get_logger
+from june.observability import ensure_trace, get_logger
 from june.runtime import ChatReply, LoopStop
 from june.scheduling.application.tick import tick
 from june.scheduling.domain.job import ClaimedJob, JobKind
@@ -158,21 +158,25 @@ class JobRunner:
         async with self._slots:
             if self._closing:
                 return None
-            run = JobRun(
-                id=self._ids.new_id(),
-                job_id=claimed.job.id,
-                occurrence=claimed.scheduled_for,
-                started_at=self._clock.now(),
-            )
-            try:
-                await self._runs.save(run)
-            except Exception:
-                _log.exception("could not record job run", extra={"job_id": run.job_id})
-                return None
-            started = time.monotonic()
-            finished = await self._execute(claimed, run)
-            await self._finish(claimed, finished, time.monotonic() - started)
-            return finished
+            with ensure_trace(self._ids):
+                return await self._run_traced(claimed)
+
+    async def _run_traced(self, claimed: ClaimedJob) -> JobRun | None:
+        run = JobRun(
+            id=self._ids.new_id(),
+            job_id=claimed.job.id,
+            occurrence=claimed.scheduled_for,
+            started_at=self._clock.now(),
+        )
+        try:
+            await self._runs.save(run)
+        except Exception:
+            _log.exception("could not record job run", extra={"job_id": run.job_id})
+            return None
+        started = time.monotonic()
+        finished = await self._execute(claimed, run)
+        await self._finish(claimed, finished, time.monotonic() - started)
+        return finished
 
     async def _execute(self, claimed: ClaimedJob, run: JobRun) -> JobRun:
         try:

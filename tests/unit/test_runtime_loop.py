@@ -1,4 +1,5 @@
 import asyncio
+import logging
 
 import pytest
 
@@ -327,3 +328,30 @@ async def test_compaction_shrinks_the_prompt_but_added_keeps_full_tool_output():
     assert COMPACTED_PLACEHOLDER in prompt_tool_text
     assert [m.content for m in result.added if m.role == "tool"] == [big, big, big]
     assert result.stop is LoopStop.ANSWERED
+
+
+def span_lines(lines, name):
+    return [line for line in lines() if line["message"] == "span" and line["span_name"] == name]
+
+
+async def test_each_model_call_attempt_is_a_span_with_prompt_size_and_hash_only(log_output):
+    _, lines = log_output
+    model = MockChatModel([TransientAdapterError("x"), answer("fine")])
+
+    await AgentLoop(model, max_model_retries=1).run((Message.user("my private prompt"),))
+
+    first, second = span_lines(lines, "model.call")
+    assert (first["status"], first["error_type"]) == ("error", "TransientAdapterError")
+    assert second["status"] == "ok"
+    assert (first["attempt"], second["attempt"]) == (0, 1)
+    assert first["prompt_size"] == len("my private prompt") and len(first["prompt_hash"]) == 16
+    assert "my private prompt" not in str({k: v for k, v in first.items() if k != "prompt_text"})
+
+
+async def test_model_call_span_has_no_prompt_text_at_info(log_output):
+    stream, _ = log_output
+    logging.getLogger("june").setLevel(logging.INFO)
+
+    await AgentLoop(MockChatModel(["ok"])).run((Message.user("my private prompt"),))
+
+    assert "my private prompt" not in stream.getvalue()

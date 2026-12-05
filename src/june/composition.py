@@ -237,6 +237,7 @@ def _build_memory(
         RememberConversation(summarizer, remember_episode),
         consolidate,
         every_n_episodes=settings.consolidate_every_n_episodes,
+        ids=ids,
     )
     return MemoryParts(
         index=index,

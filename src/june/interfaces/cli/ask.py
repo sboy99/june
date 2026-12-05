@@ -15,6 +15,7 @@ from june.interfaces.cli.errors import (
     render_stop,
 )
 from june.interfaces.cli.session import resolve_user_id, run_in_session, with_mcp_servers
+from june.observability import ensure_trace
 from june.runtime import ChatReply, ChatService, LoopStop
 
 MAX_STDIN_BYTES: Final = 64 * 1024
@@ -88,7 +89,8 @@ async def _ask(
     chat: ChatService, user_id: str, message: str, stdout: TextIO, stderr: TextIO
 ) -> int:
     async def turn(session: Session) -> tuple[ChatReply, Session]:
-        reply = await chat.chat(session, message)
+        with ensure_trace():
+            reply = await chat.chat(session, message)
         return reply, reply.session
 
     reply = await run_in_session(chat, user_id, turn)

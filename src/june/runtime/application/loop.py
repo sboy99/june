@@ -10,8 +10,8 @@ import time
 from collections import Counter
 from collections.abc import Callable, Sequence
 
-from june.llm import ChatModel, ChatResponse, Message, ToolCall, ToolResult, Usage
-from june.observability import get_logger
+from june.llm import ChatModel, ChatResponse, Message, ToolCall, ToolResult, ToolSpec, Usage
+from june.observability import content_digest, get_logger, span
 from june.observability.redaction import redact_text
 from june.runtime.application.compaction import Compactor
 from june.runtime.domain import (
@@ -133,22 +133,36 @@ class AgentLoop:
         attempt = 0
         while True:
             try:
-                return await self._model.complete(conversation, tools=specs)
+                return await self._traced_call(conversation, specs, attempt)
             except AgentError as exc:
                 if not exc.retryable or attempt >= self._max_model_retries:
                     raise
                 attempt += 1
                 _log.warning("retrying model call (%d): %s", attempt, exc.code)
 
+    async def _traced_call(
+        self, conversation: Sequence[Message], specs: Sequence[ToolSpec], attempt: int
+    ) -> ChatResponse:
+        prompt = "\n".join(message.content for message in conversation)
+        with span("model.call", attempt=attempt, **content_digest("prompt", prompt)):
+            return await self._model.complete(conversation, tools=tuple(specs))
+
     async def _run_tools(self, calls: Sequence[ToolCall]) -> list[Message]:
         return [Message.tool(await self._run_tool(call)) for call in calls]
+
+    async def _traced_run(self, tools: ToolRunner, call: ToolCall) -> ToolResult:
+        arguments = json.dumps(dict(call.arguments), sort_keys=True, default=str)
+        with span("tool.call", tool=call.name, **content_digest("arguments", arguments)) as active:
+            result = await tools.run(call)
+            active.set(**content_digest("result", result.content))
+            return result
 
     async def _run_tool(self, call: ToolCall) -> ToolResult:
         known = {spec.name for spec in self._tools.specs} if self._tools else set()
         if self._tools is None or call.name not in known:
             return _error_result(call, f"unknown tool: {call.name}")
         try:
-            return await self._tools.run(call)
+            return await self._traced_run(self._tools, call)
         except AgentError as exc:
             _log.warning("tool %s failed: %s", call.name, exc.code)
             return _error_result(call, f"{exc.code}: {exc}")
