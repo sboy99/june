@@ -93,6 +93,7 @@ forbidden_modules =
     june.scheduling.adapters
     june.llm.adapters
     june.runtime.adapters
+    june.observability.adapters
 allow_indirect_imports = True
 
 [importlinter:contract:5]

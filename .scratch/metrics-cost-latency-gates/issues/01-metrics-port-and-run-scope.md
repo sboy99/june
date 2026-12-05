@@ -1,6 +1,6 @@
 # 01 Metrics port, in-memory adapter and run scope
 
-Status: ready-for-agent
+Status: done
 Blocked by: none
 Spec: ../spec.md
 
