@@ -43,7 +43,7 @@ def _isolated_workspace(
     monkeypatch: pytest.MonkeyPatch,
     _hermetic_settings: None,
 ):
-    """Keep `build_app` from creating ./workspace in the repository."""
+    """Keep `build_agent` from creating ./workspace in the repository."""
     monkeypatch.setenv("JUNE_WORKSPACE_DIR", str(tmp_path_factory.mktemp("workspace")))
 
 

@@ -173,7 +173,7 @@ async def test_each_goal_of_a_delegate_call_gets_its_own_gated_helper_call(
     assert not (world.workspace / "ran.txt").exists()
 
 
-async def test_an_mcp_tool_started_after_build_app_is_gated_as_high_and_never_called(
+async def test_an_mcp_tool_started_after_build_agent_is_gated_as_high_and_never_called(
     world, monkeypatch, log_output, via
 ):
     _, lines = log_output

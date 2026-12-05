@@ -19,7 +19,7 @@ Each module under `src/june/` has `ports.py`, `domain/`, `application/` and `ada
 1. Module layers: higher layers import lower ones, never the reverse.
 2. Inside every module: adapters over application over domain.
 3. Pure domain: no pydantic, sqlite3, httpx, vendor SDKs, asyncio or adapters.
-4. Adapters private: only the composition root and tests import adapters.
+4. Adapters private: only the agent builder and tests import adapters.
 5. Vendor SDKs stay in adapters.
 
 ## Conventions
@@ -30,11 +30,11 @@ Each module under `src/june/` has `ports.py`, `domain/`, `application/` and `ada
 - A module's `__init__.py` is its public API; do not reach into another module's subfolders.
 - Names come from [docs/GLOSSARY.md](docs/GLOSSARY.md); a new concept adds an entry in the same PR.
 - Soft limits: functions under about 50 lines and files under 800. Exceeding one needs a reason in review.
-- Only `config.py` reads environment variables, and only `composition.py` wires things together.
+- Only `config.py` reads environment variables, and only `agent.py` wires things together.
 
 ## Add an adapter
 
-Implement the port in the module's `adapters/`, register it in `composition.py`, and add tests.
+Implement the port in the module's `adapters/`, register it in `agent.py`, and add tests.
 
 ## Add a module
 

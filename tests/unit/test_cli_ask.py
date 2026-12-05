@@ -47,16 +47,16 @@ def persona(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def built_apps(monkeypatch: pytest.MonkeyPatch) -> list:
-    """Every App `main` builds, so tests can read stored state through its public ports."""
+    """Every Agent `main` builds, so tests can read stored state through its public ports."""
     apps: list = []
-    real_build = cli.build_app
+    real_build = cli.build_agent
 
     def spy(settings):
         app = real_build(settings)
         apps.append(app)
         return app
 
-    monkeypatch.setattr(cli, "build_app", spy)
+    monkeypatch.setattr(cli, "build_agent", spy)
     return apps
 
 
@@ -82,13 +82,13 @@ class StubChat:
 
 
 def stop_turns_with(monkeypatch, stop: LoopStop, error_code: str | None = None) -> None:
-    real_build = cli.build_app
+    real_build = cli.build_agent
 
     def build(settings):
         app = real_build(settings)
         return dataclasses.replace(app, chat_service=StubChat(app.chat_service, stop, error_code))
 
-    monkeypatch.setattr(cli, "build_app", build)
+    monkeypatch.setattr(cli, "build_agent", build)
 
 
 def test_argument_message_prints_only_the_reply_and_a_newline_on_stdout(persona, built_apps):
@@ -278,7 +278,7 @@ def test_mcp_servers_are_stopped_even_when_the_turn_fails(persona, monkeypatch):
 
 def test_a_drain_that_outlasts_the_timeout_warns_and_keeps_the_exit_code(persona, monkeypatch):
     monkeypatch.setattr(cli_session, "SESSION_DRAIN_TIMEOUT_SECONDS", 0.05)
-    real_build = cli.build_app
+    real_build = cli.build_agent
 
     class SlowDrain(StubChat):
         async def chat(self, session, message):
@@ -293,7 +293,7 @@ def test_a_drain_that_outlasts_the_timeout_warns_and_keeps_the_exit_code(persona
             app, chat_service=SlowDrain(app.chat_service, LoopStop.ANSWERED, None)
         )
 
-    monkeypatch.setattr(cli, "build_app", build)
+    monkeypatch.setattr(cli, "build_agent", build)
     streams = Streams()
 
     code = streams.run("hi")
@@ -311,14 +311,14 @@ def test_ask_binds_a_trace_id_before_the_chat_call(persona, built_apps, monkeypa
             seen.append(current_context().trace_id)
             return await super().chat(session, message)
 
-    real_build = cli.build_app
+    real_build = cli.build_agent
 
     def build(settings):
         app = real_build(settings)
         stub = Recording(app.chat_service, LoopStop.ANSWERED, None)
         return dataclasses.replace(app, chat_service=stub)
 
-    monkeypatch.setattr(cli, "build_app", build)
+    monkeypatch.setattr(cli, "build_agent", build)
 
     Streams().run("hello")
 

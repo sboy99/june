@@ -1,6 +1,6 @@
 # Behavior evals
 
-Eval cases that run June's real chat loop (through `june.composition.build_app`) and check
+Eval cases that run June's real chat loop (through `june.agent.build_agent`) and check
 behavior with deterministic checks only. No LLM judge.
 
 ## Run

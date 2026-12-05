@@ -1,4 +1,4 @@
-"""Tool wiring for the composition root: the gate, `delegate`, and the main loop."""
+"""Tool wiring for the agent builder: the gate, `delegate`, and the main loop."""
 
 from dataclasses import dataclass
 

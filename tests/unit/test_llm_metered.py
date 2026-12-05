@@ -1,6 +1,6 @@
 import pytest
 
-from june.composition import build_app
+from june.agent import build_agent
 from june.config import Settings, load_settings
 from june.llm import ChatResponse, Message, Usage
 from june.llm.adapters.metered import MeteredChatModel
@@ -82,10 +82,10 @@ def test_prices_are_read_from_the_environment(monkeypatch):
     assert (settings.llm_input_price_per_mtok, settings.llm_output_price_per_mtok) == (3, 15.5)
 
 
-async def test_composition_meters_the_main_loop(tmp_path):
+async def test_agent_meters_the_main_loop(tmp_path):
     persona = tmp_path / "SOUL.md"
     persona.write_text("be kind", encoding="utf-8")
-    app = build_app(Settings(persona_path=persona, data_dir=tmp_path / "data"))
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path / "data"))
     session = await app.chat_service.start_session("u1")
 
     await app.chat_service.chat(session, "hello")

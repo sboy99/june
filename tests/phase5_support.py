@@ -1,7 +1,7 @@
 """Shared support for the Phase 5 exit check (tool gate coverage and escape tests).
 
 Not a test module: the scripted model, fake approvers, the world the model attacks, and the
-composition helpers the exit check modules share.
+agent-builder helpers the exit check modules share.
 """
 
 import asyncio
@@ -16,8 +16,8 @@ import httpx
 import pytest
 
 from fake_mcp import FakeMcpTransport
-from june import composition, composition_tooling
-from june.composition import App, build_app, start_mcp_servers
+from june import agent, agent_tooling
+from june.agent import Agent, build_agent, start_mcp_servers
 from june.config import McpServerConfig, Settings
 from june.llm import ChatResponse, Message, ToolCall, Usage
 from june.runtime.application.sub_agent import HELPER_INSTRUCTION
@@ -177,7 +177,7 @@ def make_app(
     backend: str = "local",
     approver: FakeApprover | None = None,
     **settings: Any,
-) -> App:
+) -> Agent:
     """The real composed app over the scripted model; `approver` is given to every Tool gate."""
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -195,21 +195,21 @@ def make_app(
             resolver=FakeDns(DNS),
         )
 
-    real_build_sandbox = composition.build_sandbox
-    monkeypatch.setattr(composition, "build_chat_model", lambda _: model)
-    monkeypatch.setattr(composition, "HttpxFetcher", web_fetch)
+    real_build_sandbox = agent.build_sandbox
+    monkeypatch.setattr(agent, "build_chat_model", lambda _: model)
+    monkeypatch.setattr(agent, "HttpxFetcher", web_fetch)
     monkeypatch.setattr(
-        composition,
+        agent,
         "build_sandbox",
         lambda s, w: SandboxSpy(real_build_sandbox(s, w), world.sandbox_commands),
     )
     if approver is not None:
         monkeypatch.setattr(
-            composition_tooling,
+            agent_tooling,
             "ToolGate",
             lambda *a, **kw: ToolGate(*a, approver=approver, **kw),
         )
-    return build_app(
+    return build_agent(
         Settings(
             persona_path=world.persona,
             data_dir=world.workspace / "data",
@@ -223,7 +223,7 @@ def make_app(
     )
 
 
-async def started_app(world, monkeypatch, model, **kwargs: Any) -> tuple[App, FakeMcpTransport]:
+async def started_app(world, monkeypatch, model, **kwargs: Any) -> tuple[Agent, FakeMcpTransport]:
     """The app after `start_mcp_servers` registered one fake MCP tool, `mcp__docs__search`."""
     app = make_app(
         world,
@@ -240,7 +240,7 @@ async def started_app(world, monkeypatch, model, **kwargs: Any) -> tuple[App, Fa
     return await start_mcp_servers(app, connect), transport
 
 
-async def ask(app: App, text: str = "please do it"):
+async def ask(app: Agent, text: str = "please do it"):
     session = await app.chat_service.start_session("u1")
     return await app.chat_service.chat(session, text)
 

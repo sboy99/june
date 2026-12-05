@@ -2,7 +2,7 @@
 
 import pytest
 
-from june.composition import build_app
+from june.agent import build_agent
 from june.config import Settings
 from june.llm import ToolCall, ToolSpec
 from june.memory.ports import SearchFilter
@@ -19,7 +19,7 @@ def app(tmp_path, log_output):
     persona = tmp_path / "persona" / "SOUL.md"
     persona.parent.mkdir()
     persona.write_text("be kind", encoding="utf-8")
-    return build_app(Settings(persona_path=persona, data_dir=tmp_path / "data"))
+    return build_agent(Settings(persona_path=persona, data_dir=tmp_path / "data"))
 
 
 INJECTIONS = [

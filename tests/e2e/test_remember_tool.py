@@ -1,7 +1,7 @@
 import pytest
 
-from june import composition
-from june.composition import build_app
+from june import agent
+from june.agent import build_agent
 from june.config import Settings
 from june.llm import ChatResponse, Message, ToolCall, Usage
 from june.llm.adapters.mock import MockChatModel
@@ -29,7 +29,7 @@ class ScriptedModel:
 @pytest.fixture
 def model(monkeypatch) -> ScriptedModel:
     scripted = ScriptedModel()
-    monkeypatch.setattr(composition, "build_chat_model", lambda _: scripted)
+    monkeypatch.setattr(agent, "build_chat_model", lambda _: scripted)
     return scripted
 
 
@@ -38,7 +38,7 @@ def app(tmp_path, model):
     persona = tmp_path / "SOUL.md"
     persona.write_text("be kind", encoding="utf-8")
     settings = Settings(persona_path=persona, data_dir=tmp_path / "data", user_id="u1")
-    return build_app(settings)
+    return build_agent(settings)
 
 
 def remember_call(**arguments) -> ChatResponse:

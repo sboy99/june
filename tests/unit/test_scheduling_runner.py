@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from june.composition import build_app
+from june.agent import build_agent
 from june.config import (
     DEFAULT_RUN_TIMEOUT_SECONDS,
     DEFAULT_SCHEDULER_MAX_CONCURRENT,
@@ -459,7 +459,7 @@ async def _world_with_job(prompt: str = "p") -> World:
 async def test_real_chat_service_run_stores_prompt_and_reply_without_ending_session(tmp_path):
     persona = tmp_path / "SOUL.md"
     persona.write_text("be kind", encoding="utf-8")
-    app = build_app(Settings(persona_path=persona, data_dir=tmp_path / "data"))
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path / "data"))
     chat = app.chat_service.with_agent_loop(AgentLoop(MockChatModel(["done"]), None))
     world = World()
     runner = JobRunner(

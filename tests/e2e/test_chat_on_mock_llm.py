@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from june.composition import build_app
+from june.agent import build_agent
 from june.config import Settings
 from june.llm.adapters.mock import MockChatModel
 from june.memory import FactCandidate
@@ -16,7 +16,7 @@ pytestmark = pytest.mark.e2e
 def _build(tmp_path, **settings):
     persona = tmp_path / "SOUL.md"
     persona.write_text("be kind", encoding="utf-8")
-    return build_app(Settings(persona_path=persona, data_dir=tmp_path / "data", **settings))
+    return build_agent(Settings(persona_path=persona, data_dir=tmp_path / "data", **settings))
 
 
 @pytest.fixture
@@ -190,10 +190,10 @@ async def test_a_blocked_turn_still_logs_run_metrics(app, log_output):
 
 async def test_cost_is_computed_from_configured_prices(tmp_path, log_output, monkeypatch):
     _, lines = log_output
-    monkeypatch.setattr("june.composition.build_chat_model", lambda _s: MockChatModel())
+    monkeypatch.setattr("june.agent.build_chat_model", lambda _s: MockChatModel())
     persona = tmp_path / "SOUL.md"
     persona.write_text("be kind", encoding="utf-8")
-    priced = build_app(
+    priced = build_agent(
         Settings(
             persona_path=persona,
             data_dir=tmp_path / "data",
@@ -224,7 +224,7 @@ async def test_a_cancelled_turn_still_logs_exactly_one_run_metrics_line(
             started.set()
             await asyncio.Event().wait()
 
-    monkeypatch.setattr("june.composition.build_chat_model", lambda _s: Hanging())
+    monkeypatch.setattr("june.agent.build_chat_model", lambda _s: Hanging())
     app = _build(tmp_path)
     session = await app.chat_service.start_session("u1")
     task = asyncio.create_task(app.chat_service.chat(session, "hello"))
@@ -243,7 +243,7 @@ async def test_a_loop_error_still_logs_exactly_one_run_metrics_line(
 ):
     _, lines = log_output
     failing = MockChatModel([PermanentAdapterError("bad key")])
-    monkeypatch.setattr("june.composition.build_chat_model", lambda _s: failing)
+    monkeypatch.setattr("june.agent.build_chat_model", lambda _s: failing)
     app = _build(tmp_path)
     session = await app.chat_service.start_session("u1")
 

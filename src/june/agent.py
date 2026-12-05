@@ -5,8 +5,8 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from june.composition_scheduling import build_job_runner, scheduled_chat
-from june.composition_tooling import (
+from june.agent_scheduling import build_job_runner, scheduled_chat
+from june.agent_tooling import (
     warn_unregistered_sub_agent_tools,
     wire_tooling,
 )
@@ -89,7 +89,7 @@ AGENT_SOURCE = "agent"
 
 
 @dataclass(frozen=True)
-class App:
+class Agent:
     """The wired application."""
 
     settings: Settings
@@ -222,7 +222,7 @@ def _ensure_data_dir(settings: Settings) -> None:
 
 @dataclass(frozen=True)
 class MemoryParts:
-    """The memory and conversation stores and use cases that `build_app` shares."""
+    """The memory and conversation stores and use cases that `build_agent` shares."""
 
     index: VectorIndex
     skill_store: SkillStore
@@ -312,7 +312,7 @@ def build_base_registry(
     return InMemoryToolRegistry([*file_tools, web_fetch, RunCommandTool(sandbox), remember])
 
 
-def build_app(settings: Settings) -> App:
+def build_agent(settings: Settings) -> Agent:
     """Build the application from explicit settings; each part is built once and shared."""
     soul = load_persona(settings)
     _ensure_data_dir(settings)
@@ -351,7 +351,7 @@ def build_app(settings: Settings) -> App:
         clock=clock,
         ids=ids,
     )
-    return App(
+    return Agent(
         settings=settings,
         soul=soul,
         chat_model=chat_model,
@@ -415,11 +415,11 @@ async def _start_server(
     return transport, list(tools)
 
 
-async def start_mcp_servers(app: App, connector: McpConnector = connect_mcp_server) -> App:
-    """Connect the configured MCP servers and return the app with their tools registered.
+async def start_mcp_servers(app: Agent, connector: McpConnector = connect_mcp_server) -> Agent:
+    """Connect the configured MCP servers and return the agent with their tools registered.
 
-    Called by the interface entry point before the first turn; `build_app` starts nothing. A server
-    that fails to start or list its tools is logged and skipped. A tool name collision raises
+    Called by the interface entry point before the first turn; `build_agent` starts nothing. A
+    server that fails to start or list its tools is logged and skipped. A tool name collision raises
     `ConfigError` after closing every server.
     """
     workspace = app.settings.workspace_dir
@@ -461,7 +461,7 @@ async def start_mcp_servers(app: App, connector: McpConnector = connect_mcp_serv
     )
 
 
-async def stop_mcp_servers(app: App) -> None:
+async def stop_mcp_servers(app: Agent) -> None:
     """Close every MCP server transport the app started."""
     transports = app.mcp_transports
     outcomes = await asyncio.gather(*(t.close() for t in transports), return_exceptions=True)

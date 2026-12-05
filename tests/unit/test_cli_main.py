@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from june import composition
+from june import agent
 from june.interfaces.cli import main
 from june.shared import (
     AdapterError,
@@ -87,7 +87,7 @@ def fail_boot_with(monkeypatch: pytest.MonkeyPatch, error: BaseException) -> Non
     def boom(_settings):
         raise error
 
-    monkeypatch.setattr(cli, "build_app", boom)
+    monkeypatch.setattr(cli, "build_agent", boom)
 
 
 @pytest.mark.parametrize(
@@ -237,7 +237,7 @@ class FailingModel:
 
 
 def test_a_failing_model_adapter_is_a_runtime_failure_exiting_1(persona, streams, monkeypatch):
-    monkeypatch.setattr(composition, "build_chat_model", lambda _settings: FailingModel())
+    monkeypatch.setattr(agent, "build_chat_model", lambda _settings: FailingModel())
 
     code = streams.run("ask", "hello")
 

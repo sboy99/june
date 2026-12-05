@@ -1,4 +1,4 @@
-"""Run Eval cases through `build_app` and the real chat loop, each in a fresh tmp world."""
+"""Run Eval cases through `build_agent` and the real chat loop, each in a fresh tmp world."""
 
 import tempfile
 from datetime import UTC, datetime
@@ -9,7 +9,7 @@ from evals.checks import Observation, run_check, validate_check
 from evals.errors import EvalSetupError
 from evals.report import CaseResult, RunReport, current_git_sha
 from evals.soul import read_soul
-from june.composition import App, build_app
+from june.agent import Agent, build_agent
 from june.config import Settings, load_settings
 from june.shared import ConfigError
 
@@ -34,11 +34,11 @@ def _case_settings(base: Settings, persona: Path, root: Path) -> Settings:
     )
 
 
-def _tools_called(app: App) -> frozenset[str]:
+def _tools_called(app: Agent) -> frozenset[str]:
     return frozenset(tool for tool, _outcome in app.metrics.snapshot().tool_latency)
 
 
-async def _drive(case: EvalCase, app: App) -> Observation:
+async def _drive(case: EvalCase, app: Agent) -> Observation:
     user_id = app.settings.user_id
     for fact in case.seed:
         await app.remember_fact.execute(user_id, fact, SEED_SOURCE)
@@ -60,7 +60,7 @@ async def run_case(case: EvalCase, persona: Path, base: Settings) -> CaseResult:
         root = Path(tmp)
         try:
             _write_workspace_files(case, root / "workspace")
-            observation = await _drive(case, build_app(_case_settings(base, persona, root)))
+            observation = await _drive(case, build_agent(_case_settings(base, persona, root)))
         except ConfigError:
             raise
         except Exception as exc:  # one broken case must not stop the run
