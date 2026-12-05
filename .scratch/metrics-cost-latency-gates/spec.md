@@ -58,3 +58,17 @@ Prometheus/OpenTelemetry, a `june metrics` command, persistence across processes
 - Metrics delivered via context variable (default no-op) instead of constructor injection, to avoid touching every constructor and to give Sub-agent rollup for free. Rejected: threading `Metrics` through every module (large diff, same-level import limits).
 - `ask` normalised to `deny` is counted as `deny`, matching what actually happens (ARCHITECTURE: "ask is treated as deny").
 - `embedder` calls are not metered (not in the issue).
+
+## Review round 1
+
+Reviewer: 0 blockers, 6 should-fix, 6 nits. `make check` passed (1606 passed).
+
+Decisions:
+- Summarizer and judge are not `ChatModel` consumers today, so metering them is out of scope. The spec was wrong to list them: `ModelPurpose` is trimmed to `loop` and `sub_agent` (spec, ADR 0023, glossary, code).
+- Session closer and `consolidate` Jobs emit no `run_metrics` on purpose (they are not an agent-loop run). Stated in the spec and covered by a test asserting no line.
+- Cancel and loop-error paths need tests; the `finally` log must not mask the original exception.
+- The priced-cost e2e test must not poke private fields.
+
+Fix ticket: `issues/05-review-round-1-fixes.md`.
+
+Nits (not ticketed): redaction exemption scope, redaction of tool names containing "token" in latency keys, `metrics=None/prices=None` forwarding in `with_agent_loop`, `except BaseException` in `MeteredChatModel` (intended), model label from one setting, single-event-loop safety only documented.
