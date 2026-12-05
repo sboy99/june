@@ -1,6 +1,6 @@
 # Deploy
 
-June ships as a container image. Compose runs the Scheduler as a service and the CLI as one-shot commands.
+June ships as a container image. Compose runs the Scheduler as a service and the CLI as one-shot commands. For day-two operation (logs, exit codes, failing Jobs, restore, upgrade) see the [runbook](RUNBOOK.md).
 
 ## Build
 
@@ -48,13 +48,13 @@ These share the same image and volumes as the Scheduler.
 - `june-data` mounted at `/data`: the stores (Jobs, Episodes, Facts).
 - `june-workspace` mounted at `/workspace`: files tools may read and write.
 
-Both are owned by the non-root user. Back up a volume by archiving it from a throwaway container:
+Both are owned by the non-root user. Compose prefixes volume names with the project name (the directory name by default), so the volume is usually `<project>_june-data`; check with `docker volume ls`. Back up a volume by archiving it from a throwaway container:
 
 ```
-docker run --rm -v june-data:/data -v "$PWD":/backup alpine tar czf /backup/june-data.tgz -C /data .
+docker run --rm -v <project>_june-data:/data -v "$PWD":/backup alpine tar czf /backup/june-data.tgz -C /data .
 ```
 
-Stop the Scheduler first for a consistent copy.
+Stop the Scheduler first for a consistent copy. The [runbook](RUNBOOK.md#back-up-and-restore) also covers restore.
 
 ## Sandbox trade-off
 
