@@ -11,33 +11,31 @@ from typing import Any
 from june.shared.errors import ToolError
 from june.tooling.ports import RiskLevel, Sandbox, SandboxResult, ToolDefinition
 
-MAX_COMMAND_CHARS = 4000
 TOOL_NAME = "run_command"
+TOOL_DESCRIPTION = (
+    "Run a shell command in the workspace and return its exit code and output "
+    "(stdout and stderr combined). No network, no input; long output is cut off "
+    "and long-running commands are killed."
+)
+TOOL_PARAMETERS = {
+    "type": "object",
+    "properties": {"command": {"type": "string", "description": "The shell command to run."}},
+    "required": ["command"],
+    "additionalProperties": False,
+}
+MAX_COMMAND_CHARS = 4000
 
 
 class RunCommandTool:
     """Run a shell command in the Workspace through a Sandbox."""
 
     risk: RiskLevel = "high"
+    definition = ToolDefinition(
+        name=TOOL_NAME, description=TOOL_DESCRIPTION, parameters=TOOL_PARAMETERS
+    )
 
     def __init__(self, sandbox: Sandbox) -> None:
         self._sandbox = sandbox
-        self.definition = ToolDefinition(
-            name=TOOL_NAME,
-            description=(
-                "Run a shell command in the workspace and return its exit code and output "
-                "(stdout and stderr combined). No network, no input; long output is cut off "
-                "and long-running commands are killed."
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "command": {"type": "string", "description": "The shell command to run."}
-                },
-                "required": ["command"],
-                "additionalProperties": False,
-            },
-        )
 
     async def run(self, arguments: Mapping[str, Any]) -> str:
         command = _validated_command(arguments.get("command"))

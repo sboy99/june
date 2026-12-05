@@ -6,12 +6,25 @@ from typing import Any
 from june.shared.errors import SafetyDenied, ToolError
 from june.tooling.ports import FactSaver, RiskLevel, ToolDefinition
 
-DESCRIPTION = (
+TOOL_NAME = "remember"
+TOOL_DESCRIPTION = (
     "Remember a fact about the user for future sessions. Call it when the user asks to save, "
     "note or remember something, or states a lasting personal fact. Set profile_key for a "
     "single-valued attribute (name, timezone) so a new value replaces the old one. "
     "Never store secrets."
 )
+TOOL_PARAMETERS = {
+    "type": "object",
+    "properties": {
+        "text": {"type": "string", "description": "The fact, as a short statement."},
+        "profile_key": {
+            "type": "string",
+            "description": "Optional label for a single-valued attribute, e.g. name.",
+        },
+    },
+    "required": ["text"],
+    "additionalProperties": False,
+}
 
 
 def _required_text(arguments: Mapping[str, Any]) -> str:
@@ -38,20 +51,7 @@ class RememberTool:
 
     risk: RiskLevel = "low"
     definition = ToolDefinition(
-        name="remember",
-        description=DESCRIPTION,
-        parameters={
-            "type": "object",
-            "properties": {
-                "text": {"type": "string", "description": "The fact, as a short statement."},
-                "profile_key": {
-                    "type": "string",
-                    "description": "Optional label for a single-valued attribute, e.g. name.",
-                },
-            },
-            "required": ["text"],
-            "additionalProperties": False,
-        },
+        name=TOOL_NAME, description=TOOL_DESCRIPTION, parameters=TOOL_PARAMETERS
     )
 
     def __init__(self, saver: FactSaver) -> None:

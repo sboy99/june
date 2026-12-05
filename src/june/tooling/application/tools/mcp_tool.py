@@ -18,6 +18,8 @@ MAX_DESCRIPTION_CHARS = 500
 ERROR_NOTE = "[the tool reported an error]"
 TRUNCATED_NOTE = "[output truncated]"
 MCP_TOOL_PREFIX = "mcp__"
+DESCRIPTION_TEMPLATE = "[mcp server {server}] {text}"
+HEADER_TEMPLATE = "[untrusted mcp content from {server}/{tool}]"
 _UNSAFE_NAME_CHARS = re.compile(r"[^A-Za-z0-9_-]")
 _WHITESPACE = re.compile(r"\s+")
 _SCHEMA_KEYS = frozenset(
@@ -68,7 +70,7 @@ def schema_is_supported(schema: Mapping[str, Any]) -> bool:
 
 def _describe(server: str, description: str) -> str:
     text = _WHITESPACE.sub(" ", description).strip()[:MAX_DESCRIPTION_CHARS]
-    return f"[mcp server {server}] {text}".rstrip()
+    return DESCRIPTION_TEMPLATE.format(server=server, text=text).rstrip()
 
 
 class McpTool:
@@ -79,8 +81,8 @@ class McpTool:
     def __init__(self, transport: McpTransport, descriptor: McpToolDescriptor) -> None:
         self._transport = transport
         self._remote_name = descriptor.name
-        self._header = (
-            f"[untrusted mcp content from {transport.server_name}/{_sanitize(descriptor.name)}]"
+        self._header = HEADER_TEMPLATE.format(
+            server=transport.server_name, tool=_sanitize(descriptor.name)
         )
         self.definition = ToolDefinition(
             name=namespaced_name(transport.server_name, descriptor.name),
