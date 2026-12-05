@@ -62,3 +62,15 @@ def test_preview_redacts_secret_keys_and_values():
 
 def test_preview_of_no_arguments_is_empty():
     assert tool_preview({}) == ""
+
+
+@pytest.mark.parametrize(
+    "arguments, leaked",
+    [
+        ({"url": "https://bob:hunter2@example.com/x"}, "hunter2"),
+        ({"command": "mysql -h db -p hunter2 -e ok"}, "hunter2"),
+        ({"command": "curl -u alice:hunter2 https://example.com"}, "hunter2"),
+    ],
+)
+def test_preview_redacts_url_userinfo_and_password_flags(arguments, leaked):
+    assert leaked not in tool_preview(arguments)

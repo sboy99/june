@@ -12,6 +12,7 @@ from collections.abc import Callable, Sequence
 
 from june.llm import ChatModel, ChatResponse, Message, ToolCall, ToolResult, ToolSpec, Usage
 from june.observability import (
+    ActivityEvent,
     ModelThinking,
     ToolFinished,
     ToolOutcome,
@@ -72,6 +73,7 @@ class AgentLoop:
         self._max_model_retries = max_model_retries
         self._compactor = compactor
         self._monotonic = monotonic
+        self._reporter_failed = False
 
     async def run(self, messages: Sequence[Message]) -> LoopResult:
         if not messages:
@@ -156,13 +158,12 @@ class AgentLoop:
         self, conversation: Sequence[Message], specs: Sequence[ToolSpec], attempt: int
     ) -> ChatResponse:
         prompt = "\n".join(message.content for message in conversation)
-        activity = current_activity()
-        activity.report(ModelThinking(active=True))
+        self._report(ModelThinking(active=True))
         try:
             with span("model.call", attempt=attempt, **content_digest("prompt", prompt)):
                 return await self._model.complete(conversation, tools=tuple(specs))
         finally:
-            activity.report(ModelThinking(active=False))
+            self._report(ModelThinking(active=False))
 
     async def _run_tools(self, calls: Sequence[ToolCall]) -> list[Message]:
         return [Message.tool(await self._run_tool(call)) for call in calls]
@@ -175,14 +176,23 @@ class AgentLoop:
             return result
 
     async def _run_tool(self, call: ToolCall) -> ToolResult:
-        activity = current_activity()
-        activity.report(ToolStarted(call.name, tool_preview(call.arguments)))
+        self._report(ToolStarted(call.name, tool_preview(call.arguments)))
         started = self._monotonic()
         result, error_code = await self._attempt_tool(call)
         outcome: ToolOutcome = "error" if result.is_error else "ok"
         seconds = self._monotonic() - started
-        activity.report(ToolFinished(call.name, outcome, seconds, error_code))
+        self._report(ToolFinished(call.name, outcome, seconds, error_code))
         return result
+
+    def _report(self, event: ActivityEvent) -> None:
+        """Hand `event` to the active reporter; a failing reporter never breaks the loop."""
+        try:
+            current_activity().report(event)
+        except Exception:
+            if not self._reporter_failed:
+                self._reporter_failed = True
+                _log.warning("activity reporter raised; further failures are not logged")
+                _log.debug("activity reporter failure", exc_info=True)
 
     async def _attempt_tool(self, call: ToolCall) -> tuple[ToolResult, str | None]:
         """Run one tool call; the second item is the error code when it failed with one."""

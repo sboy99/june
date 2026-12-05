@@ -1,5 +1,6 @@
 """Plain ANSI styling for the terminal; no dependency, `NO_COLOR` honored."""
 
+import re
 from collections.abc import Mapping
 from typing import Final, TextIO
 
@@ -9,6 +10,13 @@ DIM: Final = "2"
 RED: Final = "31"
 GREEN: Final = "32"
 CYAN: Final = "36"
+
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def strip_controls(text: str) -> str:
+    """`text` without C0/C1 control characters (ESC, BEL, newlines...), safe to print raw."""
+    return _CONTROL_CHARS.sub("", text)
 
 
 def color_enabled(stream: TextIO, environ: Mapping[str, str]) -> bool:

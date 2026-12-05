@@ -306,3 +306,21 @@ def test_each_chat_turn_binds_its_own_trace_id(persona, built_apps, monkeypatch)
     Streams(io.StringIO("one\ntwo\n")).run()
 
     assert len(seen) == 2 and all(seen) and seen[0] != seen[1]
+
+
+def test_banner_is_the_plain_hint_unless_stdout_is_a_terminal(persona, built_apps):
+    streams = Streams(TtyStringIO(""))
+
+    streams.run()
+
+    assert streams.stdout.getvalue() == "Type /exit to leave.\nyou> "
+
+
+def test_banner_is_styled_when_stdout_is_a_terminal(persona, built_apps, monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+    streams = Streams(TtyStringIO(""))
+    streams.stdout = TtyStringIO()
+
+    streams.run()
+
+    assert streams.stdout.getvalue() == "june  Type /exit to leave.\nyou> "

@@ -74,3 +74,10 @@ Events travel from the agent loop to the CLI renderer through an activity report
 Found: no blockers. Should-fix: (1) control/escape characters in the preview, tool name and error code reach the TTY; (2) a raising reporter breaks the loop; (3) URL userinfo and `-p <pw>` not redacted in the preview; (4) INFO JSON logs collide with the spinner on a TTY; (5) the chat banner text changed on stdout when only stdin is a TTY, against the "stdout unchanged" non-goal. Nits (no ticket): unawaited cancelled spinner task, no test for `stop()` under Ctrl-C, nested-value repr noise.
 
 Decided: fix 1-5 in ticket 02. For 3, redact URL userinfo in the preview and show only keys and sizes for `run_command` `command` values is too lossy, so add a userinfo pattern and a `-p`/`-u` flag pattern to the preview redaction. For 4, clear the spinner line before any other write to stderr is not possible from the reporter, so the reporter is disabled for the spinner (notes only) when the log level is INFO or lower. For 5, restore the old banner text on stdout (`Type /exit to leave.`) and style it only when stdout is a TTY.
+
+## Review 1 fix decisions
+- Control characters are stripped in `TerminalReporter` (tool, preview, error code) by `strip_controls` in `style.py`, so any reporter input is safe, not just the loop's.
+- Loop guards each report in `AgentLoop._report`: catches `Exception`, logs one WARNING per loop instance (details at DEBUG), then ignores later failures.
+- Preview masking patterns live in `observability/activity.py` (not global redaction): URL userinfo, `-p <x>`, `-u user:pw`. `-p` also masks harmless uses like `mkdir -p dir`; accepted as safer.
+- `activity_scope(stderr, environ)` now builds the reporter and passes `spinner=not info_logs_enabled()` (june logger enabled for INFO).
+- Chat banner: plain `Type /exit to leave.` unless stdout is a TTY, then styled `june  Type ...`.

@@ -3,7 +3,7 @@ from test_runtime_loop import INPUT, FakeTools, answer, call, tool_use
 
 from june.llm.adapters.mock import MockChatModel
 from june.observability import ModelThinking, ToolFinished, ToolStarted, activity_context
-from june.runtime import AgentLoop
+from june.runtime import AgentLoop, LoopStop
 from june.shared import ToolError
 
 pytestmark = pytest.mark.unit
@@ -74,3 +74,17 @@ async def test_without_a_reporter_the_loop_runs_unchanged():
     result = await AgentLoop(model, FakeTools({"echo": "out"})).run(INPUT)
 
     assert result.reply == "ok"
+
+
+class RaisingReporter:
+    def report(self, event: object) -> None:
+        raise RuntimeError("reporter broke")
+
+
+async def test_a_raising_reporter_does_not_break_the_loop():
+    model = MockChatModel([tool_use(call("a")), answer("ok")])
+
+    with activity_context(RaisingReporter()):
+        result = await AgentLoop(model, FakeTools({"echo": "out"})).run(INPUT)
+
+    assert result.stop is LoopStop.ANSWERED

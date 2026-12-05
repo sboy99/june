@@ -11,7 +11,7 @@ from typing import Final, TextIO
 
 from june.composition import App
 from june.conversation import Session
-from june.interfaces.cli.activity import activity_scope, terminal_activity
+from june.interfaces.cli.activity import activity_scope
 from june.interfaces.cli.errors import command_parser, parse_args, render_error, render_stop
 from june.interfaces.cli.session import resolve_user_id, run_in_session, with_mcp_servers
 from june.interfaces.cli.signals import Terminated
@@ -106,6 +106,8 @@ async def _converse(
 
 
 def _banner(stdout: TextIO) -> str:
+    if not stdout.isatty():
+        return HINT
     color = color_enabled(stdout, os.environ)
     return f"{paint(BANNER, BOLD + ';' + CYAN, color)}  {paint(HINT, DIM, color)}"
 
@@ -132,7 +134,7 @@ async def _turn(
 ) -> Session:
     """One turn; returns the Session to continue with (unchanged when the turn failed)."""
     # the task copies the context, so it keeps this turn's trace id and activity reporter
-    with ensure_trace(), activity_scope(terminal_activity(stderr, os.environ)):
+    with ensure_trace(), activity_scope(stderr, os.environ):
         interrupt.turn = asyncio.ensure_future(chat.chat(session, message))
         try:
             reply = await interrupt.turn

@@ -109,3 +109,38 @@ def test_dumb_terminal_disables_colour():
     reporter.report(ToolFinished("t", "ok", 0.001))
 
     assert "\x1b[3" not in stream.getvalue()
+
+
+def test_control_characters_never_reach_the_terminal():
+    stream = Tty()
+    reporter = TerminalReporter(stream, color=False)
+
+    reporter.report(ToolStarted("evil\x1b[2J\x07", "path=a\x1b]0;x\x07b\x9bc"))
+    reporter.report(ToolFinished("evil\x1b[2J\x07", "error", 0.1, "bad\x1bcode\n"))
+
+    assert stream.getvalue() == "● evil[2J  path=a]0;xbc  ✗ badcode\n"
+
+
+async def test_notes_without_spinner_never_draw_the_spinner():
+    stream = Tty()
+    reporter = TerminalReporter(stream, color=False, sleep=never_sleep, spinner=False)
+
+    reporter.report(ModelThinking(active=True))
+    await asyncio.sleep(0)
+    reporter.report(ModelThinking(active=False))
+    reporter.report(ToolStarted("t", ""))
+    reporter.report(ToolFinished("t", "ok", 0.001))
+
+    assert "thinking" not in stream.getvalue()
+    assert "● t" in stream.getvalue()
+
+
+def test_terminal_activity_can_disable_the_spinner_but_keeps_notes():
+    stream = Tty()
+    reporter = terminal_activity(stream, {}, spinner=False)
+    assert reporter is not None
+
+    reporter.report(ToolStarted("t", ""))
+    reporter.report(ToolFinished("t", "ok", 0.001))
+
+    assert "● t" in stream.getvalue()

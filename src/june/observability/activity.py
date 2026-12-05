@@ -5,6 +5,7 @@ tool output. The active reporter is held in a context variable (default: a no-op
 `Metrics` (ADR 0023), so Sub-agent calls inherit it and no constructor changes.
 """
 
+import re
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -17,6 +18,13 @@ from june.observability.redaction import redact_value
 PREVIEW_MAX_ARGUMENTS: Final = 3
 PREVIEW_MAX_CHARS: Final = 60
 ELLIPSIS: Final = "…"
+# Preview-only patterns: free text such as a URL or command line, not covered by key-based masking.
+_PREVIEW_PATTERNS: Final = (
+    re.compile(r"(?<=://)[^/\s@]+@"),  # URL userinfo
+    re.compile(r"(?<!\S)-p\s+\S+"),  # `-p <password>`
+    re.compile(r"(?<!\S)-u\s+\S*:\S*"),  # `-u user:password`
+)
+_PREVIEW_MASK: Final = "[REDACTED]"
 
 
 @dataclass(frozen=True)
@@ -83,8 +91,14 @@ def tool_preview(arguments: Mapping[str, object]) -> str:
     """First few `key=value` pairs on one line, redacted, cut at `PREVIEW_MAX_CHARS`."""
     redacted = redact_value(dict(arguments))
     pairs = redacted.items() if isinstance(redacted, dict) else ()
-    shown = [f"{key}={' '.join(str(value).split())}" for key, value in pairs]
+    shown = [f"{key}={_mask_preview(' '.join(str(value).split()))}" for key, value in pairs]
     text = " ".join(shown[:PREVIEW_MAX_ARGUMENTS])
     if len(text) <= PREVIEW_MAX_CHARS:
         return text
     return text[: PREVIEW_MAX_CHARS - len(ELLIPSIS)] + ELLIPSIS
+
+
+def _mask_preview(text: str) -> str:
+    for pattern in _PREVIEW_PATTERNS:
+        text = pattern.sub(_PREVIEW_MASK, text)
+    return text
