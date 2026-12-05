@@ -1,5 +1,5 @@
 # 01 Rename composition to agent
 
-Status: open
+Status: done
 
 Implement everything under Scope in `../spec.md`.
