@@ -1,5 +1,7 @@
 # june
 
+![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fsboy99%2Fjune%2Fmain%2Fbadges%2Fcoverage.json)
+
 A modular AI agent built as a hexagonal modular monolith. It talks to a chat model, remembers Facts and Episodes between Sessions, runs gated tools, and can run Jobs on a Schedule. Architecture rules are enforced by tooling (`make arch`, `make check`).
 
 June runs on an offline mock provider out of the box, so you can try everything below without an API key.
