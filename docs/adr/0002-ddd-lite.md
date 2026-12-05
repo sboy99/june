@@ -1,6 +1,6 @@
 # ADR 0002: DDD-lite: domain layer only in memory
 
-- Status: accepted
+- Status: superseded by 0021
 
 ## Context
 Memory has real business rules (what to keep, merge, forget). Other modules are mostly orchestration or glue.
