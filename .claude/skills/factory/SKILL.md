@@ -42,7 +42,7 @@ Branch: `factory/<ID>-<slug>` off base.
 
 ## 3. Build
 
-One fresh builder subagent for the whole spec. Give it spec, tickets, branch, commands. It uses `/tdd`, follows `/implement-spec`, commits per ticket, closes tickets. Parallel builders only for tickets with no shared files.
+One fresh builder subagent for the whole spec. Run `/implement-spec` on the spec from Phase 2 (pass its ID or link), with branch and commands. No `/tdd`. Commit per ticket, close tickets. Parallel builders only for tickets with no shared files.
 
 Blocked on something only the user can fix: mark ticket blocked, finish the rest, report in PR.
 
