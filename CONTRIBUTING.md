@@ -1,26 +1,59 @@
 # Contributing
 
 ## Setup
-`uv sync`, then `make check`. Python 3.12.
+
+Python 3.12 and [uv](https://docs.astral.sh/uv/). Run `uv sync`, then `make check`. The [README](README.md) has the full quickstart.
+
+## Commands
+
+- `make check`: lint, format check, types, architecture contracts and tests. It must pass before a PR.
+- `make arch`: the architecture contracts only.
+- `make eval`: behavior evals (`evals/`) against the configured model. It is not part of `make check` and needs a real provider to be meaningful; see [evals/README.md](evals/README.md).
+
+## Layout
+
+Each module under `src/june/` has `ports.py`, `domain/`, `application/` and `adapters/`; a folder with nothing to hold is not created ([ADR 0021](docs/adr/0021-domain-application-adapters-in-every-module.md)). Each interface is its own package, `interfaces/<name>/` ([ADR 0022](docs/adr/0022-interfaces-one-package-per-interface.md)). [ARCHITECTURE](docs/ARCHITECTURE.md) has the module map and what is built.
+
+`make arch` enforces five import-linter contracts (`.importlinter`):
+
+1. Module layers: higher layers import lower ones, never the reverse.
+2. Inside every module: adapters over application over domain.
+3. Pure domain: no pydantic, sqlite3, httpx, vendor SDKs, asyncio or adapters.
+4. Adapters private: only the composition root and tests import adapters.
+5. Vendor SDKs stay in adapters.
 
 ## Conventions
-- Domain code uses frozen dataclasses and plain functions; pydantic only at edges.
+
+- Domain code uses frozen dataclasses and plain functions; pydantic only at the edges.
 - Ports are `typing.Protocol`; adapters never subclass them.
 - Absolute imports, no `import *`, no relative imports across packages.
 - A module's `__init__.py` is its public API; do not reach into another module's subfolders.
-- Names come from `docs/GLOSSARY.md`; a new concept adds an entry in the same PR.
-- Soft limits: files under 300 lines, functions under 40. Exceeding one needs a reason in review.
+- Names come from [docs/GLOSSARY.md](docs/GLOSSARY.md); a new concept adds an entry in the same PR.
+- Soft limits: functions under about 50 lines and files under 800. Exceeding one needs a reason in review.
+- Only `config.py` reads environment variables, and only `composition.py` wires things together.
 
 ## Add an adapter
-Implement the port in the module's `adapters/`, register it in `composition.py`, add tests.
+
+Implement the port in the module's `adapters/`, register it in `composition.py`, and add tests.
 
 ## Add a module
-Create the package with a docstring, `__all__` and `ports.py`, add it to the layers contract in `.importlinter`, and add glossary terms.
+
+Create the package with a docstring, `__all__` and `ports.py`, plus `domain/`, `application/` and `adapters/` as needed. Add it to the layers contract in `.importlinter` and to the other contracts as described in [ARCHITECTURE](docs/ARCHITECTURE.md#where-to-add-things), and add glossary terms.
+
+## Specs and tickets
+
+Work is tracked as markdown under `.scratch/<feature>/`: a `spec.md` and one file per ticket in `issues/NN-<slug>.md`, each with a `Status:` line (see [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md)). Write or read the spec first, then build one ticket at a time.
 
 ## ADR process
-Copy `docs/adr/0000-template.md`, keep it to one page, and open a PR.
+
+Copy `docs/adr/0000-template.md`, keep it to one page, and open a PR. If a change contradicts an existing ADR, say so in the new one.
+
+## Commits
+
+`<type>: <description>`, where type is one of `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf` or `ci`. Add a short body when the reason is not obvious.
 
 ## PR checklist
+
 - [ ] `make check` passes
 - [ ] Tests cover new behavior through the CLI or architecture seams
 - [ ] Glossary and ADRs updated if needed

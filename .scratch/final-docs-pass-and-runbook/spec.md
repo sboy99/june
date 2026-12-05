@@ -50,3 +50,8 @@ Code or behavior changes, new ADRs, rewriting DEPLOY.md or GLOSSARY.md, a phase/
 - One ticket: four docs that cross-link and are verified together.
 - Status table is per module/interface, not per roadmap phase (user choice).
 - Runbook is its own file, operate plus troubleshoot (user choice).
+- README uses `uv run python -m june`: in a fresh clone bare `python` is not on PATH until `.venv` is activated.
+- DEPLOY's backup snippet used the literal volume `june-data`; compose names it `<project>_june-data`. Fixed with a note (a stale claim, not a rewrite of DEPLOY).
+- Status table marks `memory`, `safety` and `llm` as partial: `Forget` is built but never called, no `Judge` or `Approver` adapter is wired, and there is no non-OpenAI-compatible Chat model adapter.
+- CONTRIBUTING size limits now match ARCHITECTURE (50 lines, 800 lines) instead of the stale 40 and 300.
+- No new Glossary entries: the runbook introduces no term missing from it.

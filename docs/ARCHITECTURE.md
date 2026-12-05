@@ -23,6 +23,31 @@ A modular agent whose boundaries are enforced by tooling, so vendors can change 
 - `config.py`: the only reader of environment variables
 - `composition.py`: the only place where wiring happens (`build_app`, `App`, MCP start and stop). Two sibling helper modules hold cohesive groups it calls, as [ADR 0006](adr/0006-one-composition-root.md) allows: `composition_tooling.py` (the Tool gate, `delegate` and the main loop) and `composition_scheduling.py` (the Job runner). `build_app` stays the single entry point, and the helpers follow the same import rules
 
+## Status
+
+What is built, read from `src/june/` and `composition.py`. Status is `done` (works end to end from the CLI), `partial` (built, with a stated gap) or `not built`.
+
+| Module or interface | Status | What ships | ADR |
+|---------------------|--------|------------|-----|
+| `memory` | partial | Facts, Episodes and Skills; SQLite vector index; hashing and OpenAI-compatible embedders; extractive and model summarizers; Recall, Remember, Consolidation, file-based Skill store. Gap: `Forget` (Retention) is built and held by `App` but nothing calls it, so no memory expires | [0002](adr/0002-ddd-lite.md), [0020](adr/0020-model-summarizer-and-pending-episode-trigger.md) |
+| `runtime` | done | Agent loop with Budget and Loop guard, Chat service, context builder, Compaction, Session closer, Sub-agent runner, gated tool runner | [0009](adr/0009-tool-runner-port-lives-in-runtime.md), [0016](adr/0016-sub-agents.md) |
+| `safety` | partial | The four Gates, decision step and policy table; pattern, secret, protected-text and reply-size classifiers; fail-closed. Gap: no `Judge` or `Approver` adapter is wired, so a Tool gate `ask` is denied | [0011](adr/0011-gates-fail-closed.md) |
+| `conversation` | done | Session and Turn, SQLite and in-memory stores (no application layer) | [0021](adr/0021-domain-application-adapters-in-every-module.md) |
+| `tooling` | done | `read_file`, `write_file`, `web_fetch` (SSRF-safe), `run_command` (Docker or local sandbox), MCP client tools, `remember`, `delegate` | [0012](adr/0012-tool-definition-and-registry-adapter.md), [0013](adr/0013-ssrf-safe-web-fetch-connection-policy.md), [0014](adr/0014-sandbox-backends.md), [0015](adr/0015-mcp-client.md) |
+| `scheduling` | done | Cron and `@every` Schedules, Jobs, idempotent Tick, Job runner with `prompt` and `consolidate` Jobs, Job runs, graceful shutdown | [0017](adr/0017-scheduling-semantics.md), [0018](adr/0018-scheduled-runs-through-the-runtime.md) |
+| `llm` | partial | Mock and OpenAI-compatible Chat models, metering decorator. Gap: no adapter for a non-OpenAI-compatible API | none |
+| `observability` | done | JSON logging, Request context, redaction, Spans, Metrics and the `run_metrics` line (stdlib only, no export to an external backend) | [0007](adr/0007-observability-above-shared-layer.md), [0023](adr/0023-metrics-via-context-variables.md) |
+| `interfaces/cli` | done | `ask`, `chat`, `jobs`, `scheduler`, one exit-code table | [0019](adr/0019-cli-contract-exit-codes-and-streams.md), [0022](adr/0022-interfaces-one-package-per-interface.md) |
+| `shared`, `config.py`, `composition.py` | done | Errors, ids, clock; the one settings reader; the one composition root | [0006](adr/0006-one-composition-root.md), [0008](adr/0008-shared-domain-helpers-in-helper-py.md) |
+| Docker image and compose | done | Non-root image, compose Scheduler service and CLI profile, see [DEPLOY](DEPLOY.md) | none |
+
+Not built yet:
+- Any interface other than the CLI (no HTTP API, chat bot or web UI).
+- A way to approve a Tool gate `ask` interactively, and a model-based `Judge`.
+- Automatic or manual forgetting of expired memory.
+- A command to list Job runs (they are stored; read them from `jobs.db` or the logs, see the [runbook](RUNBOOK.md)).
+- Metrics export (the `run_metrics` log line is the only output) and OpenTelemetry.
+
 ## Dependency rule and the five contracts
 Higher layers import lower ones, never the reverse. Layers, top to bottom: interfaces and scheduling; runtime; conversation, memory, safety, tooling and llm (independent of each other); observability; shared (observability may import shared, never the reverse; see [ADR 0007](adr/0007-observability-above-shared-layer.md)). The contracts in `.importlinter`, run by `make arch`:
 
