@@ -81,3 +81,7 @@ Decided: fix 1-5 in ticket 02. For 3, redact URL userinfo in the preview and sho
 - Preview masking patterns live in `observability/activity.py` (not global redaction): URL userinfo, `-p <x>`, `-u user:pw`. `-p` also masks harmless uses like `mkdir -p dir`; accepted as safer.
 - `activity_scope(stderr, environ)` now builds the reporter and passes `spinner=not info_logs_enabled()` (june logger enabled for INFO).
 - Chat banner: plain `Type /exit to leave.` unless stdout is a TTY, then styled `june  Type ...`.
+
+## Review 2
+
+Found: no blockers, no code should-fix. One doc should-fix: README promised the spinner without saying it needs `JUNE_LOG_LEVEL=WARNING` or higher (default is INFO). Decided: fix the README sentence (done, no ticket: one line). The spinner being effectively opt-in at the default log level is accepted. Nits left as is: `-p` false positive and gaps (`-pSECRET`, `--password foo`), bidi overrides not stripped, `tool_preview` computed outside the guard, unawaited cancelled spinner task.
