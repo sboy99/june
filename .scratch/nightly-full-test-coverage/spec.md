@@ -39,3 +39,8 @@ Codecov, changes to `ci.yml`/`evals.yml`, lint/types/Docker in nightly.
 Found: no blockers. Should-fix: (1) alert job has no default-branch guard, so a dispatch on a feature branch can open/close the shared issue; (2) a cancelled `test` run is treated as failure; (3) badge push has no rebase/retry and its failure is not alerted. Nits: summary step re-applies `fail_under`; `gh label create ... || true` hides real errors; `--limit 1` on close; tag-pinned actions; implicit system python; badge colour vs rounding; 60-day cron disable.
 Decided: fix 1-3 and the cheap `--fail-under=0` nit. Leave the other nits (tag pins match the repo's other workflows; cron disable is a platform limit, documented as risk).
 Changed: see ticket 02.
+
+## Review 2
+Found: no blockers, no should-fix. Review 1 fixes verified; needs/if semantics with skipped results and the retry loop under `bash -e` are correct. Nits: unguarded `gh issue list` before the no-op check; pointless final `git pull --rebase`; implicit pull upstream; badge stays stale while tests are red (matches spec); `--limit 1`; duplicate `htmlcov/` in `.gitignore`.
+Decided: leave all nits (harmless).
+Changed: nothing.
