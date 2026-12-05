@@ -4,6 +4,7 @@ from june.observability.content import content_fields
 from june.observability.context import (
     RequestContext,
     current_context,
+    ensure_trace,
     new_trace_id,
     request_context,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "configure_logging",
     "content_fields",
     "current_context",
+    "ensure_trace",
     "get_logger",
     "new_trace_id",
     "request_context",

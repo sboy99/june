@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from june.conversation import Session, SessionStore, Turn
 from june.memory import Fact, Recall, SkillStore, VectorIndex
 from june.memory.ports import SearchFilter
-from june.observability import new_trace_id, request_context
+from june.observability import ensure_trace, request_context
 from june.runtime.application.context import ContextBuilder
 from june.runtime.application.loop import AgentLoop
 from june.runtime.application.session_closer import SessionCloser
@@ -92,8 +92,9 @@ class ChatService:
     async def chat(self, session: Session, message: str) -> ChatReply:
         if not message.strip():
             raise DomainError("message must not be blank")
-        with request_context(
-            trace_id=new_trace_id(self._ids), session_id=session.id, user_id=session.user_id
+        with (
+            ensure_trace(self._ids),
+            request_context(session_id=session.id, user_id=session.user_id),
         ):
             return await self._answer(session, message)
 

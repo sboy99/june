@@ -2,7 +2,13 @@ import asyncio
 
 import pytest
 
-from june.observability import get_logger, new_trace_id, request_context
+from june.observability import (
+    current_context,
+    ensure_trace,
+    get_logger,
+    new_trace_id,
+    request_context,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -80,3 +86,27 @@ def test_new_trace_id_uses_the_given_generator():
 
 def test_new_trace_id_defaults_to_a_fresh_shared_id():
     assert new_trace_id() != new_trace_id()
+
+
+def test_ensure_trace_binds_a_fresh_trace_id_when_none_is_bound():
+    with ensure_trace():
+        first = current_context().trace_id
+    with ensure_trace():
+        second = current_context().trace_id
+
+    assert first and second and first != second
+    assert current_context().trace_id is None
+
+
+def test_ensure_trace_keeps_a_trace_id_that_is_already_bound():
+    with request_context(trace_id="edge"), ensure_trace():
+        assert current_context().trace_id == "edge"
+
+
+def test_ensure_trace_uses_the_given_id_generator():
+    class Fixed:
+        def new_id(self) -> str:
+            return "fixed"
+
+    with ensure_trace(Fixed()):
+        assert current_context().trace_id == "fixed"
