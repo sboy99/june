@@ -10,16 +10,16 @@ from typing import Protocol
 from june.conversation import Session
 from june.observability import get_logger
 from june.runtime import ChatReply, LoopStop
-from june.scheduling.job import ClaimedJob, JobKind
-from june.scheduling.ports import JobStore, RunStore
-from june.scheduling.run import (
+from june.scheduling.application.tick import tick
+from june.scheduling.domain.job import ClaimedJob, JobKind
+from june.scheduling.domain.run import (
     OUTCOME_CONSOLIDATED,
     OUTCOME_FAILED,
     OUTCOME_INTERRUPTED,
     JobRun,
 )
-from june.scheduling.scheduler_config import SchedulerConfig
-from june.scheduling.tick import tick
+from june.scheduling.domain.scheduler_config import SchedulerConfig
+from june.scheduling.ports import JobStore, RunStore
 from june.shared import AgentError, Clock, IdGenerator
 
 _log = get_logger(__name__)

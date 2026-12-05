@@ -3,7 +3,7 @@
 from dataclasses import replace
 from datetime import datetime
 
-from june.scheduling.job import MAX_JOBS_PER_USER, Job
+from june.scheduling.domain.job import MAX_JOBS_PER_USER, Job
 from june.shared import DomainError, PermanentAdapterError
 from june.shared.helpers import require_adapter_text
 

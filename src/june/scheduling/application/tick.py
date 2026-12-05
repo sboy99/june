@@ -1,7 +1,7 @@
 """The Tick: claim every due Job exactly once."""
 
 from june.observability import get_logger
-from june.scheduling.job import ClaimedJob
+from june.scheduling.domain.job import ClaimedJob
 from june.scheduling.ports import JobStore
 from june.shared import Clock, DomainError
 

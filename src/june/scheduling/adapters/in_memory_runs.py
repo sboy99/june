@@ -3,7 +3,7 @@
 from dataclasses import replace
 from datetime import datetime
 
-from june.scheduling.run import OUTCOME_INTERRUPTED, OUTCOME_RUNNING, RUN_RETENTION, JobRun
+from june.scheduling.domain.run import OUTCOME_INTERRUPTED, OUTCOME_RUNNING, RUN_RETENTION, JobRun
 from june.shared import PermanentAdapterError
 from june.shared.helpers import require_adapter_text
 
