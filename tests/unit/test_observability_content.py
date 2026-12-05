@@ -50,3 +50,11 @@ def test_identical_content_hashes_identically_and_different_content_does_not():
 
     assert a["prompt_hash"] == b["prompt_hash"]
     assert a["prompt_hash"] != c["prompt_hash"]
+
+
+def test_content_digest_never_includes_the_text_even_at_debug(log_output):
+    from june.observability import content_digest
+
+    fields = content_digest("prompt", "hello")
+
+    assert set(fields) == {"prompt_size", "prompt_hash"} and fields["prompt_size"] == 5

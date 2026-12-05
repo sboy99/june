@@ -1,6 +1,6 @@
 # 04: Span per tool call
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 
 Wrap each tool execution in a `tool.call` span with tool name and argument/result digests only.

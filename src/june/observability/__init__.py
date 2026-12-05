@@ -1,6 +1,6 @@
 """Observability: structured JSON logging, request context and secret redaction."""
 
-from june.observability.content import content_fields
+from june.observability.content import content_digest, content_fields
 from june.observability.context import (
     RequestContext,
     current_context,
@@ -17,6 +17,7 @@ __all__ = [
     "RequestContext",
     "SpanHandle",
     "configure_logging",
+    "content_digest",
     "content_fields",
     "current_context",
     "ensure_trace",
