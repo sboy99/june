@@ -4,8 +4,9 @@ import pytest
 
 from june.shared.errors import ToolError
 from june.tooling import FetchedPage
-from june.tooling.application.tools.file_tools import ReadFileTool, WriteFileTool
+from june.tooling.application.tools.read_file import ReadFileTool
 from june.tooling.application.tools.web_fetch import WebFetchTool
+from june.tooling.application.tools.write_file import WriteFileTool
 
 pytestmark = pytest.mark.unit
 
