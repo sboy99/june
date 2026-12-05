@@ -482,3 +482,15 @@ async def test_real_chat_service_run_stores_prompt_and_reply_without_ending_sess
     assert saved is not None
     assert [(t.user_message, t.reply) for t in saved.turns] == [("say done", "done")]
     assert world.consolidation.users == []
+
+
+async def test_each_job_run_carries_its_own_trace_id(log_output):
+    _, lines = log_output
+    world = await _world_with_job()
+    await world.add(prompt="second")
+
+    await world.run_due()
+
+    finished = [line for line in lines() if line["message"] == "job run finished"]
+    traces = {line["trace_id"] for line in finished}
+    assert len(finished) == 2 and None not in traces and len(traces) == 2

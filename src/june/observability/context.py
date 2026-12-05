@@ -55,6 +55,16 @@ def request_context(
             var.reset(token)
 
 
+@contextmanager
+def ensure_trace(ids: IdGenerator | None = None) -> Generator[None, None, None]:
+    """Bind a fresh trace id for the block unless one is already bound (then keep it)."""
+    if _trace_id.get() is not None:
+        yield
+        return
+    with request_context(trace_id=new_trace_id(ids)):
+        yield
+
+
 def new_trace_id(ids: IdGenerator | None = None) -> str:
     """Return a fresh trace id from the given generator (default: shared UUID generator)."""
     return (ids or _DEFAULT_IDS).new_id()

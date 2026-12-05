@@ -9,6 +9,7 @@ import pytest
 from june.interfaces.cli import main
 from june.interfaces.cli import session as cli_session
 from june.memory.ports import SearchFilter
+from june.observability import current_context
 from june.runtime import ChatReply, LoopStop
 
 pytestmark = pytest.mark.unit
@@ -300,3 +301,25 @@ def test_a_drain_that_outlasts_the_timeout_warns_and_keeps_the_exit_code(persona
     assert code == 0
     assert streams.stdout.getvalue() == "echo: hi\n"
     assert "session close did not finish" in streams.stderr.getvalue()
+
+
+def test_ask_binds_a_trace_id_before_the_chat_call(persona, built_apps, monkeypatch):
+    seen: list[str | None] = []
+
+    class Recording(StubChat):
+        async def chat(self, session, message):
+            seen.append(current_context().trace_id)
+            return await super().chat(session, message)
+
+    real_build = cli.build_app
+
+    def build(settings):
+        app = real_build(settings)
+        stub = Recording(app.chat_service, LoopStop.ANSWERED, None)
+        return dataclasses.replace(app, chat_service=stub)
+
+    monkeypatch.setattr(cli, "build_app", build)
+
+    Streams().run("hello")
+
+    assert len(seen) == 1 and seen[0]

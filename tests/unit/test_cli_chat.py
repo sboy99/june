@@ -9,6 +9,7 @@ import pytest
 
 from june.interfaces.cli import main
 from june.interfaces.cli import session as cli_session
+from june.observability import current_context
 from june.runtime import ChatReply, LoopStop
 
 pytestmark = pytest.mark.unit
@@ -292,3 +293,16 @@ def test_a_slow_close_warns_and_keeps_exit_zero(persona, monkeypatch):
 
     assert code == 0
     assert "session close did not finish" in streams.stderr.getvalue()
+
+
+def test_each_chat_turn_binds_its_own_trace_id(persona, built_apps, monkeypatch):
+    seen: list[str | None] = []
+
+    async def behave(session, message):
+        seen.append(current_context().trace_id)
+
+    wrap_chat(monkeypatch, lambda real: ScriptedChat(real, behave))
+
+    Streams(io.StringIO("one\ntwo\n")).run()
+
+    assert len(seen) == 2 and all(seen) and seen[0] != seen[1]

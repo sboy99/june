@@ -1,9 +1,10 @@
 """Observability: structured JSON logging, request context, secret redaction and metrics."""
 
-from june.observability.content import content_fields
+from june.observability.content import content_digest, content_fields
 from june.observability.context import (
     RequestContext,
     current_context,
+    ensure_trace,
     new_trace_id,
     request_context,
 )
@@ -30,6 +31,7 @@ from june.observability.recording import (
 )
 from june.observability.redaction import REDACTED
 from june.observability.run_scope import RunSummary, run_scope
+from june.observability.spans import SpanHandle, span
 
 __all__ = [
     "NOOP_METRICS",
@@ -46,11 +48,14 @@ __all__ = [
     "TokenTotals",
     "ToolCallRecord",
     "ToolOutcome",
-    "configure_logging",
     "compute_cost",
+    "configure_logging",
+    "content_digest",
     "content_fields",
     "current_context",
     "current_metrics",
+    "ensure_trace",
+    "SpanHandle",
     "get_logger",
     "metrics_context",
     "new_trace_id",
@@ -59,4 +64,5 @@ __all__ = [
     "record_tool_call",
     "request_context",
     "run_scope",
+    "span",
 ]

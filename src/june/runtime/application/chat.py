@@ -14,8 +14,8 @@ from june.memory.ports import SearchFilter
 from june.observability import (
     Metrics,
     Prices,
+    ensure_trace,
     metrics_context,
-    new_trace_id,
     request_context,
     run_scope,
 )
@@ -107,9 +107,8 @@ class ChatService:
         if not message.strip():
             raise DomainError("message must not be blank")
         with (
-            request_context(
-                trace_id=new_trace_id(self._ids), session_id=session.id, user_id=session.user_id
-            ),
+            ensure_trace(self._ids),
+            request_context(session_id=session.id, user_id=session.user_id),
             self._metrics_bound(),
             run_scope(self._prices),
         ):

@@ -18,8 +18,8 @@ from typing import Protocol
 
 from june.conversation import Session
 from june.memory import ConsolidationResult, Episode, TranscriptTurn
-from june.observability import get_logger
-from june.shared import AgentError, DomainError, PermanentAdapterError
+from june.observability import ensure_trace, get_logger
+from june.shared import AgentError, DomainError, IdGenerator, PermanentAdapterError
 
 DEFAULT_EVERY_N_EPISODES = 3
 TRANSIENT_BACKOFF_BASE_SECONDS = 30.0
@@ -63,6 +63,7 @@ class SessionCloser:
         consolidate: Consolidating,
         every_n_episodes: int = DEFAULT_EVERY_N_EPISODES,
         clock: Callable[[], float] = time.monotonic,
+        ids: IdGenerator | None = None,
     ) -> None:
         if every_n_episodes < 1:
             raise DomainError("every_n_episodes must be at least 1")
@@ -70,6 +71,7 @@ class SessionCloser:
         self._consolidate = consolidate
         self._every_n = every_n_episodes
         self._clock = clock
+        self._ids = ids
         self._consolidating: set[str] = set()
         self._failures: dict[str, int] = {}
         self._retry_at: dict[str, float] = {}
@@ -80,7 +82,7 @@ class SessionCloser:
         """Schedule the memory work for `session` and return immediately."""
         if not session.turns:
             return
-        task = asyncio.get_running_loop().create_task(self._close(session))
+        task = asyncio.get_running_loop().create_task(self._close_traced(session))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -88,6 +90,10 @@ class SessionCloser:
         """Wait for all scheduled work to finish."""
         while self._tasks:
             await asyncio.gather(*self._tasks)
+
+    async def _close_traced(self, session: Session) -> None:
+        with ensure_trace(self._ids):
+            await self._close(session)
 
     async def _close(self, session: Session) -> None:
         lock = self._locks.setdefault(session.user_id, asyncio.Lock())
