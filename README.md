@@ -25,7 +25,7 @@ make check                 # lint, format, types, architecture contracts, tests
 ## Try it on the mock provider
 
 ```
-uv run june ask "hello"                  # prints: echo: hello
+uv run june ask "hello"                  # prints: echo: hello (with no .env)
 echo "hello" | uv run june ask           # message from stdin
 uv run june chat                         # many turns on one Session; /exit or Ctrl-D to leave
 ```

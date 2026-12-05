@@ -58,7 +58,7 @@ Cost appears only when `JUNE_LLM_INPUT_PRICE_PER_MTOK` and `JUNE_LLM_OUTPUT_PRIC
 
 ### Safety denied (4)
 
-A Gate refused the request: the Input gate (the user message), the Tool gate (a tool call), the Memory-write gate, or the End-loop gate ([ADR 0011](adr/0011-gates-fail-closed.md)). The stderr line reads `turn stopped: safety_denied`, or `<gate> gate denied: <reason>` for an error. In the logs, find the `gate decision` line with `"decision": "deny"` for the same `trace_id`; `reason` says which rule matched. Gates fail closed: if a Gate's checker errors, the Input, Tool and Memory-write gates deny (the End-loop gate allows). A Tool gate `ask` (a high-risk tool such as `run_command` or an MCP tool) is also denied, because no approver is wired. Nothing in the deploy configuration relaxes a Gate; change the request or the tool.
+A Gate refused the request: the Input gate (the user message), the Tool gate (a tool call), the Memory-write gate, or the End-loop gate ([ADR 0011](adr/0011-gates-fail-closed.md)). The stderr line reads `turn stopped: safety_denied`, or `<gate> gate denied: <reason>` (the Tool gate writes `tool gate denied <name>: <reason>`) for an error. In the logs, find the `gate decision` line with `"decision": "deny"` for the same `trace_id`; `reason` says which rule matched. Gates fail closed: if a Gate's checker errors, the Input, Tool and Memory-write gates deny (the End-loop gate allows). A Tool gate `ask` (a high-risk tool such as `run_command` or an MCP tool) is also denied, because no approver is wired. Nothing in the deploy configuration relaxes a Gate; change the request or the tool.
 
 ### Budget exceeded (5)
 

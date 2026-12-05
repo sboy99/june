@@ -55,3 +55,11 @@ Code or behavior changes, new ADRs, rewriting DEPLOY.md or GLOSSARY.md, a phase/
 - Status table marks `memory`, `safety` and `llm` as partial: `Forget` is built but never called, no `Judge` or `Approver` adapter is wired, and there is no non-OpenAI-compatible Chat model adapter.
 - CONTRIBUTING size limits now match ARCHITECTURE (50 lines, 800 lines) instead of the stale 40 and 300.
 - No new Glossary entries: the runbook introduces no term missing from it.
+
+## Review 1
+
+Found: 0 blockers, 0 should-fix, 2 nits. Docs claims spot-checked against src/, CLI and ADRs; links resolve; status table matches modules; no secrets.
+
+Decided: no review ticket (nits only). Applied both nits directly: RUNBOOK names the Tool gate's `tool gate denied <name>: <reason>` form; README notes the mock echo assumes no `.env`.
+
+Changed: `docs/RUNBOOK.md`, `README.md` (one line each). Confirmed the default Budget claim (`Budget()` in `runtime/application/loop.py:59`).
