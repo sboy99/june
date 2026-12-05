@@ -61,3 +61,10 @@ Events travel from the agent loop to the CLI renderer through an activity report
 - Notes on stderr, TTY only; chat and ask both; plain ANSI (user, Phase 1).
 - Argument preview is shown (redacted, 60 chars) because it makes the note useful; logs still carry size and hash only. The terminal belongs to the operator who typed the request.
 - One ticket: the event port, loop emission and renderer cannot be verified alone.
+- `ModelThinking` is one event type with an `active` flag (start/finish), emitted per model attempt, so retries re-show the spinner.
+- Unknown tool: `ToolFinished` with `error_code="unknown_tool"`; an unexpected non-`AgentError` exception: `"unexpected_error"`.
+- Preview is the first 3 pairs joined by one space and cut at 60 characters with an ellipsis; it reuses `redact_value`.
+- `TerminalReporter` writes a note on `ToolFinished` (using the preview stored at `ToolStarted`, in a stack so Sub-agent calls nest). `activity_scope` always calls `stop()` so the line is cleared on Ctrl-C or error.
+- Colour needs a TTY, no `NO_COLOR` and `TERM` not `dumb`; the same helper (`interfaces/cli/style.py`) colours the chat banner and prompt on stdout.
+- `ask` and `chat` read `os.environ` directly for colour and TTY decisions; tests inject stream fakes.
+- The chat banner replaces the bare hint line: `june  Type /exit to leave.`

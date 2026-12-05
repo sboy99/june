@@ -1,6 +1,7 @@
 """`june chat`: many turns on one Session, replies on stdout, errors on stderr (ADR 0019)."""
 
 import asyncio
+import os
 import signal
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -10,14 +11,17 @@ from typing import Final, TextIO
 
 from june.composition import App
 from june.conversation import Session
+from june.interfaces.cli.activity import activity_scope, terminal_activity
 from june.interfaces.cli.errors import command_parser, parse_args, render_error, render_stop
 from june.interfaces.cli.session import resolve_user_id, run_in_session, with_mcp_servers
 from june.interfaces.cli.signals import Terminated
+from june.interfaces.cli.style import BOLD, CYAN, DIM, color_enabled, paint
 from june.observability import ensure_trace
 from june.runtime import ChatService, LoopStop
 from june.shared import AgentError
 
 PROMPT: Final = "you> "
+BANNER: Final = "june"
 HINT: Final = "Type /exit to leave."
 EXIT_COMMANDS: Final = frozenset({"/exit", "/quit"})
 
@@ -90,7 +94,7 @@ async def _converse(
 ) -> Session:
     interactive = stdin.isatty()
     if interactive:
-        print(HINT, file=stdout)
+        print(_banner(stdout), file=stdout)
     interrupt = _TurnInterrupt()
     with _interrupts_cancel_turns(interrupt):
         while True:
@@ -101,10 +105,16 @@ async def _converse(
                 session = await _turn(chat, session, line, interrupt, stdout, stderr)
 
 
+def _banner(stdout: TextIO) -> str:
+    color = color_enabled(stdout, os.environ)
+    return f"{paint(BANNER, BOLD + ';' + CYAN, color)}  {paint(HINT, DIM, color)}"
+
+
 def _read_line(stdin: TextIO, stdout: TextIO, interactive: bool) -> str | None:
     """The next stripped line; None at end of input or Ctrl-C at the prompt."""
     if interactive:
-        print(PROMPT, end="", file=stdout, flush=True)
+        prompt = paint(PROMPT, CYAN, color_enabled(stdout, os.environ))
+        print(prompt, end="", file=stdout, flush=True)
     try:
         line = stdin.readline()
     except KeyboardInterrupt:
@@ -121,21 +131,22 @@ async def _turn(
     stderr: TextIO,
 ) -> Session:
     """One turn; returns the Session to continue with (unchanged when the turn failed)."""
-    with ensure_trace():  # the task copies the context, so it keeps this turn's trace id
+    # the task copies the context, so it keeps this turn's trace id and activity reporter
+    with ensure_trace(), activity_scope(terminal_activity(stderr, os.environ)):
         interrupt.turn = asyncio.ensure_future(chat.chat(session, message))
-    try:
-        reply = await interrupt.turn
-    except asyncio.CancelledError:
-        if interrupt.terminated:
-            raise Terminated from None
-        if _outer_cancel_requested():
-            raise
-        return session
-    except AgentError as exc:
-        print(render_error(exc), file=stderr)
-        return session
-    finally:
-        interrupt.turn = None
+        try:
+            reply = await interrupt.turn
+        except asyncio.CancelledError:
+            if interrupt.terminated:
+                raise Terminated from None
+            if _outer_cancel_requested():
+                raise
+            return session
+        except AgentError as exc:
+            print(render_error(exc), file=stderr)
+            return session
+        finally:
+            interrupt.turn = None
     if reply.stop is LoopStop.ANSWERED:
         print(reply.reply, file=stdout)
     else:

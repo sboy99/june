@@ -30,7 +30,7 @@ echo "hello" | uv run june ask           # message from stdin
 uv run june chat                         # many turns on one Session; /exit or Ctrl-D to leave
 ```
 
-The mock model only echoes. The reply is the only thing on stdout; logs are JSON lines on stderr (set `JUNE_LOG_LEVEL=WARNING` to quiet them).
+The mock model only echoes. The reply is the only thing on stdout; when stderr is a terminal, `ask` and `chat` also show a spinner and a note per tool call (`● read_file  path=README.md  ✓ 12 ms`) there, with no colour if `NO_COLOR` is set, and nothing when output is piped or redirected; logs are JSON lines on stderr (set `JUNE_LOG_LEVEL=WARNING` to quiet them).
 
 ## Use a real provider
 

@@ -323,3 +323,23 @@ def test_ask_binds_a_trace_id_before_the_chat_call(persona, built_apps, monkeypa
     Streams().run("hello")
 
     assert len(seen) == 1 and seen[0]
+
+
+def test_non_terminal_stderr_gets_no_activity_output(persona, built_apps):
+    streams = Streams()
+
+    streams.run("hello there")
+
+    assert streams.stderr.getvalue() == ""
+    assert "\x1b" not in streams.stdout.getvalue()
+
+
+def test_terminal_stderr_leaves_stdout_unchanged_and_ends_on_a_clean_line(persona, built_apps):
+    streams = Streams()
+    streams.stderr = TtyStringIO()
+
+    code = streams.run("hello there")
+
+    assert code == 0
+    assert streams.stdout.getvalue() == "echo: hello there\n"
+    assert "\n" not in streams.stderr.getvalue()

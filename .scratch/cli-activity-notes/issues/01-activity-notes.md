@@ -4,12 +4,12 @@
 
 **Blocked by:** None.
 
-**Status:** ready-for-agent
+**Status:** closed
 
-- [ ] Reporter port, no-op default and `activity_context` in `observability`, exported
-- [ ] Loop emits model and tool events, incl. error and unknown-tool paths; preview redacted and cut at 60 chars
-- [ ] Notes and spinner only on a TTY stderr; `NO_COLOR` and `TERM=dumb` disable colour
-- [ ] Piped/non-TTY ask and chat output byte-identical to before (tested)
-- [ ] Ctrl-C mid-turn leaves a clean line
-- [ ] ADR 0024, glossary, ARCHITECTURE updated
-- [ ] `make check` passes
+- [x] Reporter port, no-op default and `activity_context` in `observability`, exported
+- [x] Loop emits model and tool events, incl. error and unknown-tool paths; preview redacted and cut at 60 chars
+- [x] Notes and spinner only on a TTY stderr; `NO_COLOR` and `TERM=dumb` disable colour
+- [x] Piped/non-TTY ask and chat output byte-identical to before (tested)
+- [x] Ctrl-C mid-turn leaves a clean line
+- [x] ADR 0024, glossary, ARCHITECTURE updated
+- [x] `make check` passes

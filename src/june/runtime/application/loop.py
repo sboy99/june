@@ -11,7 +11,17 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 
 from june.llm import ChatModel, ChatResponse, Message, ToolCall, ToolResult, ToolSpec, Usage
-from june.observability import content_digest, get_logger, span
+from june.observability import (
+    ModelThinking,
+    ToolFinished,
+    ToolOutcome,
+    ToolStarted,
+    content_digest,
+    current_activity,
+    get_logger,
+    span,
+    tool_preview,
+)
 from june.observability.redaction import redact_text
 from june.runtime.application.compaction import Compactor
 from june.runtime.domain import (
@@ -24,6 +34,8 @@ from june.shared import AgentError, DomainError
 
 DEFAULT_MAX_MODEL_RETRIES = 2
 UNEXPECTED_TOOL_FAILURE = "tool failed unexpectedly"
+UNKNOWN_TOOL_CODE = "unknown_tool"
+UNEXPECTED_TOOL_CODE = "unexpected_error"
 
 _log = get_logger(__name__)
 
@@ -144,8 +156,13 @@ class AgentLoop:
         self, conversation: Sequence[Message], specs: Sequence[ToolSpec], attempt: int
     ) -> ChatResponse:
         prompt = "\n".join(message.content for message in conversation)
-        with span("model.call", attempt=attempt, **content_digest("prompt", prompt)):
-            return await self._model.complete(conversation, tools=tuple(specs))
+        activity = current_activity()
+        activity.report(ModelThinking(active=True))
+        try:
+            with span("model.call", attempt=attempt, **content_digest("prompt", prompt)):
+                return await self._model.complete(conversation, tools=tuple(specs))
+        finally:
+            activity.report(ModelThinking(active=False))
 
     async def _run_tools(self, calls: Sequence[ToolCall]) -> list[Message]:
         return [Message.tool(await self._run_tool(call)) for call in calls]
@@ -158,14 +175,26 @@ class AgentLoop:
             return result
 
     async def _run_tool(self, call: ToolCall) -> ToolResult:
+        activity = current_activity()
+        activity.report(ToolStarted(call.name, tool_preview(call.arguments)))
+        started = self._monotonic()
+        result, error_code = await self._attempt_tool(call)
+        outcome: ToolOutcome = "error" if result.is_error else "ok"
+        seconds = self._monotonic() - started
+        activity.report(ToolFinished(call.name, outcome, seconds, error_code))
+        return result
+
+    async def _attempt_tool(self, call: ToolCall) -> tuple[ToolResult, str | None]:
+        """Run one tool call; the second item is the error code when it failed with one."""
         known = {spec.name for spec in self._tools.specs} if self._tools else set()
         if self._tools is None or call.name not in known:
-            return _error_result(call, f"unknown tool: {call.name}")
+            return _error_result(call, f"unknown tool: {call.name}"), UNKNOWN_TOOL_CODE
         try:
-            return await self._traced_run(self._tools, call)
+            result = await self._traced_run(self._tools, call)
         except AgentError as exc:
             _log.warning("tool %s failed: %s", call.name, exc.code)
-            return _error_result(call, f"{exc.code}: {exc}")
+            return _error_result(call, f"{exc.code}: {exc}"), exc.code
         except Exception:
             _log.exception("tool %s raised an unexpected exception", call.name)
-            return _error_result(call, UNEXPECTED_TOOL_FAILURE)
+            return _error_result(call, UNEXPECTED_TOOL_FAILURE), UNEXPECTED_TOOL_CODE
+        return result, None

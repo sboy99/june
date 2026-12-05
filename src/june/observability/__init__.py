@@ -1,5 +1,17 @@
 """Observability: structured JSON logging, request context, secret redaction and metrics."""
 
+from june.observability.activity import (
+    NOOP_ACTIVITY,
+    ActivityEvent,
+    ActivityReporter,
+    ModelThinking,
+    NoopActivity,
+    ToolFinished,
+    ToolStarted,
+    activity_context,
+    current_activity,
+    tool_preview,
+)
 from june.observability.content import content_digest, content_fields
 from june.observability.context import (
     RequestContext,
@@ -34,6 +46,16 @@ from june.observability.run_scope import RunSummary, run_scope
 from june.observability.spans import SpanHandle, span
 
 __all__ = [
+    "NOOP_ACTIVITY",
+    "ActivityEvent",
+    "ActivityReporter",
+    "ModelThinking",
+    "NoopActivity",
+    "ToolFinished",
+    "ToolStarted",
+    "activity_context",
+    "current_activity",
+    "tool_preview",
     "NOOP_METRICS",
     "REDACTED",
     "ModelPurpose",
