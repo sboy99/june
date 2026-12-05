@@ -51,6 +51,13 @@ layers =
     june.safety.application
     june.safety.domain
 
+[importlinter:contract:2e]
+name = Inside conversation
+type = layers
+layers =
+    june.conversation.adapters
+    june.conversation.domain
+
 [importlinter:contract:3]
 name = Pure domain
 type = forbidden
@@ -59,6 +66,7 @@ source_modules =
     june.tooling.domain
     june.runtime.domain
     june.safety.domain
+    june.conversation.domain
 forbidden_modules =
     pydantic
     sqlite3
@@ -71,6 +79,7 @@ forbidden_modules =
     june.tooling.adapters
     june.runtime.adapters
     june.safety.adapters
+    june.conversation.adapters
 
 [importlinter:contract:4]
 name = Adapters private
@@ -91,6 +100,7 @@ source_modules =
     june.safety.domain
     june.safety.application
     june.safety.ports
+    june.conversation.domain
     june.conversation.ports
     june.tooling.ports
     june.scheduling.ports
@@ -127,6 +137,7 @@ source_modules =
     june.safety.domain
     june.safety.application
     june.safety.ports
+    june.conversation.domain
     june.conversation.ports
     june.tooling.ports
     june.scheduling.ports

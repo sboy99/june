@@ -1,6 +1,6 @@
 """`SessionStore` adapter that keeps sessions in a dict, for tests and offline runs."""
 
-from june.conversation.session import Session
+from june.conversation.domain import Session
 from june.shared.helpers import require_adapter_text
 
 

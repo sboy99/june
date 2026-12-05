@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from june.conversation.session import Session
+from june.conversation.domain import Session
 
 
 class SessionStore(Protocol):
