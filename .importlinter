@@ -35,12 +35,21 @@ layers =
     june.tooling.application
     june.tooling.domain
 
+[importlinter:contract:2c]
+name = Inside safety
+type = layers
+layers =
+    june.safety.adapters
+    june.safety.application
+    june.safety.domain
+
 [importlinter:contract:3]
 name = Pure domain
 type = forbidden
 source_modules =
     june.memory.domain
     june.tooling.domain
+    june.safety.domain
 forbidden_modules =
     pydantic
     sqlite3
@@ -51,6 +60,7 @@ forbidden_modules =
     asyncio
     june.memory.adapters
     june.tooling.adapters
+    june.safety.adapters
 
 [importlinter:contract:4]
 name = Adapters private
@@ -66,6 +76,8 @@ source_modules =
     june.memory.ports
     june.tooling.domain
     june.tooling.application
+    june.safety.domain
+    june.safety.application
     june.safety.ports
     june.conversation.ports
     june.tooling.ports
@@ -97,6 +109,8 @@ source_modules =
     june.memory.ports
     june.tooling.domain
     june.tooling.application
+    june.safety.domain
+    june.safety.application
     june.safety.ports
     june.conversation.ports
     june.tooling.ports

@@ -1,6 +1,6 @@
 # 03: Lay out safety as domain, application and adapters
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 
 Implement the safety part of the spec (stories 1-5, 13, 16-17 for `safety`). Move `policy` and `protected_paths` to `safety/domain/`; move the four gates and `decision.py` (renamed `decide.py`) to `safety/application/`. Keep the types and ports in `ports.py` and the existing `adapters/`. Add an `Inside safety` contract, a pure-domain entry for `safety.domain`, and the source-list entries in contracts 4 and 5. Update `ARCHITECTURE.md` (module map and gate policy section) and `GATE_POLICIES` references.
@@ -10,3 +10,5 @@ Read `.scratch/ddd-module-layout/spec.md` first (placement rule, testing decisio
 Done when: `make check` passes and `make arch` shows the new contracts kept.
 
 ## Comments
+
+Branch `ddd/03-safety`. Moved `policy`, `protected_paths` to `safety/domain/`, the four gates and `decide.py` to `safety/application/`; added the `Inside safety` contract and the domain/adapters/source-list entries. `LengthClassifier` moved from `adapters/length.py` to `domain/length.py` because `EndLoopGate` (application) used it as its default, which the new layer contract forbids; it is a pure size rule. Tests unchanged except import paths. `make check` passes.

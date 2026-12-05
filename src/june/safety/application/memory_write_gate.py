@@ -1,6 +1,6 @@
 """Gate 3: checks text before it is stored as a Fact, Episode or Skill."""
 
-from june.safety.decision import enforce
+from june.safety.application.decide import enforce
 from june.safety.ports import Classifier, Judge
 
 
