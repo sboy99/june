@@ -52,6 +52,10 @@ Copy `docs/adr/0000-template.md`, keep it to one page, and open a PR. If a chang
 
 `<type>: <description>`, where type is one of `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf` or `ci`. Add a short body when the reason is not obvious.
 
+## Releasing
+
+Run the `release` workflow from the default branch (Actions, Run workflow) with `version` as `X.Y.Z`. It runs `make check`, bumps `pyproject.toml` and `uv.lock`, regenerates `CHANGELOG.md` with git-cliff, commits `chore: release vX.Y.Z` straight to the default branch, tags `vX.Y.Z` and publishes a GitHub Release. It fails if the version is malformed or the tag exists, and if branch protection blocks the push.
+
 ## PR checklist
 
 - [ ] `make check` passes

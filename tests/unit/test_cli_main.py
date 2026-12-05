@@ -1,4 +1,5 @@
 import importlib
+import importlib.metadata
 import io
 from pathlib import Path
 
@@ -19,6 +20,8 @@ from june.shared import (
 pytestmark = pytest.mark.unit
 
 cli = importlib.import_module("june.interfaces.cli.main")
+
+VERSION = importlib.metadata.version("june")
 
 
 class Streams:
@@ -50,7 +53,7 @@ def test_bare_june_prints_only_the_readiness_line_and_exits_zero(persona, stream
     code = streams.run()
 
     assert code == 0
-    assert streams.stdout.getvalue() == "june 0.1.0 ready (persona: 42 chars)\n"
+    assert streams.stdout.getvalue() == f"june {VERSION} ready (persona: 42 chars)\n"
     assert streams.stderr.getvalue() == ""
 
 
@@ -182,7 +185,7 @@ def test_version_exits_0_and_prints_the_version(persona, streams):
     code = streams.run("--version")
 
     assert code == 0
-    assert streams.stdout.getvalue() == "june 0.1.0\n"
+    assert streams.stdout.getvalue() == f"june {VERSION}\n"
 
 
 def test_jobs_add_and_list_print_to_the_injected_stdout(persona, streams):
