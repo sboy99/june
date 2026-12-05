@@ -7,11 +7,17 @@ from june.runtime.application.gated_tools import GatedToolRunner
 from june.runtime.application.loop import AgentLoop
 from june.runtime.application.session_closer import SessionCloser
 from june.runtime.application.sub_agent import AllowlistToolRunner, SubAgentLoopRunner
-from june.runtime.domain import Budget, LoopResult, LoopStop
+from june.runtime.domain import (
+    DEFAULT_MAX_REPEATED_CALLS,
+    Budget,
+    LoopResult,
+    LoopStop,
+)
 from june.runtime.ports import TextGuard, ToolGuard, ToolRunner
 
 __all__ = [
     "COMPACTED_PLACEHOLDER",
+    "DEFAULT_MAX_REPEATED_CALLS",
     "AgentLoop",
     "AllowlistToolRunner",
     "Budget",

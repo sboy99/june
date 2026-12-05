@@ -29,7 +29,6 @@ containers =
     june.safety
     june.scheduling
     june.conversation
-    june.llm
 layers =
     adapters
     (application)

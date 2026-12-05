@@ -5,7 +5,7 @@ import contextlib
 from collections.abc import Sequence
 from typing import Final, TextIO
 
-from june.runtime.domain import LoopStop
+from june.runtime import LoopStop
 from june.shared import AgentError
 
 MAX_MESSAGE_CHARS: Final = 500

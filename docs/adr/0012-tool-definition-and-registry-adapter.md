@@ -1,6 +1,7 @@
 # ADR 0012: Tool definition and registry adapter
 
 - Status: accepted
+- Amended by [ADR 0021](0021-domain-application-adapters-in-every-module.md): argument validation and exception wrapping moved from `ToolRegistry` to `ToolExecutor`; the registry now only holds tools by name.
 
 ## Context
 Phase 5 tools (files, web, terminal, MCP, sub-agents) need one shared shape: a spec, a Risk level and an async run. `tooling`, `llm` and `safety` are siblings in the layer contract, so `tooling` can use neither `llm.ToolSpec` nor `safety.RiskLevel`. [ADR 0009](0009-tool-runner-port-lives-in-runtime.md) already says the composition root adapts concrete tooling into a `ToolRunner`.

@@ -46,6 +46,7 @@ from june.runtime import (
 from june.safety import (
     EndLoopGate,
     InputGate,
+    LengthClassifier,
     MemoryWriteGate,
     ProtectedPaths,
     ToolGate,
@@ -267,7 +268,7 @@ def _build_chat_service(
         ids=ids,
         closer=memory.closer,
         input_guard=InputGate(injection_classifier()),
-        reply_guard=EndLoopGate(),
+        reply_guard=EndLoopGate(LengthClassifier()),
     )
 
 

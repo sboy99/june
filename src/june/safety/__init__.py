@@ -1,5 +1,6 @@
 """Safety: classifies risk and gates actions."""
 
+from june.safety.adapters.length import LengthClassifier
 from june.safety.adapters.patterns import injection_classifier
 from june.safety.adapters.secrets import memory_write_classifier
 from june.safety.application.decide import decide, enforce
@@ -29,6 +30,7 @@ __all__ = [
     "GatePolicy",
     "InputGate",
     "Judge",
+    "LengthClassifier",
     "ProtectedPaths",
     "RiskLevel",
     "MemoryWriteGate",

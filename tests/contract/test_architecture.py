@@ -67,3 +67,23 @@ def test_application_importing_its_own_adapters_is_rejected(project_copy: Path):
 
     assert result.returncode != 0
     assert "june.scheduling.application.bad" in result.stdout
+
+
+def test_domain_importing_its_modules_application_is_rejected(project_copy: Path):
+    offender = project_copy / "src" / "june" / "scheduling" / "domain" / "bad.py"
+    offender.write_text("from june.scheduling import application\n", encoding="utf-8")
+
+    result = lint_imports(project_copy)
+
+    assert result.returncode != 0
+    assert "june.scheduling.domain.bad" in result.stdout
+
+
+def test_pure_domain_importing_an_adapter_is_rejected(project_copy: Path):
+    offender = project_copy / "src" / "june" / "safety" / "domain" / "bad.py"
+    offender.write_text("from june.safety.adapters import length\n", encoding="utf-8")
+
+    result = lint_imports(project_copy)
+
+    assert result.returncode != 0
+    assert "june.safety.domain.bad" in result.stdout

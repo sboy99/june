@@ -11,4 +11,4 @@ Done when: `make check` passes and `make arch` shows the new contracts kept.
 
 ## Comments
 
-Branch `ddd/03-safety`. Moved `policy`, `protected_paths` to `safety/domain/`, the four gates and `decide.py` to `safety/application/`; added the `Inside safety` contract and the domain/adapters/source-list entries. `LengthClassifier` moved from `adapters/length.py` to `domain/length.py` because `EndLoopGate` (application) used it as its default, which the new layer contract forbids; it is a pure size rule. Tests unchanged except import paths. `make check` passes.
+Branch `ddd/03-safety`. Moved `policy`, `protected_paths` to `safety/domain/`, the four gates and `decide.py` to `safety/application/`; added the `Inside safety` contract and the domain/adapters/source-list entries. `LengthClassifier` stays in `adapters/length.py` because it implements the `Classifier` port; `EndLoopGate` (application) takes its classifier as a required argument and the composition root builds `LengthClassifier` and injects it (fixed in `ddd/08-review-fixes`). Tests unchanged except import paths. `make check` passes.
