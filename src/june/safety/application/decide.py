@@ -1,6 +1,12 @@
 """The shared decision step every Gate uses: classify, maybe judge, fail closed, log."""
 
-from june.observability import content_digest, content_fields, get_logger, span
+from june.observability import (
+    content_digest,
+    content_fields,
+    get_logger,
+    record_gate_decision,
+    span,
+)
 from june.safety.domain.policy import policy_for
 from june.safety.ports import Classifier, GateName, Judge, Verdict
 from june.shared.errors import SafetyDenied
@@ -42,6 +48,7 @@ async def _decide(
         verdict = Verdict(policy.on_checker_error, "high", CHECKER_FAILED)
     if verdict.decision not in policy.allowed:
         verdict = Verdict("deny", verdict.risk, f"{verdict.decision} not allowed: {verdict.reason}")
+    record_gate_decision(gate, verdict.decision)
     _log_decision(gate, subject, verdict)
     return verdict
 

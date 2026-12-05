@@ -3,7 +3,15 @@
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic_settings.exceptions import SettingsError
 
@@ -75,6 +83,8 @@ class Settings(BaseSettings):
     llm_base_url: str | None = None
     llm_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
     llm_max_retries: int = Field(default=2, ge=0, le=10)
+    llm_input_price_per_mtok: float | None = Field(default=None, ge=0)
+    llm_output_price_per_mtok: float | None = Field(default=None, ge=0)
     embedder_provider: Literal["hashing", "openai"] = "hashing"
     embedder_model: str = "text-embedding-3-small"
     embedder_dimensions: int = Field(default=256, ge=1, le=8192)
@@ -173,6 +183,11 @@ class Settings(BaseSettings):
     def effective_summarizer_base_url(self) -> str | None:
         """The summarizer base URL, falling back to the LLM base URL."""
         return self.summarizer_base_url or self.llm_base_url
+
+    @field_validator("llm_input_price_per_mtok", "llm_output_price_per_mtok", mode="before")
+    @classmethod
+    def _blank_price_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @model_validator(mode="after")
     def _require_credentials_for_real_summarizer(self) -> Self:
