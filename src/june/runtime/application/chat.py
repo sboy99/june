@@ -5,12 +5,20 @@ build the context, run the agent loop, save the answered Turn. Ending a
 Session hands it to the Session closer, which works in the background.
 """
 
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 
 from june.conversation import Session, SessionStore, Turn
 from june.memory import Fact, Recall, SkillStore, VectorIndex
 from june.memory.ports import SearchFilter
-from june.observability import new_trace_id, request_context
+from june.observability import (
+    Metrics,
+    Prices,
+    metrics_context,
+    new_trace_id,
+    request_context,
+    run_scope,
+)
 from june.runtime.application.context import ContextBuilder
 from june.runtime.application.loop import AgentLoop
 from june.runtime.application.session_closer import SessionCloser
@@ -55,6 +63,8 @@ class ChatService:
         closer: SessionCloser,
         input_guard: TextGuard | None = None,
         reply_guard: TextGuard | None = None,
+        metrics: Metrics | None = None,
+        prices: Prices | None = None,
     ) -> None:
         self._sessions = sessions
         self._context_builder = context_builder
@@ -67,6 +77,8 @@ class ChatService:
         self._closer = closer
         self._input_guard = input_guard
         self._reply_guard = reply_guard
+        self._metrics = metrics
+        self._prices = prices
 
     def with_agent_loop(self, agent_loop: AgentLoop) -> "ChatService":
         """A new service that runs turns on `agent_loop`; this one is unchanged."""
@@ -82,6 +94,8 @@ class ChatService:
             closer=self._closer,
             input_guard=self._input_guard,
             reply_guard=self._reply_guard,
+            metrics=self._metrics,
+            prices=self._prices,
         )
 
     async def start_session(self, user_id: str) -> Session:
@@ -92,10 +106,17 @@ class ChatService:
     async def chat(self, session: Session, message: str) -> ChatReply:
         if not message.strip():
             raise DomainError("message must not be blank")
-        with request_context(
-            trace_id=new_trace_id(self._ids), session_id=session.id, user_id=session.user_id
+        with (
+            request_context(
+                trace_id=new_trace_id(self._ids), session_id=session.id, user_id=session.user_id
+            ),
+            self._metrics_bound(),
+            run_scope(self._prices),
         ):
             return await self._answer(session, message)
+
+    def _metrics_bound(self) -> AbstractContextManager[None]:
+        return metrics_context(self._metrics) if self._metrics is not None else nullcontext()
 
     def end_session(self, session: Session) -> None:
         self._closer.end_session(session)

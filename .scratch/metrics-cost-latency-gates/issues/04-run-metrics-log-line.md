@@ -1,6 +1,6 @@
 # 04 run_metrics log line at run end
 
-Status: ready-for-agent
+Status: done
 Blocked by: 02, 03
 Spec: ../spec.md
 

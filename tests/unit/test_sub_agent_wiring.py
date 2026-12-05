@@ -228,3 +228,20 @@ async def test_a_non_mcp_unregistered_name_is_warned_about_even_when_servers_nev
         mcp_app(tmp_path, monkeypatch, DelegatingModel(), ("read_file", "ghost"))
 
     assert "ghost" in caplog.text
+
+
+async def test_sub_agent_usage_rolls_into_the_delegating_runs_metrics(
+    tmp_path, monkeypatch, log_output
+):
+    _, lines = log_output
+    model = DelegatingModel("read_file", {"path": "note.txt"})
+    app = make_app(tmp_path, monkeypatch, model)
+
+    await ask(app)
+
+    (line,) = [entry for entry in lines() if entry["message"] == "run_metrics"]
+    # 2 main-loop calls + 2 helpers x 2 calls, each Usage(1, 1)
+    assert (line["model_calls"], line["input_tokens"], line["output_tokens"]) == (6, 6, 6)
+    assert line["tool_calls"] == 3  # delegate + one read_file per helper
+    snap = app.metrics.snapshot()
+    assert snap.model_latency[("mock", "sub_agent")].count == 4

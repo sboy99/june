@@ -127,3 +127,14 @@ async def test_scheduler_starts_servers_runs_the_loop_and_stops_them(tmp_path, m
         await task
 
     assert transport.closed
+
+
+async def test_a_scheduled_run_logs_one_run_metrics_line(tmp_path, log_output):
+    _, lines = log_output
+    app = make_app(tmp_path)
+    await add_job(app)
+
+    await app.job_runner.run_once(due())
+
+    emitted = [entry for entry in lines() if entry["message"] == "run_metrics"]
+    assert len(emitted) == 1 and emitted[0]["model_calls"] == 1

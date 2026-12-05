@@ -35,7 +35,8 @@ from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
 from june.memory.adapters.openai_summarizer import OpenAICompatibleSummarizer
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
-from june.observability import get_logger
+from june.observability import Prices, get_logger
+from june.observability.adapters.in_memory_metrics import InMemoryMetrics
 from june.runtime import (
     AgentLoop,
     ChatService,
@@ -114,6 +115,7 @@ class App:
     tool_runner: ToolRunner
     protected: ProtectedPaths
     base_tool_registry: ToolRegistry
+    metrics: InMemoryMetrics
     mcp_transports: tuple[McpTransport, ...] = ()
 
 
@@ -142,6 +144,13 @@ def build_chat_model(settings: Settings) -> ChatModel:
         timeout_seconds=settings.llm_timeout_seconds,
         max_retries=settings.llm_max_retries,
     )
+
+
+def run_prices(settings: Settings) -> Prices:
+    """The prices run cost uses; the mock provider costs nothing."""
+    if settings.llm_provider == "mock":
+        return Prices(0.0, 0.0)
+    return Prices(settings.llm_input_price_per_mtok, settings.llm_output_price_per_mtok)
 
 
 def build_embedder(settings: Settings) -> Embedder:
@@ -256,6 +265,8 @@ def _build_chat_service(
     agent_loop: AgentLoop,
     clock: Clock,
     ids: IdGenerator,
+    metrics: InMemoryMetrics,
+    prices: Prices,
 ) -> ChatService:
     return ChatService(
         sessions=memory.session_store,
@@ -269,6 +280,8 @@ def _build_chat_service(
         closer=memory.closer,
         input_guard=InputGate(injection_classifier()),
         reply_guard=EndLoopGate(LengthClassifier()),
+        metrics=metrics,
+        prices=prices,
     )
 
 
@@ -321,7 +334,10 @@ def build_app(settings: Settings) -> App:
     )
     job_store = SqliteJobStore(settings.data_dir / JOBS_DB_FILE)
     run_store = SqliteRunStore(settings.data_dir / JOBS_DB_FILE)
-    chat_service = _build_chat_service(memory, context_builder, tooling.agent_loop, clock, ids)
+    metrics = InMemoryMetrics()
+    chat_service = _build_chat_service(
+        memory, context_builder, tooling.agent_loop, clock, ids, metrics, run_prices(settings)
+    )
     job_runner = build_job_runner(
         chat_service=chat_service,
         chat_model=chat_model,
@@ -358,6 +374,7 @@ def build_app(settings: Settings) -> App:
         tool_runner=tooling.runner,
         protected=protected,
         base_tool_registry=base_registry,
+        metrics=metrics,
     )
 
 

@@ -86,13 +86,11 @@ async def test_composition_meters_the_main_loop(tmp_path):
     persona = tmp_path / "SOUL.md"
     persona.write_text("be kind", encoding="utf-8")
     app = build_app(Settings(persona_path=persona, data_dir=tmp_path / "data"))
-    metrics = InMemoryMetrics()
+    session = await app.chat_service.start_session("u1")
 
-    with metrics_context(metrics):
-        session = await app.chat_service.start_session("u1")
-        await app.chat_service.chat(session, "hello")
+    await app.chat_service.chat(session, "hello")
 
-    assert ("mock", "loop") in metrics.snapshot().model_latency
+    assert ("mock", "loop") in app.metrics.snapshot().model_latency
 
 
 def test_empty_price_variables_mean_unset(monkeypatch):
