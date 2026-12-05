@@ -9,14 +9,17 @@ from june.observability.context import (
 )
 from june.observability.logging import configure_logging, get_logger
 from june.observability.redaction import REDACTED
+from june.observability.spans import SpanHandle, span
 
 __all__ = [
     "REDACTED",
     "RequestContext",
+    "SpanHandle",
     "configure_logging",
     "content_fields",
     "current_context",
     "get_logger",
     "new_trace_id",
     "request_context",
+    "span",
 ]

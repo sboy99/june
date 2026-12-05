@@ -77,6 +77,8 @@ One definition per term. The owning module is in brackets. A new concept needs a
 - **User id** [observability]: id of the user whose action caused a log line, carried in the request context.
 - **Redaction** [observability]: masking secrets with the constant marker `[REDACTED]` on every log line, by sensitive key name and by value pattern.
 - **Content digest** [observability]: size (characters) plus truncated SHA-256 hash logged in place of a prompt or tool output; full text is added only at DEBUG.
+- **Span** [observability]: a timed, named step of a request (`model.call`, `tool.call`, `gate.decision`) that logs one `span` line when it finishes, with its Span id, parent Span id, duration and status.
+- **Span id** [observability]: opaque id (from the shared id generator) of one Span; the `parent_span_id` on a line points at the enclosing Span, so one request reads as a tree under its Trace id.
 - **Message** [llm]: one immutable conversation entry with a role (`system`, `user`, `assistant` or `tool`); assistant messages may carry tool calls, tool messages carry a tool result.
 - **Tool call** [llm]: the model's request to run a named tool with arguments; answered by a tool result carrying the same call id.
 - **Stop reason** [llm]: why the model stopped: `end_turn`, `tool_use` (it asked for tools) or `max_tokens`.
