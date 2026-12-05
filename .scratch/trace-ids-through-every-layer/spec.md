@@ -44,8 +44,13 @@ OpenTelemetry or any exporter; outbound trace headers; root spans per turn or se
 - Ticket 07: the e2e test now asserts equality of the tool Gate span parent with `tool.call`; the code already satisfied it, so no production change.
 - Ticket 08: `SessionCloser` takes an optional `ids` (wired from composition) and runs each background close under `ensure_trace(ids)`. The closer trace is separate from the turn trace when the CLI ends the Session after the turn; the e2e test therefore asserts no null `trace_id`, not a single trace.
 - Nit: `test_runtime_chat.py` now uses the public `ChatService.with_agent_loop` instead of `object.__setattr__`. The other two nits got no ticket and no change.
+
 ## Review round 1
 Found: 0 blockers, 2 should-fix, 3 nits. `make check` green.
 - Should-fix (ticket 07): the e2e test accepts `parent_span_id` of `None` for the tool Gate span, so it does not prove parenting under `tool.call`. Decision: tighten to equality.
 - Should-fix (ticket 08): the Session closer's background work (`memory_write` Gate) logs `trace_id: null`, and the e2e test filters those lines out. Decision: the spec wants a trace from interface to adapter, so the closer binds its own trace (via `ensure_trace`) and the filter is removed.
 - Nits (no ticket): `object.__setattr__` on a private attribute in `tests/unit/test_runtime_chat.py`; CLI `ensure_trace()` uses the default id generator while the runtime passes its own; a denying Gate span logs `status: ok` by design (decision is data), worth a one-line doc note.
+
+## Review round 2
+Found: 0 blockers, 0 should-fix, 3 nits. Both round-1 fixes verified; `make check` green (1602 passed, 10 skipped).
+- Nits (no ticket): spec heading spacing (fixed); assert the closer's `memory_write` lines share one trace id; CLI `ensure_trace()` uses the default id generator while the runtime and closer use the injected one.
