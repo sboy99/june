@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from june.config import Settings
 from june.llm import ChatModel
 from june.llm.adapters.metered import MeteredChatModel
-from june.observability import get_logger
+from june.observability import ModelPurpose, get_logger
 from june.runtime import (
     AgentLoop,
     AllowlistToolRunner,
@@ -47,7 +47,7 @@ def gate_registry(registry: ToolRegistry, protected: ProtectedPaths) -> tuple[To
     return gate, GatedToolRunner(RegistryToolRunner(registry), gate)
 
 
-def metered(chat_model: ChatModel, settings: Settings, purpose: str) -> ChatModel:
+def metered(chat_model: ChatModel, settings: Settings, purpose: ModelPurpose) -> ChatModel:
     """`chat_model` recording latency and usage under the configured model name and `purpose`."""
     return MeteredChatModel(chat_model, settings.llm_model, purpose)
 

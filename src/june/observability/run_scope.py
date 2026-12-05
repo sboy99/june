@@ -14,9 +14,10 @@ from typing import Any
 from june.observability.aggregate import Aggregator
 from june.observability.cost import Prices, compute_cost
 from june.observability.logging import get_logger
-from june.observability.metrics import RUN_PURPOSES, LatencySummary, MetricsSnapshot, TokenTotals
+from june.observability.metrics import LatencySummary, MetricsSnapshot, TokenTotals
 
 RUN_METRICS_MESSAGE = "run_metrics"
+RUN_METRICS_FAILED_MESSAGE = "run_metrics_failed"
 _log = get_logger(__name__)
 
 
@@ -71,11 +72,10 @@ def _merge(items: Mapping[tuple[str, str], LatencySummary]) -> dict[str, Latency
 
 
 def summarize_run(snapshot: MetricsSnapshot, prices: Prices) -> RunSummary:
-    """Fold a run's snapshot into a `RunSummary`; only loop and Sub-agent tokens are counted."""
+    """Fold a run's snapshot into a `RunSummary`; loop and Sub-agent tokens are summed."""
     used = TokenTotals()
-    for (_, purpose), tokens in snapshot.model_tokens.items():
-        if purpose in RUN_PURPOSES:
-            used = used.plus(tokens.input_tokens, tokens.output_tokens)
+    for tokens in snapshot.model_tokens.values():
+        used = used.plus(tokens.input_tokens, tokens.output_tokens)
     decisions: dict[str, int] = {}
     for (gate, decision), count in snapshot.gate_decisions.items():
         decisions[f"{gate}:{decision}"] = count
@@ -110,13 +110,24 @@ def current_run() -> RunAccumulator | None:
     return _run.get()
 
 
+def _log_summary(run: RunAccumulator) -> None:
+    """Log the run's summary; a failure here is warned about, never raised."""
+    try:
+        _log.info(RUN_METRICS_MESSAGE, extra=run.summary().log_fields())
+    except Exception:
+        _log.warning(RUN_METRICS_FAILED_MESSAGE, exc_info=True)
+
+
 @contextmanager
 def run_scope(prices: Prices | None = None) -> Generator[RunAccumulator, None, None]:
-    """Start a run: bind a fresh accumulator, and log `run_metrics` on exit (even on error)."""
+    """Start a run: bind a fresh accumulator, and log `run_metrics` on exit (even on error).
+
+    Logging the summary can never replace the run's own exception.
+    """
     run = RunAccumulator(prices or Prices())
     token = _run.set(run)
     try:
         yield run
     finally:
         _run.reset(token)
-        _log.info(RUN_METRICS_MESSAGE, extra=run.summary().log_fields())
+        _log_summary(run)

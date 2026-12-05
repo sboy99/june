@@ -13,6 +13,8 @@ Cost uses operator-set prices in Settings; there is no built-in vendor price tab
 ## Consequences
 - No constructor changes, and existing code and tests work with nothing bound.
 - Records made outside a run (for example a background Session closer) reach the bound `Metrics` but no run.
+- The Session closer and `consolidate` Jobs are not agent-loop runs, so they emit no `run_metrics` line. A test pins this.
+- Only `loop` and `sub_agent` are model purposes. The summarizer and judge are not `ChatModel` consumers and are not metered.
 - The log redaction keeps `input_tokens` and `output_tokens` when they are plain numbers, since "token" otherwise marks a field as secret.
 - Context variables are implicit: a reader must know that recording works through them.
 

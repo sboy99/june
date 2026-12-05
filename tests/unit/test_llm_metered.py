@@ -55,14 +55,14 @@ async def test_a_failed_call_still_records_latency_and_reraises():
     assert snap.model_tokens[("gpt-x", "loop")].input_tokens == 0
 
 
-async def test_only_loop_and_sub_agent_calls_feed_the_run():
+async def test_loop_and_sub_agent_calls_both_feed_the_run():
     with run_scope(Prices(None, None)) as run:
-        for purpose in ("loop", "sub_agent", "judge", "summarizer"):
+        for purpose in ("loop", "sub_agent"):
             model = MeteredChatModel(MockChatModel([_response(1, 1)]), "m", purpose)
             await model.complete([Message.user("x")])
 
     summary = run.summary()
-    assert (summary.input_tokens, summary.output_tokens, summary.model_calls) == (2, 2, 4)
+    assert (summary.input_tokens, summary.output_tokens, summary.model_calls) == (2, 2, 2)
 
 
 def test_prices_default_to_unset_and_must_not_be_negative(monkeypatch):

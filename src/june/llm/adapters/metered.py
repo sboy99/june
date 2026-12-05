@@ -4,13 +4,13 @@ import time
 from collections.abc import Callable, Sequence
 
 from june.llm.ports import ChatModel, ChatResponse, Message, ToolSpec
-from june.observability import ModelCallRecord, record_model_call
+from june.observability import ModelCallRecord, ModelPurpose, record_model_call
 
 
 class MeteredChatModel:
     """Wraps a `ChatModel`; records latency, and tokens when the call succeeds.
 
-    `model` and `purpose` are the labels (`loop`, `summarizer`, `judge`, `sub_agent`). Messages
+    `model` and `purpose` are the labels (`loop` or `sub_agent`). Messages
     and replies are never recorded. A failed call records its latency and is re-raised.
     """
 
@@ -18,7 +18,7 @@ class MeteredChatModel:
         self,
         inner: ChatModel,
         model: str,
-        purpose: str,
+        purpose: ModelPurpose,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self._inner = inner

@@ -11,11 +11,11 @@ from june.observability.cost import Prices, compute_cost
 from june.observability.logging import configure_logging, get_logger
 from june.observability.metrics import (
     NOOP_METRICS,
-    RUN_PURPOSES,
     LatencySummary,
     Metrics,
     MetricsSnapshot,
     ModelCallRecord,
+    ModelPurpose,
     NoopMetrics,
     TokenTotals,
     ToolCallRecord,
@@ -33,7 +33,7 @@ from june.observability.run_scope import RunSummary, run_scope
 __all__ = [
     "NOOP_METRICS",
     "REDACTED",
-    "RUN_PURPOSES",
+    "ModelPurpose",
     "LatencySummary",
     "Metrics",
     "MetricsSnapshot",

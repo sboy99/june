@@ -1,6 +1,6 @@
 # 05 Review round 1 fixes
 
-Status: ready-for-agent
+Status: done
 Label: review
 Blocked by: none
 Spec: ../spec.md (see "Review round 1")

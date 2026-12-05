@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -166,8 +167,9 @@ async def test_a_blocked_turn_still_logs_run_metrics(app, log_output):
     assert line["gate_decisions"] == {"input:deny": 1}
 
 
-async def test_cost_is_computed_from_configured_prices(tmp_path, log_output):
+async def test_cost_is_computed_from_configured_prices(tmp_path, log_output, monkeypatch):
     _, lines = log_output
+    monkeypatch.setattr("june.composition.build_chat_model", lambda _s: MockChatModel())
     persona = tmp_path / "SOUL.md"
     persona.write_text("be kind", encoding="utf-8")
     priced = build_app(
@@ -180,11 +182,6 @@ async def test_cost_is_computed_from_configured_prices(tmp_path, log_output):
             llm_output_price_per_mtok=2.0,
         )
     )
-    object.__setattr__(
-        priced.agent_loop,
-        "_model",
-        MeteredChatModel(MockChatModel(["fine"]), "m", "loop"),
-    )
     session = await priced.chat_service.start_session("u1")
 
     await priced.chat_service.chat(session, "hello")
@@ -193,3 +190,52 @@ async def test_cost_is_computed_from_configured_prices(tmp_path, log_output):
     expected = (line["input_tokens"] * 1.0 + line["output_tokens"] * 2.0) / 1_000_000
     assert line["cost_usd"] == pytest.approx(expected)
     assert expected > 0
+
+
+async def test_a_cancelled_turn_still_logs_exactly_one_run_metrics_line(app, log_output):
+    _, lines = log_output
+    started = asyncio.Event()
+
+    class Hanging:
+        async def complete(self, messages, *, tools=(), max_tokens=None):
+            started.set()
+            await asyncio.Event().wait()
+
+    object.__setattr__(app.agent_loop, "_model", MeteredChatModel(Hanging(), "m", "loop"))
+    session = await app.chat_service.start_session("u1")
+    task = asyncio.create_task(app.chat_service.chat(session, "hello"))
+    await started.wait()
+
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    (line,) = _run_metrics_lines(lines)
+    assert line["model_calls"] == 1
+
+
+async def test_a_loop_error_still_logs_exactly_one_run_metrics_line(app, log_output):
+    _, lines = log_output
+    failing = MockChatModel([PermanentAdapterError("bad key")])
+    object.__setattr__(app.agent_loop, "_model", MeteredChatModel(failing, "m", "loop"))
+    session = await app.chat_service.start_session("u1")
+
+    reply = await app.chat_service.chat(session, "hello")
+
+    assert reply.stop == LoopStop.MODEL_ERROR
+    (line,) = _run_metrics_lines(lines)
+    assert (line["model_calls"], line["input_tokens"]) == (1, 0)
+
+
+async def test_closing_a_session_and_consolidating_emit_no_run_metrics(app, log_output):
+    _, lines = log_output
+    app.session_closer._every_n = 1
+    session = await app.chat_service.start_session("u1")
+    talked = await app.chat_service.chat(session, "remember the milk")
+    before = len(_run_metrics_lines(lines))
+
+    app.chat_service.end_session(talked.session)
+    await app.chat_service.drain()
+
+    assert len(await app.vector_index.list("u1")) == 1
+    assert len(_run_metrics_lines(lines)) == before == 1

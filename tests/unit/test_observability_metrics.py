@@ -1,4 +1,5 @@
 import asyncio
+import logging
 
 import pytest
 
@@ -71,16 +72,15 @@ def test_snapshot_is_a_copy_that_does_not_change_later():
     assert metrics.snapshot().gate_decisions[("tool", "allow")] == 2
 
 
-def test_run_summary_counts_only_loop_and_sub_agent_tokens():
+def test_run_summary_sums_loop_and_sub_agent_tokens():
     with run_scope(Prices(None, None)) as run:
         record_model_call(_model("loop", tokens_in=10, tokens_out=5))
         record_model_call(_model("sub_agent", tokens_in=2, tokens_out=1))
-        record_model_call(_model("judge", tokens_in=100, tokens_out=100))
         record_tool_call(ToolCallRecord("t", "error", 0.2))
 
     summary = run.summary()
     assert (summary.input_tokens, summary.output_tokens) == (12, 6)
-    assert (summary.model_calls, summary.tool_calls) == (3, 1)
+    assert (summary.model_calls, summary.tool_calls) == (2, 1)
     assert summary.cost_usd is None
 
 
@@ -150,3 +150,30 @@ def test_token_count_keys_keep_numbers_but_still_mask_strings(log_output):
     (line,) = lines()
     assert line["input_tokens"] == 5
     assert line["output_tokens"] == "[REDACTED]"
+
+
+def test_a_failing_run_metrics_log_does_not_mask_the_original_error(monkeypatch, log_output):
+    _, lines = log_output
+
+    def broken_info(*args, **kwargs):
+        raise OSError("log sink down")
+
+    monkeypatch.setattr(logging.getLogger("june.observability.run_scope"), "info", broken_info)
+
+    with pytest.raises(RuntimeError, match="boom"), run_scope(Prices(None, None)):
+        raise RuntimeError("boom")
+
+    warnings = [e for e in lines() if e["message"] == "run_metrics_failed"]
+    assert len(warnings) == 1
+
+
+def test_a_failing_run_metrics_log_does_not_break_a_clean_run(monkeypatch):
+    def broken_info(*args, **kwargs):
+        raise OSError("log sink down")
+
+    monkeypatch.setattr(logging.getLogger("june.observability.run_scope"), "info", broken_info)
+
+    with run_scope(Prices(None, None)) as run:
+        pass
+
+    assert run.summary().model_calls == 0

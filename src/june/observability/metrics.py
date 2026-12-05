@@ -10,9 +10,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-ModelPurpose = Literal["loop", "summarizer", "judge", "sub_agent"]
+ModelPurpose = Literal["loop", "sub_agent"]
 ToolOutcome = Literal["ok", "error"]
-RUN_PURPOSES: frozenset[str] = frozenset({"loop", "sub_agent"})
 
 
 @dataclass(frozen=True)
@@ -20,7 +19,7 @@ class ModelCallRecord:
     """One model call: how long it took and what it used (zero tokens when it failed)."""
 
     model: str
-    purpose: str
+    purpose: ModelPurpose
     seconds: float
     input_tokens: int
     output_tokens: int
