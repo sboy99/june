@@ -6,7 +6,10 @@ A modular agent whose boundaries are enforced by tooling, so vendors can change 
 ## Module map
 - `memory`: facts, episodes, skills (domain, application, adapters inside)
 - `runtime`: laid out as `domain` (Budget, `LoopStop`, `LoopResult`), `application` (loop, chat, context, compaction, session closer, Sub-agent runner, gated tools) and `adapters` (`RegistryToolRunner`, which wraps the Tool registry in a `ToolExecutor`)
-- `safety`: classifiers and judges behind ports
+- `safety`: laid out like `memory`. Ports (`ports.py`): `Classifier`, `Judge`, `Approver`, plus `Decision`, `Verdict`, `GateName` and `RiskLevel`.
+  - `domain`: the gate policy table (`policy`, `GATE_POLICIES`), `protected_paths` and the `LengthClassifier` size rule (`length`). Pure, no I/O.
+  - `application`: the four Gates (`input_gate`, `tool_gate`, `memory_write_gate`, `end_loop_gate`) and `decide`, the shared decision step that runs the classifier and judge, applies the policy and logs.
+  - `adapters`: pattern, secret and protected-text classifiers.
 - `conversation`: sessions and turns
 - `tooling`: laid out like `memory` (`domain`, `application`, `adapters`, `ports.py`). Ports: `Tool`, `ToolRegistry`, `Sandbox`, `McpTransport`, `Fetcher`, `WorkspaceFiles`, `FactSaver` and `SubAgentRunner`.
   - `domain`: argument validation (`validation`), the SSRF URL and address policy (`net_policy`), what counts as fetched text (`web_content`) and the MCP tool naming and schema rules (`mcp_naming`, `mcp_schema`). Pure, no I/O.
@@ -23,8 +26,8 @@ A modular agent whose boundaries are enforced by tooling, so vendors can change 
 Higher layers import lower ones, never the reverse. Layers, top to bottom: interfaces and scheduling; runtime; conversation, memory, safety, tooling and llm (independent of each other); observability; shared (observability may import shared, never the reverse; see [ADR 0007](adr/0007-observability-above-shared-layer.md)). The contracts in `.importlinter`, run by `make arch`:
 
 1. **Module layers**: the ordering above; same-level modules never import each other.
-2. **Inside memory**, **Inside tooling** and **Inside runtime**: adapters over application over domain.
-3. **Pure domain**: `memory.domain` and `tooling.domain` import no pydantic, sqlite3, httpx, anthropic, openai, asyncio or adapters.
+2. **Inside memory**, **Inside tooling**, **Inside safety** and **Inside runtime**: adapters over application over domain.
+3. **Pure domain**: `memory.domain`, `tooling.domain`, `safety.domain` and `runtime.domain` import no pydantic, sqlite3, httpx, anthropic, openai, asyncio or adapters.
 4. **Adapters private**: only the composition root and tests import adapters.
 5. **Vendor SDKs stay in adapters**: anthropic, openai, httpx, sqlite3 and docker only appear inside adapters.
 
@@ -32,7 +35,7 @@ Same-level modules cannot call each other, so a cross-module need becomes a port
 
 ## Gate policy
 
-What each safety Gate checks, which Decisions it may return, and what happens when its checker fails (see [ADR 0011](adr/0011-gates-fail-closed.md)). The table is mirrored in code by `june.safety.GATE_POLICIES`.
+What each safety Gate checks, which Decisions it may return, and what happens when its checker fails (see [ADR 0011](adr/0011-gates-fail-closed.md)). The table is mirrored in code by `june.safety.GATE_POLICIES` (defined in `june.safety.domain.policy`).
 
 | Gate | Checks | Decisions | On checker error |
 |------|--------|-----------|------------------|

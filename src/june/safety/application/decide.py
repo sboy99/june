@@ -1,7 +1,7 @@
 """The shared decision step every Gate uses: classify, maybe judge, fail closed, log."""
 
 from june.observability import content_fields, get_logger
-from june.safety.policy import policy_for
+from june.safety.domain.policy import policy_for
 from june.safety.ports import Classifier, GateName, Judge, Verdict
 from june.shared.errors import SafetyDenied
 

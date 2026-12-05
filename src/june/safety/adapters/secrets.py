@@ -3,8 +3,8 @@
 from june.observability.redaction import redact_text
 from june.safety.adapters.patterns import INJECTION_RULES, PatternClassifier, PatternRule
 from june.safety.adapters.protected_text import ProtectedPathClassifier
+from june.safety.domain.protected_paths import ProtectedPaths
 from june.safety.ports import Classifier, Verdict
-from june.safety.protected_paths import ProtectedPaths
 
 
 class SecretClassifier:

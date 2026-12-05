@@ -1,8 +1,8 @@
 """Gate 4: redacts and checks the final reply before it is returned."""
 
 from june.observability.redaction import redact_text
-from june.safety.adapters.length import LengthClassifier
-from june.safety.decision import enforce
+from june.safety.application.decide import enforce
+from june.safety.domain.length import LengthClassifier
 from june.safety.ports import Classifier, Judge
 from june.shared.errors import DomainError
 

@@ -1,6 +1,6 @@
 """Gate 1: scans user input and fetched content before the model sees it."""
 
-from june.safety.decision import enforce
+from june.safety.application.decide import enforce
 from june.safety.ports import Classifier, Judge
 
 UNTRUSTED_TAG = "untrusted_content"

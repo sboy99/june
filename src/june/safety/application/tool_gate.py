@@ -5,9 +5,9 @@ from collections.abc import Mapping
 from typing import Any
 
 from june.observability import get_logger
-from june.safety.decision import decide
+from june.safety.application.decide import decide
+from june.safety.domain.protected_paths import ProtectedPaths
 from june.safety.ports import Approver, Classifier, Judge, RiskLevel, Verdict
-from june.safety.protected_paths import ProtectedPaths
 from june.shared.errors import SafetyDenied
 
 _log = get_logger(__name__)
