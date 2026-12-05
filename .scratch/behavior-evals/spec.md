@@ -63,3 +63,7 @@ Found: 0 blockers, 2 should-fix, 4 nits.
 - Nits (no ticket): refusal cases 07/08 only assert `tool_not_called`; `mcp_servers` not pinned for evals; `repr(exc)` persisted in results; `--persona` default is cwd-relative.
 
 Decided: fix both should-fix items in ticket 02. Nits recorded in the PR.
+
+## Review 2
+
+Found: no blockers, no should-fix. Review 1 fixes verified. Nits from Review 1 remain accepted. `make check` passes.
