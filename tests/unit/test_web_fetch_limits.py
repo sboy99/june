@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from june.shared.errors import ToolError
-from june.tooling.adapters.web_fetch import WebFetchLimits
+from june.tooling.adapters.httpx_fetcher import WebFetchLimits
 from web_fetch_support import (
     fetch,
     make_tool,

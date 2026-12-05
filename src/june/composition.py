@@ -66,13 +66,16 @@ from june.shared import (
 )
 from june.tooling import McpTransport, Sandbox, Tool, ToolRegistry
 from june.tooling.adapters.docker_sandbox import DockerSandbox
-from june.tooling.adapters.files import ReadFileTool, WriteFileTool
+from june.tooling.adapters.httpx_fetcher import HttpxFetcher
+from june.tooling.adapters.in_memory_registry import InMemoryToolRegistry
 from june.tooling.adapters.local_sandbox import LocalSandbox
 from june.tooling.adapters.mcp_stdio import STARTUP_TIMEOUT_SECONDS, connect_stdio
-from june.tooling.adapters.mcp_tool import build_mcp_tools
-from june.tooling.adapters.run_command import RunCommandTool
-from june.tooling.adapters.web_fetch import WebFetchTool
-from june.tooling.remember import RememberTool
+from june.tooling.adapters.workspace_files import LocalWorkspaceFiles
+from june.tooling.application.tools.file_tools import ReadFileTool, WriteFileTool
+from june.tooling.application.tools.mcp_tool import build_mcp_tools
+from june.tooling.application.tools.remember import RememberTool
+from june.tooling.application.tools.run_command import RunCommandTool
+from june.tooling.application.tools.web_fetch import WebFetchTool
 
 _log = get_logger(__name__)
 MEMORY_DB_FILE = "memory.db"
@@ -184,7 +187,8 @@ def build_file_tools(
     except OSError as exc:
         raise ConfigError(f"workspace directory is not usable: {workspace}") from exc
     absolute_roots = tuple(base_dir / root for root in protected_roots)
-    return [ReadFileTool(workspace), WriteFileTool(workspace, absolute_roots)]
+    files = LocalWorkspaceFiles(workspace, absolute_roots)
+    return [ReadFileTool(files), WriteFileTool(files)]
 
 
 def build_sandbox(settings: Settings, workspace: Path) -> Sandbox:
@@ -288,7 +292,8 @@ def build_base_registry(
     remember = RememberTool(AgentFactSaver(remember_fact, settings.user_id))
     file_tools = build_file_tools(settings.workspace_dir, base_dir, protected_roots)
     sandbox = build_sandbox(settings, settings.workspace_dir)
-    return ToolRegistry([*file_tools, WebFetchTool(), RunCommandTool(sandbox), remember])
+    web_fetch = WebFetchTool(HttpxFetcher())
+    return InMemoryToolRegistry([*file_tools, web_fetch, RunCommandTool(sandbox), remember])
 
 
 def build_app(settings: Settings) -> App:

@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 
 from june.llm import ToolCall, ToolResult, ToolSpec
-from june.tooling import ToolRegistry
+from june.tooling import ToolExecutor, ToolRegistry
 
 
 class RegistryToolRunner:
@@ -11,6 +11,7 @@ class RegistryToolRunner:
 
     def __init__(self, registry: ToolRegistry) -> None:
         self._registry = registry
+        self._executor = ToolExecutor(registry)
 
     @property
     def specs(self) -> Sequence[ToolSpec]:
@@ -19,5 +20,5 @@ class RegistryToolRunner:
         )
 
     async def run(self, call: ToolCall) -> ToolResult:
-        content = await self._registry.run(call.name, call.arguments)
+        content = await self._executor.run(call.name, call.arguments)
         return ToolResult(call_id=call.id, content=content)

@@ -8,7 +8,10 @@ A modular agent whose boundaries are enforced by tooling, so vendors can change 
 - `runtime`: the loop, budgets and context builder, and the Sub-agent runner (`SubAgentLoopRunner`, `AllowlistToolRunner`)
 - `safety`: classifiers and judges behind ports
 - `conversation`: sessions and turns
-- `tooling`: the `Tool` port and `ToolRegistry`, the confined file tools `read_file` and `write_file` (Workspace-only; composition passes the protected roots as absolute paths), the SSRF-safe `web_fetch` (httpx lives in `tooling.adapters.web_fetch`; URL and address policy in `tooling.adapters.net_policy`; every hop is validated and the connection goes to the validated address; Risk `medium`; output framed as untrusted), the `run_command` tool over the `Sandbox` port (`LocalSandbox` limits the environment only; `DockerSandbox` isolates through the `docker` CLI; Risk `high`; see [ADR 0014](adr/0014-sandbox-backends.md)), the MCP client (`McpTransport` port; `tooling.adapters.mcp_stdio` speaks newline-delimited JSON-RPC to a server subprocess, `tooling.adapters.mcp_tool` wraps each advertised tool as `mcp__<server>__<tool>`, Risk `high`, output framed as untrusted; servers start in `composition.start_mcp_servers`, called by the CLI before the first turn, not in `build_app`; see [ADR 0015](adr/0015-mcp-client.md)), the `remember` tool (`tooling.remember`; stores a Fact for the configured user through the `FactSaver` port, which composition fills from `RememberFact` with source `agent`; Risk `low`, guarded by the Memory-write gate; not a Sub-agent default), the `delegate` tool (`tooling.delegate`; parallel Sub-agents, Risk `low`, output framed as untrusted; see [ADR 0016](adr/0016-sub-agents.md)) and the `SubAgentRunner` port
+- `tooling`: laid out like `memory` (`domain`, `application`, `adapters`, `ports.py`). Ports: `Tool`, `ToolRegistry`, `Sandbox`, `McpTransport`, `Fetcher`, `WorkspaceFiles`, `FactSaver` and `SubAgentRunner`.
+  - `domain`: argument validation (`validation`) and the SSRF URL and address policy (`net_policy`). Pure, no I/O.
+  - `application`: `ToolExecutor` (looks a tool up in any `ToolRegistry`, validates arguments, runs it, wraps unexpected failures as `ToolError`) and `application/tools`, every `Tool`: `read_file`, `write_file`, `web_fetch` (Risk `medium`, output framed as untrusted), `run_command` (Risk `high`; see [ADR 0014](adr/0014-sandbox-backends.md)), the MCP tools (`mcp__<server>__<tool>`, Risk `high`, output framed as untrusted; see [ADR 0015](adr/0015-mcp-client.md)), `remember` (stores a Fact through `FactSaver`, which composition fills from `RememberFact` with source `agent`; Risk `low`, guarded by the Memory-write gate; not a Sub-agent default) and `delegate` (parallel Sub-agents, Risk `low`, output framed as untrusted; see [ADR 0016](adr/0016-sub-agents.md)). A tool validates its arguments, calls a port and frames the result; it never touches a vendor or the filesystem itself.
+  - `adapters`: `InMemoryToolRegistry`, `LocalWorkspaceFiles` (confined, atomic file I/O), `HttpxFetcher` (httpx; checks every hop and connects to the validated address), `LocalSandbox` and `DockerSandbox`, and `mcp_stdio` (JSON-RPC to a server subprocess; servers start in `composition.start_mcp_servers`, not in `build_app`). A file-based registry would be another `ToolRegistry` adapter
 - `scheduling`: cron and `@every` Schedules (UTC), Jobs, the `JobStore` port (SQLite and in-memory adapters) and the idempotent Tick that claims due Jobs with a compare-and-set; the `JobRunner`, which runs claimed Jobs (`prompt` Jobs through the Chat service under a scheduled Budget, `consolidate` Jobs through Consolidation) and records each as a `JobRun` in the `RunStore`, started by `june scheduler` (see [ADR 0017](adr/0017-scheduling-semantics.md), [ADR 0018](adr/0018-scheduled-runs-through-the-runtime.md))
 - `llm`: chat model port, mock adapter now
 - `interfaces`: the CLI: `chat` (many turns on one Session), `ask` (one request, the reply alone on stdout), `jobs` and `scheduler`. Stdout carries only the conversation, errors are one stderr line, exit codes come from one table, and Ctrl-C (130) and SIGTERM (143) cancel the work and run the same cleanup (see [ADR 0019](adr/0019-cli-contract-exit-codes-and-streams.md))
@@ -20,8 +23,8 @@ A modular agent whose boundaries are enforced by tooling, so vendors can change 
 Higher layers import lower ones, never the reverse. Layers, top to bottom: interfaces and scheduling; runtime; conversation, memory, safety, tooling and llm (independent of each other); observability; shared (observability may import shared, never the reverse; see [ADR 0007](adr/0007-observability-above-shared-layer.md)). The contracts in `.importlinter`, run by `make arch`:
 
 1. **Module layers**: the ordering above; same-level modules never import each other.
-2. **Inside memory**: adapters over application over domain.
-3. **Pure domain**: `memory.domain` imports no pydantic, sqlite3, httpx, anthropic, openai, asyncio or adapters.
+2. **Inside memory** and **Inside tooling**: adapters over application over domain.
+3. **Pure domain**: `memory.domain` and `tooling.domain` import no pydantic, sqlite3, httpx, anthropic, openai, asyncio or adapters.
 4. **Adapters private**: only the composition root and tests import adapters.
 5. **Vendor SDKs stay in adapters**: anthropic, openai, httpx, sqlite3 and docker only appear inside adapters.
 
@@ -52,7 +55,7 @@ Every decision logs `gate`, `decision`, `risk`, `reason` and `subject_digest` (a
 
 ## Where to add things
 - **Adapter**: add a file under the module's `adapters/`, implement the port, and register it in `composition.py`. For example a Qdrant memory adapter goes in `memory/adapters/qdrant.py`, implements `VectorIndex` and is registered in `composition.py`.
-- **Tool**: implement the `tooling.Tool` port and add it to the `ToolRegistry` built in `composition.py`.
+- **Tool**: implement the `tooling.Tool` port in `tooling/application/tools/`, calling a port for anything external, and add it to the registry built in `composition.py`.
 - **Module**: create a package with a docstring, `__all__`, `ports.py`, and place it in the layers contract.
 
 ## Deliberately not here

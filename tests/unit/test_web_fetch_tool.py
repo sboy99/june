@@ -2,19 +2,20 @@ import httpx
 import pytest
 
 from june.shared.errors import ToolError
-from june.tooling.adapters.web_fetch import WebFetchTool, default_client
+from june.tooling.adapters.httpx_fetcher import default_client
 from web_fetch_support import (
     PUBLIC,
     fetch,
     make_tool,
     text_response,
+    web_fetch_tool,
 )
 
 pytestmark = pytest.mark.unit
 
 
 def test_definition_and_risk():
-    tool = WebFetchTool()
+    tool = web_fetch_tool()
 
     assert tool.definition.name == "web_fetch"
     assert tool.risk == "medium"
@@ -139,7 +140,7 @@ async def test_unknown_charset_falls_back_to_utf8_with_replacement():
 @pytest.mark.parametrize("arguments", [{}, {"url": 5}, {"url": None}])
 async def test_url_argument_must_be_a_string(arguments):
     with pytest.raises(ToolError, match="'url' must be a string"):
-        await WebFetchTool().run(arguments)
+        await web_fetch_tool().run(arguments)
 
 
 async def test_request_is_a_plain_get_without_cookies_or_auth():

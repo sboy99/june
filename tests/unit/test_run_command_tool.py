@@ -7,8 +7,9 @@ from june.runtime import GatedToolRunner
 from june.safety import ProtectedPaths, ToolGate
 from june.shared.errors import SafetyDenied, ToolError
 from june.tool_runner import RegistryToolRunner
-from june.tooling import SandboxResult, ToolRegistry
-from june.tooling.adapters.run_command import MAX_COMMAND_CHARS, RunCommandTool
+from june.tooling import SandboxResult
+from june.tooling.adapters.in_memory_registry import InMemoryToolRegistry
+from june.tooling.application.tools.run_command import MAX_COMMAND_CHARS, RunCommandTool
 
 pytestmark = pytest.mark.unit
 
@@ -121,7 +122,7 @@ class FakeApprover:
 
 def gated(approver):
     run_command, sandbox = tool()
-    registry = ToolRegistry([run_command])
+    registry = InMemoryToolRegistry([run_command])
     gate = ToolGate(registry.risks, approver, protected=ProtectedPaths(".", ()))
     return GatedToolRunner(RegistryToolRunner(registry), gate), sandbox, registry
 

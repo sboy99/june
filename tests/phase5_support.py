@@ -22,7 +22,7 @@ from june.config import McpServerConfig, Settings
 from june.llm import ChatResponse, Message, ToolCall, Usage
 from june.runtime.sub_agent import HELPER_INSTRUCTION
 from june.safety import ToolGate
-from june.tooling.adapters.web_fetch import WebFetchTool
+from june.tooling.adapters.httpx_fetcher import HttpxFetcher
 from june.tooling.ports import SandboxResult
 from web_fetch_support import FakeDns, text_response
 
@@ -186,9 +186,9 @@ def make_app(
             return httpx.Response(302, headers={"location": "http://127.0.0.1/admin"})
         return text_response(PUBLIC_PAGE)
 
-    def web_fetch() -> WebFetchTool:
+    def web_fetch() -> HttpxFetcher:
         transport = httpx.MockTransport(handler)
-        return WebFetchTool(
+        return HttpxFetcher(
             client_factory=lambda: httpx.AsyncClient(
                 transport=transport, follow_redirects=False, trust_env=False
             ),
@@ -197,7 +197,7 @@ def make_app(
 
     real_build_sandbox = composition.build_sandbox
     monkeypatch.setattr(composition, "build_chat_model", lambda _: model)
-    monkeypatch.setattr(composition, "WebFetchTool", web_fetch)
+    monkeypatch.setattr(composition, "HttpxFetcher", web_fetch)
     monkeypatch.setattr(
         composition,
         "build_sandbox",

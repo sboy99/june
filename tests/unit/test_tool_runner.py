@@ -8,13 +8,13 @@ from june.runtime import GatedToolRunner
 from june.safety import ToolGate
 from june.shared.errors import SafetyDenied, ToolError
 from june.tool_runner import RegistryToolRunner
-from june.tooling import ToolRegistry
+from june.tooling.adapters.in_memory_registry import InMemoryToolRegistry
 
 pytestmark = pytest.mark.unit
 
 
 def test_specs_map_definitions():
-    runner = RegistryToolRunner(ToolRegistry([FakeTool("a")]))
+    runner = RegistryToolRunner(InMemoryToolRegistry([FakeTool("a")]))
 
     assert [s.name for s in runner.specs] == ["a"]
     assert isinstance(runner.specs[0], ToolSpec)
@@ -23,7 +23,7 @@ def test_specs_map_definitions():
 
 
 async def test_run_wraps_text_in_a_result_with_the_call_id():
-    runner = RegistryToolRunner(ToolRegistry([FakeTool("a")]))
+    runner = RegistryToolRunner(InMemoryToolRegistry([FakeTool("a")]))
 
     result = await runner.run(ToolCall("c1", "a", {"path": "x"}))
 
@@ -31,7 +31,7 @@ async def test_run_wraps_text_in_a_result_with_the_call_id():
 
 
 async def test_run_propagates_tool_errors():
-    runner = RegistryToolRunner(ToolRegistry([]))
+    runner = RegistryToolRunner(InMemoryToolRegistry([]))
 
     with pytest.raises(ToolError):
         await runner.run(ToolCall("c1", "nope", {}))
@@ -66,7 +66,7 @@ class _Approver:
 
 
 def _gated(tool, approver=None):
-    registry = ToolRegistry([tool])
+    registry = InMemoryToolRegistry([tool])
     gate = ToolGate(registry.risks, approver)
     return GatedToolRunner(RegistryToolRunner(registry), gate)
 

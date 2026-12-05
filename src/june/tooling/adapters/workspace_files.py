@@ -12,33 +12,13 @@ that needs `openat`-style descriptor-relative operations and is out of scope her
 import os
 import stat
 import tempfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
 
 from june.shared.errors import ToolError
-from june.tooling.ports import RiskLevel, ToolDefinition
 
 MAX_FILE_BYTES = 1024 * 1024
-_PATH_PROPERTY = {"type": "string", "description": "File path, relative to the workspace."}
 _DEFAULT_FILE_MODE = 0o666
-
-
-def _object_schema(properties: Mapping[str, Any]) -> dict[str, Any]:
-    """A closed JSON-schema object whose properties are all required."""
-    return {
-        "type": "object",
-        "properties": dict(properties),
-        "required": list(properties),
-        "additionalProperties": False,
-    }
-
-
-def _string_argument(tool: str, arguments: Mapping[str, Any], key: str) -> str:
-    value = arguments.get(key)
-    if not isinstance(value, str):
-        raise ToolError(f"{tool}: argument '{key}' must be a string")
-    return value
 
 
 def _is_under(target: Path, root: Path) -> bool:
@@ -71,22 +51,21 @@ class WorkspaceResolver:
         return target
 
 
-class ReadFileTool:
-    """Read a UTF-8 text file from the Workspace."""
+class LocalWorkspaceFiles:
+    """`WorkspaceFiles` over the local filesystem, confined to one Workspace directory."""
 
-    risk: RiskLevel = "low"
-
-    def __init__(self, workspace: Path, max_bytes: int = MAX_FILE_BYTES) -> None:
+    def __init__(
+        self,
+        workspace: Path,
+        protected_roots: Iterable[Path] = (),
+        max_bytes: int = MAX_FILE_BYTES,
+    ) -> None:
         self._paths = WorkspaceResolver(workspace)
+        self._protected = tuple(root.resolve() for root in protected_roots)
         self._max_bytes = max_bytes
-        self.definition = ToolDefinition(
-            name="read_file",
-            description="Read a UTF-8 text file from the workspace and return its contents.",
-            parameters=_object_schema({"path": _PATH_PROPERTY}),
-        )
 
-    async def run(self, arguments: Mapping[str, Any]) -> str:
-        target = self._paths.resolve("read_file", _string_argument("read_file", arguments, "path"))
+    def read_text(self, path: str) -> str:
+        target = self._paths.resolve("read_file", path)
         if not target.exists():
             raise ToolError("read_file: file not found")
         if not target.is_file():
@@ -103,33 +82,7 @@ class ReadFileTool:
         except UnicodeDecodeError as exc:
             raise ToolError("read_file: file is not valid UTF-8 text") from exc
 
-
-class WriteFileTool:
-    """Create or overwrite a UTF-8 text file in the Workspace, never under a protected root."""
-
-    risk: RiskLevel = "high"
-
-    def __init__(
-        self,
-        workspace: Path,
-        protected_roots: Iterable[Path],
-        max_bytes: int = MAX_FILE_BYTES,
-    ) -> None:
-        self._paths = WorkspaceResolver(workspace)
-        self._protected = tuple(root.resolve() for root in protected_roots)
-        self._max_bytes = max_bytes
-        self.definition = ToolDefinition(
-            name="write_file",
-            description=(
-                "Create or overwrite a UTF-8 text file in the workspace, "
-                "creating parent directories."
-            ),
-            parameters=_object_schema({"path": _PATH_PROPERTY, "content": {"type": "string"}}),
-        )
-
-    async def run(self, arguments: Mapping[str, Any]) -> str:
-        path = _string_argument("write_file", arguments, "path")
-        content = _string_argument("write_file", arguments, "content")
+    def write_text(self, path: str, content: str) -> int:
         data = content.encode("utf-8")
         if len(data) > self._max_bytes:
             raise ToolError(f"write_file: content is too large (limit {self._max_bytes} bytes)")
@@ -139,7 +92,7 @@ class WriteFileTool:
         if target.is_dir():
             raise ToolError("write_file: path is a directory")
         _write_atomically(target, data)
-        return f"wrote {len(data)} bytes to {path}"
+        return len(data)
 
 
 def _missing_directories(directory: Path) -> list[Path]:

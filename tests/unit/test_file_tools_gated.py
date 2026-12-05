@@ -7,8 +7,9 @@ from june.runtime import GatedToolRunner
 from june.safety import ProtectedPaths, ToolGate
 from june.shared.errors import SafetyDenied
 from june.tool_runner import RegistryToolRunner
-from june.tooling import ToolRegistry
-from june.tooling.adapters.files import ReadFileTool, WriteFileTool
+from june.tooling.adapters.in_memory_registry import InMemoryToolRegistry
+from june.tooling.adapters.workspace_files import LocalWorkspaceFiles
+from june.tooling.application.tools.file_tools import ReadFileTool, WriteFileTool
 
 pytestmark = pytest.mark.unit
 
@@ -25,7 +26,12 @@ class FakeApprover:
 
 def build(workspace, approver):
     roots = (workspace / "persona", workspace / "skills")
-    registry = ToolRegistry([ReadFileTool(workspace), WriteFileTool(workspace, roots)])
+    registry = InMemoryToolRegistry(
+        [
+            ReadFileTool(LocalWorkspaceFiles(workspace)),
+            WriteFileTool(LocalWorkspaceFiles(workspace, roots)),
+        ]
+    )
     gate = ToolGate(
         registry.risks,
         approver,

@@ -17,8 +17,8 @@ from june.runtime import (
 from june.safety import ProtectedPaths, ToolGate
 from june.tool_runner import RegistryToolRunner
 from june.tooling import ToolRegistry
-from june.tooling.adapters.mcp_tool import MCP_TOOL_PREFIX
-from june.tooling.delegate import DelegateTool
+from june.tooling.application.tools.delegate import DelegateTool
+from june.tooling.application.tools.mcp_tool import MCP_TOOL_PREFIX
 
 _log = get_logger(__name__)
 WRITE_TOOLS = frozenset({"write_file", "manage_skill"})

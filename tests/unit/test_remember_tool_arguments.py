@@ -1,7 +1,7 @@
 import pytest
 
 from june.shared.errors import SafetyDenied, ToolError
-from june.tooling.remember import RememberTool
+from june.tooling.application.tools.remember import RememberTool
 
 pytestmark = pytest.mark.unit
 

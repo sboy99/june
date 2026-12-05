@@ -7,8 +7,9 @@ import pytest
 from june.config import DEFAULT_SUB_AGENT_MAX_GOALS, DEFAULT_SUB_AGENT_TIMEOUT_SECONDS
 from june.observability import request_context
 from june.shared.errors import ToolError
-from june.tooling import SubAgentResult, ToolRegistry
-from june.tooling.delegate import (
+from june.tooling import SubAgentResult, ToolExecutor
+from june.tooling.adapters.in_memory_registry import InMemoryToolRegistry
+from june.tooling.application.tools.delegate import (
     MAX_ANSWER_BYTES,
     MAX_GOAL_CHARS,
     DelegateTool,
@@ -162,13 +163,13 @@ async def test_the_goal_cap_is_configurable():
 
 
 async def test_the_registry_validates_the_goals_array():
-    registry = ToolRegistry([make_tool()])
+    registry = InMemoryToolRegistry([make_tool()])
 
     with pytest.raises(ToolError):
-        await registry.run("delegate", {"goals": [1]})
+        await ToolExecutor(registry).run("delegate", {"goals": [1]})
     with pytest.raises(ToolError):
-        await registry.run("delegate", {"goals": "not a list"})
-    assert "answer to a" in await registry.run("delegate", {"goals": ["a"]})
+        await ToolExecutor(registry).run("delegate", {"goals": "not a list"})
+    assert "answer to a" in await ToolExecutor(registry).run("delegate", {"goals": ["a"]})
 
 
 async def test_each_run_is_one_log_record_with_goal_stop_steps_usage_and_the_parent_trace_id(

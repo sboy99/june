@@ -1,6 +1,7 @@
 import httpx
 
-from june.tooling.adapters.web_fetch import WebFetchLimits, WebFetchTool
+from june.tooling.adapters.httpx_fetcher import HttpxFetcher, WebFetchLimits
+from june.tooling.application.tools.web_fetch import WebFetchTool
 
 PUBLIC = "93.184.216.34"
 OTHER_PUBLIC = "8.8.8.8"
@@ -21,6 +22,11 @@ class FakeDns:
         return answers.pop(0) if answers and isinstance(answers[0], list) else answers
 
 
+def web_fetch_tool(**fetcher_options):
+    """A `web_fetch` tool over an `HttpxFetcher` built from `fetcher_options`."""
+    return WebFetchTool(HttpxFetcher(**fetcher_options))
+
+
 def make_tool(handler, answers=None, limits=None):
     transport = httpx.MockTransport(handler)
 
@@ -28,7 +34,7 @@ def make_tool(handler, answers=None, limits=None):
         return httpx.AsyncClient(transport=transport, follow_redirects=False, trust_env=False)
 
     dns = FakeDns(DNS if answers is None else answers)
-    return WebFetchTool(client_factory=factory, resolver=dns, limits=limits or WebFetchLimits())
+    return web_fetch_tool(client_factory=factory, resolver=dns, limits=limits or WebFetchLimits())
 
 
 def text_response(body="hello", content_type="text/html; charset=utf-8", status=200, headers=None):

@@ -2,7 +2,6 @@ import httpx
 import pytest
 
 from june.shared.errors import ToolError
-from june.tooling.adapters.web_fetch import WebFetchTool
 from web_fetch_support import (
     OTHER_PUBLIC,
     PUBLIC,
@@ -10,6 +9,7 @@ from web_fetch_support import (
     make_tool,
     redirect,
     text_response,
+    web_fetch_tool,
 )
 
 pytestmark = pytest.mark.unit
@@ -68,7 +68,7 @@ async def test_resolver_failure_is_a_tool_error():
     async def failing(host, port):
         raise OSError("boom")
 
-    tool = WebFetchTool(
+    tool = web_fetch_tool(
         client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(text_response)),
         resolver=failing,
     )
@@ -165,7 +165,7 @@ async def test_the_validated_address_is_the_one_connected_to_with_a_single_looku
         hosts.append(request.url.host)
         return text_response()
 
-    tool = WebFetchTool(
+    tool = web_fetch_tool(
         client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
         resolver=resolver,
     )
