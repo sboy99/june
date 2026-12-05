@@ -84,3 +84,9 @@ Decisions:
 - Other nits (redaction exemption scope, name-keyed latency maps, `ok` not read, model label) stay as nits.
 
 Fix ticket: `issues/06-review-round-2-fixes.md`.
+
+## Review round 3
+
+Reviewer: zero blockers, zero should-fix. `make check` passed (1611 passed, 10 skipped). Loop ended.
+
+Remaining nits (not ticketed): `ModelCallRecord.ok` never read; tool/model names used as latency dict keys can be masked by redaction if they contain "token"/"secret"; `__all__` ordering; model label from `settings.llm_model` only; `metrics`/`prices` default `None` forwarding in `with_agent_loop`.
