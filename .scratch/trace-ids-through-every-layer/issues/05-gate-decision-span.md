@@ -1,6 +1,6 @@
 # 05: Span per Gate decision
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 
 Wrap `safety.application.decide` in a `gate.decision` span with gate, decision, risk and subject digest.

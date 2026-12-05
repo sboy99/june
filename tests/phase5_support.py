@@ -246,7 +246,9 @@ async def ask(app: App, text: str = "please do it"):
 
 
 def tool_decisions(lines: Callable[[], list[dict[str, Any]]]) -> list[dict[str, Any]]:
-    return [e for e in lines() if e.get("gate") == "tool" and "decision" in e]
+    return [
+        e for e in lines() if e.get("gate") == "tool" and "decision" in e and e["message"] != "span"
+    ]
 
 
 def snapshot(world: World) -> dict[str, bytes]:
