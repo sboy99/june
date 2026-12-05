@@ -24,3 +24,7 @@ Behavior change, package split, renaming `AgentLoop`, `AgentError`, `SubAgentRun
 - Full rename, no package split (user approved).
 - One ticket: a rename cannot be verified in slices.
 - Classification: needs-human-review (touches ADR and architecture contracts).
+
+## Review 1
+Found: no blockers, no should-fix. Nit: ADR 0006 still says "composition root" in its body.
+Decided: leave it, ADR history is kept intact and 0025 supersedes it. No code changes.
