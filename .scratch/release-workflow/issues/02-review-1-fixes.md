@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: closed
 
 # 02 Review 1 fixes
 1. `release.yml`: push commit and tag with one `git push --atomic origin "HEAD:$DEFAULT_BRANCH" "v$VERSION"`. Document in CONTRIBUTING that if `gh release create` fails after the push, run it by hand with the notes.

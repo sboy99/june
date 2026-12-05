@@ -54,7 +54,7 @@ Copy `docs/adr/0000-template.md`, keep it to one page, and open a PR. If a chang
 
 ## Releasing
 
-Run the `release` workflow from the default branch (Actions, Run workflow) with `version` as `X.Y.Z`. It runs `make check`, bumps `pyproject.toml` and `uv.lock`, regenerates `CHANGELOG.md` with git-cliff, commits `chore: release vX.Y.Z` straight to the default branch, tags `vX.Y.Z` and publishes a GitHub Release. It fails if the version is malformed or the tag exists, and if branch protection blocks the push.
+Run the `release` workflow from the default branch (Actions, Run workflow) with `version` as `X.Y.Z`. It runs `make check`, bumps `pyproject.toml` and `uv.lock`, regenerates `CHANGELOG.md` with git-cliff, commits `chore: release vX.Y.Z` straight to the default branch, tags `vX.Y.Z` and publishes a GitHub Release. It fails if the version is malformed or the tag exists, and if branch protection blocks the push. The commit and tag are pushed atomically; if `gh release create` fails afterwards, run it by hand: `gh release create vX.Y.Z --title vX.Y.Z --latest --notes-file RELEASE_NOTES.md` (or paste this release's section of `CHANGELOG.md`).
 
 ## PR checklist
 
