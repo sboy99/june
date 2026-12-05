@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
-from june.scheduling.schedule import Schedule
+from june.scheduling.domain.schedule import Schedule
 from june.shared import Clock, DomainError, IdGenerator
 from june.shared.helpers import require_text, require_utc
 
