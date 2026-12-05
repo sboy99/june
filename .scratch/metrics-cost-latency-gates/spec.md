@@ -72,3 +72,15 @@ Decisions:
 Fix ticket: `issues/05-review-round-1-fixes.md`.
 
 Nits (not ticketed): redaction exemption scope, redaction of tool names containing "token" in latency keys, `metrics=None/prices=None` forwarding in `with_agent_loop`, `except BaseException` in `MeteredChatModel` (intended), model label from one setting, single-event-loop safety only documented.
+
+## Review round 2
+
+Reviewer: 0 blockers, 3 should-fix, 8 nits. `make check` passed (1611 passed).
+
+Decisions:
+- ADR 0023 wording contradicted the code: records made outside a chat turn (closer, consolidate) are dropped by the no-op recorder, not sent to the bound `Metrics`. The code is right (spec: only agent-loop runs); fix the ADR.
+- Private-field pokes in the new e2e tests are brittle; use public wiring.
+- Cheap nits taken along with the fixes: type `ToolCallRecord.outcome` with `ToolOutcome`, revert the unrelated `model_config` reformat in `config.py`, one doc line that `delegate` latency includes nested Sub-agent time so tool latencies overlap.
+- Other nits (redaction exemption scope, name-keyed latency maps, `ok` not read, model label) stay as nits.
+
+Fix ticket: `issues/06-review-round-2-fixes.md`.
