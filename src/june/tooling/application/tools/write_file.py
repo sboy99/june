@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from typing import Any
 
-from june.tooling.application.tools.arguments import string_argument
+from june.tooling.application.helpers.arguments import string_argument
 from june.tooling.ports import RiskLevel, ToolDefinition, WorkspaceFiles
 
 TOOL_NAME = "write_file"
