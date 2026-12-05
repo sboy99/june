@@ -37,7 +37,7 @@ jobs:
           {
             echo "## Coverage (Python 3.12)"
             echo
-            uv run coverage report --format=markdown
+            uv run coverage report --format=markdown --fail-under=0
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload coverage
         if: always() && matrix.python-version == '3.12' && hashFiles('coverage.xml') != ''
@@ -72,11 +72,19 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add badges/coverage.json
           git commit -m "chore: update coverage badge [skip ci]"
-          git push
+          for attempt in 1 2 3; do
+            if git push; then
+              exit 0
+            fi
+            echo "Push failed (attempt $attempt), rebasing and retrying"
+            git pull --rebase
+          done
+          echo "Badge push failed after 3 attempts" >&2
+          exit 1
 
   alert:
-    needs: test
-    if: always()
+    needs: [test, badge]
+    if: always() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -85,19 +93,30 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TEST_RESULT: ${{ needs.test.result }}
+      BADGE_RESULT: ${{ needs.badge.result }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       LABEL: nightly-failure
     steps:
       - name: Open, update or close the failure issue
         run: |
           existing="$(gh issue list --label "$LABEL" --state open --limit 1 --json number --jq '.[0].number // empty')"
-          if [ "$TEST_RESULT" = "success" ]; then
+          # badge is skipped when test fails (or off the default branch); only
+          # a badge failure counts, never a skip.
+          if [ "$TEST_RESULT" = "failure" ] || [ "$BADGE_RESULT" = "failure" ]; then
+            outcome=failed
+          elif [ "$TEST_RESULT" = "success" ] && [ "$BADGE_RESULT" = "success" ]; then
+            outcome=passed
+          else
+            echo "Test '$TEST_RESULT', badge '$BADGE_RESULT': nothing to do"
+            exit 0
+          fi
+          if [ "$outcome" = "passed" ]; then
             if [ -n "$existing" ]; then
               gh issue close "$existing" --comment "Nightly passed again: $RUN_URL"
             fi
             exit 0
           fi
-          body="Nightly full test ended with result '$TEST_RESULT': $RUN_URL"
+          body="Nightly failed (test: '$TEST_RESULT', badge: '$BADGE_RESULT'): $RUN_URL"
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body "$body"
           else

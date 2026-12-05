@@ -1,6 +1,6 @@
 # 02 Review 1 fixes
 
-Status: ready-for-agent
+Status: done
 
 In `.github/workflows/nightly.yml`:
 1. Alert job: only run on the default branch (`github.ref == format('refs/heads/{0}', github.event.repository.default_branch)`).
