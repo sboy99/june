@@ -31,3 +31,6 @@ PyPI publish, Docker tagging, release PR flow.
 Found: no blockers. Should-fix: (1) non-atomic push of commit+tag wedges re-runs; (2) only existing tag is `0.1.0` (no `v`), `cliff.toml` `tag_pattern` ignores it so first changelog lumps all history under the new version; (3) CHANGELOG.md untracked (intended, first release adds it). Nits: bump check too loose (4); leading zeros allowed (5); redundant uv sync (6); checkout ref (7); docker job not gated (8).
 Decided: fix 1, 2, and nit 4 (cheap). Leave 3, 5-8: intended or harmless. Recovery for a failed `gh release create` is documented in CONTRIBUTING.
 Changed: see ticket 02.
+
+## Review 2
+Found: no blockers. Should-fix: `cliff.toml` body template's trailing `\` after each bullet swallows the newline, so groups with several commits render on one line (verified by reviewer with local git-cliff). Nits: redundant `uv sync`; `--unreleased` only on notes step. Decided: fix the template (ticket 03); leave nits. Changed: see ticket 03.
