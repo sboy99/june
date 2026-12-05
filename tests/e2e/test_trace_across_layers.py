@@ -64,7 +64,7 @@ def test_a_tool_turn_has_one_trace_id_and_correctly_parented_spans(run_ask):
     assert all(line["parent_span_id"] is None for line in by_name["model.call"])
     (tool_span,) = by_name["tool.call"]
     tool_gate = [g for g in by_name["gate.decision"] if g["gate"] == "tool"]
-    assert tool_gate and all(g["parent_span_id"] in (None, tool_span["span_id"]) for g in tool_gate)
+    assert tool_gate and all(g["parent_span_id"] == tool_span["span_id"] for g in tool_gate)
     assert all(line["status"] == "ok" for line in spans)
 
 
