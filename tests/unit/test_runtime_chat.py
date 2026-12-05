@@ -14,11 +14,12 @@ async def test_log_lines_of_a_chat_call_carry_the_request_ids(tmp_path, log_outp
     persona = tmp_path / "SOUL.md"
     persona.write_text("be kind", encoding="utf-8")
     app = build_app(Settings(persona_path=persona, data_dir=tmp_path / "data"))
-    object.__setattr__(app.agent_loop, "_model", MockChatModel([PermanentAdapterError("x")]))
+    broken_loop = AgentLoop(MockChatModel([PermanentAdapterError("x")]), None)
+    failing = app.chat_service.with_agent_loop(broken_loop)
     _, lines = log_output
     session = await app.chat_service.start_session("u1")
 
-    await app.chat_service.chat(session, "hello")
+    await failing.chat(session, "hello")
 
     warned = [line for line in lines() if "model call failed" in str(line)]
     assert warned and warned[0]["session_id"] == session.id and warned[0]["user_id"] == "u1"
@@ -43,12 +44,13 @@ async def test_chat_reuses_a_trace_id_bound_by_the_interface(tmp_path, log_outpu
     persona = tmp_path / "SOUL.md"
     persona.write_text("be kind", encoding="utf-8")
     app = build_app(Settings(persona_path=persona, data_dir=tmp_path / "data"))
-    object.__setattr__(app.agent_loop, "_model", MockChatModel([PermanentAdapterError("x")]))
+    broken_loop = AgentLoop(MockChatModel([PermanentAdapterError("x")]), None)
+    failing = app.chat_service.with_agent_loop(broken_loop)
     _, lines = log_output
     session = await app.chat_service.start_session("u1")
 
     with request_context(trace_id="edge-trace"):
-        await app.chat_service.chat(session, "hello")
+        await failing.chat(session, "hello")
 
     warned = [line for line in lines() if "model call failed" in str(line)]
     assert warned and warned[0]["trace_id"] == "edge-trace"

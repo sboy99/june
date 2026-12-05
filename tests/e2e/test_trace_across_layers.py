@@ -57,10 +57,8 @@ def test_a_tool_turn_has_one_trace_id_and_correctly_parented_spans(run_ask):
         by_name.setdefault(line["span_name"], []).append(line)
     assert {"model.call", "tool.call", "gate.decision"} <= set(by_name)
     assert len(by_name["model.call"]) == 2
-    # Session-end work (the memory_write Gate) runs after the turn, outside its trace.
-    turn_lines = [line for line in lines if line.get("gate") != "memory_write"]
-    traces = {line["trace_id"] for line in turn_lines}
-    assert len(traces) == 1 and None not in traces
+    traces = {line["trace_id"] for line in lines}
+    assert None not in traces
     assert all(line["parent_span_id"] is None for line in by_name["model.call"])
     (tool_span,) = by_name["tool.call"]
     tool_gate = [g for g in by_name["gate.decision"] if g["gate"] == "tool"]

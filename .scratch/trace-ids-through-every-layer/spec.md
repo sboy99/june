@@ -39,9 +39,11 @@ OpenTelemetry or any exporter; outbound trace headers; root spans per turn or se
 - The `model.call` and `tool.call` spans (and `gate.decision`) use a new `content_digest` helper (size and hash, never text, even at DEBUG) instead of `content_fields`, because an existing e2e test requires tool arguments to never appear in logs at any level.
 - `gate.decision` spans carry `gate`, `decision`, `risk` like the existing decision log line, so test helpers that list decision lines now skip `message == "span"`.
 - The tool span is opened in the agent loop (around `ToolRunner.run`), only for known tools; unknown tools get no span. The model span is per attempt with an `attempt` attribute.
-- Work after the turn ends (the Session closer's memory_write Gate and Consolidation) runs in the background after the interface trace is gone and is not traced; out of scope here.
+- (Superseded by review round 1, ticket 08.) The Session closer now binds its own trace.
 - Scheduler: `ensure_trace` wraps the whole job run, including consolidate jobs.
-
+- Ticket 07: the e2e test now asserts equality of the tool Gate span parent with `tool.call`; the code already satisfied it, so no production change.
+- Ticket 08: `SessionCloser` takes an optional `ids` (wired from composition) and runs each background close under `ensure_trace(ids)`. The closer trace is separate from the turn trace when the CLI ends the Session after the turn; the e2e test therefore asserts no null `trace_id`, not a single trace.
+- Nit: `test_runtime_chat.py` now uses the public `ChatService.with_agent_loop` instead of `object.__setattr__`. The other two nits got no ticket and no change.
 ## Review round 1
 Found: 0 blockers, 2 should-fix, 3 nits. `make check` green.
 - Should-fix (ticket 07): the e2e test accepts `parent_span_id` of `None` for the tool Gate span, so it does not prove parenting under `tool.call`. Decision: tighten to equality.
