@@ -1,6 +1,6 @@
 """Ports (interfaces) of the tooling module."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Literal, Protocol
@@ -37,6 +37,69 @@ class Tool(Protocol):
     risk: RiskLevel
 
     async def run(self, arguments: Mapping[str, Any]) -> str: ...
+
+
+class ToolRegistry(Protocol):
+    """Port: a read-only collection of tools, looked up by name.
+
+    Contract every implementation must meet:
+
+    - Tool names are unique and not blank; construction (or loading) fails with `ValueError`
+      otherwise.
+    - `get` returns the tool, or `None` for an unknown name.
+    - `definitions` and `risks` cover every tool; `risks` is keyed by tool name.
+    - `with_tools` returns a new registry holding these tools and `tools`; the original is
+      unchanged and a duplicate name raises `ValueError`.
+    """
+
+    @property
+    def definitions(self) -> Sequence[ToolDefinition]: ...
+
+    @property
+    def risks(self) -> Mapping[str, RiskLevel]: ...
+
+    def get(self, name: str) -> Tool | None: ...
+
+    def with_tools(self, tools: Iterable[Tool]) -> "ToolRegistry": ...
+
+
+class WorkspaceFiles(Protocol):
+    """Port: reads and writes UTF-8 text files confined to the Workspace.
+
+    Contract every implementation must meet:
+
+    - Paths are relative to the Workspace; a path that resolves outside it is refused.
+    - `write_text` never writes under a protected root and returns the number of bytes written.
+    - Size limits are set at construction.
+    - Expected failures raise `ToolError` naming the operation (`read_file`, `write_file`) and
+      the reason, never file contents.
+    """
+
+    def read_text(self, path: str) -> str: ...
+
+    def write_text(self, path: str, content: str) -> int: ...
+
+
+@dataclass(frozen=True)
+class FetchedPage:
+    """One fetched web page: the final URL (fragment removed) and its decoded text."""
+
+    url: str
+    text: str
+
+
+class Fetcher(Protocol):
+    """Port: fetches the text of one http(s) URL from the public internet.
+
+    Contract every implementation must meet:
+
+    - `fetch` follows redirects itself and returns the page at the final URL.
+    - Every hop is checked before any connection: a URL or address that is not public is
+      refused (SSRF safety). Time, size and redirect limits are set at construction.
+    - Any failure raises `ToolError` naming the reason, never response bodies.
+    """
+
+    async def fetch(self, url: str) -> FetchedPage: ...
 
 
 @dataclass(frozen=True)

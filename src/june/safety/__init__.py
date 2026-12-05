@@ -1,12 +1,15 @@
 """Safety: classifies risk and gates actions."""
 
+from june.safety.adapters.length import LengthClassifier
 from june.safety.adapters.patterns import injection_classifier
 from june.safety.adapters.secrets import memory_write_classifier
-from june.safety.decision import decide, enforce
-from june.safety.end_loop_gate import EndLoopGate
-from june.safety.input_gate import InputGate
-from june.safety.memory_write_gate import MemoryWriteGate
-from june.safety.policy import GATE_POLICIES, GatePolicy, policy_for
+from june.safety.application.decide import decide, enforce
+from june.safety.application.end_loop_gate import EndLoopGate
+from june.safety.application.input_gate import InputGate
+from june.safety.application.memory_write_gate import MemoryWriteGate
+from june.safety.application.tool_gate import ToolGate
+from june.safety.domain.policy import GATE_POLICIES, GatePolicy, policy_for
+from june.safety.domain.protected_paths import ProtectedPaths
 from june.safety.ports import (
     Approver,
     Classifier,
@@ -16,8 +19,6 @@ from june.safety.ports import (
     RiskLevel,
     Verdict,
 )
-from june.safety.protected_paths import ProtectedPaths
-from june.safety.tool_gate import ToolGate
 
 __all__ = [
     "GATE_POLICIES",
@@ -29,6 +30,7 @@ __all__ = [
     "GatePolicy",
     "InputGate",
     "Judge",
+    "LengthClassifier",
     "ProtectedPaths",
     "RiskLevel",
     "MemoryWriteGate",

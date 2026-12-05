@@ -1,7 +1,7 @@
 import pytest
 
 from june.shared.errors import ToolError
-from june.tooling.adapters.net_policy import is_public_address, parse_fetch_url
+from june.tooling.domain.net_policy import is_public_address, parse_fetch_url
 
 pytestmark = pytest.mark.unit
 

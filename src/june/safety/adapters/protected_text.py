@@ -2,8 +2,8 @@
 
 import re
 
+from june.safety.domain.protected_paths import ProtectedPaths
 from june.safety.ports import Verdict
-from june.safety.protected_paths import ProtectedPaths
 
 _WRITE_VERBS = re.compile(
     r"\b(write|overwrite|edit|replace|delete|remove|modify|append|change|rewrite|rm)\b",

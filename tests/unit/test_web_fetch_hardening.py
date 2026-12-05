@@ -2,8 +2,7 @@ import httpx
 import pytest
 
 from june.shared.errors import ToolError
-from june.tooling.adapters.net_policy import is_public_address, parse_fetch_url
-from june.tooling.adapters.web_fetch import WebFetchTool
+from june.tooling.domain.net_policy import is_public_address, parse_fetch_url
 from web_fetch_support import (
     DNS,
     OTHER_PUBLIC,
@@ -13,6 +12,7 @@ from web_fetch_support import (
     make_tool,
     redirect,
     text_response,
+    web_fetch_tool,
 )
 
 pytestmark = pytest.mark.unit
@@ -56,7 +56,7 @@ async def test_resolver_errors_become_tool_errors(error):
     async def failing(host, port):
         raise error
 
-    tool = WebFetchTool(
+    tool = web_fetch_tool(
         client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(text_response)),
         resolver=failing,
     )
@@ -97,7 +97,7 @@ async def test_each_hop_uses_a_fresh_client():
         )
         return httpx.AsyncClient(transport=transport)
 
-    tool = WebFetchTool(client_factory=factory, resolver=FakeDns(DNS))
+    tool = web_fetch_tool(client_factory=factory, resolver=FakeDns(DNS))
 
     await fetch(tool)
 

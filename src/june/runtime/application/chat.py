@@ -1,0 +1,139 @@
+"""Chat service: one user message in, one reply out, with memory around it.
+
+Per message: recall memories, read the user's profile Facts and the Skills,
+build the context, run the agent loop, save the answered Turn. Ending a
+Session hands it to the Session closer, which works in the background.
+"""
+
+from dataclasses import dataclass
+
+from june.conversation import Session, SessionStore, Turn
+from june.memory import Fact, Recall, SkillStore, VectorIndex
+from june.memory.ports import SearchFilter
+from june.observability import new_trace_id, request_context
+from june.runtime.application.context import ContextBuilder
+from june.runtime.application.loop import AgentLoop
+from june.runtime.application.session_closer import SessionCloser
+from june.runtime.domain import LoopStop
+from june.runtime.ports import TextGuard
+from june.shared import Clock, DomainError, IdGenerator, SafetyDenied
+
+RECALL_LIMIT = 5
+MIN_RECALL_SIMILARITY = 0.1
+_ACTIVE_FACTS = SearchFilter(kind="fact", active_only=True)
+_SAVED_STOPS = frozenset({LoopStop.ANSWERED, LoopStop.TRUNCATED})
+
+
+@dataclass(frozen=True, slots=True)
+class ChatReply:
+    """The result of one `chat` call; `session` is unchanged unless a Turn was saved."""
+
+    reply: str
+    session: Session
+    stop: LoopStop
+    error_code: str | None = None
+
+
+def _denied(session: Session, error: SafetyDenied) -> ChatReply:
+    return ChatReply("", session, LoopStop.SAFETY_DENIED, error.code)
+
+
+class ChatService:
+    """Starts Sessions, answers messages and ends Sessions."""
+
+    def __init__(
+        self,
+        *,
+        sessions: SessionStore,
+        context_builder: ContextBuilder,
+        agent_loop: AgentLoop,
+        recall: Recall,
+        index: VectorIndex,
+        skills: SkillStore,
+        clock: Clock,
+        ids: IdGenerator,
+        closer: SessionCloser,
+        input_guard: TextGuard | None = None,
+        reply_guard: TextGuard | None = None,
+    ) -> None:
+        self._sessions = sessions
+        self._context_builder = context_builder
+        self._agent_loop = agent_loop
+        self._recall = recall
+        self._index = index
+        self._skills = skills
+        self._clock = clock
+        self._ids = ids
+        self._closer = closer
+        self._input_guard = input_guard
+        self._reply_guard = reply_guard
+
+    def with_agent_loop(self, agent_loop: AgentLoop) -> "ChatService":
+        """A new service that runs turns on `agent_loop`; this one is unchanged."""
+        return ChatService(
+            sessions=self._sessions,
+            context_builder=self._context_builder,
+            agent_loop=agent_loop,
+            recall=self._recall,
+            index=self._index,
+            skills=self._skills,
+            clock=self._clock,
+            ids=self._ids,
+            closer=self._closer,
+            input_guard=self._input_guard,
+            reply_guard=self._reply_guard,
+        )
+
+    async def start_session(self, user_id: str) -> Session:
+        session = Session.start(user_id, self._ids.new_id(), self._clock.now())
+        await self._sessions.save(session)
+        return session
+
+    async def chat(self, session: Session, message: str) -> ChatReply:
+        if not message.strip():
+            raise DomainError("message must not be blank")
+        with request_context(
+            trace_id=new_trace_id(self._ids), session_id=session.id, user_id=session.user_id
+        ):
+            return await self._answer(session, message)
+
+    def end_session(self, session: Session) -> None:
+        self._closer.end_session(session)
+
+    async def drain(self) -> None:
+        await self._closer.drain()
+
+    async def _answer(self, session: Session, message: str) -> ChatReply:
+        try:
+            if self._input_guard is not None:
+                message = await self._input_guard.check(message)
+        except SafetyDenied as exc:
+            return _denied(session, exc)
+        memories = await self._recall.execute(
+            session.user_id, message, limit=RECALL_LIMIT, min_similarity=MIN_RECALL_SIMILARITY
+        )
+        entries = await self._index.list(session.user_id, _ACTIVE_FACTS)
+        profile = [
+            entry.item
+            for entry in entries
+            if isinstance(entry.item, Fact) and entry.item.profile_key
+        ]
+        prompt = self._context_builder.build(
+            message,
+            profile=profile,
+            memories=memories,
+            skills=await self._skills.list(),
+            history=session.turns,
+        )
+        result = await self._agent_loop.run(prompt)
+        if result.stop not in _SAVED_STOPS or not result.reply.strip():
+            return ChatReply("", session, result.stop, result.error_code)
+        try:
+            reply = result.reply
+            if self._reply_guard is not None:
+                reply = await self._reply_guard.check(reply)
+        except SafetyDenied as exc:
+            return _denied(session, exc)
+        updated = session.with_turn(Turn(message, reply, self._clock.now()))
+        await self._sessions.save(updated)
+        return ChatReply(reply, updated, result.stop)

@@ -13,6 +13,7 @@ from june.config import McpServerConfig, Settings
 from june.llm import ToolCall
 from june.shared import ConfigError
 from june.shared.errors import SafetyDenied, ToolError
+from june.tooling import ToolExecutor
 
 pytestmark = pytest.mark.unit
 
@@ -134,7 +135,7 @@ async def test_real_stdio_server_adds_tools_and_runs_a_call(tmp_path):
 
     started = await start_mcp_servers(configured)
     try:
-        output = await started.tool_registry.run("mcp__fake__echo", {})
+        output = await ToolExecutor(started.tool_registry).run("mcp__fake__echo", {})
     finally:
         await stop_mcp_servers(started)
 

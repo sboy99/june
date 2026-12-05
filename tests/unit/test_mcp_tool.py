@@ -5,15 +5,14 @@ import pytest
 from fake_mcp import FakeMcpTransport, descriptor, tool_error
 from june.llm import ToolCall
 from june.runtime import GatedToolRunner
+from june.runtime.adapters.registry_tool_runner import RegistryToolRunner
 from june.safety import ToolGate
 from june.shared.errors import SafetyDenied, ToolError
-from june.tool_runner import RegistryToolRunner
-from june.tooling import McpCallResult, ToolRegistry
-from june.tooling.adapters.mcp_tool import (
-    MAX_DESCRIPTION_CHARS,
-    MAX_TOOL_NAME_CHARS,
-    build_mcp_tools,
-)
+from june.tooling import McpCallResult, ToolExecutor
+from june.tooling.adapters.in_memory_registry import InMemoryToolRegistry
+from june.tooling.application.mcp_tools import build_mcp_tools
+from june.tooling.application.tools.mcp_tool import MAX_DESCRIPTION_CHARS
+from june.tooling.domain.mcp_naming import MAX_TOOL_NAME_CHARS
 
 pytestmark = pytest.mark.unit
 
@@ -171,18 +170,18 @@ async def test_transport_failure_propagates_as_a_tool_error():
 
 
 async def test_registry_runs_the_tool_and_validates_arguments():
-    registry = ToolRegistry(await build_mcp_tools(FakeMcpTransport()))
+    registry = InMemoryToolRegistry(await build_mcp_tools(FakeMcpTransport()))
 
     with pytest.raises(ToolError, match="missing required field 'q'"):
-        await registry.run("mcp__docs__search", {})
-    assert (await registry.run("mcp__docs__search", {"q": "x"})).endswith("found it")
+        await ToolExecutor(registry).run("mcp__docs__search", {})
+    assert (await ToolExecutor(registry).run("mcp__docs__search", {"q": "x"})).endswith("found it")
 
 
 async def test_two_servers_with_the_same_tool_do_not_collide():
     first = await build_mcp_tools(FakeMcpTransport("one"))
     second = await build_mcp_tools(FakeMcpTransport("two"))
 
-    registry = ToolRegistry([*first, *second])
+    registry = InMemoryToolRegistry([*first, *second])
 
     assert {d.name for d in registry.definitions} == {"mcp__one__search", "mcp__two__search"}
 
@@ -191,11 +190,11 @@ async def test_colliding_sanitized_names_fail_loudly():
     tools = await build_mcp_tools(FakeMcpTransport(tools=[descriptor("a b"), descriptor("a_b")]))
 
     with pytest.raises(ValueError, match="duplicate tool name"):
-        ToolRegistry(tools)
+        InMemoryToolRegistry(tools)
 
 
 async def test_gate_denies_mcp_tools_without_an_approver():
-    registry = ToolRegistry(await build_mcp_tools(FakeMcpTransport()))
+    registry = InMemoryToolRegistry(await build_mcp_tools(FakeMcpTransport()))
     runner = GatedToolRunner(RegistryToolRunner(registry), ToolGate(registry.risks))
 
     with pytest.raises(SafetyDenied):

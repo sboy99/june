@@ -20,18 +20,30 @@ ignore_imports =
     june.composition_scheduling -> june.scheduling
 
 [importlinter:contract:2]
-name = Inside memory
+name = Inside every module
 type = layers
+containers =
+    june.memory
+    june.tooling
+    june.runtime
+    june.safety
+    june.scheduling
+    june.conversation
 layers =
-    june.memory.adapters
-    june.memory.application
-    june.memory.domain
+    adapters
+    (application)
+    (domain)
 
 [importlinter:contract:3]
 name = Pure domain
 type = forbidden
 source_modules =
     june.memory.domain
+    june.tooling.domain
+    june.runtime.domain
+    june.safety.domain
+    june.scheduling.domain
+    june.conversation.domain
 forbidden_modules =
     pydantic
     sqlite3
@@ -41,20 +53,34 @@ forbidden_modules =
     openai
     asyncio
     june.memory.adapters
+    june.tooling.adapters
+    june.runtime.adapters
+    june.safety.adapters
+    june.scheduling.adapters
+    june.conversation.adapters
 
 [importlinter:contract:4]
 name = Adapters private
 type = forbidden
 source_modules =
     june.interfaces
-    june.runtime
+    june.runtime.domain
+    june.runtime.application
+    june.runtime.ports
     june.observability
     june.shared
     june.config
     june.memory.domain
     june.memory.application
     june.memory.ports
+    june.tooling.domain
+    june.tooling.application
+    june.safety.domain
+    june.safety.application
     june.safety.ports
+    june.scheduling.domain
+    june.scheduling.application
+    june.conversation.domain
     june.conversation.ports
     june.tooling.ports
     june.scheduling.ports
@@ -66,6 +92,7 @@ forbidden_modules =
     june.tooling.adapters
     june.scheduling.adapters
     june.llm.adapters
+    june.runtime.adapters
 allow_indirect_imports = True
 
 [importlinter:contract:5]
@@ -73,7 +100,9 @@ name = Vendor SDKs stay in adapters
 type = forbidden
 source_modules =
     june.interfaces
-    june.runtime
+    june.runtime.domain
+    june.runtime.application
+    june.runtime.ports
     june.observability
     june.shared
     june.config
@@ -83,7 +112,14 @@ source_modules =
     june.memory.domain
     june.memory.application
     june.memory.ports
+    june.tooling.domain
+    june.tooling.application
+    june.safety.domain
+    june.safety.application
     june.safety.ports
+    june.scheduling.domain
+    june.scheduling.application
+    june.conversation.domain
     june.conversation.ports
     june.tooling.ports
     june.scheduling.ports

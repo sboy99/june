@@ -1,7 +1,10 @@
-"""Tooling: tool contract, registry, sandboxing and sub-agents."""
+"""Tooling: tool contract, registry port, executor, sandboxing and sub-agents."""
 
+from june.tooling.application import ToolExecutor
 from june.tooling.ports import (
     FactSaver,
+    FetchedPage,
+    Fetcher,
     McpCallResult,
     McpToolDescriptor,
     McpTransport,
@@ -12,11 +15,14 @@ from june.tooling.ports import (
     SubAgentRunner,
     Tool,
     ToolDefinition,
+    ToolRegistry,
+    WorkspaceFiles,
 )
-from june.tooling.registry import ToolRegistry
 
 __all__ = [
     "FactSaver",
+    "FetchedPage",
+    "Fetcher",
     "McpCallResult",
     "McpToolDescriptor",
     "McpTransport",
@@ -27,5 +33,7 @@ __all__ = [
     "SubAgentRunner",
     "Tool",
     "ToolDefinition",
+    "ToolExecutor",
     "ToolRegistry",
+    "WorkspaceFiles",
 ]

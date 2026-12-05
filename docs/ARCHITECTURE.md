@@ -5,12 +5,18 @@ A modular agent whose boundaries are enforced by tooling, so vendors can change 
 
 ## Module map
 - `memory`: facts, episodes, skills (domain, application, adapters inside)
-- `runtime`: the loop, budgets and context builder, and the Sub-agent runner (`SubAgentLoopRunner`, `AllowlistToolRunner`)
-- `safety`: classifiers and judges behind ports
-- `conversation`: sessions and turns
-- `tooling`: the `Tool` port and `ToolRegistry`, the confined file tools `read_file` and `write_file` (Workspace-only; composition passes the protected roots as absolute paths), the SSRF-safe `web_fetch` (httpx lives in `tooling.adapters.web_fetch`; URL and address policy in `tooling.adapters.net_policy`; every hop is validated and the connection goes to the validated address; Risk `medium`; output framed as untrusted), the `run_command` tool over the `Sandbox` port (`LocalSandbox` limits the environment only; `DockerSandbox` isolates through the `docker` CLI; Risk `high`; see [ADR 0014](adr/0014-sandbox-backends.md)), the MCP client (`McpTransport` port; `tooling.adapters.mcp_stdio` speaks newline-delimited JSON-RPC to a server subprocess, `tooling.adapters.mcp_tool` wraps each advertised tool as `mcp__<server>__<tool>`, Risk `high`, output framed as untrusted; servers start in `composition.start_mcp_servers`, called by the CLI before the first turn, not in `build_app`; see [ADR 0015](adr/0015-mcp-client.md)), the `remember` tool (`tooling.remember`; stores a Fact for the configured user through the `FactSaver` port, which composition fills from `RememberFact` with source `agent`; Risk `low`, guarded by the Memory-write gate; not a Sub-agent default), the `delegate` tool (`tooling.delegate`; parallel Sub-agents, Risk `low`, output framed as untrusted; see [ADR 0016](adr/0016-sub-agents.md)) and the `SubAgentRunner` port
-- `scheduling`: cron and `@every` Schedules (UTC), Jobs, the `JobStore` port (SQLite and in-memory adapters) and the idempotent Tick that claims due Jobs with a compare-and-set; the `JobRunner`, which runs claimed Jobs (`prompt` Jobs through the Chat service under a scheduled Budget, `consolidate` Jobs through Consolidation) and records each as a `JobRun` in the `RunStore`, started by `june scheduler` (see [ADR 0017](adr/0017-scheduling-semantics.md), [ADR 0018](adr/0018-scheduled-runs-through-the-runtime.md))
-- `llm`: chat model port, mock adapter now
+- `runtime`: laid out as `domain` (Budget, `LoopStop`, `LoopResult`), `application` (loop, chat, context, compaction, session closer, Sub-agent runner, gated tools) and `adapters` (`RegistryToolRunner`, which wraps the Tool registry in a `ToolExecutor`)
+- `safety`: laid out like `memory`. Ports (`ports.py`): `Classifier`, `Judge`, `Approver`, plus `Decision`, `Verdict`, `GateName` and `RiskLevel`.
+  - `domain`: the gate policy table (`policy`, `GATE_POLICIES`), and `protected_paths`. Pure, no I/O.
+  - `application`: the four Gates (`input_gate`, `tool_gate`, `memory_write_gate`, `end_loop_gate`) and `decide`, the shared decision step that runs the classifier and judge, applies the policy and logs.
+  - `adapters`: pattern, secret, protected-text and reply-size (`LengthClassifier`) classifiers.
+- `conversation`: sessions and turns. `domain` holds the pure immutable `Session` and `Turn` (`session`), `ports.py` holds `SessionStore`, `adapters` holds the SQLite and in-memory stores. No `application` layer yet (no orchestration to put there)
+- `tooling`: laid out like `memory` (`domain`, `application`, `adapters`, `ports.py`). Ports: `Tool`, `ToolRegistry`, `Sandbox`, `McpTransport`, `Fetcher`, `WorkspaceFiles`, `FactSaver` and `SubAgentRunner`.
+  - `domain`: argument validation (`validation`), the SSRF URL and address policy (`net_policy`), what counts as fetched text (`web_content`) and the MCP tool naming and schema rules (`mcp_naming`, `mcp_schema`). Pure, no I/O.
+  - `application`: `ToolExecutor` (looks a tool up in any `ToolRegistry`, validates arguments, runs it, wraps unexpected failures as `ToolError`) and `application/tools`, every `Tool`: `read_file`, `write_file`, `web_fetch` (Risk `medium`, output framed as untrusted), `run_command` (Risk `high`; see [ADR 0014](adr/0014-sandbox-backends.md)), the MCP tools (`mcp__<server>__<tool>`, Risk `high`, output framed as untrusted; see [ADR 0015](adr/0015-mcp-client.md)), `remember` (stores a Fact through `FactSaver`, which composition fills from `RememberFact` with source `agent`; Risk `low`, guarded by the Memory-write gate; not a Sub-agent default) and `delegate` (parallel Sub-agents, Risk `low`, output framed as untrusted; see [ADR 0016](adr/0016-sub-agents.md)). `application/helpers` holds functions shared by tools that are not tools themselves (`arguments`, `sub_agent_output`), and `application/mcp_tools` builds the MCP tools of one server. A tool validates its arguments, calls a port and frames the result; it never touches a vendor or the filesystem itself.
+  - `adapters`: `InMemoryToolRegistry`, `LocalWorkspaceFiles` (confined, atomic file I/O; `workspace_resolver` and `atomic_write` hold its two parts), `HttpxFetcher` (httpx; checks every hop and connects to the validated address), `LocalSandbox` and `DockerSandbox`, and `mcp_stdio` (JSON-RPC to a server subprocess; servers start in `composition.start_mcp_servers`, not in `build_app`). A file-based registry would be another `ToolRegistry` adapter
+- `scheduling`: laid out like `memory`. Domain (`domain/`): `Job`, `Schedule`, `JobRun` and `SchedulerConfig`. Application (`application/`): the Tick and the `JobRunner`. Ports (`ports.py`) and `adapters/` stay. Cron and `@every` Schedules (UTC), Jobs, the `JobStore` port (SQLite and in-memory adapters) and the idempotent Tick that claims due Jobs with a compare-and-set; the `JobRunner`, which runs claimed Jobs (`prompt` Jobs through the Chat service under a scheduled Budget, `consolidate` Jobs through Consolidation) and records each as a `JobRun` in the `RunStore`, started by `june scheduler` (see [ADR 0017](adr/0017-scheduling-semantics.md), [ADR 0018](adr/0018-scheduled-runs-through-the-runtime.md))
+- `llm`: `ports.py` (`ChatModel` and its message types) and `adapters` (mock, OpenAI-compatible) only; there is no domain or application code, so the `Inside every module` contract does not cover it
 - `interfaces`: the CLI: `chat` (many turns on one Session), `ask` (one request, the reply alone on stdout), `jobs` and `scheduler`. Stdout carries only the conversation, errors are one stderr line, exit codes come from one table, and Ctrl-C (130) and SIGTERM (143) cancel the work and run the same cleanup (see [ADR 0019](adr/0019-cli-contract-exit-codes-and-streams.md))
 - `observability`, `shared`: logging, errors, ids, clock
 - `config.py`: the only reader of environment variables
@@ -20,8 +26,8 @@ A modular agent whose boundaries are enforced by tooling, so vendors can change 
 Higher layers import lower ones, never the reverse. Layers, top to bottom: interfaces and scheduling; runtime; conversation, memory, safety, tooling and llm (independent of each other); observability; shared (observability may import shared, never the reverse; see [ADR 0007](adr/0007-observability-above-shared-layer.md)). The contracts in `.importlinter`, run by `make arch`:
 
 1. **Module layers**: the ordering above; same-level modules never import each other.
-2. **Inside memory**: adapters over application over domain.
-3. **Pure domain**: `memory.domain` imports no pydantic, sqlite3, httpx, anthropic, openai, asyncio or adapters.
+2. **Inside every module**: one rule applied to `memory`, `tooling`, `runtime`, `safety`, `scheduling` and `conversation`: adapters over application over domain. A module may lack a layer (`conversation` has no application), so those layers are optional in the contract. A single-layer module such as `llm` is left out.
+3. **Pure domain**: `memory.domain`, `tooling.domain`, `safety.domain`, `runtime.domain`, `scheduling.domain` and `conversation.domain` import no pydantic, sqlite3, httpx, anthropic, openai, asyncio or adapters.
 4. **Adapters private**: only the composition root and tests import adapters.
 5. **Vendor SDKs stay in adapters**: anthropic, openai, httpx, sqlite3 and docker only appear inside adapters.
 
@@ -29,7 +35,7 @@ Same-level modules cannot call each other, so a cross-module need becomes a port
 
 ## Gate policy
 
-What each safety Gate checks, which Decisions it may return, and what happens when its checker fails (see [ADR 0011](adr/0011-gates-fail-closed.md)). The table is mirrored in code by `june.safety.GATE_POLICIES`.
+What each safety Gate checks, which Decisions it may return, and what happens when its checker fails (see [ADR 0011](adr/0011-gates-fail-closed.md)). The table is mirrored in code by `june.safety.GATE_POLICIES` (defined in `june.safety.domain.policy`).
 
 | Gate | Checks | Decisions | On checker error |
 |------|--------|-----------|------------------|
@@ -42,6 +48,22 @@ Gates are wired in `composition.py`: the Input and End-loop gates guard `ChatSer
 
 Every decision logs `gate`, `decision`, `risk`, `reason` and `subject_digest` (a Content digest, never the raw text). `ask` is treated as `deny` until a confirmation flow exists.
 
+## Coding standards
+
+How code is shaped inside a module. The layer contracts above say where code may import from; these say what goes in a file. Reviewers check them, and `make check` enforces the ones it can.
+
+- **Layout.** Each module has `ports.py`, `domain/`, `application/` and `adapters/` (a folder with nothing to hold is not created; see [ADR 0021](adr/0021-domain-application-adapters-in-every-module.md)). All protocols and interfaces live in the module's `ports.py`. Implementers of a port live in `adapters/`. Logic that combines several ports lives in `application/`. Pure types and rules live in `domain/`: no I/O, no logging, no vendor SDK.
+- **Adapters do the external calls.** Anything that touches the filesystem, the network, a subprocess, a database or a vendor SDK is an adapter behind a port. Application code, including every tool's `run`, calls the port and never the outside world.
+- **One concept per file.** A file holds one tool, one adapter, one use case or one family of rules, named after it (`read_file.py`, `httpx_fetcher.py`, `net_policy.py`). When a file grows a second concept, split it.
+- **One tool per file.** `tooling/application/tools/` holds only tools, each in its own file. A tool's `run` validates its arguments, calls ports and frames the result.
+- **Tool definitions are data at the top of the file.** Each tool declares `TOOL_NAME`, `TOOL_DESCRIPTION` and `TOOL_PARAMETERS` (or a template where a value comes from configuration, as in `delegate`) as module constants, then builds its `ToolDefinition` from them. Changing a name, description or schema is a one-line edit; the definition is never written inline in the class.
+- **Helpers live apart from the thing they help.** A function used by several files, or that is not the file's one concept, moves out. Shared application functions go in `application/helpers/`; pure rules go in `domain/`; the parts of an adapter go in their own adapter files (`workspace_resolver`, `atomic_write`). A small private function that serves only its own file stays there with a leading underscore.
+- **Named constants.** Limits, timeouts, notes and message templates are module constants at the top of the file, not literals in the body.
+- **Immutability.** Value types are frozen dataclasses; functions return new objects rather than changing their arguments.
+- **Errors.** Expected failures raise an `AgentError` subclass (`ToolError`, `SafetyDenied`, ...) with a safe message that never holds secrets, file contents or response bodies. Unexpected exceptions are never swallowed.
+- **Size.** Functions stay under about 50 lines and files under 800; deeper than four levels of nesting is a reason to use early returns.
+- **Tests.** Application code is tested against fake ports; adapters have their own tests, and a port with several implementers has a contract suite under `tests/contract/`. A change that moves code keeps every existing assertion.
+
 ## One request, end to end
 1. `june` (CLI) builds `Settings` from `JUNE_*` environment variables.
 2. `build_app(settings)` reads the persona file and returns an `App`; a missing or empty file stops startup with a one-line error.
@@ -52,8 +74,8 @@ Every decision logs `gate`, `decision`, `risk`, `reason` and `subject_digest` (a
 
 ## Where to add things
 - **Adapter**: add a file under the module's `adapters/`, implement the port, and register it in `composition.py`. For example a Qdrant memory adapter goes in `memory/adapters/qdrant.py`, implements `VectorIndex` and is registered in `composition.py`.
-- **Tool**: implement the `tooling.Tool` port and add it to the `ToolRegistry` built in `composition.py`.
-- **Module**: create a package with a docstring, `__all__`, `ports.py`, and place it in the layers contract.
+- **Tool**: implement the `tooling.Tool` port in `tooling/application/tools/`, calling a port for anything external, and add it to the registry built in `composition.py`.
+- **Module**: create a package with a docstring, `__all__`, `ports.py` and `domain/`, `application/` and `adapters/` as needed (see [ADR 0021](adr/0021-domain-application-adapters-in-every-module.md)). Add it to the layers contract, to the `containers` of `Inside every module`, and its `domain` to `Pure domain` and its `application`, `domain` and `ports` to `Adapters private` and `Vendor SDKs stay in adapters`.
 
 ## Deliberately not here
 Microservices, a DI container, an event bus.

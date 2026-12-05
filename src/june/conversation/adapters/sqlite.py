@@ -7,7 +7,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from june.conversation.session import Session, Turn
+from june.conversation.domain import Session, Turn
 from june.shared import AdapterError, DomainError, PermanentAdapterError, TransientAdapterError
 from june.shared.helpers import require_adapter_text
 

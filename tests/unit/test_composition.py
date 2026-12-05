@@ -23,6 +23,7 @@ from june.memory.adapters.openai_summarizer import OpenAICompatibleSummarizer
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.memory.domain import Episode, Fact
 from june.shared import ConfigError
+from june.tooling import ToolExecutor
 from june.tooling.adapters.docker_sandbox import DockerSandbox
 from june.tooling.adapters.local_sandbox import LocalSandbox
 
@@ -188,7 +189,7 @@ async def test_local_backend_runs_commands_in_the_workspace(persona, tmp_path):
     )
     app = build_app(settings)
 
-    output = await app.tool_registry.run("run_command", {"command": "pwd"})
+    output = await ToolExecutor(app.tool_registry).run("run_command", {"command": "pwd"})
 
     assert output == f"exit code: 0\n{workspace.resolve()}\n"
 

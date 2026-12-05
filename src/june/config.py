@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, m
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic_settings.exceptions import SettingsError
 
-from june.runtime.loop import Budget
+from june.runtime import Budget
 from june.scheduling import SchedulerConfig
 from june.shared import ConfigError
 

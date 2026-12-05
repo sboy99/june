@@ -1,12 +1,17 @@
 """Classifier for reply size."""
 
 from june.safety.ports import Verdict
+from june.shared.errors import DomainError
+
+DEFAULT_MAX_REPLY_CHARS = 8000
 
 
 class LengthClassifier:
     """Denies empty or oversize text; text over half the limit is medium risk."""
 
-    def __init__(self, max_chars: int) -> None:
+    def __init__(self, max_chars: int = DEFAULT_MAX_REPLY_CHARS) -> None:
+        if max_chars < 1:
+            raise DomainError("max_chars must be at least 1")
         self._max_chars = max_chars
 
     def classify(self, text: str) -> Verdict:

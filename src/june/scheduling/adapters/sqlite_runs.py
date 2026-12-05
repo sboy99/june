@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from june.scheduling.adapters.sqlite_common import SqliteExecutor, stamp
-from june.scheduling.run import OUTCOME_INTERRUPTED, OUTCOME_RUNNING, RUN_RETENTION, JobRun
+from june.scheduling.domain.run import OUTCOME_INTERRUPTED, OUTCOME_RUNNING, RUN_RETENTION, JobRun
 from june.shared import DomainError, PermanentAdapterError
 from june.shared.helpers import require_adapter_text
 
