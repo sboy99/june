@@ -1,6 +1,6 @@
 # 01 Dockerfile, compose, deploy docs and CI jobs
 
-Status: ready-for-agent
+Status: done
 Blocked by: none
 Spec: ../spec.md
 

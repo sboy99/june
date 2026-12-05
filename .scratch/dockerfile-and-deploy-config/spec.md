@@ -52,3 +52,7 @@ Registry publishing, Kubernetes/Helm, running evals on PRs, any `src/june` chang
 
 - One ticket: image, compose, docs and CI jobs ship together and the CI jobs verify the image.
 - Chose a bare `ENTRYPOINT ["june"]` so compose and `docker run` pick the subcommand.
+- `evals.yml` uses a small `gate` job that exposes whether `JUNE_LLM_API_KEY` is set as an output; the `evals` job gates on it with a job-level `if` (secrets are not readable in a job-level `if` directly).
+- Builder installs with `uv sync --frozen --no-dev --no-editable` so the final stage needs only `.venv`; `README.md` is copied into the build stage because `pyproject.toml` declares it as the readme.
+- CI `docker` job also asserts non-root (`id -u != 0`). Compose declares `image: june:local` alongside `build: .` so both services share one build.
+- Compose uses a YAML anchor for shared settings; `.dockerignore` also excludes `.github`, `.serena`, `.claude`, `workspace`.

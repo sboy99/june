@@ -14,4 +14,5 @@ Configuration comes from `JUNE_*` environment variables (see `.env.example`).
 - [Architecture](docs/ARCHITECTURE.md)
 - [Glossary](docs/GLOSSARY.md)
 - [Decision records](docs/adr/)
+- [Deploy (Docker and compose)](docs/DEPLOY.md)
 - [Contributing](CONTRIBUTING.md)
