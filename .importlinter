@@ -43,6 +43,14 @@ layers =
     june.safety.application
     june.safety.domain
 
+[importlinter:contract:2d]
+name = Inside scheduling
+type = layers
+layers =
+    june.scheduling.adapters
+    june.scheduling.application
+    june.scheduling.domain
+
 [importlinter:contract:3]
 name = Pure domain
 type = forbidden
@@ -50,6 +58,7 @@ source_modules =
     june.memory.domain
     june.tooling.domain
     june.safety.domain
+    june.scheduling.domain
 forbidden_modules =
     pydantic
     sqlite3
@@ -61,6 +70,7 @@ forbidden_modules =
     june.memory.adapters
     june.tooling.adapters
     june.safety.adapters
+    june.scheduling.adapters
 
 [importlinter:contract:4]
 name = Adapters private
@@ -79,6 +89,8 @@ source_modules =
     june.safety.domain
     june.safety.application
     june.safety.ports
+    june.scheduling.domain
+    june.scheduling.application
     june.conversation.ports
     june.tooling.ports
     june.scheduling.ports
@@ -112,6 +124,8 @@ source_modules =
     june.safety.domain
     june.safety.application
     june.safety.ports
+    june.scheduling.domain
+    june.scheduling.application
     june.conversation.ports
     june.tooling.ports
     june.scheduling.ports

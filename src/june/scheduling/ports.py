@@ -3,8 +3,8 @@
 from datetime import datetime
 from typing import Protocol
 
-from june.scheduling.job import Job
-from june.scheduling.run import JobRun
+from june.scheduling.domain.job import Job
+from june.scheduling.domain.run import JobRun
 
 
 class JobStore(Protocol):

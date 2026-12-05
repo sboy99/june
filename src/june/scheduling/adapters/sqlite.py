@@ -6,8 +6,8 @@ from pathlib import Path
 
 from june.observability import get_logger
 from june.scheduling.adapters.sqlite_common import SqliteExecutor, stamp
-from june.scheduling.job import MAX_JOBS_PER_USER, Job, JobKind
-from june.scheduling.schedule import Schedule
+from june.scheduling.domain.job import MAX_JOBS_PER_USER, Job, JobKind
+from june.scheduling.domain.schedule import Schedule
 from june.shared import (
     DomainError,
     PermanentAdapterError,
