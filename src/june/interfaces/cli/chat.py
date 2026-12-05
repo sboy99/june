@@ -10,9 +10,9 @@ from typing import Final, TextIO
 
 from june.composition import App
 from june.conversation import Session
-from june.interfaces.cli_errors import command_parser, parse_args, render_error, render_stop
-from june.interfaces.cli_session import resolve_user_id, run_in_session, with_mcp_servers
-from june.interfaces.cli_signals import Terminated
+from june.interfaces.cli.errors import command_parser, parse_args, render_error, render_stop
+from june.interfaces.cli.session import resolve_user_id, run_in_session, with_mcp_servers
+from june.interfaces.cli.signals import Terminated
 from june.runtime import ChatService, LoopStop
 from june.shared import AgentError
 

@@ -1,4 +1,5 @@
 import asyncio
+import importlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -6,13 +7,14 @@ import pytest
 from fake_mcp import FakeMcpTransport
 from june.composition import App, build_app, start_mcp_servers, stop_mcp_servers
 from june.config import McpServerConfig, Settings
-from june.interfaces import cli
 from june.llm import ChatResponse, Message, ToolCall, Usage
 from june.runtime import LoopStop
 from june.scheduling import Job
 from june.shared import SystemClock, UuidGenerator
 
 pytestmark = pytest.mark.unit
+
+cli = importlib.import_module("june.interfaces.cli.main")
 
 
 def make_app(tmp_path, *servers, **overrides) -> App:

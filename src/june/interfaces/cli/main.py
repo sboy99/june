@@ -11,9 +11,9 @@ from typing import TextIO
 
 from june.composition import App, build_app, start_mcp_servers, stop_mcp_servers
 from june.config import load_settings
-from june.interfaces.cli_ask import AskRequest, parse_ask, run_ask
-from june.interfaces.cli_chat import ChatRequest, parse_chat, run_chat
-from june.interfaces.cli_errors import (
+from june.interfaces.cli.ask import AskRequest, parse_ask, run_ask
+from june.interfaces.cli.chat import ChatRequest, parse_chat, run_chat
+from june.interfaces.cli.errors import (
     EXIT_CODES_HELP,
     EXIT_INTERNAL_ERROR,
     EXIT_USAGE,
@@ -23,8 +23,8 @@ from june.interfaces.cli_errors import (
     render_error,
     render_internal_error,
 )
-from june.interfaces.cli_jobs import parse_jobs_args, run_jobs
-from june.interfaces.cli_signals import run_until_signalled
+from june.interfaces.cli.jobs import parse_jobs_args, run_jobs
+from june.interfaces.cli.signals import run_until_signalled
 from june.observability import configure_logging, get_logger
 from june.shared import AgentError, SystemClock, UuidGenerator
 
