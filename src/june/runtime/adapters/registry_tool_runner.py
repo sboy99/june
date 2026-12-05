@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable, Sequence
 
 from june.llm import ToolCall, ToolResult, ToolSpec
-from june.observability import ToolCallRecord, record_tool_call
+from june.observability import ToolCallRecord, ToolOutcome, record_tool_call
 from june.tooling import ToolExecutor, ToolRegistry
 
 
@@ -34,5 +34,5 @@ class RegistryToolRunner:
         self._record(call.name, "ok", started)
         return ToolResult(call_id=call.id, content=content)
 
-    def _record(self, tool: str, outcome: str, started: float) -> None:
+    def _record(self, tool: str, outcome: ToolOutcome, started: float) -> None:
         record_tool_call(ToolCallRecord(tool, outcome, self._monotonic() - started))

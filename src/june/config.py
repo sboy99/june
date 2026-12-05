@@ -69,10 +69,7 @@ class Settings(BaseSettings):
     """Application settings, read from the environment and an optional .env file."""
 
     model_config = SettingsConfigDict(
-        env_prefix="JUNE_",
-        env_file=".env",
-        extra="ignore",
-        frozen=True,
+        env_prefix="JUNE_", env_file=".env", extra="ignore", frozen=True
     )
 
     persona_path: Path = Path("persona/SOUL.md")

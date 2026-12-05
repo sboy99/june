@@ -5,7 +5,6 @@ import pytest
 
 from june.composition import build_app
 from june.config import Settings
-from june.llm.adapters.metered import MeteredChatModel
 from june.llm.adapters.mock import MockChatModel
 from june.memory import FactCandidate
 from june.runtime import LoopStop
@@ -14,11 +13,20 @@ from june.shared import DomainError, PermanentAdapterError
 pytestmark = pytest.mark.e2e
 
 
-@pytest.fixture
-def app(tmp_path):
+def _build(tmp_path, **settings):
     persona = tmp_path / "SOUL.md"
     persona.write_text("be kind", encoding="utf-8")
-    return build_app(Settings(persona_path=persona, data_dir=tmp_path / "data"))
+    return build_app(Settings(persona_path=persona, data_dir=tmp_path / "data", **settings))
+
+
+@pytest.fixture
+def app(tmp_path):
+    return _build(tmp_path)
+
+
+@pytest.fixture
+def app_consolidating_every_episode(tmp_path):
+    return _build(tmp_path, consolidate_every_n_episodes=1)
 
 
 def last_system_text(app) -> str:
@@ -112,7 +120,11 @@ async def test_end_session_returns_before_the_episode_is_stored(app):
     assert len(await app.vector_index.list("u1")) == 1
 
 
-async def test_consolidated_facts_with_a_profile_key_reach_the_prompt(app):
+async def test_consolidated_facts_with_a_profile_key_reach_the_prompt(
+    app_consolidating_every_episode,
+):
+    app = app_consolidating_every_episode
+
     class Scripted:
         async def summarize(self, turns):
             return "talked about names"
@@ -123,7 +135,6 @@ async def test_consolidated_facts_with_a_profile_key_reach_the_prompt(app):
     closer = app.session_closer
     consolidate = closer._consolidate
     object.__setattr__(consolidate, "_summarizer", Scripted())
-    closer._every_n = 1
     session = await app.chat_service.start_session("u1")
     talked = await app.chat_service.chat(session, "call me Ada")
     app.chat_service.end_session(talked.session)
@@ -192,7 +203,9 @@ async def test_cost_is_computed_from_configured_prices(tmp_path, log_output, mon
     assert expected > 0
 
 
-async def test_a_cancelled_turn_still_logs_exactly_one_run_metrics_line(app, log_output):
+async def test_a_cancelled_turn_still_logs_exactly_one_run_metrics_line(
+    tmp_path, log_output, monkeypatch
+):
     _, lines = log_output
     started = asyncio.Event()
 
@@ -201,7 +214,8 @@ async def test_a_cancelled_turn_still_logs_exactly_one_run_metrics_line(app, log
             started.set()
             await asyncio.Event().wait()
 
-    object.__setattr__(app.agent_loop, "_model", MeteredChatModel(Hanging(), "m", "loop"))
+    monkeypatch.setattr("june.composition.build_chat_model", lambda _s: Hanging())
+    app = _build(tmp_path)
     session = await app.chat_service.start_session("u1")
     task = asyncio.create_task(app.chat_service.chat(session, "hello"))
     await started.wait()
@@ -214,10 +228,13 @@ async def test_a_cancelled_turn_still_logs_exactly_one_run_metrics_line(app, log
     assert line["model_calls"] == 1
 
 
-async def test_a_loop_error_still_logs_exactly_one_run_metrics_line(app, log_output):
+async def test_a_loop_error_still_logs_exactly_one_run_metrics_line(
+    tmp_path, log_output, monkeypatch
+):
     _, lines = log_output
     failing = MockChatModel([PermanentAdapterError("bad key")])
-    object.__setattr__(app.agent_loop, "_model", MeteredChatModel(failing, "m", "loop"))
+    monkeypatch.setattr("june.composition.build_chat_model", lambda _s: failing)
+    app = _build(tmp_path)
     session = await app.chat_service.start_session("u1")
 
     reply = await app.chat_service.chat(session, "hello")
@@ -227,9 +244,11 @@ async def test_a_loop_error_still_logs_exactly_one_run_metrics_line(app, log_out
     assert (line["model_calls"], line["input_tokens"]) == (1, 0)
 
 
-async def test_closing_a_session_and_consolidating_emit_no_run_metrics(app, log_output):
+async def test_closing_a_session_and_consolidating_emit_no_run_metrics(
+    app_consolidating_every_episode, log_output
+):
+    app = app_consolidating_every_episode
     _, lines = log_output
-    app.session_closer._every_n = 1
     session = await app.chat_service.start_session("u1")
     talked = await app.chat_service.chat(session, "remember the milk")
     before = len(_run_metrics_lines(lines))

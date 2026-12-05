@@ -19,6 +19,7 @@ from june.observability.metrics import (
     NoopMetrics,
     TokenTotals,
     ToolCallRecord,
+    ToolOutcome,
     current_metrics,
     metrics_context,
 )
@@ -44,6 +45,7 @@ __all__ = [
     "RunSummary",
     "TokenTotals",
     "ToolCallRecord",
+    "ToolOutcome",
     "configure_logging",
     "compute_cost",
     "content_fields",

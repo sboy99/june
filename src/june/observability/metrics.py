@@ -31,7 +31,7 @@ class ToolCallRecord:
     """One tool call: its name, outcome (`ok` or `error`) and duration."""
 
     tool: str
-    outcome: str
+    outcome: ToolOutcome
     seconds: float
 
 
