@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from june.config import Settings
 from june.llm import ChatModel
+from june.llm.adapters.metered import MeteredChatModel
 from june.observability import get_logger
 from june.runtime import (
     AgentLoop,
@@ -46,11 +47,21 @@ def gate_registry(registry: ToolRegistry, protected: ProtectedPaths) -> tuple[To
     return gate, GatedToolRunner(RegistryToolRunner(registry), gate)
 
 
+def metered(chat_model: ChatModel, settings: Settings, purpose: str) -> ChatModel:
+    """`chat_model` recording latency and usage under the configured model name and `purpose`."""
+    return MeteredChatModel(chat_model, settings.llm_model, purpose)
+
+
 def build_agent_loop(
-    chat_model: ChatModel, tools: ToolRunner, budget: Budget | None = None
+    chat_model: ChatModel,
+    tools: ToolRunner,
+    settings: Settings,
+    budget: Budget | None = None,
 ) -> AgentLoop:
     """An agent loop able to call every registered tool through the gated runner."""
-    return AgentLoop(chat_model, tools, budget=budget, compactor=Compactor())
+    return AgentLoop(
+        metered(chat_model, settings, "loop"), tools, budget=budget, compactor=Compactor()
+    )
 
 
 def with_delegate(
@@ -68,7 +79,9 @@ def with_delegate(
     _, base_runner = gate_registry(base_registry, protected)
     helper_tools = AllowlistToolRunner(base_runner, settings.sub_agent_tools)
     delegate = DelegateTool(
-        SubAgentLoopRunner(chat_model, helper_tools, settings.sub_agent_budget),
+        SubAgentLoopRunner(
+            metered(chat_model, settings, "sub_agent"), helper_tools, settings.sub_agent_budget
+        ),
         max_goals=settings.sub_agent_max_goals,
         timeout_seconds=settings.sub_agent_timeout_seconds,
     )
@@ -94,7 +107,7 @@ def wire_tooling(
         base_registry, settings=settings, chat_model=chat_model, protected=protected
     )
     warn_unregistered_sub_agent_tools(settings, registry, skip_mcp=mcp_pending)
-    return ToolWiring(registry, gate, runner, build_agent_loop(chat_model, runner))
+    return ToolWiring(registry, gate, runner, build_agent_loop(chat_model, runner, settings))
 
 
 def warn_unregistered_sub_agent_tools(

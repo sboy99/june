@@ -1,6 +1,6 @@
 # 02 Model metering and cost settings
 
-Status: ready-for-agent
+Status: done
 Blocked by: 01
 Spec: ../spec.md
 

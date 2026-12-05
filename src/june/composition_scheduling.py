@@ -13,7 +13,7 @@ def scheduled_chat(
 ) -> ChatService:
     """The Chat service running its turns on a loop under the scheduled Budget."""
     return chat_service.with_agent_loop(
-        build_agent_loop(chat_model, tools, settings.scheduled_budget)
+        build_agent_loop(chat_model, tools, settings, settings.scheduled_budget)
     )
 
 
