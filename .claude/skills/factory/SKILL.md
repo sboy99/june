@@ -1,111 +1,105 @@
 ---
 name: factory
-description: Run a fix or feature issue end to end: grill for spec, auto-write tickets, build, loop review and fix with fresh subagents until clean, then open a PR and tag the user. Invoke with /factory.
+description: Take an issue (Linear ID, GitHub #, or text) from grill to merged or human-flagged PR. Spec, minimal tickets, build, review loop, PR watch. Invoke with /factory.
 ---
 
 # Factory
 
-Turn one fix or feature request into a reviewed pull request. Exactly one phase talks to the user (Phase 1). After the user approves the spec, run Phases 2 to 6 without asking questions.
+Issue in, PR out. Only Phase 1 talks to the user. After approval, never ask. Decide, log in the spec under "Decisions", move on.
 
-The input is whatever the user typed after `/factory`: an issue reference or free text.
+## 0. Resolve
 
-## Phase 0a: Resolve the issue
+Load the issue yourself. Never ask for a paste.
 
-Detect the reference and load it yourself. Never ask the user to paste the issue.
+- Linear ID or URL: `get_issue`, `list_comments`, attachments, `extract_images`.
+- GitHub `#n` or URL: `gh issue view n --comments`.
+- Else: input is the description.
 
-- A Linear ID such as `ENG-123`, or a linear.app URL: call the Linear tools `get_issue` and `list_comments` for it. Also read its attachments, linked issues, parent and project, and view any embedded screenshots with `extract_images`. If the ID is ambiguous or not found, call `list_issues` with the ID as the query before giving up.
-- A GitHub or GitLab number, `#123` or URL: read it with `gh issue view <n> --comments` (or the GitLab equivalent).
-- Anything else: treat it as free text and use it as the starting description.
+Keep the issue ID in branch, spec, tickets, PR title.
 
-Build a context pack from what you loaded: title, description, comments, reproduction steps, error messages or logs, linked work, and the issue's labels (these tell you whether it is a bug, a feature or a chore). Carry the original issue ID through the whole run. Put it in the integration branch name, the spec, every ticket and the PR title, so the tracker links everything back to it.
+Read the `/setup-matt-pocock-skills` config: tracker, labels, doc paths. Missing: stop, say run it. Find base branch, test/typecheck/lint commands, user's handle.
 
-If the issue is a bug (labelled bug, or the description reports wrong behaviour, an error or a regression), run Phase 0b next. Otherwise continue to Phase 0c.
+Bug? Run `/diagnosing-bugs` first. Reproduce, root cause, smallest fix. Feed it to Phase 1.
 
-## Phase 0b: Diagnose first (bugs only)
+## 1. Grill (interactive)
 
-Before asking the user anything, run `/diagnosing-bugs` on the context pack. Reproduce the failure, find the root cause, and write a short diagnosis: how to reproduce, the cause with file and line references, and the smallest fix you would propose. If you cannot reproduce it, say so and say what you tried.
+`/grill-with-docs`, seeded with issue and diagnosis. Skip anything already answered.
 
-Then do Phase 0c, and pass the diagnosis into Phase 1 as pre-filled context so the grilling skips everything already answered and only asks about real decisions.
+End with scope, non-goals, acceptance criteria. Ask once: "Approve and start?" Wait for yes. Then go unattended.
 
-## Phase 0c: Load the repo setup
+## 2. Spec and tickets
 
-The repo is configured by `/setup-matt-pocock-skills`. Read what it recorded: the issue tracker (GitHub, GitLab, local files, other), the triage labels, and where docs, `GLOSSARY.md` and ADRs live. Use these for every issue, label and doc action below. Do not invent a different convention.
+`/to-spec`, then `/to-tickets`. No interview.
 
-If no setup exists, stop and tell the user to run `/setup-matt-pocock-skills` once, then re-run `/factory`.
+Fewest tickets possible:
 
-Also resolve now, without asking if possible: the base branch (`git symbolic-ref refs/remotes/origin/HEAD`), the test, typecheck and lint commands (from package.json, Makefile, CI config or AGENTS.md/CLAUDE.md), and the user's tracker handle (`gh api user -q .login` or equivalent). Ask only for what you cannot find, and fold those questions into Phase 1.
+- One ticket = one vertical slice, reviewable alone.
+- Merge tickets that touch the same files or seam, can't be verified alone, or ship together.
+- Never split by layer (model, API, UI) or by step (code, tests, docs).
+- Small fix: one ticket. Typical: 1 to 3. More than 3 needs a reason in the spec.
 
-## Phase 1: Spec writer (interactive)
+Branch: `factory/<ID>-<slug>` off base.
 
-Invoke `/grill-with-docs` on the issue, seeded with the context pack and any diagnosis. Do not re-ask what the issue or diagnosis already answers. Let it interview the user, one question at a time, and let it update `GLOSSARY.md` and ADRs inline as it does.
+## 3. Build
 
-When the grilling has resolved every branch, summarise in a short block:
+One fresh builder subagent for the whole spec. Run `/implement-spec` on the spec from Phase 2 (pass its ID or link), with branch and commands. No `/tdd`. Commit per ticket, close tickets. Parallel builders only for tickets with no shared files.
 
-- What will change and what will not (scope and non-goals)
-- Key decisions made
-- Acceptance criteria
+Blocked on something only the user can fix: mark ticket blocked, finish the rest, report in PR.
 
-Then ask exactly once: "Approve this and start the factory?" Wait for a clear yes. Revise and re-ask if the user wants changes.
+## 4. Review
 
-After the yes, tell the user the factory is running unattended and stop asking questions. Everything below is autonomous.
+Fresh reviewer subagent. Gets spec and diff only. Runs `/code-review`. No edits.
 
-## Phase 2: Write the spec and tickets (automatic)
+Findings: blocker, should-fix, nit.
 
-1. Run `/to-spec` to publish the spec to the tracker from the grilled conversation. Do not interview again.
-2. Run `/to-tickets` on that spec to create tracer-bullet tickets with blocking edges, using the tracker and labels from Phase 0c.
-3. Create an integration branch off the base branch, named from the spec (for example `factory/<spec-slug>`).
+Then:
 
-Whenever a skill would ask "should I do X or Y?", pick the option that best fits the spec and the repo conventions, and record it under a "Decisions made autonomously" heading in the spec. Never ask the user.
+1. Append "Review N" to the spec: found, decided, changed.
+2. Open ONE ticket for all blockers and should-fix items this round. Not one per finding. No tickets for nits.
+3. Spec wrong, not code? Fix the spec.
 
-## Phase 3: Build
+## 5. Fix loop
 
-Spawn a **builder subagent** with a fresh context. Give it only: the spec, the ticket list, the branch name, the test/typecheck/lint commands, and the instruction to use `/tdd` at the seams the spec names and to follow `/implement-spec`. It works ticket by ticket in dependency order, commits per ticket on the integration branch, and closes each ticket as it lands.
+Open review ticket: fresh builder fixes it, back to 4 with a fresh reviewer.
 
-The builder reports back: tickets done, anything it could not do and why, and the output of the test, typecheck and lint commands.
+Done when: no blockers or should-fix, tests/typecheck/lint pass, all tickets closed or blocked.
 
-If the builder is blocked on something only the user can resolve (missing credential, contradictory spec), do not guess. Mark that ticket blocked, finish everything else, and carry the blocker to the final PR description.
+Stop after 3 rounds or the same blocker twice. Open PR as draft, state what's unresolved, classify as needs-human-review.
 
-## Phase 4: Review (fresh reviewer every round)
+## 6. PR and classify
 
-Spawn a **reviewer subagent** that has not seen the builder's reasoning. Give it the spec, the diff against the base branch, and the instruction to run `/code-review` on the Standards and Spec axes. It must not edit code.
+Push. One PR via `/pr`: links spec and tickets, review summary, decisions, nits, blocked items.
 
-It returns findings, each tagged:
+Linear source: comment PR link, move to in-review.
 
-- **blocker**: wrong behaviour, spec not met, security issue, failing checks
-- **should-fix**: real maintainability, test coverage or convention problem
-- **nit**: taste only
+Classify. **needs-human-review** if any:
 
-Then, yourself:
+- architecture: new module boundary, dependency, data model, migration, public API, ADR touched
+- auth, security, permissions, secrets
+- infra, CI, build, deploy config
+- large or destructive change: over ~400 changed lines, or deleted subsystems
+- loop tripped, blocked tickets, or unresolved findings
+- you are unsure
 
-1. Append a "Review round N" section to the spec on the tracker: what was found, what was decided, what changed.
-2. Create one tracker ticket per blocker and should-fix finding, labelled as review or refactor work using the labels from Phase 0c, linked to the spec. Do not create tickets for nits; list them in the round summary only.
-3. If a finding contradicts the spec, decide whether the spec or the code is wrong, update the spec if the spec was wrong, and note why.
+Else **routine**.
 
-## Phase 5: Fix loop
+needs-human-review: add the label (create it if missing), tag the user's handle with a two-line reason. Do not merge. Still run Phase 7 to keep it green.
 
-If Phase 4 produced any blocker or should-fix tickets, spawn a fresh builder subagent with the spec, the open review tickets and the branch, and have it fix them with the same rules as Phase 3. Then go back to Phase 4 with a fresh reviewer.
+## 7. Watch the PR
 
-The loop ends when all of these are true:
+Poll every ~60s: `gh pr checks`, `gh pr view --json mergeable,mergeStateStatus,reviewDecision`. Give up after 60 min and tag the user.
 
-- the latest reviewer reports zero blockers and zero should-fix findings
-- test, typecheck and lint all pass
-- every ticket from this run is closed or explicitly marked blocked
+- **Conflict**: merge or rebase base, resolve, rerun tests, push. Conflict you can't resolve confidently: needs-human-review.
+- **CI red**: `gh run view --log-failed`. Fix root cause, push. Flake: rerun once. Same failure after 3 fixes: needs-human-review.
+- Never skip, delete, or weaken tests or checks to get green.
+- Never use `--admin`, never bypass branch protection.
 
-Circuit breaker: after 4 review rounds, or if a round reports the same blocker twice in a row, stop looping. Open the PR as a draft and say plainly in the description what is unresolved.
+Routine, checks green, no conflicts, required approvals met: `gh pr merge`, using the repo's default merge method. Blocked by a required human approval: tag the user instead.
 
-## Phase 6: Pull request
-
-1. Push the integration branch.
-2. Open one PR against the base branch, shaped by `/pr`. The body links the spec and every ticket, summarises the review rounds in a few lines, lists the autonomous decisions, and lists nits and blocked items if any.
-3. Request review from the user and tag them with the handle from Phase 0c in the PR description.
-4. If the source was a Linear issue, comment on it with the PR link and a one-line outcome, and move it to the team's in-review status (check `list_issue_statuses` for the exact name). Do not mark it done.
-5. Do not merge. Do not force-push. Do not touch the base branch.
-
-Finish with a short message to the user: the PR link, how many review rounds ran, and anything they must look at first.
+After merge: Linear issue to done, delete your branch. Tell the user: PR link, merged or flagged, why.
 
 ## Rules
 
-- Only Phase 1 may ask the user questions. After approval, decide and log instead of asking.
-- Builders and reviewers are always fresh subagents, so the reviewer never grades work it watched being made.
-- Never merge, never delete branches you did not create, never rewrite shared history.
-- Stop and report instead of continuing if an action would be destructive or irreversible and the spec does not cover it.
+- Builders and reviewers are always fresh. No self-review.
+- No force-push to shared branches.
+- Irreversible and not in spec: stop and report.

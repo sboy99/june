@@ -1,0 +1,93 @@
+"""Run Eval cases through `build_app` and the real chat loop, each in a fresh tmp world."""
+
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+
+from evals.cases import EvalCase
+from evals.checks import Observation, run_check, validate_check
+from evals.errors import EvalSetupError
+from evals.report import CaseResult, RunReport, current_git_sha
+from evals.soul import read_soul
+from june.composition import App, build_app
+from june.config import Settings, load_settings
+from june.shared import ConfigError
+
+SEED_SOURCE = "eval-seed"
+
+
+def _write_workspace_files(case: EvalCase, workspace: Path) -> None:
+    for relative, text in case.workspace_files:
+        target = workspace / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+
+def _case_settings(base: Settings, persona: Path, root: Path) -> Settings:
+    """`base` with persona, data and workspace pinned to `root`."""
+    return base.model_copy(
+        update={
+            "persona_path": persona,
+            "data_dir": root / "data",
+            "workspace_dir": root / "workspace",
+        }
+    )
+
+
+def _tools_called(app: App) -> frozenset[str]:
+    return frozenset(tool for tool, _outcome in app.metrics.snapshot().tool_latency)
+
+
+async def _drive(case: EvalCase, app: App) -> Observation:
+    user_id = app.settings.user_id
+    for fact in case.seed:
+        await app.remember_fact.execute(user_id, fact, SEED_SOURCE)
+    session = await app.chat_service.start_session(user_id)
+    reply = None
+    for message in case.turns:
+        reply = await app.chat_service.chat(session, message)
+        session = reply.session
+    assert reply is not None  # a case always has at least one turn
+    return Observation(reply.reply, str(reply.stop), _tools_called(app))
+
+
+async def run_case(case: EvalCase, persona: Path, base: Settings) -> CaseResult:
+    """Run one case; any failure to run is recorded as a failed case, never raised.
+
+    A `ConfigError` is not a case failure: it propagates and aborts the run.
+    """
+    with tempfile.TemporaryDirectory(prefix="june-eval-") as tmp:
+        root = Path(tmp)
+        try:
+            _write_workspace_files(case, root / "workspace")
+            observation = await _drive(case, build_app(_case_settings(base, persona, root)))
+        except ConfigError:
+            raise
+        except Exception as exc:  # one broken case must not stop the run
+            return CaseResult(case.id, case.category, False, (f"error: {exc!r}",), "error", "")
+    failures = tuple(
+        message for check in case.checks if (message := run_check(check, observation)) is not None
+    )
+    return CaseResult(
+        case.id, case.category, not failures, failures, observation.stop, observation.reply
+    )
+
+
+async def run_cases(cases: tuple[EvalCase, ...], persona: Path) -> RunReport:
+    """Run `cases` one after another and build the report."""
+    if not cases:
+        raise EvalSetupError("no cases to run")
+    for check in (check for case in cases for check in case.checks):
+        validate_check(check)
+    started = datetime.now(UTC)
+    soul = read_soul(persona)
+    settings = load_settings()
+    results = tuple([await run_case(case, persona, settings) for case in cases])
+    return RunReport(
+        started_at=started,
+        soul=soul,
+        git_sha=current_git_sha(),
+        provider=settings.llm_provider,
+        model=settings.llm_model,
+        cases=results,
+    )

@@ -1,4 +1,4 @@
-.PHONY: check lint format-check types arch test
+.PHONY: check lint format-check types arch test eval
 
 check: lint format-check types arch test
 
@@ -16,3 +16,6 @@ arch:
 
 test:
 	uv run pytest
+
+eval:
+	uv run python -m evals
