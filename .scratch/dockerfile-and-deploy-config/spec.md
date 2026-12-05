@@ -68,3 +68,7 @@ Should-fix (ticket 02):
 Nits (not ticketed, listed in PR): unpinned uv/base image; no `permissions: contents: read` in workflows; `grep -q` after `echo` pipe under pipefail; deploy `.env.example` boots only after the key is set (needs a note); `deploy/` not in `.dockerignore`.
 
 Spec unchanged; code only.
+
+## Review 2
+
+Found: 0 blockers, 0 should-fix, 6 nits (round 1 nits stand, plus: DEPLOY.md claims the scheduler logs a graceful shutdown but a short run printed no logs). Round 1 fixes confirmed. Decided: no further ticket; nits listed in the PR.
