@@ -1,6 +1,6 @@
 # 02 Review 1 fixes
 
-Status: ready-for-agent
+Status: done
 Blocked by: none
 Spec: ../spec.md
 

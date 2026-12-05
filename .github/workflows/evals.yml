@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 30
     env:
       JUNE_LLM_API_KEY: ${{ secrets.JUNE_LLM_API_KEY }}
-      JUNE_LLM_PROVIDER: ${{ vars.JUNE_LLM_PROVIDER }}
+      JUNE_LLM_PROVIDER: ${{ vars.JUNE_LLM_PROVIDER || 'openai' }}
       JUNE_LLM_MODEL: ${{ vars.JUNE_LLM_MODEL }}
       JUNE_LLM_BASE_URL: ${{ vars.JUNE_LLM_BASE_URL }}
     steps:

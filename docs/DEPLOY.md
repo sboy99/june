@@ -60,6 +60,8 @@ Stop the Scheduler first for a consistent copy.
 
 `run_command` normally runs in a Docker sandbox. Inside the container there is no Docker socket (mounting it would hand the container the host), so the image sets `JUNE_SANDBOX_BACKEND=local`. The container is the isolation boundary: commands run as the `june` user, limited to the container filesystem and the two volumes. This is the weaker backend chosen explicitly in ADR 0014; it limits the environment but does not isolate commands from each other or from the data volume.
 
+With the local backend `run_command` runs as the same user as the june process. It can read that process's environment (including `JUNE_LLM_API_KEY`, for example via `/proc/<pid>/environ`) and has unrestricted outbound network. Anyone who can steer the Agent into `run_command` can reach both, so treat the key as exposed to that user. See ADR 0014.
+
 ## Secrets
 
 - Keep keys in `.env` on the host. `.env` is git-ignored and excluded from the image by `.dockerignore`.
