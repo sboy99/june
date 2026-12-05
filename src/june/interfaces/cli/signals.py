@@ -6,7 +6,7 @@ from collections.abc import Callable, Coroutine
 from types import FrameType
 from typing import Final
 
-from june.interfaces.cli_errors import EXIT_INTERRUPTED, EXIT_TERMINATED
+from june.interfaces.cli.errors import EXIT_INTERRUPTED, EXIT_TERMINATED
 
 _SIGNAL_EXIT_CODES: Final = ((signal.SIGINT, EXIT_INTERRUPTED), (signal.SIGTERM, EXIT_TERMINATED))
 

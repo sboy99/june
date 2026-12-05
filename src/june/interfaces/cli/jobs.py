@@ -8,7 +8,7 @@ import sys
 from collections.abc import Sequence
 from typing import TextIO
 
-from june.interfaces.cli_errors import command_parser, exit_code_for, parse_args, render_error
+from june.interfaces.cli.errors import command_parser, exit_code_for, parse_args, render_error
 from june.scheduling import Job, JobKind, JobStore
 from june.shared import AgentError, Clock, DomainError, IdGenerator
 

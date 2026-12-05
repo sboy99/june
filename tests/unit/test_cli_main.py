@@ -1,10 +1,10 @@
+import importlib
 import io
 from pathlib import Path
 
 import pytest
 
 from june import composition
-from june.interfaces import cli
 from june.interfaces.cli import main
 from june.shared import (
     AdapterError,
@@ -17,6 +17,8 @@ from june.shared import (
 )
 
 pytestmark = pytest.mark.unit
+
+cli = importlib.import_module("june.interfaces.cli.main")
 
 
 class Streams:

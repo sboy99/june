@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from june.interfaces.cli_jobs import run_jobs
+from june.interfaces.cli.jobs import run_jobs
 from june.scheduling.adapters.in_memory import InMemoryJobStore
 from june.shared import FixedClock
 

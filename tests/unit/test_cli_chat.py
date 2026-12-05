@@ -1,16 +1,19 @@
 import asyncio
 import dataclasses
+import importlib
 import io
 import signal
 from pathlib import Path
 
 import pytest
 
-from june.interfaces import cli, cli_session
 from june.interfaces.cli import main
+from june.interfaces.cli import session as cli_session
 from june.runtime import ChatReply, LoopStop
 
 pytestmark = pytest.mark.unit
+
+cli = importlib.import_module("june.interfaces.cli.main")
 
 
 class TtyStringIO(io.StringIO):
