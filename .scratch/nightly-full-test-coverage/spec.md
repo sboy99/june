@@ -34,3 +34,8 @@ Codecov, changes to `ci.yml`/`evals.yml`, lint/types/Docker in nightly.
 - `coverage.xml`, `htmlcov/`, `.coverage` added to `.gitignore`. Branch coverage left off.
 - Cron `17 2 * * *`. Alert job uses env vars only; `gh label create` failure (exists) is tolerated. actionlint not installed; YAML parse verified with pyyaml.
 - README badge URL hardcodes sboy99/june on `main` (from origin remote).
+
+## Review 1
+Found: no blockers. Should-fix: (1) alert job has no default-branch guard, so a dispatch on a feature branch can open/close the shared issue; (2) a cancelled `test` run is treated as failure; (3) badge push has no rebase/retry and its failure is not alerted. Nits: summary step re-applies `fail_under`; `gh label create ... || true` hides real errors; `--limit 1` on close; tag-pinned actions; implicit system python; badge colour vs rounding; 60-day cron disable.
+Decided: fix 1-3 and the cheap `--fail-under=0` nit. Leave the other nits (tag pins match the repo's other workflows; cron disable is a platform limit, documented as risk).
+Changed: see ticket 02.
