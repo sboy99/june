@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from june.composition import (
-    build_app,
+from june.agent import (
+    build_agent,
     build_chat_model,
     build_embedder,
     build_sandbox,
@@ -61,7 +61,7 @@ def test_openai_provider_builds_the_openai_compatible_model(persona):
 
 
 def test_app_holds_one_shared_chat_model(persona, tmp_path):
-    app = build_app(Settings(persona_path=persona, data_dir=tmp_path))
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path))
 
     assert isinstance(app.chat_model, MockChatModel)
     assert app.chat_model is app.chat_model
@@ -104,7 +104,7 @@ def test_openai_embedder_without_any_key_is_invalid(persona, tmp_path):
 def test_app_wires_memory_under_the_data_dir(persona, tmp_path):
     data_dir = tmp_path / "nested" / "data"
 
-    app = build_app(Settings(persona_path=persona, data_dir=data_dir))
+    app = build_agent(Settings(persona_path=persona, data_dir=data_dir))
 
     assert (data_dir / "memory.db").is_file()
     assert isinstance(app.vector_index, SqliteVectorIndex)
@@ -114,7 +114,7 @@ def test_app_wires_memory_under_the_data_dir(persona, tmp_path):
 
 
 async def test_wired_memory_remembers_and_recalls(persona, tmp_path):
-    app = build_app(Settings(persona_path=persona, data_dir=tmp_path))
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path))
 
     await app.remember_fact.execute("u1", "likes green tea", "chat")
     recalled = await app.recall.execute("u1", "green tea")
@@ -129,19 +129,19 @@ def test_unusable_data_dir_is_a_config_error(persona, tmp_path):
     blocker.write_text("x")
 
     with pytest.raises(ConfigError):
-        build_app(Settings(persona_path=persona, data_dir=blocker / "data"))
+        build_agent(Settings(persona_path=persona, data_dir=blocker / "data"))
 
 
 def test_app_exposes_a_sqlite_session_store(persona, tmp_path):
     from june.conversation.adapters.sqlite import SqliteSessionStore
 
-    app = build_app(Settings(persona_path=persona, data_dir=tmp_path))
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path))
 
     assert isinstance(app.session_store, SqliteSessionStore)
 
 
 def test_app_exposes_a_context_builder_holding_the_persona(persona, tmp_path):
-    app = build_app(Settings(persona_path=persona, data_dir=tmp_path))
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path))
 
     messages = app.context_builder.build("hello")
 
@@ -149,7 +149,7 @@ def test_app_exposes_a_context_builder_holding_the_persona(persona, tmp_path):
 
 
 async def test_app_exposes_an_agent_loop_over_the_chat_model(persona, tmp_path):
-    app = build_app(Settings(persona_path=persona, data_dir=tmp_path))
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path))
 
     result = await app.agent_loop.run(app.context_builder.build("hello"))
 
@@ -159,7 +159,7 @@ async def test_app_exposes_an_agent_loop_over_the_chat_model(persona, tmp_path):
 def test_registers_file_tools_and_web_fetch_and_creates_the_workspace(persona, tmp_path):
     workspace = tmp_path / "ws"
 
-    app = build_app(Settings(persona_path=persona, data_dir=tmp_path, workspace_dir=workspace))
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path, workspace_dir=workspace))
 
     assert workspace.is_dir()
     assert dict(app.tool_registry.risks) == {
@@ -177,7 +177,7 @@ def test_default_settings_build_the_docker_sandbox_without_docker_installed(
 ):
     monkeypatch.setenv("PATH", str(tmp_path))
 
-    app = build_app(Settings(persona_path=persona, data_dir=tmp_path))
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path))
 
     assert app.tool_registry.risks["run_command"] == "high"
 
@@ -187,7 +187,7 @@ async def test_local_backend_runs_commands_in_the_workspace(persona, tmp_path):
     settings = Settings(
         persona_path=persona, data_dir=tmp_path, workspace_dir=workspace, sandbox_backend="local"
     )
-    app = build_app(settings)
+    app = build_agent(settings)
 
     output = await ToolExecutor(app.tool_registry).run("run_command", {"command": "pwd"})
 
@@ -207,7 +207,7 @@ async def test_app_exposes_a_working_job_store_under_the_data_dir(persona, tmp_p
     from june.shared import FixedClock, UuidGenerator
 
     data_dir = tmp_path / "data"
-    app = build_app(Settings(persona_path=persona, data_dir=data_dir))
+    app = build_agent(Settings(persona_path=persona, data_dir=data_dir))
     clock = FixedClock(datetime(2026, 1, 1, tzinfo=UTC))
     job = Job.create(
         user_id="u1", name="n", prompt="p", schedule="@every 1h", clock=clock, ids=UuidGenerator()

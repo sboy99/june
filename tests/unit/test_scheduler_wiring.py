@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from fake_mcp import FakeMcpTransport
-from june.composition import App, build_app, start_mcp_servers, stop_mcp_servers
+from june.agent import Agent, build_agent, start_mcp_servers, stop_mcp_servers
 from june.config import McpServerConfig, Settings
 from june.llm import ChatResponse, Message, ToolCall, Usage
 from june.runtime import LoopStop
@@ -17,10 +17,10 @@ pytestmark = pytest.mark.unit
 cli = importlib.import_module("june.interfaces.cli.main")
 
 
-def make_app(tmp_path, *servers, **overrides) -> App:
+def make_app(tmp_path, *servers, **overrides) -> Agent:
     persona = tmp_path / "SOUL.md"
     persona.write_text("be kind", encoding="utf-8")
-    return build_app(
+    return build_agent(
         Settings(
             persona_path=persona,
             data_dir=tmp_path / "data",
@@ -32,7 +32,7 @@ def make_app(tmp_path, *servers, **overrides) -> App:
     )
 
 
-async def add_job(app: App, prompt: str = "do the thing") -> None:
+async def add_job(app: Agent, prompt: str = "do the thing") -> None:
     job = Job.create(
         user_id="u1",
         name="n",

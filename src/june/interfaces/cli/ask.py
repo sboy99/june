@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final, TextIO
 
-from june.composition import App
+from june.agent import Agent
 from june.conversation import Session
 from june.interfaces.cli.activity import activity_scope
 from june.interfaces.cli.errors import (
@@ -77,7 +77,7 @@ def parse_ask(argv: Sequence[str], stdin: TextIO, stdout: TextIO, stderr: TextIO
     return AskRequest(message=message, user_id=args.user)
 
 
-async def run_ask(app: App, request: AskRequest, stdout: TextIO, stderr: TextIO) -> int:
+async def run_ask(app: Agent, request: AskRequest, stdout: TextIO, stderr: TextIO) -> int:
     """Run one turn with the MCP servers up, end the Session, and return the exit code."""
     user_id = resolve_user_id(app, request.user_id)
 

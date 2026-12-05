@@ -1,6 +1,6 @@
 # ADR 0006: One composition root, no DI container
 
-- Status: accepted
+- Status: superseded by 0025
 
 ## Context
 Something must construct adapters and hand them to modules.

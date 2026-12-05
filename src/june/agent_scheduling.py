@@ -1,6 +1,6 @@
-"""Scheduler wiring for the composition root: the Job runner and its scheduled Chat service."""
+"""Scheduler wiring for the agent builder: the Job runner and its scheduled Chat service."""
 
-from june.composition_tooling import build_agent_loop
+from june.agent_tooling import build_agent_loop
 from june.config import Settings
 from june.llm import ChatModel
 from june.runtime import ChatService, ToolRunner

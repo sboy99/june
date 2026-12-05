@@ -25,4 +25,4 @@ Easy to test and reason about, with no dependency and no clock-dependent DST bug
 
 ## Layering exception
 
-`composition` builds the job store, which gives `interfaces` an indirect path to `scheduling` through the composition root. Contract 1 ignores `june.composition -> june.scheduling` (and its sqlite adapter) for that reason. Added in SHIP-345.
+`agent` builds the job store, which gives `interfaces` an indirect path to `scheduling` through the agent builder. Contract 1 ignores `june.agent -> june.scheduling` (and its sqlite adapter) for that reason. Added in SHIP-345.

@@ -108,11 +108,11 @@ def test_invalid_settings_exit_2_with_a_message_and_no_traceback(world, monkeypa
 def test_a_config_error_while_running_a_case_aborts_the_run(world, monkeypatch, capsys):
     from june.shared import ConfigError
 
-    def broken_build_app(_settings):
+    def broken_build_agent(_settings):
         raise ConfigError("invalid configuration: boom")
 
     _write_case(world[1], "echoes", [{"type": "stop_equals", "value": "answered"}])
-    monkeypatch.setattr("evals.runner.build_app", broken_build_app)
+    monkeypatch.setattr("evals.runner.build_agent", broken_build_agent)
 
     code = _run(world)
 

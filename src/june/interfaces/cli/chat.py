@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from types import FrameType
 from typing import Final, TextIO
 
-from june.composition import App
+from june.agent import Agent
 from june.conversation import Session
 from june.interfaces.cli.activity import activity_scope
 from june.interfaces.cli.errors import command_parser, parse_args, render_error, render_stop
@@ -75,7 +75,7 @@ def _interrupts_cancel_turns(interrupt: _TurnInterrupt) -> Iterator[None]:
 
 
 async def run_chat(
-    app: App, request: ChatRequest, stdin: TextIO, stdout: TextIO, stderr: TextIO
+    app: Agent, request: ChatRequest, stdin: TextIO, stdout: TextIO, stderr: TextIO
 ) -> int:
     """Converse until `/exit`, end of input or Ctrl-C at the prompt; always returns 0."""
     user_id = resolve_user_id(app, request.user_id)

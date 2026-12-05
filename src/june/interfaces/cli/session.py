@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Final
 
-from june.composition import App, start_mcp_servers, stop_mcp_servers
+from june.agent import Agent, start_mcp_servers, stop_mcp_servers
 from june.conversation import Session
 from june.observability import get_logger
 from june.runtime import ChatService
@@ -14,7 +14,7 @@ SESSION_DRAIN_TIMEOUT_SECONDS: Final = 30.0
 _log = get_logger(__name__)
 
 
-async def with_mcp_servers(app: App, body: Callable[[ChatService], Awaitable[int]]) -> int:
+async def with_mcp_servers(app: Agent, body: Callable[[ChatService], Awaitable[int]]) -> int:
     """Run `body` on the Chat service with the MCP servers up; they stop on every exit path."""
     started = await start_mcp_servers(app)
     try:
@@ -34,7 +34,7 @@ async def end_session_bounded(chat: ChatService, session: Session) -> None:
         _log.warning("session close abandoned: interrupted while waiting for the closer")
 
 
-def resolve_user_id(app: App, requested: str | None) -> str:
+def resolve_user_id(app: Agent, requested: str | None) -> str:
     """The `--user` the operator gave, else the configured default user."""
     return requested or app.settings.user_id
 

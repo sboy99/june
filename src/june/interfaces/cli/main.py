@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from importlib.metadata import version
 from typing import TextIO
 
-from june.composition import App, build_app, start_mcp_servers, stop_mcp_servers
+from june.agent import Agent, build_agent, start_mcp_servers, stop_mcp_servers
 from june.config import load_settings
 from june.interfaces.cli.ask import AskRequest, parse_ask, run_ask
 from june.interfaces.cli.chat import ChatRequest, parse_chat, run_chat
@@ -81,7 +81,7 @@ def main(
     try:
         settings = load_settings()
         configure_logging(settings.log_level, stream=err)
-        app = build_app(settings)
+        app = build_agent(settings)
         if isinstance(request, AskRequest):
             return asyncio.run(run_until_signalled(run_ask(app, request, out, err)))
         if isinstance(request, ChatRequest):
@@ -129,7 +129,7 @@ def _parse_command(
     return command, None
 
 
-async def _run(app: App, stdout: TextIO) -> None:
+async def _run(app: Agent, stdout: TextIO) -> None:
     """Start the MCP servers before the first turn, report readiness, then close them."""
     started = await start_mcp_servers(app)
     try:
@@ -138,7 +138,7 @@ async def _run(app: App, stdout: TextIO) -> None:
         await stop_mcp_servers(started)
 
 
-async def _run_scheduler(app: App) -> None:
+async def _run_scheduler(app: Agent) -> None:
     """Start the MCP servers, run the Job runner until cancelled, then stop the servers."""
     started = await start_mcp_servers(app)
     try:
@@ -147,7 +147,7 @@ async def _run_scheduler(app: App) -> None:
         await stop_mcp_servers(started)
 
 
-async def _serve_scheduler(app: App) -> None:
+async def _serve_scheduler(app: Agent) -> None:
     """Run the scheduler; SIGTERM cancels it like Ctrl-C, which triggers the graceful shutdown."""
     task = asyncio.ensure_future(_run_scheduler(app))
     asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)

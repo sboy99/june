@@ -1,4 +1,4 @@
-"""MCP startup and shutdown steps of the composition root."""
+"""MCP startup and shutdown steps of the agent builder."""
 
 import asyncio
 import sys
@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from fake_mcp import FakeMcpTransport, descriptor
-from june.composition import build_app, start_mcp_servers, stop_mcp_servers
+from june.agent import build_agent, start_mcp_servers, stop_mcp_servers
 from june.config import McpServerConfig, Settings
 from june.llm import ToolCall
 from june.shared import ConfigError
@@ -23,7 +23,7 @@ SERVER_SCRIPT = str(Path(__file__).parent / "fake_mcp_server.py")
 def make_app(tmp_path, *servers):
     persona = tmp_path / "SOUL.md"
     persona.write_text("be kind", encoding="utf-8")
-    return build_app(
+    return build_agent(
         Settings(
             persona_path=persona,
             data_dir=tmp_path / "data",
@@ -48,7 +48,7 @@ def tool_names(app):
     return {d.name for d in app.tool_registry.definitions}
 
 
-def test_build_app_starts_nothing_and_has_no_mcp_tools(tmp_path):
+def test_build_agent_starts_nothing_and_has_no_mcp_tools(tmp_path):
     app = make_app(tmp_path, "docs")
 
     assert not any(name.startswith("mcp__") for name in tool_names(app))

@@ -12,12 +12,12 @@ layers =
     june.observability
     june.shared
 ignore_imports =
-    june.composition -> june.scheduling
-    june.composition -> june.scheduling.adapters.sqlite
-    june.composition -> june.scheduling.adapters.sqlite_runs
+    june.agent -> june.scheduling
+    june.agent -> june.scheduling.adapters.sqlite
+    june.agent -> june.scheduling.adapters.sqlite_runs
     june.interfaces.cli.jobs -> june.scheduling
     june.config -> june.scheduling
-    june.composition_scheduling -> june.scheduling
+    june.agent_scheduling -> june.scheduling
 
 [importlinter:contract:2]
 name = Inside every module
@@ -107,9 +107,9 @@ source_modules =
     june.observability
     june.shared
     june.config
-    june.composition
-    june.composition_scheduling
-    june.composition_tooling
+    june.agent
+    june.agent_scheduling
+    june.agent_tooling
     june.memory.domain
     june.memory.application
     june.memory.ports

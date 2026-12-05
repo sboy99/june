@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from june import composition
+from june import agent
 from june.interfaces.cli import main
 from june.llm import ChatResponse, Message, ToolCall, Usage
 from june.llm.adapters.mock import MockChatModel
@@ -33,7 +33,7 @@ def run_ask(tmp_path, monkeypatch):
     monkeypatch.setenv("JUNE_SANDBOX_BACKEND", "local")
     monkeypatch.setenv("JUNE_LOG_LEVEL", "INFO")
     monkeypatch.setattr(
-        composition, "build_chat_model", lambda _: MockChatModel([_tool_use(), _answer()])
+        agent, "build_chat_model", lambda _: MockChatModel([_tool_use(), _answer()])
     )
 
     def run() -> tuple[int, list[dict]]:

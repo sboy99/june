@@ -12,7 +12,7 @@
 - Docker is driven through the `docker` command line, not a Docker SDK: no new dependency, and import-linter contract 5 (vendor SDKs stay in adapters) needs no change. Exit code 125 means the CLI itself failed (daemon down, bad image) and becomes a `ToolError` that names a safe reason (daemon not running or image not pullable) without echoing output, except after a timeout; any other code is the command's own and is returned.
 - Both adapters share one helper for bounded process output and timeout handling (`tooling.adapters.process_output`). After killing the process group it drains the pipe (time-boxed) because asyncio does not report the exit while unread output is pending.
 - `run_command` has Risk `high`: the Tool gate asks the Approver, and none configured means deny (ADR 0011). The Tool gate's protected-path logic covers file-write tools only, so it does not inspect command text.
-- Composition builds the chosen sandbox without starting or checking anything, so `build_app` works without Docker; a missing Docker surfaces as a `ToolError` on the first call.
+- The agent builder builds the chosen sandbox without starting or checking anything, so `build_agent` works without Docker; a missing Docker surfaces as a `ToolError` on the first call.
 
 ## Consequences
 With `docker`, a command cannot touch the host or the network, but can change or delete anything in the Workspace, including files under protected roots that sit inside it. With `local`, a command can do anything the process user can; use it only for a trusted setup. Gate coverage of `run_command` and sandbox escape tests are left to P5.7. A command that itself exits 125 is indistinguishable from a Docker failure. The first run pulls the image, which counts against the timeout.

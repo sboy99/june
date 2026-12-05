@@ -46,25 +46,25 @@ def persona(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def built_apps(monkeypatch: pytest.MonkeyPatch) -> list:
     apps: list = []
-    real_build = cli.build_app
+    real_build = cli.build_agent
 
     def spy(settings):
         app = real_build(settings)
         apps.append(app)
         return app
 
-    monkeypatch.setattr(cli, "build_app", spy)
+    monkeypatch.setattr(cli, "build_agent", spy)
     return apps
 
 
 def wrap_chat(monkeypatch, wrapper) -> None:
-    real_build = cli.build_app
+    real_build = cli.build_agent
 
     def build(settings):
         app = real_build(settings)
         return dataclasses.replace(app, chat_service=wrapper(app.chat_service))
 
-    monkeypatch.setattr(cli, "build_app", build)
+    monkeypatch.setattr(cli, "build_agent", build)
 
 
 class ScriptedChat:

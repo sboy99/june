@@ -1,12 +1,12 @@
-"""Chat turn -> `delegate` -> Sub-agents, on one scripted model, through the real composition."""
+"""Chat turn -> `delegate` -> Sub-agents, on one scripted model, through the real agent builder."""
 
 from collections.abc import Sequence
 
 import pytest
 
 from fake_mcp import FakeMcpTransport
-from june import composition
-from june.composition import build_app, start_mcp_servers
+from june import agent
+from june.agent import build_agent, start_mcp_servers
 from june.config import McpServerConfig, Settings
 from june.llm import ChatResponse, Message, ToolCall, ToolSpec, Usage
 from june.runtime.application.sub_agent import HELPER_INSTRUCTION
@@ -49,8 +49,8 @@ def make_app(tmp_path, monkeypatch, model, **settings):
     workspace = tmp_path / "ws"
     workspace.mkdir()
     (workspace / "note.txt").write_text("hello from the workspace", encoding="utf-8")
-    monkeypatch.setattr(composition, "build_chat_model", lambda _: model)
-    return build_app(
+    monkeypatch.setattr(agent, "build_chat_model", lambda _: model)
+    return build_agent(
         Settings(
             persona_path=persona,
             data_dir=tmp_path / "data",
@@ -70,7 +70,7 @@ async def ask(app, text="please delegate"):
     return await app.chat_service.chat(session, text)
 
 
-def test_build_app_registers_delegate_with_risk_low(tmp_path, monkeypatch):
+def test_build_agent_registers_delegate_with_risk_low(tmp_path, monkeypatch):
     app = make_app(tmp_path, monkeypatch, DelegatingModel())
 
     assert app.tool_registry.risks["delegate"] == "low"
@@ -160,7 +160,7 @@ def connector(transport):
     return connect
 
 
-async def test_helpers_see_an_mcp_tool_started_after_build_app_and_the_gate_denies_it(
+async def test_helpers_see_an_mcp_tool_started_after_build_agent_and_the_gate_denies_it(
     tmp_path, monkeypatch
 ):
     model = DelegatingModel("mcp__docs__search", {"q": "x"})

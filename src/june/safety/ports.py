@@ -39,7 +39,7 @@ class Classifier(Protocol):
 
 
 class Judge(Protocol):
-    """Port: model-backed check; the composition root supplies the model."""
+    """Port: model-backed check; the agent builder supplies the model."""
 
     async def judge(self, subject: str, question: str) -> Verdict: ...
 

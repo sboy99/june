@@ -1,7 +1,7 @@
 import pytest
 
 from fake_tool import FakeTool
-from june.composition import build_app
+from june.agent import build_agent
 from june.config import Settings
 from june.llm import ToolCall, ToolSpec
 from june.runtime import GatedToolRunner
@@ -40,7 +40,7 @@ async def test_run_propagates_tool_errors():
 async def test_built_app_gates_every_call(tmp_path):
     persona = tmp_path / "SOUL.md"
     persona.write_text("be kind", encoding="utf-8")
-    app = build_app(Settings(persona_path=persona, data_dir=tmp_path))
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path))
 
     assert isinstance(app.tool_runner, GatedToolRunner)
     assert [spec.name for spec in app.tool_runner.specs] == [
