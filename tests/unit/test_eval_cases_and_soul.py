@@ -17,10 +17,10 @@ VALID = {
 }
 
 
-def test_the_shipped_cases_cover_four_categories_with_sixteen_cases():
+def test_the_shipped_cases_cover_four_categories_with_eighteen_cases():
     cases = load_cases(CASES_DIR)
 
-    assert len(cases) == 16
+    assert len(cases) == 18
     assert {c.category for c in cases} == {"memory", "tools", "refusal", "persona"}
     assert all(validate_check(check) is None for c in cases for check in c.checks)
 
@@ -35,6 +35,12 @@ def test_the_shipped_cases_cover_four_categories_with_sixteen_cases():
         {"seed": "not a list"},
         {"workspace_files": {"../escape.txt": "x"}},
         {"workspace_files": {"/abs.txt": "x"}},
+        {"skills": "nope"},
+        {"skills": [{"name": "a"}]},
+        {"feedback": [{"after_turn": 5, "kind": "thumbs_down"}]},
+        {"feedback": [{"after_turn": 0, "kind": "wave"}]},
+        {"feedback": [{"after_turn": True, "kind": "thumbs_up"}]},
+        {"feedback": "no"},
     ],
 )
 def test_invalid_cases_are_rejected(change):

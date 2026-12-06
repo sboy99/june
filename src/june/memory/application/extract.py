@@ -74,7 +74,7 @@ class MemoryExtractor:
         signals: Sequence[FeedbackSignal] = (),
     ) -> ExtractionResult:
         exchange = Exchange(user_message, reply)
-        proposed = await self._propose_with_retry(user_id, exchange)
+        proposed = await self._propose_with_retry(user_id, exchange, signals)
         if proposed is None:
             return ExtractionResult(failed=True)
         similar, candidates = proposed
@@ -124,12 +124,18 @@ class MemoryExtractor:
         )
         return result
 
-    async def _similar(self, user_id: str, exchange: Exchange) -> list[Fact | Episode] | None:
-        """Look up similar active records once, without touching `last_accessed`."""
+    async def _similar(
+        self, user_id: str, exchange: Exchange, signals: Sequence[FeedbackSignal]
+    ) -> list[Fact | Episode] | None:
+        """Look up similar active records once, without touching `last_accessed`.
+
+        A correction note joins the query, so the record it corrects is found.
+        """
+        notes = "\n".join(s.note for s in signals if s.note)
         try:
             recalled = await self._recall.execute(
                 user_id,
-                f"{exchange.user_message}\n{exchange.reply}",
+                f"{exchange.user_message}\n{exchange.reply}\n{notes}".strip(),
                 limit=SIMILAR_LIMIT,
                 touch=False,
             )
@@ -142,14 +148,14 @@ class MemoryExtractor:
         return None
 
     async def _propose_with_retry(
-        self, user_id: str, exchange: Exchange
+        self, user_id: str, exchange: Exchange, signals: Sequence[FeedbackSignal]
     ) -> tuple[list[Fact | Episode], list[ExtractedCandidate]] | None:
-        similar = await self._similar(user_id, exchange)
+        similar = await self._similar(user_id, exchange, signals)
         if similar is None:
             return None
         for attempt in range(1, ATTEMPTS + 1):
             try:
-                return similar, await self._extractor.propose(exchange, similar)
+                return similar, await self._extractor.propose(exchange, similar, signals)
             except AgentError as exc:
                 _log.warning("memory.extract attempt %d failed: %s", attempt, exc.code)
             except Exception:

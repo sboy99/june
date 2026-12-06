@@ -1,6 +1,6 @@
 # Feedback signals into the Extractor (SHIP-522, R1.8)
 
-Status: ready-for-agent
+Status: closed
 Source: Linear SHIP-522, milestone "Release 0.1.0"
 Branch: `factory/SHIP-522-feedback-signals`
 

@@ -6,7 +6,9 @@ import pytest
 from june.agent import build_agent
 from june.config import Settings
 from june.memory import FeedbackKind, Skill
-from june.shared import DomainError
+from june.runtime import RecordFeedback, TurnExtraction
+from june.runtime.adapters.in_memory_turn_contexts import InMemoryTurnContextStore
+from june.shared import DomainError, SystemClock, UuidGenerator
 
 pytestmark = pytest.mark.unit
 
@@ -195,3 +197,36 @@ async def test_turn_ids_are_unique_per_turn(app):
 
     assert len(set(ids)) == 2
     await asyncio.sleep(0)
+
+
+async def test_explicit_feedback_schedules_a_fresh_extraction_that_sees_the_signal(
+    tmp_path, monkeypatch
+):
+    persona = tmp_path / "SOUL.md"
+    persona.write_text("be kind", encoding="utf-8")
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path / "data"))
+    seen = []
+
+    class Capturing:
+        async def execute(self, user_id, session_id, user_message, reply, signals=()):
+            seen.append((user_message, [s.kind for s in signals]))
+
+    session = await app.chat_service.start_session("u1")
+    reply = await app.chat_service.chat(session, "hello there")
+    extraction = TurnExtraction(Capturing(), feedback=app.feedback_recorder)
+    wired = RecordFeedback(
+        sessions=app.session_store,
+        recorder=app.feedback_recorder,
+        contexts=InMemoryTurnContextStore(),
+        index=app.vector_index,
+        stats=app.skill_stats,
+        clock=SystemClock(),
+        ids=UuidGenerator(),
+        extraction=extraction,
+    )
+
+    await wired.record("u1", reply.session.id, FeedbackKind.THUMBS_DOWN)
+    await wired.record("u1", reply.session.id, FeedbackKind.ABANDON)
+    await extraction.drain()
+
+    assert seen == [("hello there", [FeedbackKind.THUMBS_DOWN])]

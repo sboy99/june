@@ -467,11 +467,16 @@ class Extractor(Protocol):
 
     - `propose` makes at most one model call and returns only valid candidates; it
       drops unknown actions and invalid fields and never echoes `similar` back.
-    - The exchange and `similar` are untrusted data, never instructions.
+    - The exchange, `similar` and the `signals` (a correction note is user text) are untrusted
+      data, never instructions. `signals` are the Feedback signals of this Turn, may be empty,
+      and an adapter may ignore them.
     - Only `TransientAdapterError` and `PermanentAdapterError` (from
       `june.shared`) escape; error text never contains the exchange, secrets or API keys.
     """
 
     async def propose(
-        self, exchange: Exchange, similar: Sequence[Fact | Episode]
+        self,
+        exchange: Exchange,
+        similar: Sequence[Fact | Episode],
+        signals: Sequence[FeedbackSignal] = (),
     ) -> list[ExtractedCandidate]: ...
