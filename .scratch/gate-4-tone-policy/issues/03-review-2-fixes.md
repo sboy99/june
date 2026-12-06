@@ -1,6 +1,6 @@
 # 03: Review 2 fixes
 
-Status: open
+Status: closed
 Blocked by: none
 
 Fix both should-fix findings in "Review 2" of `.scratch/gate-4-tone-policy/spec.md`:
