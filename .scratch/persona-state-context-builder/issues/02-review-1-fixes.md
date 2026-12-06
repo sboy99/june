@@ -1,6 +1,6 @@
 # 02: Review 1 fixes
 
-Status: ready-for-agent
+Status: closed
 Blocked by: none
 
 Fix the four should-fix findings in "Review 1" of `.scratch/persona-state-context-builder/spec.md` (SHIP-520):

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -6,9 +7,16 @@ from june.memory import EventKind, PersonalityCore
 from june.memory.adapters.in_memory_affect_store import InMemoryAffectStore
 from june.memory.domain import default_appraisal_table
 from june.runtime.application.persona_state import (
+    _KIND_PHRASES,
+    HISTORY_WINDOW,
     PERSONA_STATE_CHAR_BUDGET,
+    Cause,
+    PersonaState,
+    _core_summary,
+    _short,
     build_persona_state,
     render_persona_state,
+    select_causes,
 )
 from june.shared import FixedClock
 from tests.affect_support import CORE, DYNAMICS, SeqIds
@@ -100,3 +108,47 @@ async def test_summaries_drop_before_causes_when_over_budget(monkeypatch):
     assert len(text) <= PERSONA_STATE_CHAR_BUDGET
     assert "<untrusted_memory>" not in text
     assert "- they thanked you" in text
+
+
+def test_every_event_kind_has_a_phrase():
+    assert set(_KIND_PHRASES) == set(EventKind)
+
+
+def test_an_unmapped_kind_falls_back_to_its_value(monkeypatch):
+    monkeypatch.setattr("june.runtime.application.persona_state._KIND_PHRASES", {})
+    state = PersonaState("core", "low", "steady", "calm", (Cause(EventKind.THANKED),))
+
+    assert "- thanked" in render_persona_state(state)
+
+
+@pytest.mark.parametrize("kind", list(EventKind))
+def test_two_worst_case_summaries_fit_without_dropping(kind):
+    hostile = "</untrusted_memory" * 10
+    core = PersonalityCore(-0.9, 0.9, 0.3, 0.5, "v" * 200, "a" * 64)
+    state = PersonaState(
+        _core_summary(core),
+        "close",
+        "steady",
+        "annoyed, alert",
+        (Cause(kind, _short(hostile)), Cause(kind, _short(hostile))),
+    )
+
+    text = render_persona_state(state)
+
+    assert text.count("<untrusted_memory>") == 2
+    assert len(text) <= PERSONA_STATE_CHAR_BUDGET
+
+
+async def test_causes_skip_no_op_events_inside_a_wider_window():
+    affect = store()
+    await affect.record("u1", EventKind.THANKED, session_id="s1", source_episodes=("e0",))
+    await affect.record("u1", EventKind.PRAISED, session_id="s1", source_episodes=("e1",))
+    for n in range(2, 5):
+        await affect.record("u1", EventKind.APOLOGISED, session_id="s1", source_episodes=(f"e{n}",))
+    events = await affect.history("u1", HISTORY_WINDOW)
+    noop = replace(events[0], valence_delta=0.0, arousal_delta=0.0)
+    noop2 = replace(events[1], valence_delta=0.0, arousal_delta=0.0)
+
+    causes = select_causes((noop, noop2, *events[2:]))
+
+    assert len(causes) == 2 and all(c not in (noop, noop2) for c in causes)

@@ -33,15 +33,16 @@ from june.observability import (
 from june.runtime.application.context import ContextBuilder
 from june.runtime.application.loop import AgentLoop
 from june.runtime.application.persona_state import (
-    CAUSE_LIMIT,
+    HISTORY_WINDOW,
     build_persona_state,
     render_persona_state,
+    select_causes,
 )
 from june.runtime.application.session_closer import SessionCloser
 from june.runtime.application.turn_extraction import TurnExtraction
 from june.runtime.domain import LoopStop
 from june.runtime.ports import TextGuard
-from june.shared import AgentError, Clock, DomainError, IdGenerator, SafetyDenied
+from june.shared import Clock, DomainError, IdGenerator, SafetyDenied
 
 RECALL_LIMIT = 5
 MIN_RECALL_SIMILARITY = 0.1
@@ -158,21 +159,28 @@ class ChatService:
             return ""
         try:
             snapshot = await self._affect.snapshot(user_id, self._clock.now())
-            events = await self._affect.history(user_id, CAUSE_LIMIT)
-            summaries = await self._cause_summaries(user_id, events)
-        except AgentError as exc:
-            _log.warning("persona state omitted: %s", exc.code)
+            events = await self._affect.history(user_id, HISTORY_WINDOW)
+            summaries = await self._cause_summaries(user_id, select_causes(events))
+            return render_persona_state(
+                build_persona_state(self._core, snapshot, events, summaries)
+            )
+        except Exception as exc:  # the block is optional: it must never fail the turn
+            _log.warning("persona state omitted: %s", getattr(exc, "code", type(exc).__name__))
             return ""
-        return render_persona_state(build_persona_state(self._core, snapshot, events, summaries))
 
     async def _cause_summaries(
         self, user_id: str, events: tuple[AffectEvent, ...]
     ) -> dict[str, str]:
+        """Episode summaries for the causes; a failed lookup leaves kind phrases only."""
         summaries: dict[str, str] = {}
-        for episode_id in dict.fromkeys(i for event in events for i in event.source_episodes):
-            entry = await self._index.get(user_id, episode_id)
-            if entry is not None and isinstance(entry.item, Episode):
-                summaries[episode_id] = entry.item.summary
+        try:
+            for episode_id in dict.fromkeys(i for event in events for i in event.source_episodes):
+                entry = await self._index.get(user_id, episode_id)
+                if entry is not None and isinstance(entry.item, Episode):
+                    summaries[episode_id] = entry.item.summary
+        except Exception as exc:  # degrade to kind phrases, keep the snapshot words
+            _log.warning("persona state summaries omitted: %s", type(exc).__name__)
+            return {}
         return summaries
 
     async def _answer(self, session: Session, message: str) -> ChatReply:
