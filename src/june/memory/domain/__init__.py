@@ -1,5 +1,33 @@
 """Pure memory rules: no I/O, no vendor dependencies."""
 
+from june.memory.domain.affect import (
+    AffectDynamics,
+    AffectEvent,
+    AffectSnapshot,
+    AppraisalRule,
+    AppraisalTable,
+    EventKind,
+    Mood,
+    PersonalityCore,
+    RelationshipState,
+)
+from june.memory.domain.affect_defaults import (
+    DEFAULT_APPRAISAL_RULES,
+    DEFAULT_BASELINE_AROUSAL,
+    DEFAULT_BASELINE_VALENCE,
+    DEFAULT_INITIAL_RAPPORT,
+    DEFAULT_INITIAL_TRUST,
+    DEFAULT_MOOD_HALF_LIFE,
+    DEFAULT_RAPPORT_CAP,
+    DEFAULT_TRUST_CAP,
+    default_appraisal_table,
+)
+from june.memory.domain.affect_rules import (
+    apply_event,
+    decay_mood,
+    decay_snapshot,
+    initial_snapshot,
+)
 from june.memory.domain.extraction import (
     ALLOWED_PROFILE_KEYS,
     MAX_CANDIDATES_PER_TURN,
@@ -40,6 +68,28 @@ from june.memory.domain.rules import (
 from june.memory.domain.types import Episode, EpisodeStatus, Fact, Skill, normalize_text
 
 __all__ = [
+    "DEFAULT_APPRAISAL_RULES",
+    "DEFAULT_BASELINE_AROUSAL",
+    "DEFAULT_BASELINE_VALENCE",
+    "DEFAULT_INITIAL_RAPPORT",
+    "DEFAULT_INITIAL_TRUST",
+    "DEFAULT_MOOD_HALF_LIFE",
+    "DEFAULT_RAPPORT_CAP",
+    "DEFAULT_TRUST_CAP",
+    "default_appraisal_table",
+    "AffectDynamics",
+    "AffectEvent",
+    "AffectSnapshot",
+    "AppraisalRule",
+    "AppraisalTable",
+    "EventKind",
+    "Mood",
+    "PersonalityCore",
+    "RelationshipState",
+    "apply_event",
+    "decay_mood",
+    "decay_snapshot",
+    "initial_snapshot",
     "MAX_CANDIDATES_PER_TURN",
     "MIN_EXTRACT_CONFIDENCE",
     "SIMILAR_LIMIT",

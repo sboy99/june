@@ -187,5 +187,6 @@ class MemoryExtractor:
                 importance=candidate.importance,
                 profile_key=profile_key,
                 affect=candidate.appraisal,
+                event_kind=candidate.event_kind,
             )
         )

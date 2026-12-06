@@ -4,9 +4,8 @@ import pytest
 
 from june.memory import MemoryCandidate, MemoryRouter, RememberEpisode, RememberFact
 from june.memory.adapters.hashing_embedder import HashingEmbedder
-from june.memory.adapters.noop_affect_store import NoOpAffectStore
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
-from june.memory.domain import Episode, EpisodeStatus, Fact, MemoryType
+from june.memory.domain import Episode, EpisodeStatus, EventKind, Fact, MemoryType
 from june.memory.ports import SearchFilter
 from june.observability import request_context
 from june.safety import MemoryWriteGate, memory_write_classifier
@@ -33,11 +32,9 @@ class Ids:
 class RecordingAffect:
     def __init__(self):
         self.calls = []
-        self.affects = []
 
-    async def record(self, user_id, text, *, session_id, affect=None):
-        self.calls.append((user_id, text, session_id))
-        self.affects.append(affect)
+    async def record(self, user_id, kind, *, session_id, source_episodes):
+        self.calls.append((user_id, kind, session_id, source_episodes))
 
 
 @pytest.fixture
@@ -65,8 +62,8 @@ def router(index, affect):
     )
 
 
-def candidate(type_, text="Sagar enjoys hiking", importance=0.5):
-    return MemoryCandidate("u1", text, type_, "s1", importance=importance)
+def candidate(type_, text="Sagar enjoys hiking", importance=0.5, event_kind=None):
+    return MemoryCandidate("u1", text, type_, "s1", importance=importance, event_kind=event_kind)
 
 
 async def test_event_goes_to_a_pending_episode(router, index, affect):
@@ -101,13 +98,41 @@ async def test_fact_or_preference_below_threshold_goes_to_a_pending_episode(rout
     assert (entry.item.status, entry.item.type) == (EpisodeStatus.PENDING, type_)
 
 
-async def test_relationship_event_goes_to_the_affect_store_only(router, index, affect):
+async def test_relationship_event_saves_its_episode_first_and_passes_the_id(router, index, affect):
+    routed = await router.execute(
+        candidate(
+            MemoryType.RELATIONSHIP_EVENT, "We laughed together", event_kind=EventKind.THANKED
+        )
+    )
+
+    [entry] = await index.list("u1", ALL)
+    assert isinstance(entry.item, Episode)
+    assert (entry.item.status, entry.item.type) == (
+        EpisodeStatus.PENDING,
+        MemoryType.RELATIONSHIP_EVENT,
+    )
+    assert entry.item.summary == "We laughed together"
+    assert routed.store == "affect"
+    assert routed.record_id == entry.item.id
+    assert affect.calls == [("u1", EventKind.THANKED, "s1", (entry.item.id,))]
+
+
+async def test_relationship_event_without_an_event_kind_is_dropped_and_logged(
+    router, index, affect, log_output
+):
+    _, lines = log_output
+
     routed = await router.execute(candidate(MemoryType.RELATIONSHIP_EVENT, "We laughed together"))
 
-    assert routed.store == "affect"
-    assert routed.record_id is None
-    assert affect.calls == [("u1", "We laughed together", "s1")]
+    assert (routed.store, routed.record_id) == ("dropped", None)
+    assert affect.calls == []
     assert await index.list("u1", ALL) == []
+    assert any(line.get("store") == "dropped" for line in lines())
+
+
+def test_a_candidate_with_a_non_enum_event_kind_is_refused():
+    with pytest.raises(DomainError):
+        MemoryCandidate("u1", "x", MemoryType.RELATIONSHIP_EVENT, "s1", event_kind="thanked")  # type: ignore[arg-type]
 
 
 async def test_lesson_goes_to_a_pending_episode(router, index):
@@ -139,10 +164,14 @@ async def test_a_multi_token_secret_is_fully_redacted_in_a_fact(router, index):
     assert "Basic" not in entry.item.text
 
 
-async def test_a_secret_is_redacted_before_the_affect_store(router, affect):
-    await router.execute(candidate(MemoryType.RELATIONSHIP_EVENT, f"token: {SECRET}"))
+async def test_a_secret_is_redacted_before_the_relationship_episode(router, index, affect):
+    await router.execute(
+        candidate(MemoryType.RELATIONSHIP_EVENT, f"token: {SECRET}", event_kind=EventKind.RUDE)
+    )
 
-    assert SECRET not in affect.calls[0][1]
+    [entry] = await index.list("u1", ALL)
+    assert SECRET not in entry.item.summary
+    assert len(affect.calls) == 1
 
 
 @pytest.mark.parametrize("type_", list(MemoryType))
@@ -179,7 +208,7 @@ def test_threshold_must_be_in_unit_range(index, threshold):
             guard,
             RememberFact(*args),
             RememberEpisode(*args),
-            NoOpAffectStore(),
+            RecordingAffect(),
             importance_threshold=threshold,
         )
 
@@ -190,17 +219,19 @@ def test_candidate_importance_must_be_in_unit_range(importance):
         candidate(MemoryType.FACT, importance=importance)
 
 
-async def test_noop_affect_store_accepts_a_record():
-    await NoOpAffectStore().record("u1", "hello", session_id="s1")
-
-
-async def test_relationship_event_passes_its_appraisal_to_the_affect_store(router, affect):
+async def test_the_models_appraisal_numbers_never_reach_the_affect_store(router, affect):
     from june.memory.domain import Affect
 
-    appraisal = Affect(0.5, 0.3, 0.1)
-
     await router.execute(
-        MemoryCandidate("u1", "thanked", MemoryType.RELATIONSHIP_EVENT, "s1", affect=appraisal)
+        MemoryCandidate(
+            "u1",
+            "thanked",
+            MemoryType.RELATIONSHIP_EVENT,
+            "s1",
+            affect=Affect(0.5, 0.3, 0.1),
+            event_kind=EventKind.THANKED,
+        )
     )
 
-    assert affect.affects == [appraisal]
+    [(user_id, kind, session_id, sources)] = affect.calls
+    assert (user_id, kind, session_id, len(sources)) == ("u1", EventKind.THANKED, "s1", 1)

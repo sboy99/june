@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 
+from june.agent_affect import build_affect_store
 from june.agent_scheduling import build_job_runner, scheduled_chat
 from june.agent_tooling import (
     warn_unregistered_sub_agent_tools,
@@ -18,6 +19,7 @@ from june.llm import ChatModel
 from june.llm.adapters.mock import MockChatModel
 from june.llm.adapters.openai_compatible import OpenAICompatibleChatModel
 from june.memory import (
+    AffectStore,
     Consolidate,
     Embedder,
     Extractor,
@@ -36,7 +38,6 @@ from june.memory import (
 from june.memory.adapters.extractive_summarizer import ExtractiveSummarizer
 from june.memory.adapters.file_skill_store import FileSkillStore
 from june.memory.adapters.hashing_embedder import HashingEmbedder
-from june.memory.adapters.noop_affect_store import NoOpAffectStore
 from june.memory.adapters.noop_extractor import NoOpExtractor
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
 from june.memory.adapters.openai_extractor import OpenAICompatibleExtractor
@@ -113,6 +114,7 @@ class Agent:
     remember_fact: RememberFact
     remember_episode: RememberEpisode
     memory_router: MemoryRouter
+    affect: AffectStore
     recall: Recall
     forget: Forget
     session_store: SessionStore
@@ -258,6 +260,7 @@ class MemoryParts:
     remember_fact: RememberFact
     remember_episode: RememberEpisode
     memory_router: MemoryRouter
+    affect: AffectStore
     recall: Recall
     closer: SessionCloser
     consolidate: Consolidate
@@ -281,7 +284,12 @@ def _build_recall(
 
 
 def _build_memory(
-    settings: Settings, embedder: Embedder, clock: Clock, ids: IdGenerator, guard: MemoryWriteGate
+    settings: Settings,
+    embedder: Embedder,
+    clock: Clock,
+    ids: IdGenerator,
+    guard: MemoryWriteGate,
+    affect: AffectStore,
 ) -> MemoryParts:
     index = SqliteVectorIndex(settings.data_dir / MEMORY_DB_FILE)
     remember_fact = RememberFact(index, embedder, clock, ids, guard=guard)
@@ -299,7 +307,7 @@ def _build_memory(
         guard,
         remember_fact,
         remember_episode,
-        NoOpAffectStore(),
+        affect,
         importance_threshold=settings.route_importance_threshold,
     )
     extraction = (
@@ -322,6 +330,7 @@ def _build_memory(
         remember_fact=remember_fact,
         remember_episode=remember_episode,
         memory_router=router,
+        affect=affect,
         recall=recall,
         closer=closer,
         consolidate=consolidate,
@@ -398,7 +407,8 @@ def build_agent(settings: Settings) -> Agent:
     protected = ProtectedPaths(base_dir, protected_roots)
     embedder = build_embedder(settings)
     memory_gate = MemoryWriteGate(memory_write_classifier(protected))
-    memory = _build_memory(settings, embedder, clock, ids, memory_gate)
+    affect = build_affect_store(settings, soul, clock, ids)
+    memory = _build_memory(settings, embedder, clock, ids, memory_gate, affect)
     context_builder = ContextBuilder(soul)
     base_registry = build_base_registry(settings, base_dir, protected_roots, memory.remember_fact)
     tooling = wire_tooling(
@@ -436,6 +446,7 @@ def build_agent(settings: Settings) -> Agent:
         remember_fact=memory.remember_fact,
         remember_episode=memory.remember_episode,
         memory_router=memory.memory_router,
+        affect=memory.affect,
         recall=memory.recall,
         forget=Forget(memory.index),
         session_store=memory.session_store,

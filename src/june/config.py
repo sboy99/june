@@ -1,5 +1,6 @@
 """Settings loaded from JUNE_-prefixed environment variables; the only environment reader."""
 
+from datetime import timedelta
 from pathlib import Path
 from typing import Literal, Self
 
@@ -15,6 +16,19 @@ from pydantic import (
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic_settings.exceptions import SettingsError
 
+from june.memory.domain import (
+    DEFAULT_APPRAISAL_RULES,
+    DEFAULT_BASELINE_AROUSAL,
+    DEFAULT_BASELINE_VALENCE,
+    DEFAULT_INITIAL_RAPPORT,
+    DEFAULT_INITIAL_TRUST,
+    DEFAULT_MOOD_HALF_LIFE,
+    DEFAULT_RAPPORT_CAP,
+    DEFAULT_TRUST_CAP,
+    AppraisalRule,
+    AppraisalTable,
+    EventKind,
+)
 from june.runtime import Budget
 from june.scheduling import SchedulerConfig
 from june.shared import ConfigError
@@ -50,6 +64,9 @@ DEFAULT_SCHEDULED_TIMEOUT_SECONDS = 120.0
 RUN_TIMEOUT_MARGIN_SECONDS = 5.0
 DEFAULT_RUN_TIMEOUT_SECONDS = DEFAULT_SCHEDULED_TIMEOUT_SECONDS + RUN_TIMEOUT_MARGIN_SECONDS
 MAX_SCHEDULED_TIMEOUT_SECONDS = 3600
+SECONDS_PER_HOUR = 3600
+DEFAULT_AFFECT_HALF_LIFE_HOURS = DEFAULT_MOOD_HALF_LIFE.total_seconds() / SECONDS_PER_HOUR
+MAX_AFFECT_HALF_LIFE_HOURS = 24 * 365
 MCP_SERVER_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9-]{0,31}$"
 
 
@@ -68,6 +85,17 @@ class McpServerConfig(BaseModel):
         if not self.command.strip():
             raise ValueError("mcp server command is blank")
         return self
+
+
+class AppraisalDeltas(BaseModel):
+    """The deltas of one event kind as an operator writes them in `JUNE_AFFECT_APPRAISALS`."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    rapport: float = Field(default=0.0, ge=-1, le=1)
+    trust: float = Field(default=0.0, ge=-1, le=1)
+    valence: float = Field(default=0.0, ge=-1, le=1)
+    arousal: float = Field(default=0.0, ge=-1, le=1)
 
 
 class Settings(BaseSettings):
@@ -116,6 +144,17 @@ class Settings(BaseSettings):
     route_importance_threshold: float = Field(
         default=DEFAULT_ROUTE_IMPORTANCE_THRESHOLD, ge=0, le=1
     )
+    affect_enabled: bool = True
+    affect_baseline_valence: float = Field(default=DEFAULT_BASELINE_VALENCE, ge=-1, le=1)
+    affect_baseline_arousal: float = Field(default=DEFAULT_BASELINE_AROUSAL, ge=0, le=1)
+    affect_initial_rapport: float = Field(default=DEFAULT_INITIAL_RAPPORT, ge=0, le=1)
+    affect_initial_trust: float = Field(default=DEFAULT_INITIAL_TRUST, ge=0, le=1)
+    affect_mood_half_life_hours: float = Field(
+        default=DEFAULT_AFFECT_HALF_LIFE_HOURS, gt=0, le=MAX_AFFECT_HALF_LIFE_HOURS
+    )
+    affect_rapport_cap: float = Field(default=DEFAULT_RAPPORT_CAP, ge=0, le=1)
+    affect_trust_cap: float = Field(default=DEFAULT_TRUST_CAP, ge=0, le=1)
+    affect_appraisals: dict[EventKind, AppraisalDeltas] = Field(default_factory=dict)
     sandbox_backend: Literal["local", "docker"] = "docker"
     sandbox_image: str = Field(default="python:3.12-slim", pattern=r"^[A-Za-z0-9][^\s]*$")
     sandbox_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
@@ -170,6 +209,20 @@ class Settings(BaseSettings):
             shutdown_grace_seconds=self.scheduler_shutdown_grace_seconds,
             run_timeout_seconds=self.scheduled_timeout_seconds + RUN_TIMEOUT_MARGIN_SECONDS,
         )
+
+    @property
+    def affect_mood_half_life(self) -> timedelta:
+        """How long the mood takes to close half of its distance to the baseline."""
+        return timedelta(hours=self.affect_mood_half_life_hours)
+
+    @property
+    def affect_appraisal_table(self) -> AppraisalTable:
+        """The defaults with the kinds named in `JUNE_AFFECT_APPRAISALS` replaced."""
+        overrides = {
+            kind: AppraisalRule(d.rapport, d.trust, d.valence, d.arousal)
+            for kind, d in self.affect_appraisals.items()
+        }
+        return AppraisalTable({**DEFAULT_APPRAISAL_RULES, **overrides})
 
     @property
     def sub_agent_budget(self) -> Budget:

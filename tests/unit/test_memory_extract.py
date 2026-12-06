@@ -14,7 +14,7 @@ from june.memory import (
 from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.noop_extractor import NoOpExtractor
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
-from june.memory.domain import Affect, Episode, MemoryType
+from june.memory.domain import Affect, Episode, EventKind, MemoryType
 from june.memory.ports import Exchange, SearchFilter
 from june.safety import MemoryWriteGate, memory_write_classifier
 from june.shared import FixedClock, PermanentAdapterError, TransientAdapterError
@@ -59,8 +59,8 @@ class RecordingAffect:
     def __init__(self):
         self.calls = []
 
-    async def record(self, user_id, text, *, session_id, affect=None):
-        self.calls.append((text, affect))
+    async def record(self, user_id, kind, *, session_id, source_episodes):
+        self.calls.append((kind, source_episodes))
 
 
 def cand(action=ADD, text="Sagar lives in Pune", **kw):
@@ -201,16 +201,29 @@ async def test_more_than_five_candidates_keeps_five(build, index):
     assert result.applied == {"add": 5} and len(await facts(index)) == 5
 
 
-async def test_relationship_event_keeps_its_appraisal(build, index, affect):
+async def test_relationship_event_is_recorded_by_kind_with_its_episode(build, index, affect):
     appraisal = Affect(0.6, 0.4, 0.2)
     candidate = cand(
-        type=MemoryType.RELATIONSHIP_EVENT, text="Sagar thanked June", appraisal=appraisal
+        type=MemoryType.RELATIONSHIP_EVENT,
+        text="Sagar thanked June",
+        appraisal=appraisal,
+        event_kind=EventKind.THANKED,
     )
     extractor, _, _ = build([candidate])
 
     await run(extractor)
 
-    assert affect.calls == [("Sagar thanked June", appraisal)]
+    [entry] = await index.list("u1", ALL)
+    assert affect.calls == [(EventKind.THANKED, (entry.item.id,))]
+
+
+async def test_relationship_event_without_a_kind_writes_nothing(build, index, affect):
+    extractor, _, _ = build([cand(type=MemoryType.RELATIONSHIP_EVENT, text="Sagar thanked June")])
+
+    await run(extractor)
+
+    assert affect.calls == []
+    assert await index.list("u1", ALL) == []
 
 
 async def test_low_importance_add_becomes_a_pending_episode(build, index):

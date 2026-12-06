@@ -1,7 +1,7 @@
 """Use case that sanitizes a candidate and sends it to a store by its Memory type."""
 
 from june.memory.application.remember import RememberEpisode, RememberFact
-from june.memory.domain import MemoryCandidate, MemoryType, RoutedMemory, StoreName
+from june.memory.domain import EventKind, MemoryCandidate, MemoryType, RoutedMemory, StoreName
 from june.memory.domain.record import UNIT_MAX, UNIT_MIN, require_range
 from june.memory.ports import AffectStore, WriteGuard
 from june.observability import content_digest, get_logger
@@ -14,7 +14,9 @@ class MemoryRouter:
     """Gate 3 routing: redact secrets (denying poisoning), then store by Memory type.
 
     event and lesson go to episodic; fact and preference go to semantic at or above the
-    Importance threshold and to episodic below it; relationship_event goes to the affect store.
+    Importance threshold and to episodic below it. A relationship_event is saved as a pending
+    Episode first, then recorded in the affect store with that Episode as its source; one
+    without a valid event kind is dropped and logged.
     """
 
     def __init__(
@@ -36,6 +38,8 @@ class MemoryRouter:
     async def execute(self, candidate: MemoryCandidate) -> RoutedMemory:
         text = await self._guard.sanitize(candidate.text)
         store = self._choose_store(candidate)
+        if store == "dropped":
+            return self._dropped(candidate)
         record_id = await self._store(store, candidate, text)
         routed = RoutedMemory(store, candidate.type, candidate.importance, record_id)
         _log.info(
@@ -49,19 +53,23 @@ class MemoryRouter:
         )
         return routed
 
+    def _dropped(self, candidate: MemoryCandidate) -> RoutedMemory:
+        _log.warning(
+            "memory.route dropped a relationship event without a valid event kind",
+            extra={"memory_type": candidate.type.value, "store": "dropped"},
+        )
+        return RoutedMemory("dropped", candidate.type, candidate.importance, None)
+
     def _choose_store(self, candidate: MemoryCandidate) -> StoreName:
         if candidate.type is MemoryType.RELATIONSHIP_EVENT:
-            return "affect"
+            return "affect" if candidate.event_kind is not None else "dropped"
         if candidate.type in _SEMANTIC_TYPES and candidate.importance >= self._threshold:
             return "semantic"
         return "episodic"
 
     async def _store(self, store: StoreName, candidate: MemoryCandidate, text: str) -> str | None:
-        if store == "affect":
-            await self._affect.record(
-                candidate.user_id, text, session_id=candidate.session_id, affect=candidate.affect
-            )
-            return None
+        if store == "affect" and candidate.event_kind is not None:
+            return await self._record_relationship_event(candidate, candidate.event_kind, text)
         if store == "semantic":
             fact = await self._remember_fact.execute(
                 candidate.user_id,
@@ -79,5 +87,23 @@ class MemoryRouter:
             session_id=candidate.session_id,
             type=candidate.type,
             importance=candidate.importance,
+        )
+        return episode.id
+
+    async def _record_relationship_event(
+        self, candidate: MemoryCandidate, kind: EventKind, text: str
+    ) -> str:
+        episode = await self._remember_episode.execute(
+            candidate.user_id,
+            text,
+            session_id=candidate.session_id,
+            type=candidate.type,
+            importance=candidate.importance,
+        )
+        await self._affect.record(
+            candidate.user_id,
+            kind,
+            session_id=candidate.session_id,
+            source_episodes=(episode.id,),
         )
         return episode.id

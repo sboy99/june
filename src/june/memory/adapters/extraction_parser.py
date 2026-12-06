@@ -7,7 +7,7 @@ executed or interpreted as instructions. Only the first `MAX_RAW_ITEMS` items ar
 import json
 
 from june.memory.adapters.openai_prompt import strip_code_fence
-from june.memory.domain import Affect, ExtractedCandidate, ExtractionAction, MemoryType
+from june.memory.domain import Affect, EventKind, ExtractedCandidate, ExtractionAction, MemoryType
 from june.observability import get_logger
 from june.shared import DomainError, PermanentAdapterError
 
@@ -58,6 +58,16 @@ def _appraisal(raw: object) -> Affect | None:
     return Affect(valence, arousal, rapport_delta)
 
 
+def _event_kind(raw: object) -> EventKind | None:
+    """The closed-list kind named by the model; None when absent or not on the list."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        return EventKind(raw.strip().lower())
+    except ValueError:
+        return None
+
+
 def _to_candidate(item: object) -> ExtractedCandidate | None:
     if not isinstance(item, dict):
         return None
@@ -86,6 +96,10 @@ def _build(item: dict[str, object]) -> ExtractedCandidate | None:
     appraisal = _appraisal(raw_appraisal)
     if raw_appraisal is not None and appraisal is None:
         return None
+    raw_kind = item.get("event_kind")
+    event_kind = _event_kind(raw_kind)
+    if raw_kind is not None and event_kind is None:
+        return None
     return ExtractedCandidate(
         action,
         MemoryType(str(item.get("type", "")).lower()),
@@ -95,4 +109,5 @@ def _build(item: dict[str, object]) -> ExtractedCandidate | None:
         profile_key,
         target_id,
         appraisal,
+        event_kind,
     )

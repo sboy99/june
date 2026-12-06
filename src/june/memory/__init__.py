@@ -15,12 +15,21 @@ from june.memory.application import (
     RememberFact,
 )
 from june.memory.domain import (
+    AffectDynamics,
+    AffectEvent,
+    AffectSnapshot,
+    AppraisalRule,
+    AppraisalTable,
     Episode,
+    EventKind,
     ExtractedCandidate,
     ExtractionAction,
     Fact,
     MemoryCandidate,
     MemoryType,
+    Mood,
+    PersonalityCore,
+    RelationshipState,
     RoutedMemory,
     Skill,
 )
@@ -47,6 +56,15 @@ from june.memory.ports import (
 )
 
 __all__ = [
+    "AffectDynamics",
+    "AffectEvent",
+    "AffectSnapshot",
+    "AppraisalRule",
+    "AppraisalTable",
+    "EventKind",
+    "Mood",
+    "PersonalityCore",
+    "RelationshipState",
     "Episode",
     "Fact",
     "Skill",
