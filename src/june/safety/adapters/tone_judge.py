@@ -36,9 +36,18 @@ class ToneJudgeError(DomainError):
     """The model's answer did not follow the fixed format."""
 
 
+def _strip_tags(text: str, tag: str) -> str:
+    """Remove fence tags until none are left, so nested fragments cannot rebuild one."""
+    stripped = text
+    while True:
+        cleaned = stripped.replace(f"</{tag}>", "").replace(f"<{tag}>", "")
+        if cleaned == stripped:
+            return cleaned
+        stripped = cleaned
+
+
 def _fence(reply: str) -> str:
-    closing = f"</{_REPLY_TAG}>"
-    return f"<{_REPLY_TAG}>\n{reply.replace(closing, '')}\n{closing}"
+    return f"<{_REPLY_TAG}>\n{_strip_tags(reply, _REPLY_TAG)}\n</{_REPLY_TAG}>"
 
 
 def parse_answer(answer: str) -> Verdict:

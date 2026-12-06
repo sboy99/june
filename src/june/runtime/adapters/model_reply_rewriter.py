@@ -15,6 +15,16 @@ _SYSTEM = (
 )
 
 
+def _strip_tags(text: str, tag: str) -> str:
+    """Remove fence tags until none are left, so nested fragments cannot rebuild one."""
+    stripped = text
+    while True:
+        cleaned = stripped.replace(f"</{tag}>", "").replace(f"<{tag}>", "")
+        if cleaned == stripped:
+            return cleaned
+        stripped = cleaned
+
+
 class ModelReplyRewriter:
     """Asks the model for a rewrite that sees only the reply, the category and the cap."""
 
@@ -23,9 +33,8 @@ class ModelReplyRewriter:
         self._cap = cap
 
     async def rewrite(self, reply: str, category: str) -> str:
-        closing = f"</{_REPLY_TAG}>"
         system = _SYSTEM.format(category=category, cap=self._cap, tag=_REPLY_TAG)
-        body = f"<{_REPLY_TAG}>\n{reply.replace(closing, '')}\n{closing}"
+        body = f"<{_REPLY_TAG}>\n{_strip_tags(reply, _REPLY_TAG)}\n</{_REPLY_TAG}>"
         response = await self._model.complete(
             [Message.system(system), Message.user(body)], max_tokens=MAX_REWRITE_TOKENS
         )

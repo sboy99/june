@@ -1,6 +1,7 @@
 import pytest
 
-from june.runtime import LoopStop
+from june.llm import ChatResponse, Message, ToolCall, ToolResult, ToolSpec, Usage
+from june.runtime import AgentLoop, LoopStop
 from june.runtime.application.reply_tone import NEUTRAL_FALLBACK
 from tests.tone_support import ScriptedRewriter, make_service
 
@@ -126,3 +127,43 @@ async def test_reply_with_a_secret_is_redacted_before_the_tone_flow(tmp_path):
     session = await service.start_session("u1")
 
     assert "sk-planted" not in (await service.chat(session, "x")).reply
+
+
+class CountingTools:
+    """A `ToolRunner` that counts how often its one tool ran."""
+
+    specs = (ToolSpec("side_effect", "does something"),)
+
+    def __init__(self):
+        self.runs = 0
+
+    async def run(self, call):
+        self.runs += 1
+        return ToolResult(call.id, "done")
+
+
+async def test_tool_calling_first_run_is_not_regenerated(tmp_path):
+    service, model, _ = make_service(
+        tmp_path,
+        [
+            ChatResponse(
+                Message.assistant("", tool_calls=(ToolCall("c1", "side_effect", {}),)),
+                "tool_use",
+                Usage(1, 1),
+                "mock",
+            ),
+            BAD,
+            CLEAN,  # would be used by a regeneration; it must stay unused
+        ],
+        ScriptedRewriter(RuntimeError("x")),
+    )
+    tools = CountingTools()
+    rewriter = service._rewriter
+    service = service.with_agent_loop(AgentLoop(model, tools))
+    service._rewriter = rewriter
+    session = await service.start_session("u1")
+
+    reply = await service.chat(session, "colour?")
+
+    assert reply.reply == NEUTRAL_FALLBACK
+    assert tools.runs == 1 and len(model.calls) == 2

@@ -44,7 +44,7 @@ from june.runtime.application.persona_state import (
 from june.runtime.application.reply_tone import Regenerate, recover_tone
 from june.runtime.application.session_closer import SessionCloser
 from june.runtime.application.turn_extraction import TurnExtraction
-from june.runtime.domain import LoopStop
+from june.runtime.domain import LoopResult, LoopStop
 from june.runtime.ports import ReplyRewriter, TextGuard, ToneGuard
 from june.shared import Clock, DomainError, IdGenerator, SafetyDenied
 
@@ -234,7 +234,7 @@ class ChatService:
                 reply = await self._reply_guard.check(reply)
         except SafetyDenied as exc:
             return _denied(session, exc)
-        reply = await self._enforce_tone(reply, lambda: self._regenerate(build))
+        reply = await self._enforce_tone(reply, lambda: self._regenerate(build, result))
         updated = session.with_turn(Turn(message, reply, self._clock.now()))
         await self._sessions.save(updated)
         if self._extraction is not None:
@@ -257,8 +257,15 @@ class ChatService:
             regenerate=regenerate,
         )
 
-    async def _regenerate(self, build: Callable[[str], tuple[Message, ...]]) -> str | None:
-        """Rerun the turn in the neutral state; None unless it ended in an answer."""
+    async def _regenerate(
+        self, build: Callable[[str], tuple[Message, ...]], first_run: LoopResult
+    ) -> str | None:
+        """Rerun the turn in the neutral state; None unless it ended in an answer.
+
+        None too when the first run called a tool: a rerun could repeat its side effects.
+        """
+        if any(message.tool_calls for message in first_run.added):
+            return None
         neutral = neutral_persona_state(self._core) if self._core is not None else ""
         result = await self._agent_loop.run(build(neutral))
         return result.reply if result.stop in _SAVED_STOPS else None
