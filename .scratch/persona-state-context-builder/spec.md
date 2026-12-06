@@ -53,3 +53,18 @@ Tone enforcement (R1.7), showing persona state to the user (R1.13), changes to t
 | Grill | Causes text | Truncated, neutralised, wrapped Episode summary | auto | Satisfies "no verbatim user text" |
 | Grill | Ticket count | 1 | auto | One vertical slice |
 | Grill | Merge policy | Routine, merge if green | auto | No arch/security change; ADR 0032 is additive |
+
+## Review 1
+
+Found: no blockers; 4 should-fix; nits.
+- Should-fix: (1) `_KIND_PHRASES[kind]` KeyError if an EventKind lacks a phrase; (2) `ChatService._persona_state` only catches `AgentError`, render/build outside the try, one failed `index.get` drops the whole block; (3) two 80-char summaries can exceed 600 chars so summaries silently drop (601 for SHARED_PERSONAL x2); (4) causes are the 2 latest events then filtered, not the 2 latest mood-moving ones.
+- Nits (no ticket): stale causes with no age cutoff; `_neutralise` misses `< /tag>`; red-team length assert is loose; unreachable final fallback in `render_persona_state`; ARCHITECTURE request-flow wording.
+Decided: fix all four should-fix in ticket 02. Nits left as is.
+Changed: spec unchanged.
+
+## Decisions (Review 1)
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 1 | Which findings get fixed | 4 should-fix, in one ticket | auto | Rule: one ticket per round, none for nits |
+| Review 1 | Stale-cause cutoff | Not added | auto | Not in spec |
