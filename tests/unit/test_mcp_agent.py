@@ -167,3 +167,40 @@ async def test_stop_logs_a_warning_when_a_close_fails(tmp_path, caplog):
 
     assert "docs" in caplog.text
     assert "secret" not in caplog.text
+
+
+class _SpyIndex:
+    """Wraps the real index and records `optimize` calls, optionally failing them."""
+
+    def __init__(self, inner, fail=False):
+        self._inner = inner
+        self.optimize_calls = 0
+        self._fail = fail
+
+    async def optimize(self):
+        self.optimize_calls += 1
+        if self._fail:
+            raise RuntimeError("disk I/O error")
+        await self._inner.optimize()
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+
+async def test_startup_optimizes_the_memory_index_once(tmp_path):
+    app = make_app(tmp_path)
+    spy = _SpyIndex(app.vector_index)
+
+    await start_mcp_servers(replace(app, vector_index=spy))
+
+    assert spy.optimize_calls == 1
+
+
+async def test_startup_survives_a_failing_index_optimize(tmp_path, caplog):
+    app = make_app(tmp_path)
+    spy = _SpyIndex(app.vector_index, fail=True)
+
+    started = await start_mcp_servers(replace(app, vector_index=spy))
+
+    assert started.settings == app.settings
+    assert "memory index optimize failed (RuntimeError)" in caplog.text
