@@ -120,10 +120,13 @@ async def test_only_returned_records_are_touched_with_the_clock_time():
     assert index.touched == [("u1", ["a"], NOW)]
 
 
-async def test_touch_failure_does_not_fail_recall():
+async def test_touch_failure_does_not_fail_recall(caplog):
     index = FakeIndex([hit(make_fact("a"))], fail_touch=True)
 
-    assert await ids_of(recall_over(index)) == ["a"]
+    with caplog.at_level("WARNING"):
+        assert await ids_of(recall_over(index)) == ["a"]
+
+    assert any(record.exc_info for record in caplog.records)
 
 
 async def test_nothing_is_touched_when_nothing_is_found():

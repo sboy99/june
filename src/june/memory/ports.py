@@ -196,13 +196,13 @@ class VectorIndex(Protocol):
       `june.shared`) escape; error text never contains secrets or API keys.
     - `hybrid_search` merges a keyword search over the entries' text (best match
       first) with the vector search, by Reciprocal Rank Fusion (k=60), for one
-      user. Superseded Facts are returned only when `filter.active_only` is False. The text
-      is cleaned first: no
-      word in it can act as query syntax, and any string is accepted. A text
-      with no searchable word gives the vector list only. Hits are best first
-      (ties broken by id) and at most `limit` long. An entry whose embedder
-      identity differs may still appear through the keyword list. The same
-      `user_id`, `limit` and vector rules as `search` apply.
+      user. Superseded Facts are returned only when `filter.active_only` is
+      False. The text is cleaned first: no word in it can act as query syntax,
+      and any string is accepted. A text with no searchable word gives the
+      vector list only. Hits are best first (ties broken by id) and at most
+      `limit` long. An entry whose embedder identity differs may still appear
+      through the keyword list. The same `user_id`, `limit` and vector rules as
+      `search` apply.
     - A deleted or replaced entry is gone from keyword and vector search in the
       same transaction that removed it.
     - `touch` sets `last_accessed` to `at` on the user's entries with the given ids, in one

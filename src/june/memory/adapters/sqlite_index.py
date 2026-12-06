@@ -119,7 +119,12 @@ _COLUMNS = (
 _UPSERT_SQL = (
     f"INSERT INTO entries ({_COLUMNS}) VALUES ({','.join('?' * 13)}) "
     "ON CONFLICT (user_id, id) DO UPDATE SET "
-    + ", ".join(f"{c} = excluded.{c}" for c in _COLUMNS.split(", ")[2:])
+    + ", ".join(f"{c} = excluded.{c}" for c in _COLUMNS.split(", ")[2:] if c != "item_json")
+    + ", item_json = json_set(excluded.item_json, '$.last_accessed', "
+    "CASE WHEN julianday(json_extract(entries.item_json, '$.last_accessed')) "
+    "> julianday(json_extract(excluded.item_json, '$.last_accessed')) "
+    "THEN json_extract(entries.item_json, '$.last_accessed') "
+    "ELSE json_extract(excluded.item_json, '$.last_accessed') END)"
 )
 
 

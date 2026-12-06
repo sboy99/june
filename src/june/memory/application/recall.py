@@ -112,4 +112,4 @@ class Recall:
         try:
             await self._index.touch(user_id, ids, now)
         except AdapterError as exc:
-            _log.warning("recall could not update last accessed: %s", type(exc).__name__)
+            _log.warning("recall could not update last accessed", exc_info=exc)

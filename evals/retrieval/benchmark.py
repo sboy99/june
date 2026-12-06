@@ -1,6 +1,9 @@
-"""Opt-in latency benchmark: Recall at 100k records (`make bench-recall`, not in `make check`).
+"""Opt-in latency benchmark: Recall at 100k records (`make bench-recall`).
 
-Each `Recall.execute` also runs `VectorIndex.touch` on the returned records, so the timing includes it.
+Not part of `make check`.
+
+Each `Recall.execute` also runs `VectorIndex.touch` on the returned records,
+so the timing includes it.
 """
 
 import argparse
@@ -65,6 +68,16 @@ def percentile(values: Sequence[float], fraction: float) -> float:
     return ordered[min(len(ordered) - 1, int(len(ordered) * fraction))]
 
 
+async def _assert_touched(index: SqliteVectorIndex, ids: set[str]) -> None:
+    """Fail the run if recalled records kept their creation time as `last_accessed`."""
+    if not ids:
+        raise AssertionError("the benchmark recalled nothing, so touch was not exercised")
+    for item_id in sorted(ids):
+        stored = await index.get(USER_ID, item_id)
+        if stored is None or stored.item.last_accessed <= _CREATED:
+            raise AssertionError(f"recall did not move last_accessed for {item_id}")
+
+
 async def run(records: int, queries: int) -> tuple[float, float]:
     """Return `(median_ms, p95_ms)` of `Recall.execute` over `queries` queries."""
     embedder = HashingEmbedder()
@@ -78,11 +91,14 @@ async def run(records: int, queries: int) -> tuple[float, float]:
             recall = Recall(index, embedder, SystemClock())
             rng = random.Random(SEED + 1)
             timings: list[float] = []
+            recalled_ids: set[str] = set()
             for _ in range(queries):
                 query = " ".join(f"w{rng.randrange(VOCABULARY)}" for _ in range(6))
                 begin = time.perf_counter()
-                await recall.execute(USER_ID, query)
+                found = await recall.execute(USER_ID, query)
                 timings.append((time.perf_counter() - begin) * 1000)
+                recalled_ids.update(memory.item.id for memory in found)
+            await _assert_touched(index, recalled_ids)
         finally:
             index.close()
     return statistics.median(timings), percentile(timings, 0.95)

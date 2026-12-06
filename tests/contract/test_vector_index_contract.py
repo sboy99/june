@@ -473,3 +473,33 @@ async def test_touch_with_no_ids_is_a_no_op(index):
 async def test_touch_with_a_blank_user_is_permanent(index):
     with pytest.raises(PermanentAdapterError):
         await index.touch("", ["a"], T0)
+
+
+async def test_a_stale_upsert_after_touch_does_not_move_last_accessed_back(index):
+    await index.upsert([entry(fact("a"))])
+    touched = T0 + timedelta(days=3)
+    await index.touch("u1", ["a"], touched)
+
+    await index.upsert([entry(fact("a"))])
+
+    assert await accessed(index, "a") == touched
+
+
+async def test_an_upsert_with_a_later_last_accessed_wins(index):
+    await index.upsert([entry(fact("a"))])
+    later = T0 + timedelta(days=4)
+
+    await index.upsert([entry(fact("a", last_accessed=later))])
+
+    assert await accessed(index, "a") == later
+
+
+async def test_a_content_or_tag_change_after_touch_still_updates_search(index):
+    await index.upsert([entry(worded("a", "likes pineapple"))])
+    await index.touch("u1", ["a"], T0 + timedelta(days=1))
+
+    await index.upsert([entry(worded("a", "likes mango", profile_key="fruitkey"))])
+
+    assert [h.fts_rank for h in await hybrid(index, "pineapple")] == [None]
+    assert [h.fts_rank for h in await hybrid(index, "mango")] == [1]
+    assert [h.fts_rank for h in await hybrid(index, "fruitkey")] == [1]
