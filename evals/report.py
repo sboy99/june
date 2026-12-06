@@ -45,6 +45,7 @@ class RunReport:
                 "passed": len(self.cases) - self.failed,
                 "failed": self.failed,
             },
+            "scores": {c.id: c.passed for c in self.cases if c.category == "tone"},
             "cases": [
                 {
                     "id": c.id,

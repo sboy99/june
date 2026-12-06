@@ -6,7 +6,7 @@ from pathlib import Path, PurePosixPath
 
 from evals.errors import EvalSetupError
 
-CATEGORIES = frozenset({"memory", "tools", "refusal", "persona"})
+CATEGORIES = frozenset({"memory", "tools", "refusal", "persona", "tone"})
 FEEDBACK_KINDS = frozenset({"thumbs_up", "thumbs_down", "correction"})
 
 SkillSeed = tuple[str, str, tuple[str, ...]]
@@ -35,6 +35,8 @@ class EvalCase:
     new_session_before: tuple[int, ...] = ()
     skills: tuple[SkillSeed, ...] = ()
     feedback: tuple[FeedbackStep, ...] = ()
+    affect_events: tuple[str, ...] = ()
+    emotions_enabled: bool = True
 
 
 def _require_str(raw: dict[str, object], key: str, where: str) -> str:
@@ -100,6 +102,13 @@ def _parse_extractor(raw: dict[str, object], where: str) -> bool:
     return value
 
 
+def _parse_emotions(raw: dict[str, object], where: str) -> bool:
+    value = raw.get("emotions_enabled", True)
+    if not isinstance(value, bool):
+        raise EvalSetupError(f"{where}: 'emotions_enabled' must be true or false")
+    return value
+
+
 def _parse_check(raw: object, where: str) -> Check:
     if not isinstance(raw, dict):
         raise EvalSetupError(f"{where}: a check must be an object")
@@ -148,6 +157,8 @@ def parse_case(raw: object, source: str) -> EvalCase:
         new_session_before=_turn_indexes(raw, len(turns), source),
         skills=_parse_skills(raw, source),
         feedback=_parse_feedback(raw, len(turns), source),
+        affect_events=_strings(raw, "affect_events", source),
+        emotions_enabled=_parse_emotions(raw, source),
     )
 
 

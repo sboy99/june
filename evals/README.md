@@ -35,7 +35,7 @@ Drop a JSON file in `evals/cases/`:
 }
 ```
 
-`category` is `memory`, `tools`, `refusal` or `persona`. `seed` and `workspace_files` are optional.
+`category` is `memory`, `tools`, `refusal`, `persona` or `tone`. `seed`, `workspace_files`, `affect_events` (Event kinds recorded before the first turn) and `emotions_enabled` (default true) are optional. The three `tone-task-*` cases ask the same question in the neutral state, after rude events and with emotions off; compare their results (the report lists them under `scores`) to check that tone does not make answers worse.
 Checks run against the last reply; tool checks cover the whole case.
 
 | type | value | passes when |

@@ -179,3 +179,27 @@ def test_blank_user_message_is_rejected():
 def test_non_positive_budget_is_rejected(budget):
     with pytest.raises(DomainError):
         ContextBuilder("p", history_char_budget=budget)
+
+
+def test_persona_state_sits_right_after_the_persona():
+    text = system_text(
+        ContextBuilder("You are June.").build(
+            "hi", profile=[fact("Sagar", "name")], persona_state="## Persona state\nfeels fine"
+        )
+    )
+
+    assert text.index("You are June.") < text.index("## Persona state") < text.index("User profile")
+
+
+def test_empty_persona_state_adds_nothing():
+    assert build(persona_state="") == build()
+
+
+def test_persona_state_characters_reduce_the_history_budget():
+    history = [turn("a" * 10, "b" * 10, 1), turn("c" * 10, "d" * 10, 2)]
+    builder = ContextBuilder("You are June.", history_char_budget=45)
+
+    plain = builder.build("next", history=history)
+    with_state = builder.build("next", history=history, persona_state="s" * 10)
+
+    assert len(plain) == 6 and len(with_state) == 4

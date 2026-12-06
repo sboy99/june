@@ -6,9 +6,10 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 
-from june.agent_affect import build_affect_store
+from june.agent_affect import build_affect_store, build_personality_core
 from june.agent_feedback import build_feedback_stores, build_record_feedback
 from june.agent_scheduling import build_job_runner, scheduled_chat
+from june.agent_tone import build_tone_parts
 from june.agent_tooling import (
     warn_unregistered_sub_agent_tools,
     wire_tooling,
@@ -29,6 +30,7 @@ from june.memory import (
     GuardedSkillStore,
     MemoryExtractor,
     MemoryRouter,
+    PersonalityCore,
     Recall,
     RememberConversation,
     RememberEpisode,
@@ -61,9 +63,7 @@ from june.runtime import (
     TurnExtraction,
 )
 from june.safety import (
-    EndLoopGate,
     InputGate,
-    LengthClassifier,
     MemoryWriteGate,
     ProtectedPaths,
     ToolGate,
@@ -368,7 +368,11 @@ def _build_chat_service(
     ids: IdGenerator,
     metrics: InMemoryMetrics,
     prices: Prices,
+    core: PersonalityCore,
+    settings: Settings,
+    chat_model: ChatModel,
 ) -> ChatService:
+    tone = build_tone_parts(settings, chat_model)
     return ChatService(
         sessions=memory.session_store,
         context_builder=context_builder,
@@ -383,9 +387,14 @@ def _build_chat_service(
         feedback=memory.record_feedback,
         turn_contexts=memory.turn_contexts,
         input_guard=InputGate(injection_classifier()),
-        reply_guard=EndLoopGate(LengthClassifier()),
+        reply_guard=tone.gate,
         metrics=metrics,
         prices=prices,
+        affect=memory.affect,
+        core=core,
+        tone_guard=tone.gate,
+        rewriter=tone.rewriter,
+        emotions_enabled=settings.emotions_enabled,
     )
 
 
@@ -446,7 +455,16 @@ def build_agent(settings: Settings) -> Agent:
     run_store = SqliteRunStore(settings.data_dir / JOBS_DB_FILE)
     metrics = InMemoryMetrics()
     chat_service = _build_chat_service(
-        memory, context_builder, tooling.agent_loop, clock, ids, metrics, run_prices(settings)
+        memory,
+        context_builder,
+        tooling.agent_loop,
+        clock,
+        ids,
+        metrics,
+        run_prices(settings),
+        build_personality_core(settings, soul),
+        settings,
+        chat_model,
     )
     job_runner = build_job_runner(
         chat_service=chat_service,

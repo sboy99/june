@@ -47,3 +47,25 @@ class TurnContextStore(Protocol):
     def put(self, session_id: str, context: TurnContext) -> None: ...
 
     def get(self, session_id: str, turn_id: str) -> TurnContext | None: ...
+
+
+class ToneGuard(Protocol):
+    """Port: Gate 4's tone check. Never raises; a checker failure counts as "fine"."""
+
+    async def check_tone(self, text: str) -> str | None:
+        """The tone category the reply breaks, or None when it is fine."""
+        ...
+
+    def record_tone_step(self, step: str, category: str, text: str) -> None:
+        """Log `rewritten`, `regenerated` or `fallback` as a Gate decision."""
+        ...
+
+
+class ReplyRewriter(Protocol):
+    """Port: rewrites a reply that broke the tone policy, keeping its facts and its help.
+
+    Gets only the reply and the category (the cap is the adapter's own setting).
+    An error or an empty result means the rewrite failed.
+    """
+
+    async def rewrite(self, reply: str, category: str) -> str: ...

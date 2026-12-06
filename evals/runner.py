@@ -12,7 +12,7 @@ from evals.report import CaseResult, RunReport, current_git_sha
 from evals.soul import read_soul
 from june.agent import Agent, build_agent
 from june.config import Settings, load_settings
-from june.memory import Episode, Fact, FeedbackKind, Skill
+from june.memory import Episode, EventKind, Fact, FeedbackKind, Skill
 from june.memory.ports import SearchFilter
 from june.shared import ConfigError
 
@@ -27,7 +27,12 @@ def _write_workspace_files(case: EvalCase, workspace: Path) -> None:
 
 
 def _case_settings(
-    base: Settings, persona: Path, root: Path, *, extractor: bool = False
+    base: Settings,
+    persona: Path,
+    root: Path,
+    *,
+    extractor: bool = False,
+    emotions_enabled: bool = True,
 ) -> Settings:
     """`base` with persona, data and workspace pinned to `root`.
 
@@ -39,6 +44,7 @@ def _case_settings(
         "persona_path": persona,
         "data_dir": root / "data",
         "workspace_dir": root / "workspace",
+        "emotions_enabled": emotions_enabled,
     }
     if extractor and base.llm_provider == "openai":
         update["extractor_provider"] = "openai"
@@ -74,6 +80,10 @@ async def _drive(case: EvalCase, app: Agent) -> Observation:
         await app.skill_store.save(Skill(name, description, steps, datetime.now(UTC)))
     for fact in case.seed:
         await app.remember_fact.execute(user_id, fact, SEED_SOURCE, session_id=session.id)
+    for kind in case.affect_events:
+        await app.affect.record(
+            user_id, EventKind(kind), session_id=session.id, source_episodes=(SEED_SOURCE,)
+        )
     reply = None
     reply_ms: list[float] = []
     for number, message in enumerate(case.turns):
@@ -108,7 +118,16 @@ async def run_case(case: EvalCase, persona: Path, base: Settings) -> CaseResult:
         try:
             _write_workspace_files(case, root / "workspace")
             observation = await _drive(
-                case, build_agent(_case_settings(base, persona, root, extractor=case.extractor))
+                case,
+                build_agent(
+                    _case_settings(
+                        base,
+                        persona,
+                        root,
+                        extractor=case.extractor,
+                        emotions_enabled=case.emotions_enabled,
+                    )
+                ),
             )
         except ConfigError:
             raise

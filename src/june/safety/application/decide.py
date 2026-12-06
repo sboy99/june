@@ -49,7 +49,7 @@ async def _decide(
     if verdict.decision not in policy.allowed:
         verdict = Verdict("deny", verdict.risk, f"{verdict.decision} not allowed: {verdict.reason}")
     record_gate_decision(gate, verdict.decision)
-    _log_decision(gate, subject, verdict)
+    log_decision(gate, subject, verdict)
     return verdict
 
 
@@ -66,7 +66,7 @@ async def enforce(
     return verdict
 
 
-def _log_decision(gate: GateName, subject: str, verdict: Verdict) -> None:
+def log_decision(gate: GateName, subject: str, verdict: Verdict) -> None:
     digest = content_fields(_log, "subject", subject)
     _log.info(
         "%s gate decision",

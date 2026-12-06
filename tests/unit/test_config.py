@@ -236,3 +236,32 @@ def test_route_importance_threshold_outside_unit_range_is_rejected(monkeypatch, 
 
     with pytest.raises(ConfigError):
         config.load_settings()
+
+
+def test_tone_settings_default_to_firm_with_emotions_on():
+    settings = config.Settings()
+
+    assert settings.emotions_enabled is True
+    assert settings.effective_tone_cap == "firm"
+
+
+@pytest.mark.parametrize("value", ["none", "mild", "firm"])
+def test_tone_cap_is_read_from_the_environment(monkeypatch, value):
+    monkeypatch.setenv("JUNE_TONE_MAX_INTENSITY", value)
+
+    assert config.load_settings().effective_tone_cap == value
+
+
+def test_emotions_off_forces_the_cap_to_none(monkeypatch):
+    monkeypatch.setenv("JUNE_EMOTIONS_ENABLED", "false")
+
+    assert config.load_settings().effective_tone_cap == "none"
+
+
+def test_unknown_tone_intensity_fails_at_startup(monkeypatch):
+    monkeypatch.setenv("JUNE_TONE_MAX_INTENSITY", "furious")
+
+    with pytest.raises(ConfigError) as caught:
+        config.load_settings()
+
+    assert "tone_max_intensity" in str(caught.value)

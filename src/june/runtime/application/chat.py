@@ -6,33 +6,54 @@ Session hands it to the Session closer, which works in the background. Each answ
 Turn is also handed to the Turn extraction, which decides in the background what to remember.
 """
 
+from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 
 from june.conversation import Session, SessionStore, Turn
-from june.memory import Fact, Recall, SkillStore, VectorIndex
+from june.llm import Message
+from june.memory import (
+    AffectEvent,
+    AffectStore,
+    Episode,
+    Fact,
+    PersonalityCore,
+    Recall,
+    SkillStore,
+    VectorIndex,
+)
 from june.memory.ports import SearchFilter
 from june.observability import (
     Metrics,
     Prices,
     ensure_trace,
+    get_logger,
     metrics_context,
     request_context,
     run_scope,
 )
 from june.runtime.application.context import ContextBuilder, best_skill
 from june.runtime.application.loop import AgentLoop
+from june.runtime.application.persona_state import (
+    HISTORY_WINDOW,
+    build_persona_state,
+    neutral_persona_state,
+    render_persona_state,
+    select_causes,
+)
 from june.runtime.application.record_feedback import RecordFeedback
+from june.runtime.application.reply_tone import Regenerate, recover_tone
 from june.runtime.application.session_closer import SessionCloser
 from june.runtime.application.turn_extraction import TurnExtraction
-from june.runtime.domain import LoopStop, TurnContext
-from june.runtime.ports import TextGuard, TurnContextStore
+from june.runtime.domain import LoopResult, LoopStop, TurnContext
+from june.runtime.ports import ReplyRewriter, TextGuard, ToneGuard, TurnContextStore
 from june.shared import Clock, DomainError, IdGenerator, SafetyDenied
 
 RECALL_LIMIT = 5
 MIN_RECALL_SIMILARITY = 0.1
 _ACTIVE_FACTS = SearchFilter(kind="fact", active_only=True)
 _SAVED_STOPS = frozenset({LoopStop.ANSWERED, LoopStop.TRUNCATED})
+_log = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +92,11 @@ class ChatService:
         reply_guard: TextGuard | None = None,
         metrics: Metrics | None = None,
         prices: Prices | None = None,
+        affect: AffectStore | None = None,
+        core: PersonalityCore | None = None,
+        tone_guard: ToneGuard | None = None,
+        rewriter: ReplyRewriter | None = None,
+        emotions_enabled: bool = True,
     ) -> None:
         self._sessions = sessions
         self._context_builder = context_builder
@@ -88,6 +114,11 @@ class ChatService:
         self._reply_guard = reply_guard
         self._metrics = metrics
         self._prices = prices
+        self._affect = affect
+        self._core = core
+        self._tone_guard = tone_guard
+        self._rewriter = rewriter
+        self._emotions_enabled = emotions_enabled
 
     def with_agent_loop(self, agent_loop: AgentLoop) -> "ChatService":
         """A new service that runs turns on `agent_loop`; this one is unchanged."""
@@ -108,6 +139,11 @@ class ChatService:
             reply_guard=self._reply_guard,
             metrics=self._metrics,
             prices=self._prices,
+            affect=self._affect,
+            core=self._core,
+            tone_guard=self._tone_guard,
+            rewriter=self._rewriter,
+            emotions_enabled=self._emotions_enabled,
         )
 
     async def start_session(self, user_id: str) -> Session:
@@ -141,6 +177,38 @@ class ChatService:
             await self._feedback.drain()
         await self._closer.drain()
 
+    async def _persona_state(self, user_id: str) -> str:
+        """The Persona state block, or "" when affect is not wired or the store fails."""
+        if self._core is not None and not self._emotions_enabled:
+            return neutral_persona_state(self._core)
+        if self._affect is None or self._core is None:
+            return ""
+        try:
+            snapshot = await self._affect.snapshot(user_id, self._clock.now())
+            events = await self._affect.history(user_id, HISTORY_WINDOW)
+            summaries = await self._cause_summaries(user_id, select_causes(events))
+            return render_persona_state(
+                build_persona_state(self._core, snapshot, events, summaries)
+            )
+        except Exception as exc:  # the block is optional: it must never fail the turn
+            _log.warning("persona state omitted: %s", getattr(exc, "code", type(exc).__name__))
+            return ""
+
+    async def _cause_summaries(
+        self, user_id: str, events: tuple[AffectEvent, ...]
+    ) -> dict[str, str]:
+        """Episode summaries for the causes; a failed lookup leaves kind phrases only."""
+        summaries: dict[str, str] = {}
+        try:
+            for episode_id in dict.fromkeys(i for event in events for i in event.source_episodes):
+                entry = await self._index.get(user_id, episode_id)
+                if entry is not None and isinstance(entry.item, Episode):
+                    summaries[episode_id] = entry.item.summary
+        except Exception as exc:  # degrade to kind phrases, keep the snapshot words
+            _log.warning("persona state summaries omitted: %s", type(exc).__name__)
+            return {}
+        return summaries
+
     async def _answer(self, session: Session, message: str) -> ChatReply:
         try:
             if self._input_guard is not None:
@@ -157,10 +225,18 @@ class ChatService:
             if isinstance(entry.item, Fact) and entry.item.profile_key
         ]
         skills = await self._skills.list()
-        prompt = self._context_builder.build(
-            message, profile=profile, memories=memories, skills=skills, history=session.turns
-        )
-        result = await self._agent_loop.run(prompt)
+
+        def build(persona_state: str) -> tuple[Message, ...]:
+            return self._context_builder.build(
+                message,
+                profile=profile,
+                memories=memories,
+                skills=skills,
+                history=session.turns,
+                persona_state=persona_state,
+            )
+
+        result = await self._agent_loop.run(build(await self._persona_state(session.user_id)))
         if result.stop not in _SAVED_STOPS or not result.reply.strip():
             return ChatReply("", session, result.stop, result.error_code)
         try:
@@ -169,6 +245,7 @@ class ChatService:
                 reply = await self._reply_guard.check(reply)
         except SafetyDenied as exc:
             return _denied(session, exc)
+        reply = await self._enforce_tone(reply, lambda: self._regenerate(build, result))
         turn = Turn(message, reply, self._clock.now(), self._ids.new_id())
         updated = session.with_turn(turn)
         await self._sessions.save(updated)
@@ -187,3 +264,33 @@ class ChatService:
         if self._extraction is not None:
             self._extraction.schedule(session.user_id, session.id, message, reply, turn.id)
         return ChatReply(reply, updated, result.stop)
+
+    async def _enforce_tone(self, reply: str, regenerate: Regenerate) -> str:
+        """The reply if it keeps to the tone policy, else its rewrite, regeneration or fallback."""
+        if self._tone_guard is None:
+            return reply
+        category = await self._tone_guard.check_tone(reply)
+        if category is None:
+            return reply
+        return await recover_tone(
+            reply,
+            category,
+            tone_guard=self._tone_guard,
+            reply_guard=self._reply_guard,
+            rewriter=self._rewriter,
+            regenerate=regenerate,
+        )
+
+    async def _regenerate(
+        self, build: Callable[[str], tuple[Message, ...]], first_run: LoopResult
+    ) -> str | None:
+        """Rerun the turn in the neutral state; None unless it ended in an answer.
+
+        None too when the first run called a tool: a rerun could repeat its side effects.
+        Read-only tools block it too.
+        """
+        if any(message.tool_calls for message in first_run.added):
+            return None
+        neutral = neutral_persona_state(self._core) if self._core is not None else ""
+        result = await self._agent_loop.run(build(neutral))
+        return result.reply if result.stop in _SAVED_STOPS else None
