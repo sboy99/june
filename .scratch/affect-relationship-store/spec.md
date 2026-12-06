@@ -1,6 +1,6 @@
 # Affect and relationship store (SHIP-518, R1.5)
 
-Status: ready-for-agent
+Status: closed
 Source: Linear SHIP-518, milestone "Release 0.1.0"
 Branch: `factory/SHIP-518-affect-relationship-store`
 
