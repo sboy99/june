@@ -91,20 +91,45 @@ def test_overlap_handles_non_ascii_words():
 
 @pytest.mark.parametrize(
     "message",
-    ["no, I meant Pune", "No. Pune", "Actually it is Pune", "that's wrong", "I meant Pune"],
+    [
+        "no, I meant Pune",
+        "No. It's Pune",
+        "no it is Pune",
+        "Actually it is Pune",
+        "actually, I'm in Pune",
+        "Actually my city is Pune",
+        "that's wrong",
+        "I meant Pune",
+        "No,   I meant\nPune",
+        "no, it\u2019s Pune",
+    ],
 )
 def test_corrections_are_recognised(message):
     assert is_correction(message)
 
 
-@pytest.mark.parametrize("message", ["nobody knows", "what is the weather", "note this"])
+@pytest.mark.parametrize(
+    "message",
+    [
+        "nobody knows",
+        "what is the weather",
+        "note this",
+        "No, thanks",
+        "No. Next question",
+        "no",
+        "Actually, add X too",
+        "actually",
+        "what I meant by that was",
+        "so I meant Pune",
+    ],
+)
 def test_plain_messages_are_not_corrections(message):
     assert not is_correction(message)
 
 
 def test_a_question_or_a_correction_is_unresolved():
     assert is_unresolved("where is Pune?")
-    assert is_unresolved("no, Pune")
+    assert is_unresolved("no, I meant Pune")
     assert not is_unresolved("thanks")
 
 

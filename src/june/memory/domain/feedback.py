@@ -19,8 +19,12 @@ REPHRASE_MIN = 0.3
 MAX_NOTE_CHARS = 500
 IMPORTANCE_STEP = 0.1
 _WORD = re.compile(r"\w+")
-_CORRECTION_PREFIXES = ("no,", "no.", "actually", "that's wrong", "that is wrong")
-_CORRECTION_PHRASES = ("i meant", "that's wrong", "that is wrong", "that's not right")
+_CORRECTING_CLAUSE = r"(?:i\s+meant|it'?s|it\s+is|that'?s|i\s+said|i'?m|i\s+am|my)\b"
+_CORRECTION_START = re.compile(
+    rf"^(?:no[,.]?\s+{_CORRECTING_CLAUSE}"
+    r"|actually,?\s+(?:it'?s|it\s+is|i'?m|i\s+am|my)\b|i\s+meant\b)"
+)
+_CORRECTION_PHRASES = ("that's wrong", "that is wrong", "that's not right")
 _QUESTION_END = "?"
 
 
@@ -37,6 +41,7 @@ EXPLICIT_KINDS = frozenset(
     {FeedbackKind.THUMBS_UP, FeedbackKind.THUMBS_DOWN, FeedbackKind.CORRECTION}
 )
 THUMBS_KINDS = frozenset({FeedbackKind.THUMBS_UP, FeedbackKind.THUMBS_DOWN})
+EXTRACTION_KINDS = frozenset({FeedbackKind.THUMBS_DOWN, FeedbackKind.CORRECTION})
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,9 +109,13 @@ def word_overlap(first: str, second: str) -> float:
 
 
 def is_correction(message: str) -> bool:
-    """True when the message starts or phrases itself as a correction ("no, I meant Pune")."""
-    text = message.strip().lower()
-    return text.startswith(_CORRECTION_PREFIXES) or any(p in text for p in _CORRECTION_PHRASES)
+    """True when the message is a correcting clause ("no, I meant Pune", "actually it's Pune").
+
+    A bare "no," or "actually" is not enough, and "I meant" counts only at the start or after
+    "no,".
+    """
+    text = " ".join(message.lower().replace("\u2019", "'").split())
+    return bool(_CORRECTION_START.match(text)) or any(p in text for p in _CORRECTION_PHRASES)
 
 
 def is_unresolved(message: str) -> bool:

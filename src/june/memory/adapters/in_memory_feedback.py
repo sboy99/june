@@ -46,15 +46,25 @@ class InMemoryFeedbackRecorder:
 
 class InMemorySkillStatsStore:
     def __init__(self) -> None:
-        self._stats: dict[str, SkillStats] = {}
+        self._stats: dict[tuple[str, str], SkillStats] = {}
 
-    async def record_outcome(self, skill_name: str, success: bool) -> None:
-        require_adapter_text(skill_name, "skill name")
-        current = self._stats.get(skill_name, SkillStats())
-        self._stats[skill_name] = SkillStats(
-            current.uses + 1, current.successes + (1 if success else 0)
+    async def record_outcome(self, user_id: str, skill_name: str, success: bool) -> None:
+        key = _key(user_id, skill_name)
+        current = self._stats.get(key, SkillStats())
+        self._stats[key] = SkillStats(current.uses + 1, current.successes + int(success))
+
+    async def revert_outcome(self, user_id: str, skill_name: str, success: bool) -> None:
+        key = _key(user_id, skill_name)
+        current = self._stats.get(key, SkillStats())
+        self._stats[key] = SkillStats(
+            max(0, current.uses - 1), max(0, current.successes - int(success))
         )
 
-    async def get(self, skill_name: str) -> SkillStats:
-        require_adapter_text(skill_name, "skill name")
-        return self._stats.get(skill_name, SkillStats())
+    async def get(self, user_id: str, skill_name: str) -> SkillStats:
+        return self._stats.get(_key(user_id, skill_name), SkillStats())
+
+
+def _key(user_id: str, skill_name: str) -> tuple[str, str]:
+    require_adapter_text(user_id, "user id")
+    require_adapter_text(skill_name, "skill name")
+    return user_id, skill_name

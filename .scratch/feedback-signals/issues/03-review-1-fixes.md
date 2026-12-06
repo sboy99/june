@@ -1,6 +1,6 @@
 # 03: Review 1 fixes
 
-Status: ready-for-agent
+Status: closed
 Blocked by: none
 
 Fix the four should-fix items in `.scratch/feedback-signals/spec.md` "Review 1":

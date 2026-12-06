@@ -437,15 +437,20 @@ class SkillStatsStore(Protocol):
 
     Contract every adapter must meet:
 
+    - Stats are kept per user: one user never changes another user's counts.
     - `record_outcome` adds one use, and one success when `success` is true.
+    - `revert_outcome` undoes one earlier `record_outcome` with the same `success`; counts
+      never go below zero.
     - `get` of a Skill never recorded returns `SkillStats(0, 0)` (rate None).
-    - A blank skill name raises `PermanentAdapterError`.
+    - A blank user id or skill name raises `PermanentAdapterError`.
     - Only `TransientAdapterError` and `PermanentAdapterError` escape.
     """
 
-    async def record_outcome(self, skill_name: str, success: bool) -> None: ...
+    async def record_outcome(self, user_id: str, skill_name: str, success: bool) -> None: ...
 
-    async def get(self, skill_name: str) -> SkillStats: ...
+    async def get(self, user_id: str, skill_name: str) -> SkillStats: ...
+
+    async def revert_outcome(self, user_id: str, skill_name: str, success: bool) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,6 +1,6 @@
 """SQLite `FeedbackRecorder` and `SkillStatsStore` in the memory database (ADR 0026, ADR 0034).
 
-The tables are created by the index migration (version 5) and, idempotently, here, so either
+The tables are created by the index migration (version 6) and, idempotently, here, so either
 side may open the file first. One connection with a lock, work in a worker thread.
 """
 
@@ -11,7 +11,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from june.memory.adapters.sqlite_feedback_schema import FEEDBACK_SCHEMA
+from june.memory.adapters.sqlite_feedback_schema import ensure_feedback_tables
 from june.memory.adapters.sqlite_startup import configure_connection
 from june.memory.domain import FeedbackKind, FeedbackSignal, SkillStats
 from june.shared import (
@@ -59,7 +59,7 @@ class _SqliteBase:
             self._conn = sqlite3.connect(str(path), check_same_thread=False)
             self._conn.row_factory = sqlite3.Row
             configure_connection(self._conn)
-            self._conn.executescript(FEEDBACK_SCHEMA)
+            ensure_feedback_tables(self._conn)
         except sqlite3.Error as exc:
             raise _translate(exc) from exc
 
@@ -127,24 +127,40 @@ class SqliteFeedbackRecorder(_SqliteBase):
 
 
 class SqliteSkillStatsStore(_SqliteBase):
-    async def record_outcome(self, skill_name: str, success: bool) -> None:
-        require_adapter_text(skill_name, "skill name")
+    async def record_outcome(self, user_id: str, skill_name: str, success: bool) -> None:
+        _require_names(user_id, skill_name)
         await self._run(
             lambda conn: conn.execute(
-                "INSERT INTO skill_stats (skill_name, uses, successes) VALUES (?, 1, ?) "
-                "ON CONFLICT (skill_name) DO UPDATE SET uses = uses + 1, "
-                "successes = successes + excluded.successes",
-                (skill_name, 1 if success else 0),
+                "INSERT INTO skill_stats (user_id, skill_name, uses, successes) "
+                "VALUES (?, ?, 1, ?) ON CONFLICT (user_id, skill_name) DO UPDATE SET "
+                "uses = uses + 1, successes = successes + excluded.successes",
+                (user_id, skill_name, int(success)),
             )
         )
 
-    async def get(self, skill_name: str) -> SkillStats:
-        require_adapter_text(skill_name, "skill name")
+    async def revert_outcome(self, user_id: str, skill_name: str, success: bool) -> None:
+        _require_names(user_id, skill_name)
+        await self._run(
+            lambda conn: conn.execute(
+                "UPDATE skill_stats SET uses = MAX(0, uses - 1), "
+                "successes = MAX(0, successes - ?) WHERE user_id = ? AND skill_name = ?",
+                (int(success), user_id, skill_name),
+            )
+        )
+
+    async def get(self, user_id: str, skill_name: str) -> SkillStats:
+        _require_names(user_id, skill_name)
 
         def read(conn: sqlite3.Connection) -> SkillStats:
             row = conn.execute(
-                "SELECT uses, successes FROM skill_stats WHERE skill_name = ?", (skill_name,)
+                "SELECT uses, successes FROM skill_stats WHERE user_id = ? AND skill_name = ?",
+                (user_id, skill_name),
             ).fetchone()
             return SkillStats() if row is None else SkillStats(row["uses"], row["successes"])
 
         return await self._run(read)
+
+
+def _require_names(user_id: str, skill_name: str) -> None:
+    require_adapter_text(user_id, "user id")
+    require_adapter_text(skill_name, "skill name")

@@ -60,7 +60,10 @@ async def _record_texts(app: Agent) -> tuple[str, ...]:
 
 async def _skill_rates(case: EvalCase, app: Agent) -> tuple[tuple[str, float | None], ...]:
     return tuple(
-        [(name, (await app.skill_stats.get(name)).success_rate) for name, _d, _s in case.skills]
+        [
+            (name, (await app.skill_stats.get(app.settings.user_id, name)).success_rate)
+            for name, _d, _s in case.skills
+        ]
     )
 
 

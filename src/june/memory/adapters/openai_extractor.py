@@ -56,7 +56,8 @@ def _similar_line(item: Fact | Episode) -> str:
 
 
 def _signal_line(signal: FeedbackSignal) -> str:
-    note = f" note={signal.note}" if signal.note and signal.kind is FeedbackKind.CORRECTION else ""
+    text = " ".join((signal.note or "").split())
+    note = f" note={text}" if text and signal.kind is FeedbackKind.CORRECTION else ""
     return f"- {signal.kind.value}{note}"
 
 

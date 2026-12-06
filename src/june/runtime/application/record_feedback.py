@@ -2,8 +2,10 @@
 
 One signal row per reaction. Effects are best effort: thumbs move the importance of the
 records recalled for the Turn, every kind but thumbs-up counts as a failure of the Skill
-loaded for it, and explicit signals schedule a fresh extraction so the Extractor sees them.
-A failing effect is logged and never reaches the caller.
+loaded for it (per user), and a correction or thumbs-down schedules a fresh extraction so the
+Extractor sees it. A thumb is idempotent per Turn: repeating the same kind changes nothing,
+the opposite kind reverts the earlier effects first. A failing effect is logged and never
+reaches the caller.
 """
 
 import asyncio
@@ -21,6 +23,7 @@ from june.memory import (
 )
 from june.memory.domain import (
     EXPLICIT_KINDS,
+    EXTRACTION_KINDS,
     IMPORTANCE_STEP,
     THUMBS_KINDS,
     bound_note,
@@ -38,6 +41,7 @@ from june.shared import Clock, DomainError, IdGenerator
 UNKNOWN_SESSION_MESSAGE = "unknown session"
 UNKNOWN_TURN_MESSAGE = "unknown turn"
 NO_TURN_MESSAGE = "no answered turn to give feedback on"
+NOT_EXPLICIT_MESSAGE = "only explicit feedback can be recorded"
 _log = get_logger(__name__)
 
 
@@ -65,6 +69,8 @@ class RecordFeedback:
         self._ids = ids
         self._extraction = extraction
         self._tasks: set[asyncio.Task[None]] = set()
+        self._thumbs_lock = asyncio.Lock()
+        self._extracted: set[tuple[str, str, FeedbackKind]] = set()
 
     async def record(
         self,
@@ -76,18 +82,49 @@ class RecordFeedback:
     ) -> FeedbackSignal:
         """Store an explicit signal for `turn_id` (default: the last Turn of the Session).
 
-        Raises `DomainError` for a Session that is not the user's or a Turn it does not hold.
+        A repeated thumb of the same kind returns the stored signal and does nothing else.
+        Raises `DomainError` for an implicit kind, a Session that is not the user's or a Turn
+        it does not hold.
         """
+        if kind not in EXPLICIT_KINDS:
+            raise DomainError(NOT_EXPLICIT_MESSAGE)
         session = await self._sessions.get(session_id)
         if session is None or session.user_id != user_id:
             raise DomainError(UNKNOWN_SESSION_MESSAGE)
         turn = _find_turn(session, turn_id)
-        signal = await self._store(session, turn, kind, note)
-        if kind in EXPLICIT_KINDS and self._extraction is not None:
-            self._extraction.schedule(
-                user_id, session_id, turn.user_message, turn.reply, turn_id=turn.id
-            )
+        if kind in THUMBS_KINDS:
+            async with self._thumbs_lock:
+                repeated = await self._replace_thumb(session, turn, kind)
+                if repeated is not None:
+                    return repeated
+                signal = await self._store(session, turn, kind, note)
+        else:
+            signal = await self._store(session, turn, kind, note)
+        self._schedule_extraction(session, turn, kind)
         return signal
+
+    async def _replace_thumb(
+        self, session: Session, turn: Turn, kind: FeedbackKind
+    ) -> FeedbackSignal | None:
+        """The stored thumb when it already has `kind`; else revert the opposite one."""
+        stored = await self._recorder.list_for_turn(session.user_id, session.id, turn.id)
+        thumbs = [s for s in stored if s.kind in THUMBS_KINDS]
+        if not thumbs:
+            return None
+        latest = thumbs[-1]
+        if latest.kind is kind:
+            return latest
+        await self._revert_effects(latest)
+        return None
+
+    def _schedule_extraction(self, session: Session, turn: Turn, kind: FeedbackKind) -> None:
+        key = (session.id, turn.id, kind)
+        if self._extraction is None or kind not in EXTRACTION_KINDS or key in self._extracted:
+            return
+        self._extracted.add(key)
+        self._extraction.schedule(
+            session.user_id, session.id, turn.user_message, turn.reply, turn_id=turn.id
+        )
 
     async def observe(self, before: Session, new_turn: Turn) -> None:
         """Record the implicit signals the new Turn shows; `before` lacks `new_turn`.
@@ -124,7 +161,7 @@ class RecordFeedback:
     async def _abandon(self, session: Session, turn: Turn) -> None:
         try:
             existing = await self._recorder.list_for_turn(session.user_id, session.id, turn.id)
-            if any(s.kind is FeedbackKind.THUMBS_UP for s in existing):
+            if any(s.kind in EXPLICIT_KINDS for s in existing):
                 return
             await self._store(session, turn, FeedbackKind.ABANDON, None)
         except Exception:
@@ -154,6 +191,13 @@ class RecordFeedback:
         if signal.kind in THUMBS_KINDS:
             await self._guarded("importance", self._move_importance(signal, context))
 
+    async def _revert_effects(self, signal: FeedbackSignal) -> None:
+        context = self._contexts.get(signal.session_id, signal.turn_id)
+        if context is None:
+            return
+        await self._guarded("skill stats", self._uncount_skill(signal, context))
+        await self._guarded("importance", self._move_importance(signal, context, undo=True))
+
     async def _guarded(self, label: str, work: Awaitable[None]) -> None:
         try:
             await work
@@ -163,11 +207,20 @@ class RecordFeedback:
     async def _count_skill(self, signal: FeedbackSignal, context: TurnContext) -> None:
         if context.loaded_skill is not None:
             await self._stats.record_outcome(
-                context.loaded_skill, signal.kind is FeedbackKind.THUMBS_UP
+                signal.user_id, context.loaded_skill, signal.kind is FeedbackKind.THUMBS_UP
             )
 
-    async def _move_importance(self, signal: FeedbackSignal, context: TurnContext) -> None:
+    async def _uncount_skill(self, signal: FeedbackSignal, context: TurnContext) -> None:
+        if context.loaded_skill is not None:
+            await self._stats.revert_outcome(
+                signal.user_id, context.loaded_skill, signal.kind is FeedbackKind.THUMBS_UP
+            )
+
+    async def _move_importance(
+        self, signal: FeedbackSignal, context: TurnContext, *, undo: bool = False
+    ) -> None:
         delta = IMPORTANCE_STEP if signal.kind is FeedbackKind.THUMBS_UP else -IMPORTANCE_STEP
+        delta = -delta if undo else delta
         for record_id in context.recalled_ids:
             await self._guarded("importance", self._move_one(signal.user_id, record_id, delta))
 

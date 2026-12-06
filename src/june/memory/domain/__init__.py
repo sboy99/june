@@ -39,6 +39,7 @@ from june.memory.domain.extraction import (
 )
 from june.memory.domain.feedback import (
     EXPLICIT_KINDS,
+    EXTRACTION_KINDS,
     IMPORTANCE_STEP,
     MAX_NOTE_CHARS,
     REASK_OVERLAP,
@@ -87,6 +88,7 @@ from june.memory.domain.types import Episode, EpisodeStatus, Fact, Skill, normal
 
 __all__ = [
     "EXPLICIT_KINDS",
+    "EXTRACTION_KINDS",
     "IMPORTANCE_STEP",
     "MAX_NOTE_CHARS",
     "REASK_OVERLAP",
