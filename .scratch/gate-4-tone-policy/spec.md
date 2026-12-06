@@ -90,3 +90,18 @@ Changed: spec unchanged except this section.
 | Review 1 | Which findings get fixed | 3 should-fix, in one ticket | auto | One ticket per round, none for nits |
 | Review 1 | Tool side effects on regenerate | Skip regeneration if first run called any tool; go to fallback | auto | Never repeat side effects; ADR 0033 updated |
 | Review 1 | Fence spoofing | Strip repeatedly until stable (or per-call nonce), with nested-tag test | auto | Closes the hole in judge and rewriter |
+
+## Review 2
+
+Found: no blockers; 2 should-fix; nits. `make check` green. Review 1 items 1 verified fixed; 2 and 3 partly.
+- Should-fix: (1) fence strip is exact and case-sensitive: `</UNTRUSTED_REPLY>`, `</untrusted_reply >` and whitespace/attribute variants still close the fence in judge and rewriter; (2) tightened rules regressed: `Do it or else.` (no comma), `I said shut up`, `why don't you shut up already` allowed; `complete and utter idiot` missed (no `and` separator).
+- Nits (no ticket): comment in `_regenerate` that read-only tools also block regeneration; `_strip_tags` duplicated across safety and runtime.
+Decided: fix both in ticket 03 (last allowed round is 3).
+Changed: spec unchanged except this section.
+
+## Decisions (Review 2)
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 2 | Which findings get fixed | 2 should-fix, one ticket | auto | One ticket per round |
+| Review 2 | Fence fix shape | Regex strip, case-insensitive, whitespace and attributes, loop until stable | auto | Reviewer's suggestion; keeps modules independent |
