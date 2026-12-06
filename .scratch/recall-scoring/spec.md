@@ -88,3 +88,7 @@ Found: no blockers; all Review 1 and 2 items resolved. Should-fix, left unresolv
 Decided: do not fix in this PR; flag for the human reviewer. Classification: needs-human-review (public port change, migration v4, ADR, relaxed benchmark script check, unresolved findings).
 | Review 3 | Remaining should-fix 1 and 2 | unresolved, flagged in PR | auto | loop limit reached |
 | Review 3 | Classification | needs-human-review | auto | public port, migration, ADR, relaxed script check, unresolved findings |
+
+## Review 3 follow-up
+User asked for the two open should-fix items to be fixed after the loop stopped. Done: ADR 0028 now says the latency gate is statistical (noise about 5 ms, median about 51 ms, re-run a single failure, baseline is one machine); the `hybrid_search` port docstring warns that no filter includes superseded Facts, and a contract test pins it. `make check` (2039 passed) and `make arch` green.
+| Review 3 follow-up | Remaining should-fix 1 and 2 | fixed on user request, PR marked ready | user | |
