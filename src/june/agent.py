@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 
-from june.agent_affect import build_affect_store
+from june.agent_affect import build_affect_store, build_personality_core
 from june.agent_scheduling import build_job_runner, scheduled_chat
 from june.agent_tooling import (
     warn_unregistered_sub_agent_tools,
@@ -27,6 +27,7 @@ from june.memory import (
     GuardedSkillStore,
     MemoryExtractor,
     MemoryRouter,
+    PersonalityCore,
     Recall,
     RememberConversation,
     RememberEpisode,
@@ -346,6 +347,7 @@ def _build_chat_service(
     ids: IdGenerator,
     metrics: InMemoryMetrics,
     prices: Prices,
+    core: PersonalityCore,
 ) -> ChatService:
     return ChatService(
         sessions=memory.session_store,
@@ -362,6 +364,8 @@ def _build_chat_service(
         reply_guard=EndLoopGate(LengthClassifier()),
         metrics=metrics,
         prices=prices,
+        affect=memory.affect,
+        core=core,
     )
 
 
@@ -422,7 +426,14 @@ def build_agent(settings: Settings) -> Agent:
     run_store = SqliteRunStore(settings.data_dir / JOBS_DB_FILE)
     metrics = InMemoryMetrics()
     chat_service = _build_chat_service(
-        memory, context_builder, tooling.agent_loop, clock, ids, metrics, run_prices(settings)
+        memory,
+        context_builder,
+        tooling.agent_loop,
+        clock,
+        ids,
+        metrics,
+        run_prices(settings),
+        build_personality_core(settings, soul),
     )
     job_runner = build_job_runner(
         chat_service=chat_service,

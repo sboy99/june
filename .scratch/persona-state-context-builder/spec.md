@@ -1,6 +1,6 @@
 # Persona state in the Context Builder (SHIP-520, R1.6)
 
-Status: open
+Status: closed
 Source: Linear SHIP-520 (blocked by SHIP-516, SHIP-518; blocks SHIP-521)
 Branch: `factory/SHIP-520-persona-state-context-builder`
 

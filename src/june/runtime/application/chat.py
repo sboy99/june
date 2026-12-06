@@ -10,28 +10,44 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 
 from june.conversation import Session, SessionStore, Turn
-from june.memory import Fact, Recall, SkillStore, VectorIndex
+from june.memory import (
+    AffectEvent,
+    AffectStore,
+    Episode,
+    Fact,
+    PersonalityCore,
+    Recall,
+    SkillStore,
+    VectorIndex,
+)
 from june.memory.ports import SearchFilter
 from june.observability import (
     Metrics,
     Prices,
     ensure_trace,
+    get_logger,
     metrics_context,
     request_context,
     run_scope,
 )
 from june.runtime.application.context import ContextBuilder
 from june.runtime.application.loop import AgentLoop
+from june.runtime.application.persona_state import (
+    CAUSE_LIMIT,
+    build_persona_state,
+    render_persona_state,
+)
 from june.runtime.application.session_closer import SessionCloser
 from june.runtime.application.turn_extraction import TurnExtraction
 from june.runtime.domain import LoopStop
 from june.runtime.ports import TextGuard
-from june.shared import Clock, DomainError, IdGenerator, SafetyDenied
+from june.shared import AgentError, Clock, DomainError, IdGenerator, SafetyDenied
 
 RECALL_LIMIT = 5
 MIN_RECALL_SIMILARITY = 0.1
 _ACTIVE_FACTS = SearchFilter(kind="fact", active_only=True)
 _SAVED_STOPS = frozenset({LoopStop.ANSWERED, LoopStop.TRUNCATED})
+_log = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +84,8 @@ class ChatService:
         reply_guard: TextGuard | None = None,
         metrics: Metrics | None = None,
         prices: Prices | None = None,
+        affect: AffectStore | None = None,
+        core: PersonalityCore | None = None,
     ) -> None:
         self._sessions = sessions
         self._context_builder = context_builder
@@ -83,6 +101,8 @@ class ChatService:
         self._reply_guard = reply_guard
         self._metrics = metrics
         self._prices = prices
+        self._affect = affect
+        self._core = core
 
     def with_agent_loop(self, agent_loop: AgentLoop) -> "ChatService":
         """A new service that runs turns on `agent_loop`; this one is unchanged."""
@@ -101,6 +121,8 @@ class ChatService:
             reply_guard=self._reply_guard,
             metrics=self._metrics,
             prices=self._prices,
+            affect=self._affect,
+            core=self._core,
         )
 
     async def start_session(self, user_id: str) -> Session:
@@ -130,6 +152,29 @@ class ChatService:
             await self._extraction.drain()
         await self._closer.drain()
 
+    async def _persona_state(self, user_id: str) -> str:
+        """The Persona state block, or "" when affect is not wired or the store fails."""
+        if self._affect is None or self._core is None:
+            return ""
+        try:
+            snapshot = await self._affect.snapshot(user_id, self._clock.now())
+            events = await self._affect.history(user_id, CAUSE_LIMIT)
+            summaries = await self._cause_summaries(user_id, events)
+        except AgentError as exc:
+            _log.warning("persona state omitted: %s", exc.code)
+            return ""
+        return render_persona_state(build_persona_state(self._core, snapshot, events, summaries))
+
+    async def _cause_summaries(
+        self, user_id: str, events: tuple[AffectEvent, ...]
+    ) -> dict[str, str]:
+        summaries: dict[str, str] = {}
+        for episode_id in dict.fromkeys(i for event in events for i in event.source_episodes):
+            entry = await self._index.get(user_id, episode_id)
+            if entry is not None and isinstance(entry.item, Episode):
+                summaries[episode_id] = entry.item.summary
+        return summaries
+
     async def _answer(self, session: Session, message: str) -> ChatReply:
         try:
             if self._input_guard is not None:
@@ -151,6 +196,7 @@ class ChatService:
             memories=memories,
             skills=await self._skills.list(),
             history=session.turns,
+            persona_state=await self._persona_state(session.user_id),
         )
         result = await self._agent_loop.run(prompt)
         if result.stop not in _SAVED_STOPS or not result.reply.strip():

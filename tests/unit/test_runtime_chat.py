@@ -54,3 +54,26 @@ async def test_chat_reuses_a_trace_id_bound_by_the_interface(tmp_path, log_outpu
 
     warned = [line for line in lines() if "model call failed" in str(line)]
     assert warned and warned[0]["trace_id"] == "edge-trace"
+
+
+async def test_persona_state_reaches_the_prompt_and_an_affect_failure_omits_it(
+    tmp_path, log_output, monkeypatch
+):
+    persona = tmp_path / "SOUL.md"
+    persona.write_text("be kind", encoding="utf-8")
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path / "data"))
+    _, lines = log_output
+    session = await app.chat_service.start_session("u1")
+
+    first = await app.chat_service.chat(session, "hello")
+    assert "## Persona state" in app.chat_model.calls[-1].messages[0].content
+
+    async def broken(*args, **kwargs):
+        raise PermanentAdapterError("affect down")
+
+    monkeypatch.setattr(app.affect, "snapshot", broken)
+    second = await app.chat_service.chat(first.session, "hello again")
+
+    assert second.reply and second.stop == first.stop
+    assert "## Persona state" not in app.chat_model.calls[-1].messages[0].content
+    assert any("persona state omitted" in str(line) for line in lines())
