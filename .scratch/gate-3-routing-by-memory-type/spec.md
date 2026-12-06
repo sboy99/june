@@ -106,3 +106,19 @@ Changed: ticket 03 opened.
 | Review 2 | Compound key names | Redact (no leading `\b`) | auto | Story 6 |
 | Review 2 | Value on next line | Redact through the next non-empty line when the value is empty | auto | Story 6 |
 | Review 2 | Over-redaction of prose | Accept | auto | Fail-safe, costs text not secrets |
+
+## Review 3
+
+Found (fresh reviewer; `make check` 2087 passed, `make arch` kept):
+- Blocker: ReDoS in `_SECRET_LINE` (`memory_write_gate.py:17`). `(?:[_-]\w+)*` is ambiguous because `\w` matches `_`. Input `"token" + "_a"*30 + " x"` hangs (N=25 takes 1.7s). Introduced by ticket 03.
+- Blocker: CRLF leaks the next-line value (`"password:\r\nabc123"` becomes `"[REDACTED]\nabc123"`).
+- Should-fix: list value after an empty key leaks later items (`password:\n- abc\n- def`); an unterminated multi-line quote redacts only the first line.
+- Nits: full-width colon, plural keys (`tokens=`), prose such as `my password is hunter2` (all accepted scope); key name eaten and JSON broken (accepted in Review 2).
+
+Decided: the loop has run 3 rounds and the next-line secret leak is a repeat blocker, so the factory stops here. No ticket 04. The PR is a draft, labelled needs-human-review, and these findings are unresolved.
+
+Suggested fix for the human: replace `(?:[_-]\w+)*` with `[\w-]*` (non-overlapping), allow `\r` in the whitespace classes, redact to end of text on an unterminated quote, add a 100k-char timing test and CRLF tests.
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 3 | Continue the fix loop? | No, stop and open a draft PR | auto | Skill rule: stop after 3 rounds or the same blocker twice |
