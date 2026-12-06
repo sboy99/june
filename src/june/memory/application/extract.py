@@ -13,6 +13,7 @@ from june.memory.application.recall import Recall
 from june.memory.application.remember import RememberFact
 from june.memory.application.route import MemoryRouter
 from june.memory.domain import (
+    ALLOWED_PROFILE_KEYS,
     DEFAULT_CANDIDATE_SOURCE,
     MAX_CANDIDATES_PER_TURN,
     MIN_EXTRACT_CONFIDENCE,
@@ -23,6 +24,7 @@ from june.memory.domain import (
     Fact,
     MemoryCandidate,
     MemoryType,
+    sanitize_profile_key,
 )
 from june.memory.ports import Exchange, Extractor, WriteGuard
 from june.observability import content_digest, get_logger
@@ -69,7 +71,13 @@ class MemoryExtractor:
         if proposed is None:
             return ExtractionResult(failed=True)
         similar, candidates = proposed
-        fact_ids = frozenset(item.id for item in similar if isinstance(item, Fact))
+        facts = [item for item in similar if isinstance(item, Fact)]
+        fact_ids = frozenset(fact.id for fact in facts)
+        known_keys = {key: key for key in ALLOWED_PROFILE_KEYS}
+        for fact in facts:
+            label = sanitize_profile_key(fact.profile_key)
+            if label is not None and fact.profile_key is not None:
+                known_keys.setdefault(label, fact.profile_key)
         kept = [
             candidate
             for candidate in candidates
@@ -80,7 +88,7 @@ class MemoryExtractor:
         denied = errored = 0
         for candidate in kept:
             try:
-                await self._apply(candidate, user_id, session_id, fact_ids)
+                await self._apply(candidate, user_id, session_id, fact_ids, known_keys)
             except SafetyDenied:
                 denied += 1
             except AgentError as exc:
@@ -104,15 +112,31 @@ class MemoryExtractor:
         )
         return result
 
+    async def _similar(self, user_id: str, exchange: Exchange) -> list[Fact | Episode] | None:
+        """Look up similar active records once, without touching `last_accessed`."""
+        try:
+            recalled = await self._recall.execute(
+                user_id,
+                f"{exchange.user_message}\n{exchange.reply}",
+                limit=SIMILAR_LIMIT,
+                touch=False,
+            )
+        except AgentError as exc:
+            _log.warning("memory.extract similar lookup failed: %s", exc.code)
+        except Exception:
+            _log.exception("memory.extract similar lookup raised an unexpected exception")
+        else:
+            return [memory.item for memory in recalled]
+        return None
+
     async def _propose_with_retry(
         self, user_id: str, exchange: Exchange
     ) -> tuple[list[Fact | Episode], list[ExtractedCandidate]] | None:
+        similar = await self._similar(user_id, exchange)
+        if similar is None:
+            return None
         for attempt in range(1, ATTEMPTS + 1):
             try:
-                recalled = await self._recall.execute(
-                    user_id, f"{exchange.user_message}\n{exchange.reply}", limit=SIMILAR_LIMIT
-                )
-                similar = [memory.item for memory in recalled]
                 return similar, await self._extractor.propose(exchange, similar)
             except AgentError as exc:
                 _log.warning("memory.extract attempt %d failed: %s", attempt, exc.code)
@@ -126,16 +150,19 @@ class MemoryExtractor:
         user_id: str,
         session_id: str,
         fact_ids: frozenset[str],
+        known_keys: dict[str, str],
     ) -> None:
+        key = sanitize_profile_key(candidate.profile_key)
+        profile_key = known_keys.get(key) if key is not None else None
         target = candidate.target_id if candidate.target_id in fact_ids else None
         replaces = candidate.action in _REPLACING and candidate.type in _SEMANTIC_TYPES
-        if replaces and (target is not None or candidate.profile_key is not None):
+        if replaces and (target is not None or profile_key is not None):
             text = await self._guard.sanitize(candidate.text)
             await self._remember_fact.execute(
                 user_id,
                 text,
                 DEFAULT_CANDIDATE_SOURCE,
-                candidate.profile_key,
+                profile_key,
                 session_id=session_id,
                 type=candidate.type,
                 importance=candidate.importance,
@@ -149,7 +176,7 @@ class MemoryExtractor:
                 candidate.type,
                 session_id,
                 importance=candidate.importance,
-                profile_key=candidate.profile_key,
+                profile_key=profile_key,
                 affect=candidate.appraisal,
             )
         )

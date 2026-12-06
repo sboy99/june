@@ -7,6 +7,7 @@ from june.config import Settings
 from june.llm.adapters.mock import MockChatModel
 from june.memory import ExtractionResult
 from june.runtime import AgentLoop, TurnExtraction
+from june.runtime.application.turn_extraction import MAX_QUEUED_PER_USER
 from june.shared import DomainError, PermanentAdapterError
 
 pytestmark = pytest.mark.unit
@@ -113,3 +114,39 @@ async def test_a_raising_extractor_leaves_the_reply_and_session_unchanged(app):
     await service.drain()
 
     assert reply.reply == "fine" and len(reply.session.turns) == 1
+
+
+async def test_locks_are_pruned_once_a_user_has_no_task_left():
+    extraction = TurnExtraction(Recorder())
+
+    extraction.schedule("u1", "s1", "a", "b")
+    extraction.schedule("u2", "s2", "c", "d")
+    await extraction.drain()
+    await asyncio.sleep(0)
+
+    assert extraction._locks == {} and extraction._pending == {}  # noqa: SLF001
+    assert extraction._waiting == {}  # noqa: SLF001
+
+
+async def test_queued_tasks_per_user_are_bounded_and_the_oldest_is_dropped():
+    gate = asyncio.Event()
+    recorder = Recorder(gate=gate)
+    extraction = TurnExtraction(recorder)
+    total = MAX_QUEUED_PER_USER + 3
+
+    extraction.schedule("u1", "s1", "m0", "r")
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    for number in range(1, total):
+        extraction.schedule("u1", "s1", f"m{number}", "r")
+    gate.set()
+    await extraction.drain()
+
+    messages = [call[2] for call in recorder.calls]
+    assert len(messages) == 1 + MAX_QUEUED_PER_USER
+    assert messages[0] == "m0" and messages[-1] == f"m{total - 1}"
+    assert "m1" not in messages
+
+
+async def test_provider_none_wires_no_extraction(app):
+    assert app.chat_service._extraction is None  # noqa: SLF001

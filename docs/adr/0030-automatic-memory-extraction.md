@@ -19,3 +19,10 @@ June keeps stated facts, plans, corrections and preferences without being told t
 
 ## Alternatives considered
 Two calls (propose, then reconcile): dearer and slower for no gain in a small candidate set. Extracting inline before the reply: adds latency and lets a failure reach the user. Trusting model-supplied ids: a planted id could supersede any record, so unknown ids become ADD.
+
+## Review 1 notes
+- The similar-record lookup runs once per Turn, outside the retry loop, without touching `last_accessed` (`Recall.execute(touch=False)`); with `JUNE_EXTRACTOR_PROVIDER=none` no extraction is wired at all. This replaces the earlier "Recall marks the similar records as accessed" consequence.
+- A model-supplied `profile_key` is sanitized (lowercase, `[a-z][a-z0-9_]*`, at most 40 characters) and used only when it matches the key of a similar Fact recalled for this exchange or is in `ALLOWED_PROFILE_KEYS`; otherwise the candidate is stored as ADD without a key, so a model cannot supersede an unrelated Fact by key.
+- `TurnExtraction` keeps at most 3 waiting tasks per user (the oldest is dropped and logged) and removes a user's lock when no task is left.
+- Known gap: the replace path (UPDATE/SUPERSEDE) skips the importance threshold that ADD goes through.
+- Known gap: the raw exchange (user message and reply) is sent unredacted to the extractor endpoint.

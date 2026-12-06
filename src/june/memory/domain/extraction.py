@@ -1,5 +1,6 @@
 """Value types of automatic extraction: what the model proposes after a Turn."""
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -18,6 +19,22 @@ from june.shared.helpers import require_text
 MIN_EXTRACT_CONFIDENCE = 0.5
 MAX_CANDIDATES_PER_TURN = 5
 SIMILAR_LIMIT = 5
+MAX_PROFILE_KEY_CHARS = 40
+# Profile keys a model may use without a matching similar Fact; any other key must match one.
+ALLOWED_PROFILE_KEYS = frozenset(
+    {"name", "city", "country", "timezone", "language", "employer", "job_title"}
+)
+_PROFILE_KEY_PATTERN = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def sanitize_profile_key(key: str | None) -> str | None:
+    """Lowercase a model-supplied key, spaces to underscores; None unless a short plain label."""
+    if key is None:
+        return None
+    label = "_".join(key.lower().split())
+    if len(label) > MAX_PROFILE_KEY_CHARS or _PROFILE_KEY_PATTERN.fullmatch(label) is None:
+        return None
+    return label
 
 
 class ExtractionAction(StrEnum):

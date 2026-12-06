@@ -261,7 +261,7 @@ class MemoryParts:
     recall: Recall
     closer: SessionCloser
     consolidate: Consolidate
-    extraction: TurnExtraction
+    extraction: TurnExtraction | None
 
 
 def _build_recall(
@@ -302,8 +302,12 @@ def _build_memory(
         NoOpAffectStore(),
         importance_threshold=settings.route_importance_threshold,
     )
-    extraction = TurnExtraction(
-        MemoryExtractor(build_extractor(settings), recall, router, remember_fact, guard), ids
+    extraction = (
+        None
+        if settings.extractor_provider == "none"
+        else TurnExtraction(
+            MemoryExtractor(build_extractor(settings), recall, router, remember_fact, guard), ids
+        )
     )
     return MemoryParts(
         index=index,

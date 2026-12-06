@@ -1,6 +1,6 @@
 # 03: Review 1 fixes
 
-Status: ready-for-agent
+Status: closed
 Blocked by: none
 
 Fix the four should-fix items under "Review 1" in `.scratch/memory-extractor/spec.md`:

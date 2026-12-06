@@ -69,6 +69,7 @@ class Recall:
         kind: EntryKind | None = None,
         min_similarity: float = 0.0,
         include_superseded: bool = False,
+        touch: bool = True,
     ) -> list[RecalledMemory]:
         require_text(user_id, "user id")
         require_text(query, "query")
@@ -91,7 +92,8 @@ class Recall:
         ]
         memories.sort(key=lambda memory: (-memory.score, memory.item.id))
         top = memories[:limit]
-        await self._touch(user_id, [memory.item.id for memory in top], now)
+        if touch:
+            await self._touch(user_id, [memory.item.id for memory in top], now)
         return top
 
     def _rank(self, hit: HybridHit, now: datetime) -> RecalledMemory:
