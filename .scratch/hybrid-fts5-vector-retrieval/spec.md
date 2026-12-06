@@ -56,3 +56,10 @@ Trigram table; Hindi/mixed-language tokenizers (known gap: porter stems English 
 | Build | Eval in `make check` | yes (offline, fast); `make eval-retrieval`, `make bench-recall` added | auto | guards acceptance |
 
 Eval (80 queries, hashing embedder, synthetic): overall recall@5/MRR vector 0.713/0.650 -> hybrid 0.950/0.943; exact+id subset 0.680/0.620 -> 1.000/1.000; id only 0.600/0.401 -> 1.000/1.000; paraphrase 0.767/0.700 -> 0.867/0.849. Latency at 100k: median 43.9 ms, p95 48.1 ms.
+
+## Review 1
+Found: no blockers. Should-fix: (1) vec0 dimension cache survives a rolled-back first write at a new dimension, so later writes fail until restart; (2) skill index rebuild in `search` races with save/delete and can drop a skill; (3) keyword hits from the OR fallback bypass `min_similarity`, so one common word injects irrelevant memories; (4) default in-memory `SqliteSkillIndex` is never closed. Nits: malformed `item_json` in migration not translated to `PermanentAdapterError`; migration recomputes all rows if rerun; `0.0 if None` distance; slow scan when embedder differs; O(n^2) `.index`; skill `limit` check; `SqliteVectorIndex` ~470 lines.
+Decided: fix all four should-fix in ticket 03. (3): only AND-matched keyword hits bypass the floor; OR-fallback hits must also clear `min_similarity` (auto: keeps exact-id behaviour, blocks one-word noise). (4): add `close()` to the skill index and have `FileSkillStore` close an index it created. Nits left as is, except none.
+Changed: see ticket 03.
+| Review 1 | Floor for OR-fallback hits | apply `min_similarity` | auto | block one-word noise |
+| Review 1 | Nits | left | auto | no ticket for nits |
