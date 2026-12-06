@@ -1,6 +1,6 @@
 # Diagrams
 
-Design diagrams in `docs/diagrams/`. They show the intended shape of the agent, not what is built; the Status table below is the source of truth for that. Boxes map onto modules: Generic LLM flow = `interfaces`, `conversation`, `runtime`; Loop = `runtime` and `tooling`; Memory = `memory`; Gates = `safety`; Scheduler = `scheduling`.
+Design diagrams in `docs/diagrams/`. They show the intended shape of the agent, not what is built; the Status table in [ARCHITECTURE.md](ARCHITECTURE.md) is the source of truth for that. Boxes map onto modules: Generic LLM flow = `interfaces`, `conversation`, `runtime`; Loop = `runtime` and `tooling`; Memory = `memory`; Gates = `safety`; Scheduler = `scheduling`.
 
 ## v1: [architecture_diagram_v1.png](diagrams/architecture_diagram_v1.png)
 
