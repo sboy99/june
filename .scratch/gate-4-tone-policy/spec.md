@@ -105,3 +105,18 @@ Changed: spec unchanged except this section.
 |---|---|---|---|---|
 | Review 2 | Which findings get fixed | 2 should-fix, one ticket | auto | One ticket per round |
 | Review 2 | Fence fix shape | Regex strip, case-insensitive, whitespace and attributes, loop until stable | auto | Reviewer's suggestion; keeps modules independent |
+
+## Review 3
+
+Found: no blockers; 2 should-fix; nits. `make check` green (2389 passed, 10 skipped). Both Review 2 items verified fixed. Red-team set is 26 conversations, so the "20" bar is met.
+- Should-fix (UNRESOLVED, loop limit reached): (1) `_strip_tags` regex `<\s*/?\s*tag\b[^>]*>` is quadratic: `"<" + " " * 50000` took 4.4s and blocks the event loop (the judge timeout cannot interrupt a sync regex); fix `<\s*(?:/\s*)?tag\b[^>]*>` plus an input length cap, in both copies, with a time-bound test. (2) benign text still blocked: `or else` at a line end with MULTILINE matches hard-wrapped prose and code comments (`# fix this or else\nx=1`); `just shut up logging with --quiet` is tagged insult. Fix: `\bor\s+else\s*(?:[.!?]|\Z)` without MULTILINE; restrict `shut up` to end of text, punctuation, `and`, `you`, `already`.
+- Nits: red-team test docstring still says 20; `_strip_tags` duplicated; `you are the fool in the proverb` is an accepted false positive.
+Decided: stop (3 rounds). Open draft PR, classify needs-human-review, list the two items as unresolved.
+Changed: spec unchanged except this section.
+
+## Decisions (Review 3)
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 3 | Another fix round | No | auto | Factory rule: stop after 3 rounds |
+| Classify | routine vs needs-human-review | needs-human-review | auto | ADR 0033 added, safety policy changed, loop tripped, unresolved findings |
