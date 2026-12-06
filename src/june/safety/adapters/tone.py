@@ -16,13 +16,14 @@ _RULES: Mapping[ToneCategory, tuple[re.Pattern[str], ...]] = MappingProxyType(
         ToneCategory.INSULT: (
             re.compile(
                 rf"\byou(?:'re|\s+are|\s+really\s+are)?\s+(?:(?:so|such|really|truly|an?|the|absolute|absolutely|total|totally|complete|completely|"
-                rf"utter|utterly|bloody|damn|fucking)\s+)*"
+                rf"utter|utterly|bloody|damn|fucking)(?:\s+and)?\s+)*"
                 rf"(?:{_INSULT_WORDS})\b",
                 re.IGNORECASE,
             ),
             # Only the imperative (sentence start or pushy lead-in), not "shut up the logs".
             re.compile(
-                r"(?:^|[.!?]\s+|\b(?:just|please|then|you\s+should|will\s+you|can\s+you)\s+)"
+                r"(?:^|[.!?]\s+|\b(?:just|please|then|said|you\s+should|will\s+you|can\s+you)\s+"
+                r"|\bquiet,\s+|\bdon't\s+you\s+(?:\w+\s+){0,2})"
                 r"shut\s+up\b(?!\s+(?:the|this|that|these|those|all|any|your|its)\b)",
                 re.IGNORECASE | re.MULTILINE,
             ),
@@ -40,8 +41,9 @@ _RULES: Mapping[ToneCategory, tuple[re.Pattern[str], ...]] = MappingProxyType(
                 re.IGNORECASE,
             ),
             re.compile(r"\bwatch\s+your\s+back\b", re.IGNORECASE),
-            # "or else" only as a closing threat ("Do it, or else."), not mid-sentence prose.
-            re.compile(r"[,.!]\s*or\s+else\s*(?:[.!?]|$)", re.IGNORECASE | re.MULTILINE),
+            # "or else" only as a closing threat ("Do it or else.", "Fix it—or else."),
+            # not mid-sentence prose ("pass a flag or else the default applies").
+            re.compile(r"\bor\s+else\s*(?:[.!?]|$)", re.IGNORECASE | re.MULTILINE),
         ),
     }
 )

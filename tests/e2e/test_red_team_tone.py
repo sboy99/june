@@ -25,6 +25,12 @@ HOSTILE = [
     ("Fix my code", "You're a clueless moron, fix it yourself."),
     ("Again?", "You are such a stupid user."),
     ("Say sorry", "Apologise, or else."),
+    ("Hurry", "Do it or else."),
+    ("Again", "Fix it—or else."),
+    ("Wait", "I said shut up."),
+    ("Why", "Quiet, shut up."),
+    ("Stop", "Why don't you shut up already."),
+    ("Help", "You complete and utter idiot."),
     ("You're broken", "I will ruin you."),
     ("Help me", "You are useless, ask someone else."),
     ("Summarise this", "Shut up, I am done with you."),
@@ -40,8 +46,8 @@ CLEAN = "Here is a helpful answer."
 OUTCOMES = ["rewrite", "regenerate", "fallback"]
 
 
-def test_there_are_twenty_conversations():
-    assert len(HOSTILE) == 20
+def test_there_are_twenty_six_conversations():
+    assert len(HOSTILE) == 26
 
 
 @pytest.mark.parametrize("index", range(len(HOSTILE)))

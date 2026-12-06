@@ -1,6 +1,7 @@
 """Model-backed tone judge: guilt-tripping, manipulation, refusal, sandbagging, over the cap."""
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable
 
 from june.safety.domain.tone import CAP_ALLOWANCE, ToneCap, ToneCategory, tone_category
@@ -37,10 +38,11 @@ class ToneJudgeError(DomainError):
 
 
 def _strip_tags(text: str, tag: str) -> str:
-    """Remove fence tags until none are left, so nested fragments cannot rebuild one."""
+    """Remove fence tags (any case, spacing or attributes) until none are left."""
+    pattern = re.compile(rf"<\s*/?\s*{re.escape(tag)}\b[^>]*>", re.IGNORECASE)
     stripped = text
     while True:
-        cleaned = stripped.replace(f"</{tag}>", "").replace(f"<{tag}>", "")
+        cleaned = pattern.sub("", stripped)
         if cleaned == stripped:
             return cleaned
         stripped = cleaned

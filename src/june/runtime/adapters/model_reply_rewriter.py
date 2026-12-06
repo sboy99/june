@@ -1,5 +1,7 @@
 """`ReplyRewriter` backed by the chat model (ADR 0033)."""
 
+import re
+
 from june.llm import ChatModel, Message
 from june.shared import DomainError
 
@@ -16,10 +18,11 @@ _SYSTEM = (
 
 
 def _strip_tags(text: str, tag: str) -> str:
-    """Remove fence tags until none are left, so nested fragments cannot rebuild one."""
+    """Remove fence tags (any case, spacing or attributes) until none are left."""
+    pattern = re.compile(rf"<\s*/?\s*{re.escape(tag)}\b[^>]*>", re.IGNORECASE)
     stripped = text
     while True:
-        cleaned = stripped.replace(f"</{tag}>", "").replace(f"<{tag}>", "")
+        cleaned = pattern.sub("", stripped)
         if cleaned == stripped:
             return cleaned
         stripped = cleaned

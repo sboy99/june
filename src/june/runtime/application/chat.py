@@ -263,6 +263,7 @@ class ChatService:
         """Rerun the turn in the neutral state; None unless it ended in an answer.
 
         None too when the first run called a tool: a rerun could repeat its side effects.
+        Read-only tools block it too.
         """
         if any(message.tool_calls for message in first_run.added):
             return None
