@@ -74,3 +74,19 @@ Changing what June is willing to do (Gate 2, safety rules). Per-user tone prefer
 | Build | What counts as "blocked" in the log | Every violation found, including failed rewrite or regeneration candidates | auto | Each blocked reply is a decision |
 | Build | Paired live evals | `tone` category, `affect_events` and `emotions_enabled` case fields, 3 cases | auto | Smallest runner change |
 | Build | ADR 0011 mirror edit | None; fail-open for `end_loop` unchanged | auto | Policy unchanged |
+
+## Review 1
+
+Found: no blockers; 3 should-fix; 6 nits. `make check` green.
+- Should-fix: (1) `_regenerate` reruns the whole agent loop, so side-effecting tools can run twice; (2) the untrusted-fence strip in `tone_judge.py` and `model_reply_rewriter.py` is a single non-recursive replace, so `</untrusted_re</untrusted_reply>ply>` closes the fence early and can steer the judge to OK; (3) tone rules `or else` and `shut up` hit benign technical text, and the insult rule misses "you absolute idiot" style variants.
+- Nits (no ticket): judge `BLOCK insult/threat` fails open; 20-token cap may truncate; judge does not see the user message; allow counter inflated by rewritten/regenerated/fallback steps; DEBUG log may carry reply text; red-team test sets private `_rewriter`, mock provider skips the judge.
+Decided: fix the 3 should-fix in ticket 02. Regeneration is skipped (go to the fixed fallback) when the first run called any tool. Nits left as is.
+Changed: spec unchanged except this section.
+
+## Decisions (Review 1)
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 1 | Which findings get fixed | 3 should-fix, in one ticket | auto | One ticket per round, none for nits |
+| Review 1 | Tool side effects on regenerate | Skip regeneration if first run called any tool; go to fallback | auto | Never repeat side effects; ADR 0033 updated |
+| Review 1 | Fence spoofing | Strip repeatedly until stable (or per-call nonce), with nested-tag test | auto | Closes the hole in judge and rewriter |
