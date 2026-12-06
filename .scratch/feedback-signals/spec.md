@@ -73,3 +73,21 @@ Reward model or RL, web UI thumbs, dashboards, editing skill files, changing the
 | Build | `TurnContext` storage | Bounded in-memory (1000) | auto | CLI is single-process |
 | Build | Skill stats scope | Per skill name, global | auto | Port has no user argument |
 | Build | Feedback storage | Same `memory.db`, migration v5 | auto | ADR 0026 |
+
+## Review 1
+
+Found (fresh reviewer, read-only; `make check` green): no blockers, 4 should-fix.
+- Should-fix 1: no dedupe per (turn, kind); repeated `/down` drives importance to 0 and counts repeated Skill failures; abandon after thumbs double-counts.
+- Should-fix 2: `is_correction` too loose ("No, thanks", "Actually, add X", mid-sentence "I meant").
+- Should-fix 3: thumbs-up re-runs extraction on an unchanged exchange; possible duplicate memories and double scheduling.
+- Should-fix 4: Skill stats are global, not scoped by `user_id`; one user can spam another's Skill rate.
+- Nits (no ticket): `INSERT OR REPLACE` on id alone; `RecordFeedback` accepts non-explicit kinds; newline in correction note can forge a signal line (fenced, harmless); silent drop on TurnContext eviction; unlocked read-modify-write of importance.
+
+Decided: all four should-fix go in ticket 03. Should-fix 4 reverses the Build decision "Skill stats global": stats are now per user.
+
+Changed: ticket 03 opened.
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 1 | Skill stats scope | Per `user_id` (reverses Build decision) | auto | Matches "every query scoped by user" |
+| Review 1 | Merge block | No blockers; fix loop round 1 | auto | No security or data-loss risk |
