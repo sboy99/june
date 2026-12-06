@@ -73,3 +73,12 @@ Showing emotion in replies (R1.6, R1.7), detecting emotion from voice, images or
 | Spec | `NoOpAffectStore` after the swap | Removed | auto | No remaining use; avoids dead code |
 | Spec | Event kinds | Closed list of seven: thanked, praised, apologised, shared_personal, rude, dismissive, threatened | auto | Covers the issue's examples plus the matching positive and negative cases |
 | Spec | `JUNE_AFFECT_ENABLED=false` | Uses an in-memory store; events are not persisted | auto | Gives operators an off switch without a separate no-op class |
+| Build | Must the appraisal table cover every event kind? | Yes: all seven kinds required, table read-only | auto | A valid kind always has a rule |
+| Build | How does `JUNE_AFFECT_APPRAISALS` combine with defaults? | A named kind replaces its whole rule (unnamed deltas 0); unnamed kinds keep defaults | auto | Table stays complete, behaviour simple to state |
+| Build | What deltas does `AffectEvent` store? | Effective deltas after capping and clamping | auto | Matches "deltas applied after capping" |
+| Build | `now` earlier than `mood.at` | Mood returned unchanged | auto | Never decays backwards |
+| Build | Unknown `event_kind` from the model | Whole candidate dropped in the parser; missing kind on a relationship event dropped and logged in the router (`store="dropped"`) | auto | Model cannot sneak in an unrecognised kind (story 8) |
+| Build | Failure after the Episode is saved | Episode stays, event lost, no retry | auto | A pending Episode is harmless; consolidation sees it |
+| Build | Persona with no `Version:` line | `persona_version` is `unversioned` | auto | Persona file format unchanged |
+| Build | `AffectEvent` gains `session_id`; `apply_event` takes an `AffectDynamics` bundle | Accepted deviation | auto | Spec signature was too loose |
+| Build | Extractor `appraisal` numbers | Parsed and kept on the candidate, never passed to the store | auto | Model must not supply numbers that reach the store |
