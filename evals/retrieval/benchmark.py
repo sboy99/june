@@ -28,7 +28,11 @@ DEFAULT_QUERIES = 200
 VOCABULARY = 5_000
 WORDS_PER_RECORD = 12
 BATCH = 1_000
-P95_BUDGET_MS = 50.0
+# Recorded baseline p95 before recall scoring (.scratch/recall-scoring/spec.md) plus the
+# 10% the spec allows; ADR 0028 replaces ADR 0027's absolute 50 ms for R1.2.
+BASELINE_P95_MS = 48.1
+P95_TOLERANCE = 1.10
+P95_BUDGET_MS = BASELINE_P95_MS * P95_TOLERANCE
 SEED = 20260101
 _CREATED = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -113,7 +117,7 @@ def main() -> int:
     verdict = "PASS" if p95_ms < P95_BUDGET_MS else "FAIL"
     print(
         f"recall median {median_ms:.1f} ms, p95 {p95_ms:.1f} ms "
-        f"(budget {P95_BUDGET_MS} ms): {verdict}"
+        f"(budget {P95_BUDGET_MS:.1f} ms): {verdict}"
     )
     return 0 if verdict == "PASS" else 1
 

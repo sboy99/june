@@ -431,14 +431,15 @@ async def test_touch_never_moves_last_accessed_backwards_and_is_idempotent(index
 
 
 async def test_touch_compares_times_with_and_without_fractions(index):
-    await index.upsert([entry(fact("a"))])
-    first = T0 + timedelta(days=1, microseconds=500)
+    await index.upsert([entry(worded("a", "likes pineapple"))])
+    first = T0 + timedelta(days=1, milliseconds=5)
     second = T0 + timedelta(days=1)
 
     await index.touch("u1", ["a"], first)
     await index.touch("u1", ["a"], second)
 
     assert await accessed(index, "a") == first
+    assert [h.entry.id for h in await hybrid(index, "pineapple")] == ["a"]
 
 
 async def test_touch_is_scoped_to_the_user_and_ignores_missing_ids(index):
