@@ -49,3 +49,12 @@ Checks run against the last reply; tool checks cover the whole case.
 | `stop_equals` | Loop stop name | the last turn stopped for that reason |
 
 A tool counts as called when it ran. A call refused by the Tool gate never runs.
+
+## Retrieval eval
+
+`make eval-retrieval` compares hybrid (FTS5 + vector) with vector-only search on a labelled set
+of 80 queries (id, name, tool, error, paraphrase) over 200 synthetic records, using the hashing
+embedder, so it is offline and deterministic. It prints recall@5 and MRR for the whole set, the
+exact-match subset and each category. `tests/unit/test_retrieval_eval.py` checks the result.
+`make bench-recall` is an opt-in latency benchmark of `Recall` at 100k records (p95 under 50 ms);
+it is not part of `make check`.

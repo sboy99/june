@@ -1,17 +1,19 @@
 """Versioned in-place migration of the SQLite index, tracked by `PRAGMA user_version`.
 
 Version 0 and 1 are the original format (no version was stored); version 2 is the
-memory record schema v2. A step rewrites only `item_json` and is safe to repeat.
+memory record schema v2; version 3 adds the `content` and `tags` columns and the FTS5
+index over them. Each step is safe to repeat.
 """
 
 import json
 import sqlite3
 
+from june.memory.adapters.sqlite_fts import ENTRIES_FTS_STATEMENTS
 from june.memory.domain import DEFAULT_CONFIDENCE, DEFAULT_IMPORTANCE, LEGACY_SESSION_ID, MemoryType
 from june.shared import PermanentAdapterError
 
 ORIGINAL_VERSION = 1
-CURRENT_VERSION = 2
+CURRENT_VERSION = 3
 _USER_VERSION = "PRAGMA user_version"
 
 
@@ -46,6 +48,24 @@ def _rewrite_items(conn: sqlite3.Connection) -> None:
     )
 
 
+def _add_search_text(conn: sqlite3.Connection) -> None:
+    """Version 3: add `content` and `tags`, fill them from `item_json`, build the FTS5 index."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(entries)")}
+    for column in ("content", "tags"):
+        if column not in columns:
+            conn.execute(f"ALTER TABLE entries ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        "UPDATE entries SET "
+        "content = COALESCE(json_extract(item_json, '$.text'), "
+        "json_extract(item_json, '$.summary'), ''), "
+        "tags = TRIM(COALESCE(json_extract(item_json, '$.type'), 'fact') || ' ' || "
+        "COALESCE(json_extract(item_json, '$.profile_key'), ''))"
+    )
+    for statement in ENTRIES_FTS_STATEMENTS:
+        conn.execute(statement)
+    conn.execute("INSERT INTO entries_fts(entries_fts) VALUES ('rebuild')")
+
+
 def migrate(conn: sqlite3.Connection) -> None:
     """Bring the database to `CURRENT_VERSION`; a database already there is not touched."""
     if _stored_version(conn) == CURRENT_VERSION:
@@ -53,7 +73,9 @@ def migrate(conn: sqlite3.Connection) -> None:
     conn.execute("BEGIN IMMEDIATE")
     try:
         if _stored_version(conn) < CURRENT_VERSION:
-            _rewrite_items(conn)
+            if _stored_version(conn) < 2:
+                _rewrite_items(conn)
+            _add_search_text(conn)
             conn.execute(f"{_USER_VERSION} = {CURRENT_VERSION}")
         conn.commit()
     except (ValueError, KeyError, TypeError) as exc:

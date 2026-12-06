@@ -33,6 +33,10 @@ One definition per term. The owning module is in brackets. A new concept needs a
 - **Search filter** [memory]: optional narrowing of a vector index search or listing by kind (`fact` or `episode`), active facts only, or episode status.
 - **Search hit** [memory] (`SearchHit`): an Index entry returned by a search with its cosine similarity score, best first.
 - **Recalled memory** [memory] (`RecalledMemory`): a Fact or Episode returned by recall with its cosine similarity, its Recency decay and the final score (similarity times decay).
+- **Hybrid search** [memory] (`VectorIndex.hybrid_search`): one search that merges a keyword list (SQLite FTS5, BM25) and a vector list (top 50 each) by Reciprocal Rank Fusion, so exact names, ids, tool names and error strings are found as well as paraphrases (see [ADR 0027](adr/0027-hybrid-fts5-vector-retrieval.md)).
+- **Hybrid score** [memory]: Reciprocal Rank Fusion score of an entry, the sum of `1 / (60 + rank)` over the lists holding it. Only its order means anything.
+- **Hybrid hit** [memory] (`HybridHit`): Index entry returned by Hybrid search with its Hybrid score, cosine similarity, `snippet` (matching text) and its rank in each list (None when absent).
+- **Keyword query cleaning** [memory]: every word of the query is quoted before it reaches FTS5, filler words are dropped, and operators (`"`, `-`, `NOT`, `NEAR`, `*`) in the query text are plain words. A query with no word left searches vectors only.
 - **Fact candidate** [memory]: a fact (text and optional Profile key) proposed by the summarizer; supersede and dedupe rules decide what becomes a Fact.
 - **Transcript turn** [memory]: one user or assistant message handed to the summarizer; tool activity is not representable.
 - **Persona** [persona/SOUL.md]: the agent's identity, tone and values, loaded at startup and read-only to the agent.

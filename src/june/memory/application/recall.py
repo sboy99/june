@@ -14,7 +14,11 @@ DEFAULT_CANDIDATE_MULTIPLIER = 4
 
 @dataclass(frozen=True, slots=True)
 class RecalledMemory:
-    """A recalled item with its cosine `similarity`, `recency` decay and final `score`."""
+    """A recalled item with its cosine `similarity`, `recency` decay and final `score`.
+
+    `score` is the hybrid (Reciprocal Rank Fusion) relevance times `recency`; only
+    its order means anything.
+    """
 
     item: Fact | Episode
     similarity: float
@@ -23,7 +27,7 @@ class RecalledMemory:
 
 
 class Recall:
-    """Rank memories by similarity times recency decay."""
+    """Rank memories by hybrid keyword and vector relevance times recency decay."""
 
     def __init__(
         self,
@@ -55,8 +59,9 @@ class Recall:
         if limit < 1:
             raise DomainError("limit must be at least 1")
         [vector] = await self._embedder.embed([query], role="query")
-        hits = await self._index.search(
+        hits = await self._index.hybrid_search(
             user_id,
+            query,
             vector,
             limit=limit * self._candidate_multiplier,
             filter=SearchFilter(kind=kind, active_only=True),
@@ -64,13 +69,17 @@ class Recall:
         )
         now = self._clock.now()
         memories = [
-            self._rank(hit.entry.item, hit.score, now) for hit in hits if hit.score > min_similarity
+            self._rank(hit.entry.item, hit.similarity, hit.score, now)
+            for hit in hits
+            if hit.fts_rank is not None or hit.similarity > min_similarity
         ]
         memories.sort(key=lambda memory: (-memory.score, memory.item.id))
         return memories[:limit]
 
-    def _rank(self, item: Fact | Episode, similarity: float, now: datetime) -> RecalledMemory:
+    def _rank(
+        self, item: Fact | Episode, similarity: float, relevance: float, now: datetime
+    ) -> RecalledMemory:
         recency = recency_decay(item.created_at, now, self._half_life)
         return RecalledMemory(
-            item=item, similarity=similarity, recency=recency, score=similarity * recency
+            item=item, similarity=similarity, recency=recency, score=relevance * recency
         )

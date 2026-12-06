@@ -22,6 +22,7 @@ QUERY = (1.0, 0.0, 0.0)
 FACTORIES: list[tuple[str, Callable[[Path], VectorIndex]]] = [
     ("sqlite-memory", lambda tmp: SqliteVectorIndex(":memory:")),
     ("sqlite-file", lambda tmp: SqliteVectorIndex(tmp / "memory.db")),
+    ("sqlite-no-vec", lambda tmp: SqliteVectorIndex(tmp / "novec.db", use_sqlite_vec=False)),
 ]
 
 
@@ -222,3 +223,176 @@ async def test_schema_v2_fields_round_trip(index):
     assert (await index.get("u1", "f1")).item == rich_fact
     assert (await index.get("u1", "e1")).item == rich_episode
     assert (await index.get("u1", "f1")).item.last_accessed == later
+
+
+# --- hybrid search ----------------------------------------------------------------------------
+
+
+def worded(item_id: str, text: str, user: str = "u1", **extra) -> Fact:
+    return Fact(
+        id=item_id,
+        user_id=user,
+        text=text,
+        source="chat",
+        created_at=T0,
+        **{"session_id": "s1", **extra},
+    )
+
+
+async def hybrid(index, text, user="u1", vector=QUERY, limit=5, **kwargs):
+    return await index.hybrid_search(user, text, vector, limit=limit, embedder=EMB, **kwargs)
+
+
+async def test_hybrid_finds_an_exact_word_the_vector_misses(index):
+    await index.upsert(
+        [
+            entry(worded("near", "alpha beta"), (1.0, 0.0, 0.0)),
+            entry(worded("target", "error code E_CONN_4521 seen"), (0.0, 0.0, 1.0)),
+        ]
+    )
+
+    hits = await hybrid(index, "E_CONN_4521")
+
+    assert [h.entry.id for h in hits][0] == "target"
+    assert hits[0].fts_rank == 1 and "E_CONN_4521" in hits[0].snippet
+
+
+async def test_hybrid_hits_carry_rrf_score_ranks_and_similarity(index):
+    await index.upsert([entry(worded("both", "tea time"), QUERY), entry(worded("vec", "xyz"))])
+
+    both, vec = await hybrid(index, "tea")
+
+    assert (both.fts_rank, both.vector_rank) == (1, 1)
+    assert both.score == pytest.approx(2 / 61)
+    assert both.similarity == pytest.approx(1.0)
+    assert (vec.fts_rank, vec.vector_rank, vec.snippet) == (None, 2, "")
+    assert vec.score == pytest.approx(1 / 62)
+
+
+async def test_hybrid_keeps_every_entry_in_sync_through_insert_update_and_forget(index):
+    await index.upsert([entry(worded("f1", "the user adores pineapple"))])
+    assert [h.entry.id for h in await hybrid(index, "pineapple")][0] == "f1"
+
+    await index.upsert([entry(worded("f1", "the user adores mango"), (0.0, 1.0, 0.0))])
+    assert all(h.fts_rank is None for h in await hybrid(index, "pineapple"))
+    assert (await hybrid(index, "mango"))[0].fts_rank == 1
+
+    await index.delete("u1", ["f1"])
+    assert await hybrid(index, "mango") == []
+    assert await index.search("u1", (0.0, 1.0, 0.0), limit=5, embedder=EMB) == []
+
+
+async def test_forgotten_user_never_returns(index):
+    await index.upsert([entry(worded("f1", "secret pineapple")), entry(worded("g", "x", "u2"))])
+
+    await index.delete_user("u1")
+
+    assert await hybrid(index, "pineapple") == []
+    assert await index.get("u2", "g") is not None
+
+
+async def test_hybrid_never_returns_superseded_facts(index):
+    await index.upsert(
+        [
+            entry(worded("old", "likes pineapple", superseded_by="new")),
+            entry(worded("new", "likes mango")),
+        ]
+    )
+
+    assert [h.entry.id for h in await hybrid(index, "pineapple")] == ["new"]
+
+
+async def test_hybrid_never_leaks_across_users(index):
+    await index.upsert(
+        [entry(worded("mine", "pineapple")), entry(worded("theirs", "pineapple", "u2"))]
+    )
+
+    hits = await hybrid(index, "pineapple user_id:u2 u2")
+
+    assert [h.entry.user_id for h in hits] == ["u1"]
+
+
+HOSTILE = [
+    '"',
+    '""',
+    '"unterminated',
+    "-",
+    "- -x",
+    "NOT",
+    "foo NOT bar",
+    "NEAR(a b)",
+    "NEAR/2",
+    "*",
+    "pine*",
+    "AND OR NOT",
+    "content:pineapple",
+    "{content tags}: pineapple",
+    "^pineapple",
+    "(pineapple",
+    "pineapple)",
+    "'; DROP TABLE entries; --",
+    "pineapple\x00mango",
+    "\u00e9\u0301 \u4f60\u597d",
+    "a " * 5000,
+    "   ",
+    "",
+]
+
+
+@pytest.mark.parametrize("text", HOSTILE)
+async def test_hostile_query_strings_never_raise_or_change_filtering(index, text):
+    await index.upsert(
+        [entry(worded("mine", "pineapple")), entry(worded("theirs", "pineapple", "u2"))]
+    )
+
+    hits = await hybrid(index, text)
+
+    assert {h.entry.user_id for h in hits} <= {"u1"}
+    assert len(await index.list("u1")) == 1 and len(await index.list("u2")) == 1
+
+
+async def test_blank_cleaned_query_uses_the_vector_list_only(index):
+    await index.upsert([entry(worded("f1", "pineapple"))])
+
+    hits = await hybrid(index, '- * "')
+
+    assert [(h.fts_rank, h.vector_rank) for h in hits] == [(None, 1)]
+
+
+async def test_hybrid_stems_english_words(index):
+    await index.upsert([entry(worded("f1", "he was running daily"), (0.0, 1.0, 0.0))])
+
+    assert (await hybrid(index, "runs"))[0].fts_rank == 1
+
+
+async def test_hybrid_respects_filter_and_limit(index):
+    await index.upsert(
+        [
+            entry(worded("f1", "tea")),
+            entry(Episode(id="e1", user_id="u1", summary="tea", created_at=T0, session_id="s1")),
+            entry(worded("f2", "tea")),
+        ]
+    )
+
+    only_episodes = await hybrid(index, "tea", filter=SearchFilter(kind="episode"))
+    limited = await hybrid(index, "tea", limit=1)
+
+    assert [h.entry.id for h in only_episodes] == ["e1"]
+    assert len(limited) == 1
+
+
+async def test_hybrid_validates_arguments(index):
+    with pytest.raises(PermanentAdapterError):
+        await index.hybrid_search("", "x", QUERY, limit=1, embedder=EMB)
+    with pytest.raises(PermanentAdapterError):
+        await index.hybrid_search("u1", "x", QUERY, limit=0, embedder=EMB)
+    with pytest.raises(PermanentAdapterError):
+        await index.hybrid_search("u1", "x", (1.0,), limit=1, embedder=EMB)
+
+
+async def test_optimize_keeps_results(index):
+    await index.upsert([entry(worded("f1", "pineapple"))])
+
+    await index.optimize()
+
+    assert [h.entry.id for h in await hybrid(index, "pineapple")] == ["f1"]

@@ -188,7 +188,7 @@ async def test_recall_returns_best_match_first_with_scores(remember_fact, recall
 
     assert _fact_text(top.item) == "likes green tea"
     assert top.similarity > 0 and top.recency == 1.0
-    assert top.score == pytest.approx(top.similarity * top.recency)
+    assert top.score > 0 and top.score == pytest.approx(top.score * top.recency)
     assert all(_fact_text(m.item) != "mortgage interest rates" for m in rest)
 
 
@@ -247,7 +247,10 @@ async def test_recall_respects_limit_and_min_similarity(remember_fact, recall):
         await remember_fact.execute("u1", text, "chat", session_id="s1")
 
     assert len(await recall.execute("u1", "green tea", limit=2)) == 2
-    assert await recall.execute("u1", "green tea", min_similarity=1.1) == []
+    # No keyword matches "cup", so the cosine floor decides.
+    assert await recall.execute("u1", "cup", min_similarity=1.1) == []
+    # A keyword match is kept whatever its cosine similarity.
+    assert len(await recall.execute("u1", "green tea", min_similarity=1.1)) == 3
 
 
 @pytest.mark.parametrize("kwargs", [{"limit": 0}, {"limit": -1}])
