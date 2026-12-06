@@ -1,6 +1,6 @@
 # 02: Review 1 fixes
 
-Status: ready-for-agent
+Status: closed
 Blocked by: none
 
 Fix, per `## Review 1` in `.scratch/gate-3-routing-by-memory-type/spec.md`:

@@ -202,3 +202,25 @@ async def test_sanitize_still_denies_poisoning_and_injection(gate, text):
 async def test_sanitize_fails_closed():
     with pytest.raises(SafetyDenied):
         await MemoryWriteGate(BrokenClassifier()).sanitize("fine text")
+
+
+@pytest.mark.parametrize(
+    ("text", "leaked"),
+    [
+        ("Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"),
+        ("password: correct horse battery staple", "horse"),
+        ("token = abc def", "def"),
+        ("cookie: a=1; b=2", "b=2"),
+    ],
+)
+async def test_sanitize_redacts_the_whole_multi_token_secret(gate, text, leaked):
+    cleaned = await gate.sanitize(f"note\n{text}\nafter")
+
+    assert leaked not in cleaned
+    assert cleaned.startswith("note\n") and cleaned.endswith("\nafter")
+
+
+async def test_sanitize_leaves_text_without_a_key_unchanged(gate):
+    text = "Sagar prefers tea in the morning, with two sugars"
+
+    assert await gate.sanitize(text) == text

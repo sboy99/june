@@ -126,6 +126,17 @@ async def test_a_secret_is_redacted_before_it_is_stored(router, index):
     assert "[REDACTED]" in entry.item.text
 
 
+async def test_a_multi_token_secret_is_fully_redacted_in_a_fact(router, index):
+    await router.execute(
+        candidate(MemoryType.FACT, "Login uses Authorization: Basic dXNlcjpwYXNz", 0.9)
+    )
+
+    [entry] = await index.list("u1", ALL)
+    assert isinstance(entry.item, Fact)
+    assert "dXNlcjpwYXNz" not in entry.item.text
+    assert "Basic" not in entry.item.text
+
+
 async def test_a_secret_is_redacted_before_the_affect_store(router, affect):
     await router.execute(candidate(MemoryType.RELATIONSHIP_EVENT, f"token: {SECRET}"))
 
