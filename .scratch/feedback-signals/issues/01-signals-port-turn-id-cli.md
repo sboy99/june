@@ -1,6 +1,6 @@
 # 01: Feedback signals, recorder port, Turn id, Skill stats and CLI
 
-Status: ready-for-agent
+Status: closed
 Blocked by: none
 
 Implement Turn id and its SQLite migration, `FeedbackSignal` and the implicit rules, the `FeedbackRecorder` and `SkillStatsStore` ports with in-memory and SQLite adapters and contract suites, `TurnContext` recording in `ChatService`, `RecordFeedback` (effects on importance and Skill stats), the `/up` and `/down` CLI commands and agent wiring, from `.scratch/feedback-signals/spec.md` (SHIP-522). Stories 1, 3-8.

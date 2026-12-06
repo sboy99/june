@@ -20,7 +20,9 @@ from june.memory.domain import (
     EventKind,
     ExtractedCandidate,
     Fact,
+    FeedbackSignal,
     Skill,
+    SkillStats,
 )
 from june.shared import DomainError
 from june.shared.helpers import require_text
@@ -406,6 +408,44 @@ class AffectStore(Protocol):
     async def snapshot(self, user_id: str, at: datetime) -> AffectSnapshot: ...
 
     async def history(self, user_id: str, limit: int) -> tuple[AffectEvent, ...]: ...
+
+
+class FeedbackRecorder(Protocol):
+    """Port: the one entry point that stores Feedback signals (SHIP-522).
+
+    Contract every adapter must meet:
+
+    - `record` stores the signal; a signal with an id already stored is replaced.
+    - `list_for_turn` and `list_for_session` return only that user's signals, oldest first
+      (ties by id); a Session or Turn of another user is invisible (empty list).
+    - A blank id raises `PermanentAdapterError` on every method.
+    - Only `TransientAdapterError` and `PermanentAdapterError` (from
+      `june.shared`) escape; error text never contains the note or secrets.
+    """
+
+    async def record(self, signal: FeedbackSignal) -> None: ...
+
+    async def list_for_turn(
+        self, user_id: str, session_id: str, turn_id: str
+    ) -> list[FeedbackSignal]: ...
+
+    async def list_for_session(self, user_id: str, session_id: str) -> list[FeedbackSignal]: ...
+
+
+class SkillStatsStore(Protocol):
+    """Port: counts how often a Skill was used and how often the outcome was good.
+
+    Contract every adapter must meet:
+
+    - `record_outcome` adds one use, and one success when `success` is true.
+    - `get` of a Skill never recorded returns `SkillStats(0, 0)` (rate None).
+    - A blank skill name raises `PermanentAdapterError`.
+    - Only `TransientAdapterError` and `PermanentAdapterError` escape.
+    """
+
+    async def record_outcome(self, skill_name: str, success: bool) -> None: ...
+
+    async def get(self, skill_name: str) -> SkillStats: ...
 
 
 @dataclass(frozen=True, slots=True)

@@ -7,6 +7,7 @@ the Fact supersede flow. A failure is retried once, then logged and dropped; it 
 """
 
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from june.memory.application.recall import Recall
@@ -22,6 +23,7 @@ from june.memory.domain import (
     ExtractedCandidate,
     ExtractionAction,
     Fact,
+    FeedbackSignal,
     MemoryCandidate,
     MemoryType,
     sanitize_profile_key,
@@ -64,7 +66,12 @@ class MemoryExtractor:
         self._guard = guard
 
     async def execute(
-        self, user_id: str, session_id: str, user_message: str, reply: str
+        self,
+        user_id: str,
+        session_id: str,
+        user_message: str,
+        reply: str,
+        signals: Sequence[FeedbackSignal] = (),
     ) -> ExtractionResult:
         exchange = Exchange(user_message, reply)
         proposed = await self._propose_with_retry(user_id, exchange)

@@ -20,12 +20,13 @@ from june.observability import (
     request_context,
     run_scope,
 )
-from june.runtime.application.context import ContextBuilder
+from june.runtime.application.context import ContextBuilder, best_skill
 from june.runtime.application.loop import AgentLoop
+from june.runtime.application.record_feedback import RecordFeedback
 from june.runtime.application.session_closer import SessionCloser
 from june.runtime.application.turn_extraction import TurnExtraction
-from june.runtime.domain import LoopStop
-from june.runtime.ports import TextGuard
+from june.runtime.domain import LoopStop, TurnContext
+from june.runtime.ports import TextGuard, TurnContextStore
 from june.shared import Clock, DomainError, IdGenerator, SafetyDenied
 
 RECALL_LIMIT = 5
@@ -64,6 +65,8 @@ class ChatService:
         ids: IdGenerator,
         closer: SessionCloser,
         extraction: TurnExtraction | None = None,
+        feedback: RecordFeedback | None = None,
+        turn_contexts: TurnContextStore | None = None,
         input_guard: TextGuard | None = None,
         reply_guard: TextGuard | None = None,
         metrics: Metrics | None = None,
@@ -79,6 +82,8 @@ class ChatService:
         self._ids = ids
         self._closer = closer
         self._extraction = extraction
+        self._feedback = feedback
+        self._turn_contexts = turn_contexts
         self._input_guard = input_guard
         self._reply_guard = reply_guard
         self._metrics = metrics
@@ -97,6 +102,8 @@ class ChatService:
             ids=self._ids,
             closer=self._closer,
             extraction=self._extraction,
+            feedback=self._feedback,
+            turn_contexts=self._turn_contexts,
             input_guard=self._input_guard,
             reply_guard=self._reply_guard,
             metrics=self._metrics,
@@ -123,11 +130,15 @@ class ChatService:
         return metrics_context(self._metrics) if self._metrics is not None else nullcontext()
 
     def end_session(self, session: Session) -> None:
+        if self._feedback is not None:
+            self._feedback.schedule_abandon(session)
         self._closer.end_session(session)
 
     async def drain(self) -> None:
         if self._extraction is not None:
             await self._extraction.drain()
+        if self._feedback is not None:
+            await self._feedback.drain()
         await self._closer.drain()
 
     async def _answer(self, session: Session, message: str) -> ChatReply:
@@ -145,12 +156,9 @@ class ChatService:
             for entry in entries
             if isinstance(entry.item, Fact) and entry.item.profile_key
         ]
+        skills = await self._skills.list()
         prompt = self._context_builder.build(
-            message,
-            profile=profile,
-            memories=memories,
-            skills=await self._skills.list(),
-            history=session.turns,
+            message, profile=profile, memories=memories, skills=skills, history=session.turns
         )
         result = await self._agent_loop.run(prompt)
         if result.stop not in _SAVED_STOPS or not result.reply.strip():
@@ -161,8 +169,21 @@ class ChatService:
                 reply = await self._reply_guard.check(reply)
         except SafetyDenied as exc:
             return _denied(session, exc)
-        updated = session.with_turn(Turn(message, reply, self._clock.now()))
+        turn = Turn(message, reply, self._clock.now(), self._ids.new_id())
+        updated = session.with_turn(turn)
         await self._sessions.save(updated)
+        if self._turn_contexts is not None:
+            skill = best_skill(message, skills)
+            self._turn_contexts.put(
+                session.id,
+                TurnContext(
+                    turn.id,
+                    skill.name if skill is not None else None,
+                    tuple(m.item.id for m in memories),
+                ),
+            )
+        if self._feedback is not None:
+            await self._feedback.observe(session, turn)
         if self._extraction is not None:
-            self._extraction.schedule(session.user_id, session.id, message, reply)
+            self._extraction.schedule(session.user_id, session.id, message, reply, turn.id)
         return ChatReply(reply, updated, result.stop)

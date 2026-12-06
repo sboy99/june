@@ -17,7 +17,7 @@ class Recorder:
     def __init__(self, fail=None, gate=None):
         self.calls, self.fail, self.gate, self.running, self.peak = [], fail, gate, 0, 0
 
-    async def execute(self, user_id, session_id, user_message, reply):
+    async def execute(self, user_id, session_id, user_message, reply, signals=()):
         self.running += 1
         self.peak = max(self.peak, self.running)
         try:
