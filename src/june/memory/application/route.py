@@ -3,7 +3,7 @@
 from june.memory.application.remember import RememberEpisode, RememberFact
 from june.memory.domain import MemoryCandidate, MemoryType, RoutedMemory, StoreName
 from june.memory.domain.record import UNIT_MAX, UNIT_MIN, require_range
-from june.memory.ports import AffectStore, WriteGuard
+from june.memory.ports import LegacyAffectRecorder, WriteGuard
 from june.observability import content_digest, get_logger
 
 _log = get_logger(__name__)
@@ -14,7 +14,7 @@ class MemoryRouter:
     """Gate 3 routing: redact secrets (denying poisoning), then store by Memory type.
 
     event and lesson go to episodic; fact and preference go to semantic at or above the
-    Importance threshold and to episodic below it; relationship_event goes to the affect store.
+    Importance threshold and to episodic below it; relationship_event goes to the affect recorder.
     """
 
     def __init__(
@@ -22,7 +22,7 @@ class MemoryRouter:
         guard: WriteGuard,
         remember_fact: RememberFact,
         remember_episode: RememberEpisode,
-        affect: AffectStore,
+        affect: LegacyAffectRecorder,
         *,
         importance_threshold: float,
     ) -> None:

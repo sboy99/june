@@ -14,8 +14,11 @@ from typing import Literal, Protocol, get_args
 
 from june.memory.domain import (
     Affect,
+    AffectEvent,
+    AffectSnapshot,
     Episode,
     EpisodeStatus,
+    EventKind,
     ExtractedCandidate,
     Fact,
     Skill,
@@ -381,20 +384,37 @@ class WriteGuard(Protocol):
     async def sanitize(self, text: str) -> str: ...
 
 
-class AffectStore(Protocol):
-    """Port: keeps the emotional side of relationship events.
-
-    Contract every adapter must meet:
-
-    - `record` stores one already sanitized text for one user and session, with the
-      appraisal (`affect`) of the event when there is one.
-    - Only `TransientAdapterError` and `PermanentAdapterError` (from
-      `june.shared`) escape; error text never contains the text or secrets.
-    """
+class LegacyAffectRecorder(Protocol):
+    """Transitional port the router still calls; replaced by `AffectStore` in SHIP-518 ticket 02."""
 
     async def record(
         self, user_id: str, text: str, *, session_id: str, affect: Affect | None = None
     ) -> None: ...
+
+
+class AffectStore(Protocol):
+    """Port: per-user relationship state and mood, changed only by appraised events.
+
+    Contract every adapter must meet:
+
+    - `record` appraises `kind` with the configured table, applies it (rapport and trust
+      capped per event, everything clamped), stores the new state and one event that keeps
+      `source_episodes` (at least one id), and returns the event. State and event are
+      written together or not at all.
+    - `snapshot` returns the relationship state and the mood decayed to `at`; a user with no
+      events gets the personality core's starting state. It never writes.
+    - `history` returns up to `limit` events, newest first, for that user only.
+    - Only `TransientAdapterError` and `PermanentAdapterError` (from
+      `june.shared`) escape; error text never contains user text or secrets.
+    """
+
+    async def record(
+        self, user_id: str, kind: EventKind, *, session_id: str, source_episodes: tuple[str, ...]
+    ) -> AffectEvent: ...
+
+    async def snapshot(self, user_id: str, at: datetime) -> AffectSnapshot: ...
+
+    async def history(self, user_id: str, limit: int) -> tuple[AffectEvent, ...]: ...
 
 
 @dataclass(frozen=True, slots=True)
