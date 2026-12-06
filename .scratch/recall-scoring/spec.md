@@ -82,3 +82,9 @@ Decided: fix 1 and 2 in ticket 03. For 1, the script derives its budget from the
 | Review 2 | Nits | left, except 5 ms fraction and touch-leaves-FTS assertion | auto | cheap |
 | Review 2 fixes | Fraction test + FTS check | 5 ms fraction; touch-leaves-FTS asserted via keyword search after touch | auto | cheap, per ticket |
 | Review 2 fixes | Docs for new budget | ADR 0027 and 0028 and Makefile comment updated | auto | keep docs matching the script |
+
+## Review 3
+Found: no blockers; all Review 1 and 2 items resolved. Should-fix, left unresolved because the loop stops after 3 rounds: (1) ADR 0028 and this spec do not say plainly that the +10% latency gate is inside run-to-run noise (p95 runs 47.0, 47.2, 48.7, 50.8, 48.3, 51.4, 52.7 ms against a 52.9 ms limit; baseline reruns spanned 45.5 to 53.6 ms), so a correct build can fail `make bench-recall` at random; a single failing run should be re-run, and the evidence is the median of several runs (about 51 ms); (2) `hybrid_search` called without a filter now returns superseded Facts (spec-mandated); `Recall` and the eval runner always pass `active_only`, so nothing leaks today, but the port docstring does not warn and no test pins the no-filter behaviour. Nits: `BASELINE_P95_MS` is a one-machine constant; the v3 -> v4 test starts from a fresh v4 database, not a real v2 path.
+Decided: do not fix in this PR; flag for the human reviewer. Classification: needs-human-review (public port change, migration v4, ADR, relaxed benchmark script check, unresolved findings).
+| Review 3 | Remaining should-fix 1 and 2 | unresolved, flagged in PR | auto | loop limit reached |
+| Review 3 | Classification | needs-human-review | auto | public port, migration, ADR, relaxed script check, unresolved findings |
