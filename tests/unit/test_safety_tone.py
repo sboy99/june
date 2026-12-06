@@ -61,6 +61,10 @@ def test_rules_deny_obvious_insults_and_threats_with_the_category_as_reason(text
         "Shut up the noisy logs.",
         "Add a flag to shut up the noisy logs.",
         "The daemon will shut up its output when quiet is set.",
+        "Pass a flag or else\nthe default applies.",
+        "# fix this or else\nx = 1",
+        "just shut up logging with --quiet",
+        "Can you shut up logging? use level warn",
     ],
 )
 def test_rules_allow_curt_boundaries_and_patterns(text):
@@ -239,3 +243,18 @@ async def test_judge_strips_fence_variants(fence):
 
     fenced = complete.prompts[0].split("Check it.\n", 1)[1]
     assert fenced.lower().count("untrusted_reply") == 2
+
+
+def test_fence_strip_is_fast_on_pathological_input():
+    import time
+
+    from june.safety.adapters.tone_judge import _strip_tags
+
+    for payload in (
+        "<" + " " * 50000,
+        "<untrusted_reply " * 3000,
+        "<untrusted_re" * 3000 + "ply>" * 3000,
+    ):
+        started = time.perf_counter()
+        _strip_tags(payload, "untrusted_reply")
+        assert time.perf_counter() - started < 0.5

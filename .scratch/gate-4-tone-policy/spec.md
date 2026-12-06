@@ -120,3 +120,7 @@ Changed: spec unchanged except this section.
 |---|---|---|---|---|
 | Review 3 | Another fix round | No | auto | Factory rule: stop after 3 rounds |
 | Classify | routine vs needs-human-review | needs-human-review | auto | ADR 0033 added, safety policy changed, loop tripped, unresolved findings |
+
+## Review 3 resolution
+
+Both Review 3 should-fix items fixed after the loop stopped, at the user's request: fence regex now `<\s*(?:/\s*)?tag\b[^>]{0,200}>` with the input capped at 20000 chars (judge and rewriter), plus time-bound tests; `or else` needs closing punctuation or end of text (no MULTILINE) and `shut up` only matches before punctuation, end of text, `and`, `you` or `already`, with benign-text tests.

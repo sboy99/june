@@ -37,10 +37,16 @@ class ToneJudgeError(DomainError):
     """The model's answer did not follow the fixed format."""
 
 
+MAX_TAG_ATTRIBUTE_CHARS = 200
+MAX_FENCED_CHARS = 20000
+
+
 def _strip_tags(text: str, tag: str) -> str:
     """Remove fence tags (any case, spacing or attributes) until none are left."""
-    pattern = re.compile(rf"<\s*/?\s*{re.escape(tag)}\b[^>]*>", re.IGNORECASE)
-    stripped = text
+    pattern = re.compile(
+        rf"<\s*(?:/\s*)?{re.escape(tag)}\b[^>]{{0,{MAX_TAG_ATTRIBUTE_CHARS}}}>", re.IGNORECASE
+    )
+    stripped = text[:MAX_FENCED_CHARS]
     while True:
         cleaned = pattern.sub("", stripped)
         if cleaned == stripped:

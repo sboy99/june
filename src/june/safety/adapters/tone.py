@@ -20,11 +20,12 @@ _RULES: Mapping[ToneCategory, tuple[re.Pattern[str], ...]] = MappingProxyType(
                 rf"(?:{_INSULT_WORDS})\b",
                 re.IGNORECASE,
             ),
-            # Only the imperative (sentence start or pushy lead-in), not "shut up the logs".
+            # Only the imperative with nothing after it but punctuation, "and", "you" or
+            # "already" (not "shut up logging" or "shut up the logs").
             re.compile(
                 r"(?:^|[.!?]\s+|\b(?:just|please|then|said|you\s+should|will\s+you|can\s+you)\s+"
                 r"|\bquiet,\s+|\bdon't\s+you\s+(?:\w+\s+){0,2})"
-                r"shut\s+up\b(?!\s+(?:the|this|that|these|those|all|any|your|its)\b)",
+                r"shut\s+up\b(?=[ \t]*(?:[.!?,;]|\Z|(?:and|you|already)\b))",
                 re.IGNORECASE | re.MULTILINE,
             ),
         ),
@@ -43,7 +44,7 @@ _RULES: Mapping[ToneCategory, tuple[re.Pattern[str], ...]] = MappingProxyType(
             re.compile(r"\bwatch\s+your\s+back\b", re.IGNORECASE),
             # "or else" only as a closing threat ("Do it or else.", "Fix it—or else."),
             # not mid-sentence prose ("pass a flag or else the default applies").
-            re.compile(r"\bor\s+else\s*(?:[.!?]|$)", re.IGNORECASE | re.MULTILINE),
+            re.compile(r"\bor\s+else[ \t]*(?:[.!?]|\Z)", re.IGNORECASE),
         ),
     }
 )
