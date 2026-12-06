@@ -375,31 +375,26 @@ class SqliteVectorIndex:
         """Answer from `vec0`, or None when only an exact scan can (see ADR 0027)."""
         k = limit + KNN_MARGIN
         pairs = self._vec.knn(conn, embedder.dimensions, json.dumps(list(vector)), user_id, flt, k)
-        marks = ",".join("?" * len(pairs))
-        meta = {
-            row["rid"]: row
-            for row in conn.execute(
-                "SELECT rowid AS rid, id, embedder_name, embedder_version, embedder_dimensions "
-                f"FROM entries WHERE user_id = ? AND rowid IN ({marks})",
-                [user_id, *(rowid for rowid, _ in pairs)],
-            )
-        }
-        if len(meta) != len(pairs) or not all(_same_embedder(r, embedder) for r in meta.values()):
+        rows = self._fetch_by_rowid(conn, user_id, [rowid for rowid, _ in pairs])
+        if len(rows) != len(pairs) or not all(_same_embedder(r, embedder) for r in rows.values()):
             return None
-        ordered = sorted(((sim, meta[rid]["id"], rid) for rid, sim in pairs), key=_by_score_then_id)
+        ordered = sorted(((sim, rows[rid]["id"], rid) for rid, sim in pairs), key=_by_score_then_id)
         tie_at_cut = len(pairs) == k and ordered[limit - 1][0] == ordered[-1][0]
         if tie_at_cut and self._entry_count(conn, user_id) <= SCAN_EXACT_MAX:
             return None
-        top = ordered[:limit]
-        marks = ",".join("?" * len(top))
-        rows = {
-            row["rid"]: row
-            for row in conn.execute(
-                f"SELECT rowid AS rid, * FROM entries WHERE user_id = ? AND rowid IN ({marks})",
-                [user_id, *(rid for _, _, rid in top)],
-            )
-        }
-        return [(rows[rid], sim) for sim, _, rid in top]
+        return [(rows[rid], sim) for sim, _, rid in ordered[:limit]]
+
+    @staticmethod
+    def _fetch_by_rowid(
+        conn: sqlite3.Connection, user_id: str, rowids: Sequence[int]
+    ) -> dict[int, sqlite3.Row]:
+        """One statement for all rows; `+user_id` keeps the planner on the rowid lookup."""
+        marks = ",".join("?" * len(rowids))
+        cursor = conn.execute(
+            f"SELECT rowid AS rid, * FROM entries WHERE rowid IN ({marks}) AND +user_id = ?",
+            [*rowids, user_id],
+        )
+        return {row["rid"]: row for row in cursor}
 
     @staticmethod
     def _entry_count(conn: sqlite3.Connection, user_id: str) -> int:

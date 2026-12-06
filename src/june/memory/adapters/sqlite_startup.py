@@ -6,6 +6,9 @@ from june.observability import get_logger
 from june.shared import PermanentAdapterError
 
 BUSY_TIMEOUT_MS = 5000
+# Upper bound (KiB, 256 MiB), not an allocation: pages are cached as they are read. A vector scan
+# touches the whole index and, at SQLite's 2 MiB default, evicts keyword-search pages each call.
+CACHE_SIZE_KIB = 256 * 1024
 _WAL_MODES = ("wal", "memory")
 _log = get_logger(__name__)
 
@@ -14,6 +17,7 @@ def configure_connection(conn: sqlite3.Connection) -> None:
     """Require FTS5, wait on locks, and use WAL; warn (not fail) when WAL is refused."""
     require_fts5(conn)
     conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+    conn.execute(f"PRAGMA cache_size = -{CACHE_SIZE_KIB}")
     if int(conn.execute("PRAGMA busy_timeout").fetchone()[0]) != BUSY_TIMEOUT_MS:
         _log.warning("sqlite busy_timeout was not applied")
     mode = str(conn.execute("PRAGMA journal_mode = WAL").fetchone()[0]).lower()

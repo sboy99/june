@@ -38,12 +38,21 @@ END""",
 END""",
 )
 
+# The inner query ranks and limits first so `snippet` runs for the kept rows only,
+# not for every row the match touches (which dominated latency for broad OR queries).
 _SEARCH_SQL = """
 SELECT e.*, snippet(entries_fts, -1, '[', ']', '...', 16) AS snip
-FROM entries_fts JOIN entries e ON e.rowid = entries_fts.rowid
-WHERE entries_fts MATCH ? AND e.user_id = ?{extra}
+FROM (
+    SELECT entries_fts.rowid AS rid
+    FROM entries_fts JOIN entries ON entries.rowid = entries_fts.rowid
+    WHERE entries_fts MATCH ? AND entries.user_id = ?{extra}
+    ORDER BY bm25(entries_fts), entries.id
+    LIMIT ?
+) AS hit
+JOIN entries_fts ON entries_fts.rowid = hit.rid
+JOIN entries e ON e.rowid = hit.rid
+WHERE entries_fts MATCH ?
 ORDER BY bm25(entries_fts), e.id
-LIMIT ?
 """
 
 
@@ -78,4 +87,4 @@ def fts_search(
 ) -> list[sqlite3.Row]:
     """Best-first keyword hits (BM25) for one user; `match` must come from `clean_query`."""
     sql = _SEARCH_SQL.format(extra=extra_sql)
-    return conn.execute(sql, [match, user_id, *params, limit]).fetchall()
+    return conn.execute(sql, [match, user_id, *params, limit, match]).fetchall()

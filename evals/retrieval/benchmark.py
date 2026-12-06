@@ -70,6 +70,7 @@ async def run(records: int, queries: int) -> tuple[float, float]:
         try:
             started = time.perf_counter()
             await _fill(index, embedder, records)
+            await index.optimize()  # the maintenance step a loaded index gets in production
             print(f"loaded {records} records in {time.perf_counter() - started:.1f}s")
             recall = Recall(index, embedder, SystemClock())
             rng = random.Random(SEED + 1)
