@@ -1,9 +1,11 @@
+import asyncio
 from datetime import UTC, datetime
 
 import pytest
 
 from june.memory import SkillStore
 from june.memory.adapters.file_skill_store import FileSkillStore
+from june.memory.adapters.sqlite_skill_index import SqliteSkillIndex
 from june.memory.domain import Skill
 from june.shared import PermanentAdapterError
 
@@ -113,3 +115,50 @@ async def test_no_partial_files_are_left_behind(store, tmp_path):
     await store.save(skill())
 
     assert [p.name for p in (tmp_path / "skills").iterdir()] == ["deploy.json"]
+
+
+class SlowReplaceIndex(SqliteSkillIndex):
+    """Pauses inside `replace_all` after the files were listed, so a save can interleave."""
+
+    def __init__(self) -> None:
+        super().__init__(":memory:")
+        self.listed = asyncio.Event()
+        self.resume = asyncio.Event()
+
+    async def replace_all(self, skills) -> None:
+        self.listed.set()
+        await self.resume.wait()
+        await super().replace_all(skills)
+
+
+async def test_save_during_the_first_search_rebuild_is_not_lost(tmp_path):
+    index = SlowReplaceIndex()
+    store = FileSkillStore(tmp_path / "skills", index)
+    await store.save(skill("alpha"))
+    store._index_in_step = False  # noqa: SLF001 - force the first-search rebuild
+
+    searching = asyncio.create_task(store.search("deploy"))
+    await index.listed.wait()
+    saving = asyncio.create_task(store.save(skill("beta")))
+    await asyncio.sleep(0.1)  # let the save reach the index if nothing holds it back
+    index.resume.set()
+    await asyncio.gather(searching, saving)
+
+    assert await store.search("beta") == ["beta"]
+    index.close()
+
+
+async def test_close_closes_an_index_the_store_created(tmp_path):
+    store = FileSkillStore(tmp_path / "skills")
+    store.close()
+
+    with pytest.raises(PermanentAdapterError):
+        await store._index.search("x", limit=1)  # noqa: SLF001
+
+
+async def test_close_leaves_an_injected_index_open(tmp_path):
+    index = SqliteSkillIndex(":memory:")
+    FileSkillStore(tmp_path / "skills", index).close()
+
+    assert await index.search("x", limit=1) == []
+    index.close()

@@ -4,16 +4,22 @@ import asyncio
 import json
 import os
 import tempfile
+from collections.abc import Awaitable
 from datetime import datetime
 from pathlib import Path
 
+from june.memory.adapters.sqlite_skill_index import SqliteSkillIndex
 from june.memory.domain import Skill
-from june.shared import DomainError, PermanentAdapterError
+from june.memory.ports import SkillIndex
+from june.observability import get_logger
+from june.shared import AdapterError, DomainError, PermanentAdapterError
 
 _SUFFIX = ".json"
 _FORBIDDEN_CHARS = ("/", "\\", "\x00")
 _PARENT = ".."
 _SkillList = list[Skill]
+_SkillNames = list[str]
+_log = get_logger(__name__)
 
 
 def _checked_name(name: str) -> str:
@@ -50,14 +56,33 @@ def _decode(raw: str, name: str) -> Skill:
 
 
 class FileSkillStore:
-    """Skills live as `<name>.json` under `root`; blocking file work runs in a worker thread."""
+    """Skills live as `<name>.json` under `root`; blocking file work runs in a worker thread.
 
-    def __init__(self, root: Path | str) -> None:
+    A `SkillIndex` (default: in memory) serves `search`. The files are the source of truth:
+    if an index call fails the store logs it and rebuilds the index from the files on the
+    next search, as it does on the first search after start.
+    """
+
+    def __init__(self, root: Path | str, index: SkillIndex | None = None) -> None:
         self._root = Path(root)
+        self._owned_index: SqliteSkillIndex | None = None
+        if index is None:
+            self._owned_index = SqliteSkillIndex(":memory:")
+            index = self._owned_index
+        self._index: SkillIndex = index
+        self._index_in_step = False
+        self._write_lock = asyncio.Lock()
+
+    def close(self) -> None:
+        """Close the index this store created; an index passed in stays the caller's."""
+        if self._owned_index is not None:
+            self._owned_index.close()
 
     async def save(self, skill: Skill) -> None:
         path = self._path(skill.name)
-        await asyncio.to_thread(self._write, path, _encode(skill))
+        async with self._write_lock:
+            await asyncio.to_thread(self._write, path, _encode(skill))
+            await self._sync_index(self._index.upsert(skill))
 
     async def get(self, name: str) -> Skill | None:
         path = self._path(name)
@@ -69,7 +94,32 @@ class FileSkillStore:
 
     async def delete(self, name: str) -> None:
         path = self._path(name)
-        await asyncio.to_thread(self._remove, path)
+        async with self._write_lock:
+            await asyncio.to_thread(self._remove, path)
+            await self._sync_index(self._index.delete(name))
+
+    async def search(self, query: str, *, limit: int = 5) -> _SkillNames:
+        if limit < 1:
+            raise PermanentAdapterError("limit must be at least 1")
+        if not self._index_in_step:
+            await self._rebuild_index()
+        return await self._index.search(query, limit=limit)
+
+    async def _rebuild_index(self) -> None:
+        """Rebuild from the files; held under the write lock so a save cannot slip between."""
+        async with self._write_lock:
+            if self._index_in_step:
+                return
+            await self._index.replace_all(await self.list())
+            self._index_in_step = True
+
+    async def _sync_index(self, change: Awaitable[None]) -> None:
+        """Apply one index change; on failure keep the file change and rebuild on next search."""
+        try:
+            await change
+        except AdapterError as exc:
+            _log.warning("skill index out of step, will rebuild: %s", type(exc).__name__)
+            self._index_in_step = False
 
     def _path(self, name: str) -> Path:
         path = self._root / f"{_checked_name(name)}{_SUFFIX}"

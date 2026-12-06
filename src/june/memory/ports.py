@@ -133,6 +133,37 @@ class SearchHit:
             raise DomainError("score must be within [-1, 1] (allowing float rounding)")
 
 
+@dataclass(frozen=True, slots=True)
+class HybridHit:
+    """One hybrid search result.
+
+    `score` is the Reciprocal Rank Fusion score (higher is better, only its order
+    means anything). `similarity` is the cosine similarity to the query vector (0.0
+    when the entry has another embedder identity). `snippet` is the matching text
+    from keyword search, empty when the keyword list did not hold the entry.
+    `fts_rank` and `vector_rank` are 1-based positions in each list, or None when
+    absent from it. `fts_strict` is True only when keyword search matched every query
+    word; hits from its any-word fallback are False.
+    """
+
+    entry: IndexEntry
+    score: float
+    similarity: float
+    snippet: str
+    fts_rank: int | None
+    vector_rank: int | None
+    fts_strict: bool = False
+
+    def __post_init__(self) -> None:
+        if self.score < 0.0:
+            raise DomainError("hybrid score must not be negative")
+        for rank in (self.fts_rank, self.vector_rank):
+            if rank is not None and rank < 1:
+                raise DomainError("ranks start at 1")
+        if self.fts_rank is None and self.vector_rank is None:
+            raise DomainError("a hybrid hit must come from at least one list")
+
+
 class VectorIndex(Protocol):
     """Port: stores entries and finds the nearest ones for one user.
 
@@ -161,6 +192,17 @@ class VectorIndex(Protocol):
       every method that takes one.
     - Only `TransientAdapterError` and `PermanentAdapterError` (from
       `june.shared`) escape; error text never contains secrets or API keys.
+    - `hybrid_search` merges a keyword search over the entries' text (best match
+      first) with the vector search, by Reciprocal Rank Fusion (k=60), for one
+      user. Superseded Facts are never returned. The text is cleaned first: no
+      word in it can act as query syntax, and any string is accepted. A text
+      with no searchable word gives the vector list only. Hits are best first
+      (ties broken by id) and at most `limit` long. An entry whose embedder
+      identity differs may still appear through the keyword list. The same
+      `user_id`, `limit` and vector rules as `search` apply.
+    - A deleted or replaced entry is gone from keyword and vector search in the
+      same transaction that removed it.
+    - `optimize` compacts the search structures; it never changes results.
     - Blocking vendor calls must not block the event loop.
     """
 
@@ -178,6 +220,17 @@ class VectorIndex(Protocol):
         embedder: EmbedderInfo,
     ) -> list[SearchHit]: ...
 
+    async def hybrid_search(
+        self,
+        user_id: str,
+        query_text: str,
+        vector: Vector,
+        *,
+        limit: int,
+        filter: SearchFilter | None = None,
+        embedder: EmbedderInfo,
+    ) -> list[HybridHit]: ...
+
     async def list(self, user_id: str, filter: SearchFilter | None = None) -> list[IndexEntry]: ...
 
     async def delete(self, user_id: str, ids: Sequence[str]) -> None: ...
@@ -185,6 +238,11 @@ class VectorIndex(Protocol):
     async def delete_user(self, user_id: str) -> None: ...
 
     async def count_stale(self, embedder: EmbedderInfo) -> int: ...
+
+    async def optimize(self) -> None: ...
+
+
+_SkillNames = list[str]
 
 
 class SkillStore(Protocol):
@@ -196,6 +254,12 @@ class SkillStore(Protocol):
     - `get` of a missing name returns None; `delete` of a missing name is not
       an error.
     - `list` returns skills ordered by name.
+    - `search` returns skill names, best keyword match first, at most `limit`
+      long (`limit < 1` raises `PermanentAdapterError`). A skill matches by the
+      words of its name and description. Any query string is accepted and a blank
+      one finds nothing. The files stay the source of truth: a skill saved or
+      deleted is found or gone at once, and an index that is out of step is
+      rebuilt from them.
     - A name that could escape the store (path separator, `..`, absolute
       path, NUL) raises `PermanentAdapterError` on every method, `save`
       included.
@@ -210,6 +274,31 @@ class SkillStore(Protocol):
     async def list(self) -> list[Skill]: ...
 
     async def delete(self, name: str) -> None: ...
+
+    async def search(self, query: str, *, limit: int = 5) -> _SkillNames: ...
+
+
+class SkillIndex(Protocol):
+    """Port: a keyword index over skill names and descriptions, kept by a `SkillStore`.
+
+    Contract every adapter must meet:
+
+    - `upsert` replaces the entry with the same name; `delete` of a missing name
+      is not an error; `replace_all` makes the index hold exactly the given skills.
+    - `search` returns names best match first, at most `limit` long, and accepts
+      any query string (it never raises because of its text). Entries holding every
+      query word come first; if none do, entries holding any word.
+    - Only `TransientAdapterError` and `PermanentAdapterError` (from
+      `june.shared`) escape.
+    """
+
+    async def upsert(self, skill: Skill) -> None: ...
+
+    async def delete(self, name: str) -> None: ...
+
+    async def replace_all(self, skills: Sequence[Skill]) -> None: ...
+
+    async def search(self, query: str, *, limit: int) -> list[str]: ...
 
 
 @dataclass(frozen=True, slots=True)

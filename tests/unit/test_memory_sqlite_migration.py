@@ -109,11 +109,11 @@ async def test_old_rows_gain_the_v2_defaults_and_keep_their_data(old_db):
 
 
 async def test_migration_keeps_vectors_and_embedder_identity(old_db):
-    before = [row[7:] for row in _dump(old_db)]
+    before = [row[7:11] for row in _dump(old_db)]
 
     SqliteVectorIndex(old_db).close()
 
-    assert [row[7:] for row in _dump(old_db)] == before
+    assert [row[7:11] for row in _dump(old_db)] == before
     assert _user_version(old_db) == CURRENT_VERSION
 
 

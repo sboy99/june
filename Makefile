@@ -1,4 +1,4 @@
-.PHONY: check lint format-check types arch test eval
+.PHONY: check lint format-check types arch test eval eval-retrieval bench-recall
 
 check: lint format-check types arch test
 
@@ -19,3 +19,11 @@ test:
 
 eval:
 	uv run python -m evals
+
+# Offline and deterministic: hybrid vs vector-only recall@5 and MRR on the labelled set.
+eval-retrieval:
+	uv run python -m evals.retrieval
+
+# Opt-in, slow: Recall latency at 100k records (p95 must stay under 50 ms).
+bench-recall:
+	uv run python -m evals.retrieval.benchmark

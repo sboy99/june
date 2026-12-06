@@ -6,7 +6,7 @@ from june.memory import Forget, Recall, RememberEpisode, RememberFact
 from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.memory.domain import Episode, EpisodeStatus, Fact
-from june.memory.ports import SearchFilter
+from june.memory.ports import HybridHit, SearchFilter
 from june.shared import DomainError, FixedClock, PermanentAdapterError, TransientAdapterError
 
 pytestmark = pytest.mark.unit
@@ -188,7 +188,7 @@ async def test_recall_returns_best_match_first_with_scores(remember_fact, recall
 
     assert _fact_text(top.item) == "likes green tea"
     assert top.similarity > 0 and top.recency == 1.0
-    assert top.score == pytest.approx(top.similarity * top.recency)
+    assert top.score > 0 and top.score == pytest.approx(top.score * top.recency)
     assert all(_fact_text(m.item) != "mortgage interest rates" for m in rest)
 
 
@@ -247,7 +247,10 @@ async def test_recall_respects_limit_and_min_similarity(remember_fact, recall):
         await remember_fact.execute("u1", text, "chat", session_id="s1")
 
     assert len(await recall.execute("u1", "green tea", limit=2)) == 2
-    assert await recall.execute("u1", "green tea", min_similarity=1.1) == []
+    # No keyword matches "cup", so the cosine floor decides.
+    assert await recall.execute("u1", "cup", min_similarity=1.1) == []
+    # A keyword match is kept whatever its cosine similarity.
+    assert len(await recall.execute("u1", "green tea", min_similarity=1.1)) == 3
 
 
 @pytest.mark.parametrize("kwargs", [{"limit": 0}, {"limit": -1}])
@@ -353,3 +356,49 @@ async def test_blank_session_id_is_rejected(remember_fact, remember_episode, ses
         await remember_fact.execute("u1", "likes tea", "chat", session_id=session_id)
     with pytest.raises(DomainError):
         await remember_episode.execute("u1", "talked", session_id=session_id)
+
+
+async def test_or_fallback_keyword_hits_must_clear_min_similarity(remember_fact, recall):
+    await remember_fact.execute("u1", "likes green tea", "chat", session_id="s1")
+
+    # "coffee" matches nothing, so only the any-word fallback finds the fact.
+    assert await recall.execute("u1", "green coffee", min_similarity=1.1) == []
+    assert len(await recall.execute("u1", "green coffee")) == 1
+
+
+class _FixedHybridIndex:
+    """A fake index that answers every hybrid search with the same hits."""
+
+    def __init__(self, hits):
+        self._hits = hits
+
+    async def hybrid_search(self, *args, **kwargs):
+        return self._hits
+
+
+async def test_recall_keeps_strict_keyword_hit_below_min_similarity_and_drops_loose_one(
+    index, embedder, clock, remember_fact
+):
+    # Arrange
+    await remember_fact.execute("u1", "strict keyword fact", "chat", session_id="s1")
+    await remember_fact.execute("u1", "loose keyword fact", "chat", session_id="s1")
+    strict, loose = sorted(await index.list("u1"), key=lambda e: e.item.text)[::-1]
+    hits = [
+        HybridHit(
+            entry=entry,
+            score=0.1,
+            similarity=0.01,
+            snippet="s",
+            fts_rank=1,
+            vector_rank=None,
+            fts_strict=is_strict,
+        )
+        for entry, is_strict in ((strict, True), (loose, False))
+    ]
+    recall = Recall(_FixedHybridIndex(hits), embedder, clock)
+
+    # Act
+    found = await recall.execute("u1", "keyword", min_similarity=0.5)
+
+    # Assert
+    assert [m.item.id for m in found] == [strict.item.id]

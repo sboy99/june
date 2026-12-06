@@ -1,5 +1,6 @@
 """Pure memory rules: no I/O, no vendor dependencies."""
 
+from june.memory.domain.fusion import RRF_K, reciprocal_rank_fusion
 from june.memory.domain.record import (
     DEFAULT_CONFIDENCE,
     DEFAULT_IMPORTANCE,
@@ -22,6 +23,7 @@ from june.memory.domain.rules import (
 from june.memory.domain.types import Episode, EpisodeStatus, Fact, Skill, normalize_text
 
 __all__ = [
+    "RRF_K",
     "DEFAULT_CONFIDENCE",
     "DEFAULT_IMPORTANCE",
     "DEFAULT_EPISODE_RETENTION",
@@ -40,6 +42,7 @@ __all__ = [
     "is_fact_purgeable",
     "link_supersession",
     "normalize_text",
+    "reciprocal_rank_fusion",
     "recency_decay",
     "supersede",
 ]

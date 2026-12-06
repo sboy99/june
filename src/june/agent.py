@@ -35,6 +35,7 @@ from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
 from june.memory.adapters.openai_summarizer import OpenAICompatibleSummarizer
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
+from june.memory.adapters.sqlite_skill_index import SqliteSkillIndex
 from june.observability import Prices, current_context, get_logger
 from june.observability.adapters.in_memory_metrics import InMemoryMetrics
 from june.runtime import (
@@ -252,7 +253,13 @@ def _build_memory(
     )
     return MemoryParts(
         index=index,
-        skill_store=GuardedSkillStore(FileSkillStore(settings.data_dir / SKILLS_DIR), guard),
+        skill_store=GuardedSkillStore(
+            FileSkillStore(
+                settings.data_dir / SKILLS_DIR,
+                SqliteSkillIndex(settings.data_dir / MEMORY_DB_FILE),
+            ),
+            guard,
+        ),
         session_store=SqliteSessionStore(settings.data_dir / SESSIONS_DB_FILE),
         remember_fact=remember_fact,
         remember_episode=remember_episode,
@@ -422,13 +429,23 @@ async def _start_server(
     return transport, list(tools)
 
 
+async def _optimize_index(index: VectorIndex) -> None:
+    """Compact the search index; a failure is logged and never blocks startup."""
+    try:
+        await index.optimize()
+    except Exception as exc:
+        _log.warning("memory index optimize failed (%s)", type(exc).__name__)
+
+
 async def start_mcp_servers(app: Agent, connector: McpConnector = connect_mcp_server) -> Agent:
     """Connect the configured MCP servers and return the agent with their tools registered.
 
-    Called by the interface entry point before the first turn; `build_agent` starts nothing. A
+    Called by the interface entry point before the first turn; `build_agent` starts nothing. It
+    also runs `VectorIndex.optimize` once, keeping recall latency within budget after bulk loads. A
     server that fails to start or list its tools is logged and skipped. A tool name collision raises
     `ConfigError` after closing every server.
     """
+    await _optimize_index(app.vector_index)
     workspace = app.settings.workspace_dir
     started = [
         s

@@ -8,6 +8,7 @@ import pytest
 
 from june.memory import SkillStore
 from june.memory.adapters.file_skill_store import FileSkillStore
+from june.memory.adapters.sqlite_skill_index import SqliteSkillIndex
 from june.memory.domain import Skill
 from june.shared import PermanentAdapterError
 
@@ -18,6 +19,10 @@ UNSAFE_NAMES = ["../escape", "a/b", "/abs", "a\\b", "bad\x00name", ".."]
 
 FACTORIES: list[tuple[str, Callable[[Path], SkillStore]]] = [
     ("file", lambda tmp: FileSkillStore(tmp / "skills")),
+    (
+        "file-shared-db",
+        lambda tmp: FileSkillStore(tmp / "skills", SqliteSkillIndex(tmp / "memory.db")),
+    ),
 ]
 
 
@@ -73,3 +78,72 @@ async def test_unsafe_names_are_rejected_by_every_method(store, name):
         await store.delete(name)
     with pytest.raises(PermanentAdapterError):
         await store.save(skill(name))
+
+
+# --- search -----------------------------------------------------------------------------------
+
+
+def described(name: str, description: str) -> Skill:
+    return Skill(name=name, description=description, steps=("go",), created_at=T0)
+
+
+async def test_search_finds_a_saved_skill_by_name_or_description(store):
+    await store.save(described("deploy_service", "push the build to production"))
+    await store.save(described("backup_db", "dump the database nightly"))
+
+    assert await store.search("deploy") == ["deploy_service"]
+    assert await store.search("database") == ["backup_db"]
+
+
+async def test_search_returns_best_match_first_and_honours_limit(store):
+    await store.save(described("a", "restart the web server"))
+    await store.save(described("b", "restart the web server and clear the cache"))
+    await store.save(described("c", "restart the database"))
+
+    assert (await store.search("restart web server cache"))[0] == "b"
+    assert len(await store.search("restart", limit=2)) == 2
+
+
+async def test_search_stems_english_words(store):
+    await store.save(described("backup", "backing up the databases"))
+
+    assert await store.search("databases backed") == ["backup"]
+
+
+async def test_search_forgets_replaced_and_deleted_skills(store):
+    await store.save(described("deploy", "push to production"))
+    await store.save(described("deploy", "roll back the release"))
+
+    assert await store.search("production") == []
+    assert await store.search("roll") == ["deploy"]
+    await store.delete("deploy")
+    assert await store.search("roll") == []
+
+
+async def test_search_finds_skills_saved_before_the_index_existed(store, tmp_path):
+    root = tmp_path / "skills"
+    root.mkdir(exist_ok=True)
+    (root / "old.json").write_text(
+        '{"name": "old", "description": "legacy migration", "steps": ["x"],'
+        ' "created_at": "2026-01-01T00:00:00+00:00"}'
+    )
+
+    assert await store.search("legacy") == ["old"]
+
+
+@pytest.mark.parametrize(
+    "query",
+    ['"', "-", "NOT", "NEAR(a b)", "*", "a OR", "name:x", "'; DROP TABLE skills; --", "", "  "],
+)
+async def test_search_accepts_any_query_string(store, query):
+    await store.save(described("deploy", "push to production"))
+
+    result = await store.search(query)
+
+    assert isinstance(result, list)
+    assert await store.list() == [described("deploy", "push to production")]
+
+
+async def test_search_limit_below_one_is_permanent(store):
+    with pytest.raises(PermanentAdapterError):
+        await store.search("x", limit=0)
