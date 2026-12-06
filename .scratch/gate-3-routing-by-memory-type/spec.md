@@ -85,3 +85,24 @@ Changed: ticket 02 opened.
 | Review 1 | Partial-secret leak severity | Blocker | auto | Secret persists in permanent store |
 | Review 1 | Where to fix | Gate-local pass in `sanitize`, not shared patterns | auto | Out of scope to change redaction rules; keeps logs unchanged |
 | Review 1 | Double `guard.check` | Leave | auto | Defence in depth |
+
+## Review 2
+
+Found (fresh reviewer, ~35 probe inputs, `make check` and `make arch` pass):
+- Blocker: compound key names leak (`client_secret=abc`, `access_token: abc`, `aws_secret_access_key = AKIA123`, `private_key: abc`, `passwd=`, `pwd:`) because `\b` does not split at `_`. Pre-existing in `redact_text`, but `sanitize` must cover it.
+- Blocker: a value on the next line (`password:\nabc`, `Authorization:\nBasic abc`) or a multi-line quoted value leaks.
+- Blocker (decision needed): well-known token shapes (`ghp_...`, `AKIA...`, `https://u:pass@host`) pass unchanged, so the ADR claim "the classifier still denies leftovers" is false.
+- Should-fix: the sensitive-key list is duplicated from `observability/redaction.py`; reuse it.
+- Should-fix: over-redaction eats the key name (`X-Api-Key: abc` becomes `X-[REDACTED]`) and breaks JSON. Accepted as fail-safe for prose; keep the key name when it is cheap.
+- Nits: one-quote handling, `type` shadows builtin, double `guard.check`.
+
+Decided: the issue lists new redaction rules as out of scope, so token shapes are not added; correct the ADR to say Gate 3 redacts values that follow a sensitive key and does not detect free-standing token shapes (follow-up, not this issue). Blockers 1 and 2 and the shared key list go in ticket 03.
+
+Changed: ticket 03 opened.
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 2 | Add token shapes (`ghp_`, `AKIA`, URL creds)? | No; fix ADR wording, note follow-up | auto | "No new redaction rules" is out of scope in the issue |
+| Review 2 | Compound key names | Redact (no leading `\b`) | auto | Story 6 |
+| Review 2 | Value on next line | Redact through the next non-empty line when the value is empty | auto | Story 6 |
+| Review 2 | Over-redaction of prose | Accept | auto | Fail-safe, costs text not secrets |
