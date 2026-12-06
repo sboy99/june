@@ -63,3 +63,6 @@ Decided: fix all four should-fix in ticket 03. (3): only AND-matched keyword hit
 Changed: see ticket 03.
 | Review 1 | Floor for OR-fallback hits | apply `min_similarity` | auto | block one-word noise |
 | Review 1 | Nits | left | auto | no ticket for nits |
+| Review 1 fix | vec0 cache bug | drop the cache, read `sqlite_master` each time | auto | cannot go stale |
+| Review 1 fix | OR-fallback flag | `HybridHit.fts_strict` (default False) | auto | backward compatible |
+| Review 1 fix | `close()` on `SkillIndex` port | no; only `FileSkillStore.close()` for an owned index | auto | port is a Protocol |
