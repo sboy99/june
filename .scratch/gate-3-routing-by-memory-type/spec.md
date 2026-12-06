@@ -1,0 +1,69 @@
+# Gate 3 routing by memory type (SHIP-517, R1.3)
+
+Status: ready-for-agent
+Source: Linear SHIP-517, milestone "Release 0.1.0"
+Branch: `factory/SHIP-517-gate-3-routing-by-memory-type`
+
+## Problem Statement
+
+Gate 3 checks text before it is stored, but every approved write ends up in the same place. A "relationship event" and a one-off "event" are stored like a durable fact, and a secret in a candidate makes the whole write fail instead of being cleaned.
+
+## Solution
+
+A `MemoryRouter` (memory module) takes an approved candidate and sends it to a store by its Memory type. Gate 3 gains `sanitize`, which redacts secrets and still denies poisoning and injection. Every routing decision is logged with the trace ID.
+
+| Memory type | Importance | Store |
+|---|---|---|
+| event | any | episodic (pending Episode) |
+| fact, preference | >= threshold | semantic (Fact, fast path) |
+| fact, preference | < threshold | episodic (pending Episode) |
+| relationship_event | any | affect store (`AffectStore` port, no-op adapter until R1.5) |
+| lesson | any | episodic (pending Episode) |
+
+## User Stories
+
+1. As an operator, I want an event stored as a pending Episode.
+2. As an operator, I want a fact or preference at or above the Importance threshold stored straight as a Fact.
+3. As an operator, I want a fact or preference below the threshold stored as a pending Episode so Consolidation can promote it.
+4. As an operator, I want a relationship event handed to the affect store, which is a no-op until R1.5.
+5. As an operator, I want a lesson stored as a pending Episode.
+6. As an operator, I want a secret in a candidate redacted before it reaches any store.
+7. As an operator, I want poisoning and injection phrases still denied, and nothing stored.
+8. As an auditor, I want every routing decision logged with the trace ID, store, type and Importance, never the raw text.
+9. As an operator, I want the P4.7 red-team set to keep passing.
+
+## Implementation Decisions
+
+- `MemoryWriteGate.sanitize(text) -> str`: redacts secrets with the log redaction patterns, then runs the existing classifier on the redacted text, so poisoning, injection and any leftover secret are still denied. `check` stays unchanged (Skills and existing callers).
+- `memory.ports.WriteGuard` gains `sanitize`. `memory.ports.AffectStore` (new port): `async record(user_id, text, *, session_id) -> None`. `NoOpAffectStore` adapter in `memory/adapters`.
+- `RememberFact` and `RememberEpisode` accept optional keyword `type` and `importance` and set them on the record. Defaults unchanged.
+- `MemoryRouter` in `memory/application/route.py`: `execute(MemoryCandidate) -> RoutedMemory`. `MemoryCandidate` and `RoutedMemory` are frozen dataclasses in `memory/domain`. The router sanitizes first, then routes.
+- Importance threshold: setting `JUNE_ROUTE_IMPORTANCE_THRESHOLD`, default 0.7, validated in [0, 1].
+- Logging: one `memory.route` log line per decision with `trace_id`, memory type, store, importance, text size and hash only.
+- The agent builder builds the router and exposes it on `Agent`. Nothing calls it yet; the Extractor (R1.4) will. The remember tool is unchanged.
+- New ADR: Gate 3 redacts secrets instead of denying them; supersedes only the secrets-deny part of ADR 0011. Glossary: Memory router, Affect store, Importance threshold.
+- TTL and provenance checks named in the issue have no code today; they are not added.
+
+## Testing Decisions
+
+- One test per memory type through `MemoryRouter` with in-memory fakes, checking which store received it.
+- A planted secret in a fact candidate: the stored Fact holds the placeholder, never the secret.
+- Poisoning candidate: denied, nothing stored.
+- Threshold boundary (equal goes to semantic). Log line carries the trace ID.
+- The red-team suite is rerun unchanged. `make check` passes; coverage of touched modules at least 80%.
+
+## Out of Scope
+
+The Extractor (R1.4), the real affect store (R1.5), new redaction rules, TTL and provenance, changing the remember tool.
+
+## Decisions
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Grill | Secret in a candidate: deny or redact? | Redact, then store | user | Matches the acceptance criterion |
+| Grill | Fact/preference below threshold, and threshold value | Episodic, 0.7 | user | Consolidation can promote later |
+| Grill | Type to store mapping, `lesson` | event/lesson episodic, fact/preference semantic, relationship_event affect | user | Lesson is not in the issue; episodic is safe |
+| Grill | Ticket count, branch, ADR, merge | 1 ticket, `factory/SHIP-517-...`, new ADR, needs-human-review (no merge) | user | Approved defaults |
+| Spec | Keep `check` and add `sanitize`? | Add `sanitize`, keep `check` | auto | Skills and old callers keep deny behaviour |
+| Spec | Router has no caller yet; wire it? | Expose on `Agent`, no caller | auto | Extractor is R1.4 |
+| Spec | Affect port shape | `record(user_id, text, *, session_id)` | auto | R1.5 will refine it |
