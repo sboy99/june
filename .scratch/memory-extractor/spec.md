@@ -92,3 +92,15 @@ Changed: ticket 04 opened.
 | Phase | Question | Answer | By | Why |
 |---|---|---|---|---|
 | Review 2 | Allow-listed key overwrites user Fact | Should-fix, ticket 04, no merge block | auto | Reversible; model must lie |
+
+## Review 3
+
+Found (fresh reviewer; read the code by hand, did not run the `/code-review` skill; `make check` green): no blockers. One should-fix, same area as Review 2 A.
+- Should-fix (unresolved): an ADD candidate with an allow-listed `profile_key` that matches no recalled Fact bypasses `key_supersedes_source`. `extract.py:166-188` routes it to `MemoryRouter`, which calls `RememberFact` without the guard, so an extractor ADD can supersede a user-sourced Fact with that key. Needs a model lie or poisoned input; the old Fact is kept. Suggested fix: compute `key_only_allowed` for all actions and pass `key_supersedes_source` through the router; add an ADD regression test.
+- Nits: UPDATE/SUPERSEDE with a non-semantic type goes to the router (no exploit today); a recalled user-sourced Fact's key can still be superseded (same exposure as `target_id`; accepted residual, document in ADR).
+
+Decided: loop limit (3 rounds) reached and the finding is the same area as Review 2 A, so no ticket 05. Left unresolved and reported in the PR; classified needs-human-review.
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 3 | ADD path bypasses key source guard | Unresolved; stop loop, draft PR | auto | Factory rule: 3 rounds max / same issue twice |
