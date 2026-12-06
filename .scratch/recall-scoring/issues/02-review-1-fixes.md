@@ -1,6 +1,6 @@
 # 02 Review 1 fixes
 
-Status: open
+Status: closed
 Spec: ../spec.md (see "Review 1")
 
 1. Wrap the 103-char docstring at `evals/retrieval/benchmark.py:3`; `make check` must pass lint.

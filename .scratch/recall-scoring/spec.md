@@ -34,6 +34,8 @@ Learned or tuned weights; second-LLM re-ranking; skill retrieval changes; lifecy
 ## After the change
 `make bench-recall` with `touch` on every recall (same setup): median 35.0-35.3 ms, p95 47.0, 47.2, 48.7 ms in three runs and one run just over the 50 ms script budget (measured alongside baseline reruns of p95 45.5-53.6 ms, so run-to-run noise is about 5 ms). Limit is baseline +10% = 52.9 ms; met. A first version (FTS update trigger firing on every update) measured p95 51-57 ms: every touch added an FTS5 delete and insert segment that slowed later keyword searches. Fixed by migration v4 (trigger `AFTER UPDATE OF content, tags`); see ADR 0028.
 
+Review 1 re-measure (after the upsert `max` fix; the benchmark now also asserts that recalled records moved `last_accessed`, and passed): three runs, median 35.0-35.2 ms, p95 50.8, 48.3, 51.4 ms. Median p95 50.8 ms, within the 52.9 ms limit (baseline +10%). Two of three runs were over the 50 ms script budget (50.8 and 51.4 ms); the script budget is unchanged and is not the acceptance criterion.
+
 ## Decisions
 | Phase | Question | Answer | By | Why |
 |---|---|---|---|---|
@@ -65,3 +67,7 @@ Decided: fix 1, 2, 3, 6, 7 in ticket 02. For 7, the upsert keeps the larger `las
 | Review 1 | Upsert vs `last_accessed` | keep the larger value in the upsert | auto | invariant holds in every write path |
 | Review 1 | Bench evidence | assert touch wrote; report median of several runs | auto | margin is inside noise |
 | Review 1 | Nits | left | auto | no ticket for nits |
+| Review 1 | Fix: touch log | `exc_info=exc`, message has no user data | auto | keeps traceback, no content logged |
+| Review 1 | Fix: upsert SQL | `item_json = json_set(excluded.item_json, '$.last_accessed', larger of stored and incoming)` compared with `julianday` | auto | same ordering rule as `touch` |
+| Review 1 | Fix: bench assertion | after the run, every recalled id must have `last_accessed` later than its creation; empty recall fails | auto | proves touch ran in the timed path |
+| Review 1 | Fix: bench evidence | median p95 of 3 runs = 50.8 ms (limit 52.9); two runs over the 50 ms script budget recorded | auto | spec acceptance |
