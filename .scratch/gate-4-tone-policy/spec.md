@@ -66,3 +66,11 @@ Changing what June is willing to do (Gate 2, safety rules). Per-user tone prefer
 | Grill | Neutral fallback text | Fixed short string in code | auto | No model call on last resort |
 | Grill | Review | `/code-review` only | auto | Default |
 | Grill | Merge policy | needs-human-review expected (new ADR, safety policy), do not merge | auto | Classification rule |
+| Build | Judge returns category through `Judge` port | `Verdict` deny with category as reason; unknown reason fails open | auto | No new port |
+| Build | Cap reaches rewriter how | `ModelReplyRewriter` holds the cap; port is `rewrite(reply, category)` | auto | Smaller port |
+| Build | Runtime reaches Gate 4 tone check | `ToneGuard` port in `runtime/ports.py`, implemented by `EndLoopGate` | auto | Runtime does not import safety |
+| Build | Mock provider and judge/rewriter | Mock gets rules only and its own `MockChatModel` for rewrites | auto | Keeps scripted steps and call counts intact |
+| Build | Judge timeout and tokens | 5s, 20 max tokens, as constants | auto | Spec says "short" |
+| Build | What counts as "blocked" in the log | Every violation found, including failed rewrite or regeneration candidates | auto | Each blocked reply is a decision |
+| Build | Paired live evals | `tone` category, `affect_events` and `emotions_enabled` case fields, 3 cases | auto | Smallest runner change |
+| Build | ADR 0011 mirror edit | None; fail-open for `end_loop` unchanged | auto | Policy unchanged |
