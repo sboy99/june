@@ -362,6 +362,26 @@ class Summarizer(Protocol):
 
 
 class WriteGuard(Protocol):
-    """Port: decides whether a text may be stored; raises `SafetyDenied` if not."""
+    """Port: decides whether a text may be stored.
+
+    `check` raises `SafetyDenied` when it may not. `sanitize` returns the text with
+    secrets redacted and raises `SafetyDenied` for poisoning, injection or anything
+    else that cannot be cleaned.
+    """
 
     async def check(self, text: str) -> None: ...
+
+    async def sanitize(self, text: str) -> str: ...
+
+
+class AffectStore(Protocol):
+    """Port: keeps the emotional side of relationship events.
+
+    Contract every adapter must meet:
+
+    - `record` stores one already sanitized text for one user and session.
+    - Only `TransientAdapterError` and `PermanentAdapterError` (from
+      `june.shared`) escape; error text never contains the text or secrets.
+    """
+
+    async def record(self, user_id: str, text: str, *, session_id: str) -> None: ...

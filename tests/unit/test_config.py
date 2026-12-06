@@ -221,3 +221,18 @@ def test_all_zero_recall_weights_are_rejected(monkeypatch):
 
     with pytest.raises(ConfigError):
         config.load_settings()
+
+
+def test_route_importance_threshold_default_and_override(monkeypatch):
+    assert config.load_settings().route_importance_threshold == 0.7
+    monkeypatch.setenv("JUNE_ROUTE_IMPORTANCE_THRESHOLD", "0.9")
+
+    assert config.load_settings().route_importance_threshold == 0.9
+
+
+@pytest.mark.parametrize("value", ["-0.1", "1.1"])
+def test_route_importance_threshold_outside_unit_range_is_rejected(monkeypatch, value):
+    monkeypatch.setenv("JUNE_ROUTE_IMPORTANCE_THRESHOLD", value)
+
+    with pytest.raises(ConfigError):
+        config.load_settings()

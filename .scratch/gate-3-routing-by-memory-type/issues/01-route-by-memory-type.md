@@ -1,6 +1,6 @@
 # 01: Route Gate 3 writes by memory type
 
-Status: ready-for-agent
+Status: closed
 Blocked by: none
 
 Implement the whole spec at `.scratch/gate-3-routing-by-memory-type/spec.md` (SHIP-517).

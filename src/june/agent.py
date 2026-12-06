@@ -22,6 +22,7 @@ from june.memory import (
     Embedder,
     Forget,
     GuardedSkillStore,
+    MemoryRouter,
     Recall,
     RememberConversation,
     RememberEpisode,
@@ -33,6 +34,7 @@ from june.memory import (
 from june.memory.adapters.extractive_summarizer import ExtractiveSummarizer
 from june.memory.adapters.file_skill_store import FileSkillStore
 from june.memory.adapters.hashing_embedder import HashingEmbedder
+from june.memory.adapters.noop_affect_store import NoOpAffectStore
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
 from june.memory.adapters.openai_summarizer import OpenAICompatibleSummarizer
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
@@ -105,6 +107,7 @@ class Agent:
     skill_store: SkillStore
     remember_fact: RememberFact
     remember_episode: RememberEpisode
+    memory_router: MemoryRouter
     recall: Recall
     forget: Forget
     session_store: SessionStore
@@ -234,6 +237,7 @@ class MemoryParts:
     session_store: SessionStore
     remember_fact: RememberFact
     remember_episode: RememberEpisode
+    memory_router: MemoryRouter
     recall: Recall
     closer: SessionCloser
     consolidate: Consolidate
@@ -265,6 +269,13 @@ def _build_memory(
         session_store=SqliteSessionStore(settings.data_dir / SESSIONS_DB_FILE),
         remember_fact=remember_fact,
         remember_episode=remember_episode,
+        memory_router=MemoryRouter(
+            guard,
+            remember_fact,
+            remember_episode,
+            NoOpAffectStore(),
+            importance_threshold=settings.route_importance_threshold,
+        ),
         recall=Recall(
             index,
             embedder,
@@ -386,6 +397,7 @@ def build_agent(settings: Settings) -> Agent:
         skill_store=memory.skill_store,
         remember_fact=memory.remember_fact,
         remember_episode=memory.remember_episode,
+        memory_router=memory.memory_router,
         recall=memory.recall,
         forget=Forget(memory.index),
         session_store=memory.session_store,

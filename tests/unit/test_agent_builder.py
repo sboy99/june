@@ -264,3 +264,13 @@ def test_summarizer_json_mode_is_on_by_default_and_configurable(persona, tmp_pat
     assert Settings(persona_path=persona, data_dir=tmp_path).summarizer_json_mode is True
     off = Settings(persona_path=persona, data_dir=tmp_path, summarizer_json_mode=False)
     assert off.summarizer_json_mode is False
+
+
+def test_agent_exposes_a_memory_router_using_the_threshold_setting(persona, tmp_path):
+    settings = Settings(
+        persona_path=persona, data_dir=tmp_path / "data", route_importance_threshold=0.9
+    )
+
+    agent = build_agent(settings)
+
+    assert agent.memory_router._threshold == 0.9

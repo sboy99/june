@@ -2,7 +2,15 @@
 
 from dataclasses import replace
 
-from june.memory.domain import Episode, Fact, find_duplicate, link_supersession, supersede
+from june.memory.domain import (
+    DEFAULT_IMPORTANCE,
+    Episode,
+    Fact,
+    MemoryType,
+    find_duplicate,
+    link_supersession,
+    supersede,
+)
 from june.memory.ports import Embedder, IndexEntry, SearchFilter, VectorIndex, WriteGuard
 from june.shared import Clock, IdGenerator
 
@@ -34,6 +42,8 @@ class RememberFact:
         profile_key: str | None = None,
         *,
         session_id: str,
+        type: MemoryType = MemoryType.FACT,
+        importance: float = DEFAULT_IMPORTANCE,
     ) -> Fact:
         if self._guard is not None:
             await self._guard.check(text)
@@ -45,6 +55,8 @@ class RememberFact:
             created_at=self._clock.now(),
             session_id=session_id,
             profile_key=profile_key,
+            type=type,
+            importance=importance,
         )
         existing_entries = await self._index.list(user_id, _ACTIVE_FACTS)
         existing = [entry.item for entry in existing_entries if isinstance(entry.item, Fact)]
@@ -81,7 +93,15 @@ class RememberEpisode:
         self._ids = ids
         self._guard = guard
 
-    async def execute(self, user_id: str, summary: str, *, session_id: str) -> Episode:
+    async def execute(
+        self,
+        user_id: str,
+        summary: str,
+        *,
+        session_id: str,
+        type: MemoryType = MemoryType.FACT,
+        importance: float = DEFAULT_IMPORTANCE,
+    ) -> Episode:
         if self._guard is not None:
             await self._guard.check(summary)
         episode = Episode(
@@ -90,6 +110,8 @@ class RememberEpisode:
             summary=summary,
             created_at=self._clock.now(),
             session_id=session_id,
+            type=type,
+            importance=importance,
         )
         [vector] = await self._embedder.embed([episode.summary], role="document")
         await self._index.upsert(

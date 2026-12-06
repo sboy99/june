@@ -8,6 +8,12 @@ from june.memory.domain.record import (
     Affect,
     MemoryType,
 )
+from june.memory.domain.routing import (
+    DEFAULT_CANDIDATE_SOURCE,
+    MemoryCandidate,
+    RoutedMemory,
+    StoreName,
+)
 from june.memory.domain.rules import (
     DEFAULT_EPISODE_RETENTION,
     DEFAULT_HALF_LIFE,
@@ -27,6 +33,7 @@ from june.memory.domain.types import Episode, EpisodeStatus, Fact, Skill, normal
 __all__ = [
     "MAX_RRF_SCORE",
     "RRF_K",
+    "DEFAULT_CANDIDATE_SOURCE",
     "DEFAULT_CONFIDENCE",
     "DEFAULT_IMPORTANCE",
     "DEFAULT_EPISODE_RETENTION",
@@ -37,10 +44,13 @@ __all__ = [
     "Episode",
     "EpisodeStatus",
     "Fact",
+    "MemoryCandidate",
     "MemoryType",
     "RecallWeights",
+    "RoutedMemory",
     "RetentionPolicy",
     "Skill",
+    "StoreName",
     "find_duplicate",
     "is_episode_expired",
     "is_fact_purgeable",

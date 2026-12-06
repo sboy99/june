@@ -26,6 +26,7 @@ DEFAULT_RECALL_WEIGHT_RELEVANCE = 0.6
 DEFAULT_RECALL_WEIGHT_RECENCY = 0.25
 DEFAULT_RECALL_WEIGHT_IMPORTANCE = 0.15
 DEFAULT_RECALL_HALF_LIFE_DAYS = 30.0
+DEFAULT_ROUTE_IMPORTANCE_THRESHOLD = 0.7
 DEFAULT_SUB_AGENT_TOOLS = ("read_file", "web_fetch")
 DELEGATE_TOOL_NAME = "delegate"
 DEFAULT_SUB_AGENT_MAX_GOALS = 4
@@ -108,6 +109,9 @@ class Settings(BaseSettings):
     recall_weight_recency: float = Field(default=DEFAULT_RECALL_WEIGHT_RECENCY, ge=0)
     recall_weight_importance: float = Field(default=DEFAULT_RECALL_WEIGHT_IMPORTANCE, ge=0)
     recall_half_life_days: float = Field(default=DEFAULT_RECALL_HALF_LIFE_DAYS, gt=0)
+    route_importance_threshold: float = Field(
+        default=DEFAULT_ROUTE_IMPORTANCE_THRESHOLD, ge=0, le=1
+    )
     sandbox_backend: Literal["local", "docker"] = "docker"
     sandbox_image: str = Field(default="python:3.12-slim", pattern=r"^[A-Za-z0-9][^\s]*$")
     sandbox_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
