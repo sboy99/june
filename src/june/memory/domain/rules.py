@@ -1,5 +1,6 @@
 """Pure memory rules. Time is always passed in; nothing here does I/O."""
 
+import math
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
@@ -91,3 +92,40 @@ def is_fact_purgeable(
     if fact.is_active:
         return False
     return now - superseded_at > policy.superseded_grace
+
+
+@dataclass(frozen=True, slots=True)
+class RecallWeights:
+    """Relative weights of the relevance, recency and importance terms of the Recall score.
+
+    Each weight is finite and not negative, and they are not all zero. `normalised`
+    returns the weights scaled to sum to 1.
+    """
+
+    relevance: float = 0.6
+    recency: float = 0.25
+    importance: float = 0.15
+
+    def __post_init__(self) -> None:
+        values = (self.relevance, self.recency, self.importance)
+        if not all(math.isfinite(value) and value >= 0.0 for value in values):
+            raise DomainError("recall weights must be finite and not negative")
+        if sum(values) <= 0.0:
+            raise DomainError("recall weights must not all be zero")
+
+    def normalised(self) -> "RecallWeights":
+        total = self.relevance + self.recency + self.importance
+        return RecallWeights(self.relevance / total, self.recency / total, self.importance / total)
+
+
+def recall_score(
+    relevance: float, recency: float, importance: float, weights: RecallWeights
+) -> float:
+    """Weighted mean of three terms, each clamped to [0, 1]; the result is in [0, 1]."""
+    unit = (_clamp_unit(relevance), _clamp_unit(recency), _clamp_unit(importance))
+    w = weights.normalised()
+    return w.relevance * unit[0] + w.recency * unit[1] + w.importance * unit[2]
+
+
+def _clamp_unit(value: float) -> float:
+    return max(0.0, min(1.0, value))

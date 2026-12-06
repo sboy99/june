@@ -9,6 +9,7 @@ never contains secrets or API keys.
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal, Protocol, get_args
 
 from june.memory.domain import Episode, EpisodeStatus, Fact, Skill
@@ -102,7 +103,8 @@ class IndexEntry:
 class SearchFilter:
     """Narrow a search or listing. Defaults match everything.
 
-    `kind` keeps one kind of entry. `active_only` drops superseded facts.
+    `kind` keeps one kind of entry. `active_only` drops superseded facts (so superseded
+    facts are kept when it is False).
     `episode_status` drops episodes with another status. The last two apply
     only to their own kind; entries of the other kind are kept.
     """
@@ -194,7 +196,8 @@ class VectorIndex(Protocol):
       `june.shared`) escape; error text never contains secrets or API keys.
     - `hybrid_search` merges a keyword search over the entries' text (best match
       first) with the vector search, by Reciprocal Rank Fusion (k=60), for one
-      user. Superseded Facts are never returned. The text is cleaned first: no
+      user. Superseded Facts are returned only when `filter.active_only` is False. The text
+      is cleaned first: no
       word in it can act as query syntax, and any string is accepted. A text
       with no searchable word gives the vector list only. Hits are best first
       (ties broken by id) and at most `limit` long. An entry whose embedder
@@ -202,6 +205,9 @@ class VectorIndex(Protocol):
       `user_id`, `limit` and vector rules as `search` apply.
     - A deleted or replaced entry is gone from keyword and vector search in the
       same transaction that removed it.
+    - `touch` sets `last_accessed` to `at` on the user's entries with the given ids, in one
+      batched update. It never moves `last_accessed` backwards, ignores missing ids, is
+      idempotent, and does not re-embed. A blank `user_id` raises `PermanentAdapterError`.
     - `optimize` compacts the search structures; it never changes results.
     - Blocking vendor calls must not block the event loop.
     """
@@ -238,6 +244,8 @@ class VectorIndex(Protocol):
     async def delete_user(self, user_id: str) -> None: ...
 
     async def count_stale(self, embedder: EmbedderInfo) -> int: ...
+
+    async def touch(self, user_id: str, ids: Sequence[str], at: datetime) -> None: ...
 
     async def optimize(self) -> None: ...
 

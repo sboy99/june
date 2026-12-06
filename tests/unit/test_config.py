@@ -188,3 +188,36 @@ def test_user_id_defaults_to_default_and_rejects_a_blank_value(monkeypatch):
     monkeypatch.setenv("JUNE_USER_ID", "  ")
     with pytest.raises(ConfigError):
         config.load_settings()
+
+
+def test_recall_defaults_and_overrides(monkeypatch):
+    defaults = config.load_settings()
+    monkeypatch.setenv("JUNE_RECALL_WEIGHT_RECENCY", "0.5")
+    monkeypatch.setenv("JUNE_RECALL_HALF_LIFE_DAYS", "7")
+
+    settings = config.load_settings()
+
+    assert (
+        defaults.recall_weight_relevance,
+        defaults.recall_weight_recency,
+        defaults.recall_weight_importance,
+        defaults.recall_half_life_days,
+    ) == (0.6, 0.25, 0.15, 30.0)
+    assert settings.recall_weight_recency == 0.5
+    assert settings.recall_half_life_days == 7
+
+
+@pytest.mark.parametrize("name", ["RELEVANCE", "RECENCY", "IMPORTANCE"])
+def test_a_negative_recall_weight_is_rejected(monkeypatch, name):
+    monkeypatch.setenv(f"JUNE_RECALL_WEIGHT_{name}", "-0.1")
+
+    with pytest.raises(ConfigError):
+        config.load_settings()
+
+
+def test_all_zero_recall_weights_are_rejected(monkeypatch):
+    for name in ("RELEVANCE", "RECENCY", "IMPORTANCE"):
+        monkeypatch.setenv(f"JUNE_RECALL_WEIGHT_{name}", "0")
+
+    with pytest.raises(ConfigError):
+        config.load_settings()

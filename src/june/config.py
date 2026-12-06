@@ -22,6 +22,10 @@ from june.shared import ConfigError
 DEFAULT_USER_ID = "default"
 DEFAULT_CONSOLIDATE_EVERY_N_EPISODES = 3
 MAX_CONSOLIDATE_EVERY_N_EPISODES = 1000
+DEFAULT_RECALL_WEIGHT_RELEVANCE = 0.6
+DEFAULT_RECALL_WEIGHT_RECENCY = 0.25
+DEFAULT_RECALL_WEIGHT_IMPORTANCE = 0.15
+DEFAULT_RECALL_HALF_LIFE_DAYS = 30.0
 DEFAULT_SUB_AGENT_TOOLS = ("read_file", "web_fetch")
 DELEGATE_TOOL_NAME = "delegate"
 DEFAULT_SUB_AGENT_MAX_GOALS = 4
@@ -100,6 +104,10 @@ class Settings(BaseSettings):
     consolidate_every_n_episodes: int = Field(
         default=DEFAULT_CONSOLIDATE_EVERY_N_EPISODES, ge=1, le=MAX_CONSOLIDATE_EVERY_N_EPISODES
     )
+    recall_weight_relevance: float = Field(default=DEFAULT_RECALL_WEIGHT_RELEVANCE, ge=0)
+    recall_weight_recency: float = Field(default=DEFAULT_RECALL_WEIGHT_RECENCY, ge=0)
+    recall_weight_importance: float = Field(default=DEFAULT_RECALL_WEIGHT_IMPORTANCE, ge=0)
+    recall_half_life_days: float = Field(default=DEFAULT_RECALL_HALF_LIFE_DAYS, gt=0)
     sandbox_backend: Literal["local", "docker"] = "docker"
     sandbox_image: str = Field(default="python:3.12-slim", pattern=r"^[A-Za-z0-9][^\s]*$")
     sandbox_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
@@ -188,6 +196,17 @@ class Settings(BaseSettings):
     @classmethod
     def _blank_price_is_unset(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
+
+    @model_validator(mode="after")
+    def _require_a_recall_weight(self) -> Self:
+        weights = (
+            self.recall_weight_relevance,
+            self.recall_weight_recency,
+            self.recall_weight_importance,
+        )
+        if not any(weights):
+            raise ValueError("at least one JUNE_RECALL_WEIGHT_* must be above zero")
+        return self
 
     @model_validator(mode="after")
     def _require_credentials_for_real_summarizer(self) -> Self:

@@ -291,15 +291,18 @@ async def test_forgotten_user_never_returns(index):
     assert await index.get("u2", "g") is not None
 
 
-async def test_hybrid_never_returns_superseded_facts(index):
+async def test_hybrid_returns_superseded_facts_only_when_the_filter_allows(index):
     await index.upsert(
         [
             entry(worded("old", "likes pineapple", superseded_by="new")),
             entry(worded("new", "likes mango")),
         ]
     )
+    active = SearchFilter(active_only=True)
 
-    assert [h.entry.id for h in await hybrid(index, "pineapple")] == ["new"]
+    assert [h.entry.id for h in await hybrid(index, "pineapple", filter=active)] == ["new"]
+    everything = await hybrid(index, "pineapple")
+    assert {h.entry.id for h in everything} == {"old", "new"}
 
 
 async def test_hybrid_never_leaks_across_users(index):
@@ -396,3 +399,77 @@ async def test_optimize_keeps_results(index):
     await index.optimize()
 
     assert [h.entry.id for h in await hybrid(index, "pineapple")] == ["f1"]
+
+
+# --- touch ------------------------------------------------------------------------------------
+
+
+async def accessed(index, item_id, user="u1"):
+    return (await index.get(user, item_id)).item.last_accessed
+
+
+async def test_touch_sets_last_accessed_on_the_given_ids_only(index):
+    await index.upsert([entry(fact("a")), entry(fact("b")), entry(episode("e"))])
+    at = T0 + timedelta(days=2)
+
+    await index.touch("u1", ["a", "e"], at)
+
+    assert await accessed(index, "a") == at
+    assert await accessed(index, "e") == at
+    assert await accessed(index, "b") == T0
+
+
+async def test_touch_never_moves_last_accessed_backwards_and_is_idempotent(index):
+    await index.upsert([entry(fact("a"))])
+    late, early = T0 + timedelta(days=5), T0 + timedelta(days=1)
+
+    await index.touch("u1", ["a"], late)
+    await index.touch("u1", ["a"], late)
+    await index.touch("u1", ["a"], early)
+
+    assert await accessed(index, "a") == late
+
+
+async def test_touch_compares_times_with_and_without_fractions(index):
+    await index.upsert([entry(fact("a"))])
+    first = T0 + timedelta(days=1, microseconds=500)
+    second = T0 + timedelta(days=1)
+
+    await index.touch("u1", ["a"], first)
+    await index.touch("u1", ["a"], second)
+
+    assert await accessed(index, "a") == first
+
+
+async def test_touch_is_scoped_to_the_user_and_ignores_missing_ids(index):
+    await index.upsert([entry(fact("a")), entry(fact("a", user="u2"))])
+
+    await index.touch("u1", ["a", "missing"], T0 + timedelta(days=1))
+
+    assert await accessed(index, "a") == T0 + timedelta(days=1)
+    assert await accessed(index, "a", user="u2") == T0
+
+
+async def test_touch_keeps_the_rest_of_the_entry_and_its_searchability(index):
+    await index.upsert([entry(worded("a", "likes pineapple", importance=0.9))])
+
+    await index.touch("u1", ["a"], T0 + timedelta(days=1))
+
+    stored = (await index.get("u1", "a")).item
+    assert stored == replace(
+        worded("a", "likes pineapple", importance=0.9), last_accessed=stored.last_accessed
+    )
+    assert [h.entry.id for h in await hybrid(index, "pineapple")] == ["a"]
+
+
+async def test_touch_with_no_ids_is_a_no_op(index):
+    await index.upsert([entry(fact("a"))])
+
+    await index.touch("u1", [], T0 + timedelta(days=1))
+
+    assert await accessed(index, "a") == T0
+
+
+async def test_touch_with_a_blank_user_is_permanent(index):
+    with pytest.raises(PermanentAdapterError):
+        await index.touch("", ["a"], T0)

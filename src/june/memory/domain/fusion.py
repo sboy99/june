@@ -3,6 +3,8 @@
 from collections.abc import Sequence
 
 RRF_K = 60
+# The most a hit can score: rank 1 in both lists.
+MAX_RRF_SCORE = 2.0 / (RRF_K + 1)
 
 
 def reciprocal_rank_fusion(

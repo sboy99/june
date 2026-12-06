@@ -2,7 +2,8 @@
 
 Version 0 and 1 are the original format (no version was stored); version 2 is the
 memory record schema v2; version 3 adds the `content` and `tags` columns and the FTS5
-index over them. Each step is safe to repeat.
+index over them; version 4 limits the FTS update trigger to changes of `content` or `tags`, so
+refreshing `last_accessed` (ADR 0028) does not rewrite FTS rows. Each step is safe to repeat.
 """
 
 import json
@@ -13,7 +14,7 @@ from june.memory.domain import DEFAULT_CONFIDENCE, DEFAULT_IMPORTANCE, LEGACY_SE
 from june.shared import PermanentAdapterError
 
 ORIGINAL_VERSION = 1
-CURRENT_VERSION = 3
+CURRENT_VERSION = 4
 _USER_VERSION = "PRAGMA user_version"
 
 
@@ -66,6 +67,14 @@ def _add_search_text(conn: sqlite3.Connection) -> None:
     conn.execute("INSERT INTO entries_fts(entries_fts) VALUES ('rebuild')")
 
 
+def _narrow_fts_update_trigger(conn: sqlite3.Connection) -> None:
+    """Version 4: the update trigger fires only when `content` or `tags` is assigned."""
+    conn.execute("DROP TRIGGER IF EXISTS entries_fts_update")
+    for statement in ENTRIES_FTS_STATEMENTS:
+        if "entries_fts_update" in statement:
+            conn.execute(statement)
+
+
 def migrate(conn: sqlite3.Connection) -> None:
     """Bring the database to `CURRENT_VERSION`; a database already there is not touched."""
     if _stored_version(conn) == CURRENT_VERSION:
@@ -75,7 +84,9 @@ def migrate(conn: sqlite3.Connection) -> None:
         if _stored_version(conn) < CURRENT_VERSION:
             if _stored_version(conn) < 2:
                 _rewrite_items(conn)
-            _add_search_text(conn)
+            if _stored_version(conn) < 3:
+                _add_search_text(conn)
+            _narrow_fts_update_trigger(conn)
             conn.execute(f"{_USER_VERSION} = {CURRENT_VERSION}")
         conn.commit()
     except (ValueError, KeyError, TypeError) as exc:

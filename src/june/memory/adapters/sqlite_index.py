@@ -6,7 +6,8 @@ import math
 import sqlite3
 import threading
 from collections.abc import Callable, Sequence
-from dataclasses import replace
+from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -77,6 +78,7 @@ FROM entries WHERE kind = 'episode';
 _BUSY_MARKERS = ("locked", "busy")
 HYBRID_CANDIDATES = 50
 KNN_MARGIN = 16
+TOUCH_BATCH = 500
 SCAN_EXACT_MAX = 5000
 _log = get_logger(__name__)
 _ListQuery = list[IndexEntry]
@@ -280,7 +282,7 @@ class SqliteVectorIndex:
         embedder: EmbedderInfo,
     ) -> _Hybrids:
         _check_query(user_id, vector, limit, embedder)
-        flt = replace(filter or SearchFilter(), active_only=True)
+        flt = filter or SearchFilter()
         return await self._run(
             lambda c: self._hybrid(c, user_id, query_text, vector, limit, flt, embedder)
         )
@@ -312,6 +314,15 @@ class SqliteVectorIndex:
         rows = await self._run(lambda conn: conn.execute(sql, params).fetchall())
         return int(rows[0][0])
 
+    async def touch(self, user_id: str, ids: Sequence[str], at: datetime) -> None:
+        require_adapter_text(user_id, "user id")
+        if at.tzinfo is None:
+            raise PermanentAdapterError("touch time must be timezone-aware")
+        stamp = at.astimezone(UTC).isoformat()
+        for start in range(0, len(ids), TOUCH_BATCH):
+            batch = list(ids[start : start + TOUCH_BATCH])
+            await self._run(partial(self._touch, user_id=user_id, ids=batch, stamp=stamp))
+
     async def optimize(self) -> None:
         """Merge FTS5 segments and refresh query-planner statistics."""
 
@@ -334,6 +345,16 @@ class SqliteVectorIndex:
             self._vec.write(
                 conn, rowid, entry.embedder.dimensions, entry.user_id, entry.kind, active, params[7]
             )
+
+    @staticmethod
+    def _touch(conn: sqlite3.Connection, *, user_id: str, ids: _Ids, stamp: str) -> None:
+        marks = ",".join("?" * len(ids))
+        conn.execute(
+            "UPDATE entries SET item_json = json_set(item_json, '$.last_accessed', ?) "
+            f"WHERE user_id = ? AND id IN ({marks}) "
+            "AND julianday(json_extract(item_json, '$.last_accessed')) < julianday(?)",
+            [stamp, user_id, *ids, stamp],
+        )
 
     def _delete(self, conn: sqlite3.Connection, user_id: str, ids: _Ids) -> None:
         for entry_id in ids:

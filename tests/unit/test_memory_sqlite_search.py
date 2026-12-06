@@ -57,13 +57,13 @@ def test_clean_query_caps_the_word_count():
     assert clean_query("w " * 500).count("OR") == MAX_QUERY_WORDS - 1
 
 
-async def test_database_at_v3_has_fts_triggers_and_wal_settings(tmp_path):
+async def test_database_at_v4_has_fts_triggers_and_wal_settings(tmp_path):
     path = tmp_path / "m.db"
     SqliteVectorIndex(path).close()
 
     with sqlite3.connect(path) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == CURRENT_VERSION == 3
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == CURRENT_VERSION == 4
         assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert {
         "entries_fts",
@@ -223,3 +223,31 @@ async def test_only_every_word_keyword_hits_are_strict(tmp_path):
 
     assert [(h.fts_rank, h.fts_strict) for h in both] == [(1, True)]
     assert [(h.fts_rank, h.fts_strict) for h in one] == [(1, False)]
+
+
+async def test_v3_database_gets_the_narrow_update_trigger_and_touch_skips_fts(tmp_path):
+    path = tmp_path / "v3.db"
+    index = SqliteVectorIndex(path)
+    await index.upsert([fact("f1", "likes pineapple")])
+    index.close()
+    with sqlite3.connect(path) as conn:  # rewind to v3: the update trigger fired on any update
+        conn.execute("DROP TRIGGER entries_fts_update")
+        conn.execute(
+            "CREATE TRIGGER entries_fts_update AFTER UPDATE ON entries BEGIN "
+            "INSERT INTO entries_fts(entries_fts, rowid, content, tags) "
+            "VALUES ('delete', old.rowid, old.content, old.tags); "
+            "INSERT INTO entries_fts(rowid, content, tags) "
+            "VALUES (new.rowid, new.content, new.tags); END"
+        )
+        conn.execute("PRAGMA user_version = 3")
+
+    index = SqliteVectorIndex(path)
+    await index.touch("u1", ["f1"], datetime(2026, 2, 1, tzinfo=UTC))
+    hits = await index.hybrid_search("u1", "pineapple", (1.0, 0.0, 0.0), limit=3, embedder=EMB)
+    index.close()
+
+    with sqlite3.connect(path) as conn:
+        sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'entries_fts_update'")
+        assert "UPDATE OF content, tags" in sql.fetchone()[0]
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == CURRENT_VERSION
+    assert [h.entry.id for h in hits] == ["f1"]

@@ -1,4 +1,7 @@
-"""Opt-in latency benchmark: Recall at 100k records (`make bench-recall`, not in `make check`)."""
+"""Opt-in latency benchmark: Recall at 100k records (`make bench-recall`, not in `make check`).
+
+Each `Recall.execute` also runs `VectorIndex.touch` on the returned records, so the timing includes it.
+"""
 
 import argparse
 import asyncio
