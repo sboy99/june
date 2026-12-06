@@ -1,6 +1,6 @@
 """Context builder: assembles the prompt in a fixed order.
 
-Order of the system message: persona, user profile, recalled memories
+Order of the system message: persona, persona state (when given), user profile, recalled memories
 (wrapped as untrusted), skills index, then the best-matching skill in full.
 History and the new user message follow as separate messages. Pure: no I/O,
 no clock. The persona text is passed in; the runtime never reads files.
@@ -112,11 +112,13 @@ class ContextBuilder:
         memories: Sequence[RecalledMemory] = (),
         skills: Sequence[Skill] = (),
         history: Sequence[Turn] = (),
+        persona_state: str = "",
     ) -> tuple[Message, ...]:
         if not user_message.strip():
             raise DomainError("user message must not be blank")
         sections = [
             self._persona,
+            persona_state.strip(),
             _profile_section(profile),
             _memories_section(memories),
             _skills_section(skills),
@@ -125,7 +127,7 @@ class ContextBuilder:
         system = Message.system("\n\n".join(s for s in sections if s))
         past = [
             message
-            for turn in _trim(history, self._history_char_budget)
+            for turn in _trim(history, max(0, self._history_char_budget - len(persona_state)))
             for message in (Message.user(turn.user_message), Message.assistant(turn.reply))
         ]
         return (system, *past, Message.user(user_message))

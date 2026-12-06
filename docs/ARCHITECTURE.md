@@ -9,7 +9,7 @@ Design diagrams (v1 and v1.1) and their text descriptions are in [diagrams.md](d
 
 ## Module map
 - `memory`: facts, episodes, skills (domain, application, adapters inside)
-- `runtime`: laid out as `domain` (Budget, `LoopStop`, `LoopResult`), `application` (loop, chat, context, compaction, session closer, Sub-agent runner, gated tools) and `adapters` (`RegistryToolRunner`, which wraps the Tool registry in a `ToolExecutor` and records tool-call latency)
+- `runtime`: laid out as `domain` (Budget, `LoopStop`, `LoopResult`), `application` (loop, chat, context, persona state, compaction, session closer, Sub-agent runner, gated tools) and `adapters` (`RegistryToolRunner`, which wraps the Tool registry in a `ToolExecutor` and records tool-call latency)
 - `safety`: laid out like `memory`. Ports (`ports.py`): `Classifier`, `Judge`, `Approver`, plus `Decision`, `Verdict`, `GateName` and `RiskLevel`.
   - `domain`: the gate policy table (`policy`, `GATE_POLICIES`), and `protected_paths`. Pure, no I/O.
   - `application`: the four Gates (`input_gate`, `tool_gate`, `memory_write_gate`, `end_loop_gate`) and `decide`, the shared decision step that runs the classifier and judge, applies the policy and logs.
