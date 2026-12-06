@@ -3,6 +3,10 @@
 ## Goals
 A modular agent whose boundaries are enforced by tooling, so vendors can change and core logic stays testable.
 
+## Diagrams
+
+Design diagrams (v1 and v1.1) and their text descriptions are in [diagrams.md](diagrams.md). Read it only when you need the intended overall shape; the Status table below is the source of truth for what is built.
+
 ## Module map
 - `memory`: facts, episodes, skills (domain, application, adapters inside)
 - `runtime`: laid out as `domain` (Budget, `LoopStop`, `LoopResult`), `application` (loop, chat, context, compaction, session closer, Sub-agent runner, gated tools) and `adapters` (`RegistryToolRunner`, which wraps the Tool registry in a `ToolExecutor` and records tool-call latency)
