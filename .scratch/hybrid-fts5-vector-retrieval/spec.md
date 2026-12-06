@@ -66,3 +66,9 @@ Changed: see ticket 03.
 | Review 1 fix | vec0 cache bug | drop the cache, read `sqlite_master` each time | auto | cannot go stale |
 | Review 1 fix | OR-fallback flag | `HybridHit.fts_strict` (default False) | auto | backward compatible |
 | Review 1 fix | `close()` on `SkillIndex` port | no; only `FileSkillStore.close()` for an owned index | auto | port is a Protocol |
+
+## Review 2
+Found: no blockers; all four Review 1 items resolved. Should-fix: (S1) no `Recall`-level test pins the `fts_strict` bypass of `min_similarity`; (S2) production skill index (passed in by `agent.py`) is never closed. Nits: eager fallback-similarity default in `_hybrid`; O(n^2) `.index()`; `0.0 if None` distance; `asyncio.Lock` created in `__init__`; `replace_all` failure in `search` propagates.
+Decided: fix S1 and S2 in ticket 04. Re-run `make bench-recall` after the vec0 cache removal and record the numbers. Fix the eager-default nit while there (one line). Other nits left.
+| Review 2 | S2 close in prod | close in agent teardown if a hook exists, else document process lifetime in ADR 0027 | auto | avoids widening the port |
+| Review 2 | Benchmark | re-run before PR | auto | thin p95 margin |
