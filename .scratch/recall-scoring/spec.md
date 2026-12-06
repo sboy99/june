@@ -57,3 +57,11 @@ Learned or tuned weights; second-LLM re-ranking; skill retrieval changes; lifecy
 | Build | `RecalledMemory.importance` default | 0.5 (`DEFAULT_IMPORTANCE`), last field | auto | keeps existing constructors valid |
 | Build | Retrieval eval runner | passes `active_only=True` to `hybrid_search` | auto | preserves its old results now that the adapter honours the filter |
 | Build | Touch error handling | only `AdapterError` is swallowed and logged | auto | port contract; programming errors still surface |
+
+## Review 1
+Found: one blocker, five should-fix-class items. Blocker: (1) `evals/retrieval/benchmark.py:3` docstring is 103 chars, E501 fails `make check`. Should-fix: (2) touch-failure log keeps only the exception type name; (3) `hybrid_search` docstring in `ports.py` is rewrapped mid-sentence; (6) the benchmark never asserts that `touch` wrote anything, and the +10% margin is inside run-to-run noise; (7) the upsert overwrites `last_accessed` with the caller's in-memory value, so a stale Remember/Consolidate re-upsert moves it backwards. Nits (left): repeated `weights.normalised()`; second `type: ignore` in the eval runner; `julianday` millisecond resolution; `RecalledMemory.importance` default. Checked and correct: score normalisation, superseded exclusion in every path, `touch` scoping, migration v4, docs.
+Decided: fix 1, 2, 3, 6, 7 in ticket 02. For 7, the upsert keeps the larger `last_accessed` (auto: keeps the glossary invariant, one SQL change). For 6, add a post-run assertion that touched records moved `last_accessed`, and record the median of several runs. Add a small test that a content or tag change after migration v4 still updates FTS (cheap, covers the one gap the reviewer saw).
+| Review 1 | Lint failure | blocker, fix | auto | `make check` is acceptance |
+| Review 1 | Upsert vs `last_accessed` | keep the larger value in the upsert | auto | invariant holds in every write path |
+| Review 1 | Bench evidence | assert touch wrote; report median of several runs | auto | margin is inside noise |
+| Review 1 | Nits | left | auto | no ticket for nits |
