@@ -8,6 +8,7 @@ import pytest
 
 from june.memory import AffectStore, EventKind
 from june.memory.adapters.in_memory_affect_store import InMemoryAffectStore
+from june.memory.adapters.sqlite_affect_store import SqliteAffectStore
 from june.shared import FixedClock, PermanentAdapterError
 from tests.affect_support import CORE, DYNAMICS, HALF_LIFE, T0, TABLE, SeqIds
 
@@ -17,6 +18,10 @@ Factory = Callable[[Path, FixedClock], AffectStore]
 
 FACTORIES: list[tuple[str, Factory]] = [
     ("in_memory", lambda tmp, clock: InMemoryAffectStore(DYNAMICS, TABLE, clock, SeqIds())),
+    (
+        "sqlite",
+        lambda tmp, clock: SqliteAffectStore(tmp / "affect.db", DYNAMICS, TABLE, clock, SeqIds()),
+    ),
 ]
 
 

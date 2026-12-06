@@ -16,6 +16,8 @@ from june.memory.domain import (
 from june.shared import Clock, DomainError, IdGenerator, PermanentAdapterError
 from june.shared.helpers import require_adapter_text
 
+INVALID_EVENT_MESSAGE = "invalid affect event"
+
 
 class InMemoryAffectStore:
     def __init__(
@@ -53,7 +55,7 @@ class InMemoryAffectStore:
                     source_episodes=source_episodes,
                 )
             except DomainError as exc:
-                raise PermanentAdapterError("invalid affect event") from exc
+                raise PermanentAdapterError(INVALID_EVENT_MESSAGE) from exc
             self._snapshots = {**self._snapshots, user_id: updated}
             self._events = {**self._events, user_id: (*self._events.get(user_id, ()), event)}
             return event

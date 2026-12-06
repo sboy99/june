@@ -13,7 +13,6 @@ from datetime import datetime
 from typing import Literal, Protocol, get_args
 
 from june.memory.domain import (
-    Affect,
     AffectEvent,
     AffectSnapshot,
     Episode,
@@ -382,14 +381,6 @@ class WriteGuard(Protocol):
     async def check(self, text: str) -> None: ...
 
     async def sanitize(self, text: str) -> str: ...
-
-
-class LegacyAffectRecorder(Protocol):
-    """Transitional port the router still calls; replaced by `AffectStore` in SHIP-518 ticket 02."""
-
-    async def record(
-        self, user_id: str, text: str, *, session_id: str, affect: Affect | None = None
-    ) -> None: ...
 
 
 class AffectStore(Protocol):

@@ -29,3 +29,6 @@ Two calls (propose, then reconcile): dearer and slower for no gain in a small ca
 
 ## Review 2 notes
 - An allow-listed `profile_key` that matches no recalled Fact may supersede only an active Fact whose `source` is `extractor`; if a Fact from another source holds the key, the candidate is stored as ADD without the key.
+
+## Update (SHIP-518, ADR 0031)
+`AffectStore.record` no longer takes `affect`: it takes a closed `EventKind` and the source Episode ids. Candidates carry an optional `event_kind` (read and validated by the extraction parser); the appraisal numbers stay on the candidate and are not used by the store.

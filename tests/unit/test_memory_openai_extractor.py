@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import httpx2
 import pytest
 
-from june.memory import ExtractionAction, Extractor, MemoryType
+from june.memory import EventKind, ExtractionAction, Extractor, MemoryType
 from june.memory.adapters.extraction_parser import MAX_RAW_ITEMS, MAX_TEXT_CHARS, parse_candidates
 from june.memory.adapters.openai_extractor import OpenAICompatibleExtractor
 from june.memory.domain import Fact
@@ -141,6 +141,31 @@ def test_noop_needs_no_other_fields_and_appraisal_is_parsed():
 
     assert noop.action is ExtractionAction.NOOP
     assert event.appraisal is not None and event.appraisal.rapport_delta == -0.1
+
+
+def test_event_kind_is_accepted_from_the_closed_list():
+    rel = {**GOOD, "action": "add", "type": "relationship_event", "profile_key": None}
+
+    [event, upper] = parse_candidates(
+        answer({**rel, "event_kind": "thanked"}, {**rel, "event_kind": " Rude "})
+    )
+
+    assert (event.event_kind, upper.event_kind) == (EventKind.THANKED, EventKind.RUDE)
+
+
+@pytest.mark.parametrize("kind", ["furious", "", 5, ["rude"], {"kind": "rude"}])
+def test_an_unknown_event_kind_drops_the_candidate(kind):
+    rel = {**GOOD, "action": "add", "type": "relationship_event", "profile_key": None}
+
+    candidates = parse_candidates(answer({**rel, "event_kind": kind}, GOOD))
+
+    assert [c.text for c in candidates] == ["Lives in Pune"]
+
+
+def test_a_candidate_without_an_event_kind_has_none():
+    [candidate] = parse_candidates(answer(GOOD))
+
+    assert candidate.event_kind is None
 
 
 def test_only_the_first_raw_items_are_examined():

@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
+from june.memory.domain.affect import EventKind
 from june.memory.domain.record import (
     DEFAULT_CONFIDENCE,
     DEFAULT_IMPORTANCE,
@@ -49,7 +50,8 @@ class ExtractedCandidate:
     """One proposal from the model; untrusted until it passes validation and Gate 3.
 
     `text` may be blank only for NOOP. `target_id` names a similar record the model
-    wants to replace; `appraisal` is the Affect of a relationship_event.
+    wants to replace; `appraisal` is the Affect of a relationship_event (kept on the record,
+    never used as store numbers) and `event_kind` names the kind of a relationship_event.
     """
 
     action: ExtractionAction
@@ -60,12 +62,15 @@ class ExtractedCandidate:
     profile_key: str | None = None
     target_id: str | None = None
     appraisal: Affect | None = None
+    event_kind: EventKind | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.action, ExtractionAction):
             raise DomainError(f"invalid extraction action: {self.action!r}")
         if not isinstance(self.type, MemoryType):
             raise DomainError(f"invalid memory type: {self.type!r}")
+        if self.event_kind is not None and not isinstance(self.event_kind, EventKind):
+            raise DomainError(f"invalid event kind: {self.event_kind!r}")
         if self.action is not ExtractionAction.NOOP:
             require_text(self.text, "extracted text")
         require_range(self.importance, "importance", UNIT_MIN, UNIT_MAX)

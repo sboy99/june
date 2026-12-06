@@ -328,3 +328,38 @@ def test_openai_extractor_with_a_blank_model_is_invalid(persona, tmp_path):
 def test_unknown_extractor_provider_is_invalid(persona, tmp_path):
     with pytest.raises(ValidationError):
         Settings(persona_path=persona, data_dir=tmp_path, extractor_provider="llama")
+
+
+def test_the_agent_exposes_an_sqlite_affect_store_in_the_data_dir(persona, tmp_path):
+    from june.memory.adapters.sqlite_affect_store import SqliteAffectStore
+
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path / "data"))
+
+    assert isinstance(app.affect, SqliteAffectStore)
+    assert (tmp_path / "data" / "affect.db").exists()
+
+
+def test_disabled_affect_uses_an_in_memory_store_and_writes_no_file(persona, tmp_path):
+    from june.memory.adapters.in_memory_affect_store import InMemoryAffectStore
+
+    data = tmp_path / "data"
+    app = build_agent(Settings(persona_path=persona, data_dir=data, affect_enabled=False))
+
+    assert isinstance(app.affect, InMemoryAffectStore)
+    assert not (data / "affect.db").exists()
+
+
+def test_personality_core_has_settings_traits_and_the_persona_version_and_sha():
+    import hashlib
+
+    from june.agent_affect import UNVERSIONED_PERSONA, build_personality_core
+
+    soul = "# SOUL v3\n\nVersion: 3\n\n## Me\nJune"
+    settings = Settings(affect_baseline_valence=0.2, affect_initial_trust=0.6)
+
+    core = build_personality_core(settings, soul)
+
+    assert (core.baseline_valence, core.initial_trust) == (0.2, 0.6)
+    assert core.persona_version == "3"
+    assert core.persona_sha == hashlib.sha256(soul.encode()).hexdigest()
+    assert build_personality_core(settings, "be kind").persona_version == UNVERSIONED_PERSONA
