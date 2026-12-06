@@ -34,3 +34,7 @@ Extraction or scoring (R1.2, R1.3), changing the embedding model or re-embedding
 Found: no blockers. Should-fix: (1) `link_supersession` records only the newest superseded fact when several share a profile key; (2) Consolidation gives every distilled fact the newest episode's session id, though a batch can span sessions; (3) the migration lets `AttributeError` escape on a non-object `item_json`. Nits: `datetime.min` sentinel for `last_accessed`; `supersedes == superseded_by` not rejected; one corrupt row makes the database unopenable (safe, no data loss); `AgentFactSaver` raises `DomainError` outside a session; Fact/Episode field duplication.
 Decided: (1) keep single-link semantics, document in ADR 0026 and glossary, pin with a test. (2) keep newest-episode session id until R1.2 sets `source_episode`; document in glossary and ADR. (3) fix: reject non-object JSON as `PermanentAdapterError`, with a test. Nits left as is (the no-session `DomainError` is intended, `session_id` is required).
 Changed: see ticket 02.
+
+## Review 2
+Found: no blockers; all Review 1 should-fix items resolved. One should-fix: Review 1's commit had swept in an unrelated edit to `.claude/skills/factory/SKILL.md`.
+Decided: remove it from the branch (done; the edit stays as an uncommitted change in the working tree). Nits left: the SQLite constructor does not close the connection when `migrate` raises `PermanentAdapterError`; `Episode.type` defaults to `fact` as the spec says.
