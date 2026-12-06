@@ -1,6 +1,6 @@
 # 04 Review 2 fixes
 
-Status: ready-for-agent
+Status: closed
 Spec: ../spec.md (Review 2)
 
 1. Add a `Recall` test with a fake index: a low-similarity `fts_strict=True` hit is kept, a low-similarity `fts_strict=False` hit is dropped.

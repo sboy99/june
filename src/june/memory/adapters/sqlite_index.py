@@ -428,8 +428,10 @@ class SqliteVectorIndex:
             HybridHit(
                 entry=_row_to_entry(rows[entry_id]),
                 score=score,
-                similarity=similarity.get(
-                    entry_id, self._fallback_similarity(rows[entry_id], vector, embedder)
+                similarity=(
+                    similarity[entry_id]
+                    if entry_id in similarity
+                    else self._fallback_similarity(rows[entry_id], vector, embedder)
                 ),
                 snippet=snippets.get(entry_id, ""),
                 fts_rank=fts_ids.index(entry_id) + 1 if entry_id in snippets else None,
