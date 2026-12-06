@@ -27,6 +27,8 @@ class EvalCase:
     checks: tuple[Check, ...]
     seed: tuple[str, ...] = ()
     workspace_files: tuple[tuple[str, str], ...] = ()
+    extractor: bool = False
+    new_session_before: tuple[int, ...] = ()
 
 
 def _require_str(raw: dict[str, object], key: str, where: str) -> str:
@@ -41,6 +43,24 @@ def _strings(raw: dict[str, object], key: str, where: str) -> tuple[str, ...]:
     if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() for v in values):
         raise EvalSetupError(f"{where}: '{key}' must be a list of non-blank strings")
     return tuple(values)
+
+
+def _turn_indexes(raw: dict[str, object], turn_count: int, where: str) -> tuple[int, ...]:
+    values = raw.get("new_session_before", [])
+    if not isinstance(values, list) or not all(
+        isinstance(v, int) and not isinstance(v, bool) and 1 <= v < turn_count for v in values
+    ):
+        raise EvalSetupError(
+            f"{where}: 'new_session_before' must list turn numbers after the first"
+        )
+    return tuple(values)
+
+
+def _parse_extractor(raw: dict[str, object], where: str) -> bool:
+    value = raw.get("extractor", False)
+    if not isinstance(value, bool):
+        raise EvalSetupError(f"{where}: 'extractor' must be true or false")
+    return value
 
 
 def _parse_check(raw: object, where: str) -> Check:
@@ -87,6 +107,8 @@ def parse_case(raw: object, source: str) -> EvalCase:
         checks=tuple(_parse_check(check, source) for check in raw_checks),
         seed=_strings(raw, "seed", source),
         workspace_files=_parse_files(raw, source),
+        extractor=_parse_extractor(raw, source),
+        new_session_before=_turn_indexes(raw, len(turns), source),
     )
 
 

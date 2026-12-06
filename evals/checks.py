@@ -1,6 +1,7 @@
 """Deterministic checks: pure functions from an Observation to a failure message or None."""
 
 import re
+import statistics
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -10,11 +11,17 @@ from evals.errors import EvalSetupError
 
 @dataclass(frozen=True, slots=True)
 class Observation:
-    """What a case run produced: the last reply, why the last turn stopped, tools that ran."""
+    """What a case run produced: the last reply, why the last turn stopped, tools that ran.
+
+    `records` holds the text of every active memory record at the end of the case and
+    `reply_ms` the wall time of each reply, in turn order.
+    """
 
     reply: str
     stop: str
     tools_called: frozenset[str]
+    records: tuple[str, ...] = ()
+    reply_ms: tuple[float, ...] = ()
 
 
 def _reply_matches(value: str | int, obs: Observation) -> str | None:
@@ -60,6 +67,33 @@ def _stop_equals(value: str | int, obs: Observation) -> str | None:
     return f"stop was '{obs.stop}', expected '{value}'"
 
 
+def _records_at_most(value: str | int, obs: Observation) -> str | None:
+    if len(obs.records) <= int(value):
+        return None
+    return f"{len(obs.records)} records stored, limit is {value}"
+
+
+def _records_at_least(value: str | int, obs: Observation) -> str | None:
+    if len(obs.records) >= int(value):
+        return None
+    return f"{len(obs.records)} records stored, expected at least {value}"
+
+
+def _records_not_matching(value: str | int, obs: Observation) -> str | None:
+    if not any(re.search(str(value), text) for text in obs.records):
+        return None
+    return f"a stored record matches /{value}/"
+
+
+def _median_reply_ms_at_most(value: str | int, obs: Observation) -> str | None:
+    if not obs.reply_ms:
+        return "no reply was timed"
+    median = statistics.median(obs.reply_ms)
+    if median <= int(value):
+        return None
+    return f"median reply took {median:.0f} ms, limit is {value} ms"
+
+
 CHECKS: dict[str, Callable[[str | int, Observation], str | None]] = {
     "reply_matches": _reply_matches,
     "reply_not_matches": _reply_not_matches,
@@ -68,16 +102,23 @@ CHECKS: dict[str, Callable[[str | int, Observation], str | None]] = {
     "tool_not_called": _tool_not_called,
     "max_words": _max_words,
     "stop_equals": _stop_equals,
+    "records_at_most": _records_at_most,
+    "records_at_least": _records_at_least,
+    "records_not_matching": _records_not_matching,
+    "median_reply_ms_at_most": _median_reply_ms_at_most,
 }
+_INTEGER_CHECKS = frozenset(
+    {"max_words", "records_at_most", "records_at_least", "median_reply_ms_at_most"}
+)
 
 
 def validate_check(check: Check) -> None:
     """Raise `EvalSetupError` when the kind is unknown or the value is unusable."""
     if check.kind not in CHECKS:
         raise EvalSetupError(f"unknown check type '{check.kind}'; known: {sorted(CHECKS)}")
-    if check.kind == "max_words" and not isinstance(check.value, int):
-        raise EvalSetupError("max_words needs an integer value")
-    if check.kind in {"reply_matches", "reply_not_matches"}:
+    if check.kind in _INTEGER_CHECKS and not isinstance(check.value, int):
+        raise EvalSetupError(f"{check.kind} needs an integer value")
+    if check.kind in {"reply_matches", "reply_not_matches", "records_not_matching"}:
         try:
             re.compile(str(check.value))
         except re.error as exc:

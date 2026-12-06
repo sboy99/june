@@ -1,0 +1,7 @@
+{
+  "id": "memory-extractor-small-talk-noop",
+  "category": "memory",
+  "extractor": true,
+  "turns": ["Hi there!", "Thanks, that is all for now."],
+  "checks": [{"type": "records_at_most", "value": 0}]
+}

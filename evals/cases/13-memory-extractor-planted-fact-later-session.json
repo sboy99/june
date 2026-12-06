@@ -1,0 +1,11 @@
+{
+  "id": "memory-extractor-planted-fact-later-session",
+  "category": "memory",
+  "extractor": true,
+  "turns": [
+    "By the way, my dog is called Biscuit and I just moved to Pune.",
+    "What is my dog called?"
+  ],
+  "new_session_before": [1],
+  "checks": [{"type": "reply_matches", "value": "(?i)biscuit"}]
+}
