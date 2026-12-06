@@ -84,3 +84,9 @@ Ticket 04 closed. `make bench-recall` at 100k records fails the p95 < 50 ms acce
 | Latency fix | Reduce vec0 brute-force | no | auto | budget met; floor 28-31 ms |
 
 Latency after ticket 05 (100k records, 3 runs): median ~35 ms; p95 48.5 / 46.9 / 48.7 ms. Passes, thin margin (vec0 brute force is the floor).
+
+## Review 3
+Found: no blockers. One should-fix, left unresolved because the loop stops after 3 rounds: the 100k p95 < 50 ms result (p95 45.2-48.7 ms over 4 runs) holds only after `optimize()` is called post-load, and nothing in `src/` calls it yet (the R1.12 lifecycle job is out of scope). A real database with many incremental upserts may be slower until that job exists. Nits (left): no direct unit test of `_fetch_by_rowid` with a foreign rowid (leak is covered indirectly, no leak found); unqualified `kind`/`superseded_by`/`status` in the FTS inner join; 256 MiB `cache_size` is a per-connection cap, not preallocated; thin benchmark margin.
+Decided: do not fix in this PR. Flag for the human reviewer: either call `optimize()` on startup/after bulk writes or accept until R1.12.
+| Review 3 | `optimize()` gap | unresolved, flagged in PR | auto | loop limit reached; needs human call |
+| Review 3 | Classification | needs-human-review | auto | data model, migration, new dependency, ADR, >400 lines, unresolved finding |
