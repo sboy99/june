@@ -14,7 +14,15 @@ T0 = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def fact(text, key=None, id="f1"):
-    return Fact(id=id, user_id="u1", text=text, source="chat", created_at=T0, profile_key=key)
+    return Fact(
+        id=id,
+        user_id="u1",
+        text=text,
+        source="chat",
+        created_at=T0,
+        session_id="s1",
+        profile_key=key,
+    )
 
 
 def recalled(item):
@@ -67,7 +75,7 @@ def test_profile_renders_key_and_text():
 
 
 def test_memories_are_wrapped_as_untrusted_in_given_order():
-    memories = [recalled(fact("first", id="a")), recalled(Episode("e1", "u1", "second", T0))]
+    memories = [recalled(fact("first", id="a")), recalled(Episode("e1", "u1", "second", T0, "s1"))]
 
     text = system_text(build(memories=memories))
 

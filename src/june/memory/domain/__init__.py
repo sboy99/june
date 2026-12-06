@@ -1,5 +1,12 @@
 """Pure memory rules: no I/O, no vendor dependencies."""
 
+from june.memory.domain.record import (
+    DEFAULT_CONFIDENCE,
+    DEFAULT_IMPORTANCE,
+    LEGACY_SESSION_ID,
+    Affect,
+    MemoryType,
+)
 from june.memory.domain.rules import (
     DEFAULT_EPISODE_RETENTION,
     DEFAULT_HALF_LIFE,
@@ -8,23 +15,30 @@ from june.memory.domain.rules import (
     find_duplicate,
     is_episode_expired,
     is_fact_purgeable,
+    link_supersession,
     recency_decay,
     supersede,
 )
 from june.memory.domain.types import Episode, EpisodeStatus, Fact, Skill, normalize_text
 
 __all__ = [
+    "DEFAULT_CONFIDENCE",
+    "DEFAULT_IMPORTANCE",
     "DEFAULT_EPISODE_RETENTION",
     "DEFAULT_HALF_LIFE",
     "DEFAULT_SUPERSEDED_GRACE",
+    "LEGACY_SESSION_ID",
+    "Affect",
     "Episode",
     "EpisodeStatus",
     "Fact",
+    "MemoryType",
     "RetentionPolicy",
     "Skill",
     "find_duplicate",
     "is_episode_expired",
     "is_fact_purgeable",
+    "link_supersession",
     "normalize_text",
     "recency_decay",
     "supersede",

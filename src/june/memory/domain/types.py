@@ -4,6 +4,15 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
+from june.memory.domain.record import (
+    DEFAULT_CONFIDENCE,
+    DEFAULT_IMPORTANCE,
+    UNSET_LAST_ACCESSED,
+    Affect,
+    MemoryType,
+    resolve_last_accessed,
+    validate_record_fields,
+)
 from june.shared import DomainError
 from june.shared.helpers import require_text, require_utc
 
@@ -25,8 +34,16 @@ class Fact:
     text: str
     source: str
     created_at: datetime
+    session_id: str
     profile_key: str | None = None
     superseded_by: str | None = None
+    type: MemoryType = MemoryType.FACT
+    importance: float = DEFAULT_IMPORTANCE
+    confidence: float = DEFAULT_CONFIDENCE
+    affect: Affect | None = None
+    supersedes: str | None = None
+    source_episode: str | None = None
+    last_accessed: datetime = UNSET_LAST_ACCESSED
 
     def __post_init__(self) -> None:
         require_text(self.id, "fact id")
@@ -38,6 +55,10 @@ class Fact:
             require_text(self.profile_key, "profile key")
         if self.superseded_by is not None:
             self._check_superseded_by(self.superseded_by)
+        object.__setattr__(
+            self, "last_accessed", resolve_last_accessed(self.last_accessed, self.created_at)
+        )
+        validate_record_fields(self)
 
     def _check_superseded_by(self, by_fact_id: str) -> None:
         require_text(by_fact_id, "superseded_by")
@@ -59,7 +80,15 @@ class Episode:
     user_id: str
     summary: str
     created_at: datetime
+    session_id: str
     status: EpisodeStatus = EpisodeStatus.PENDING
+    type: MemoryType = MemoryType.FACT
+    importance: float = DEFAULT_IMPORTANCE
+    confidence: float = DEFAULT_CONFIDENCE
+    affect: Affect | None = None
+    supersedes: str | None = None
+    source_episode: str | None = None
+    last_accessed: datetime = UNSET_LAST_ACCESSED
 
     def __post_init__(self) -> None:
         require_text(self.id, "episode id")
@@ -68,6 +97,10 @@ class Episode:
         require_utc(self.created_at, "created_at")
         if not isinstance(self.status, EpisodeStatus):
             raise DomainError(f"invalid episode status: {self.status!r}")
+        object.__setattr__(
+            self, "last_accessed", resolve_last_accessed(self.last_accessed, self.created_at)
+        )
+        validate_record_fields(self)
 
     def mark_consolidated(self) -> "Episode":
         return replace(self, status=EpisodeStatus.CONSOLIDATED)

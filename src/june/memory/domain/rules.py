@@ -2,7 +2,7 @@
 
 import sys
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from june.memory.domain.types import (
@@ -47,6 +47,12 @@ def supersede(existing: Iterable[Fact], new: Fact) -> tuple[Fact, ...]:
         and fact.profile_key is not None
         and normalize_text(fact.profile_key) == key
     )
+
+
+def link_supersession(new: Fact, superseded: Iterable[Fact]) -> Fact:
+    """Return `new` pointing back (`supersedes`) at the newest fact it replaced, if any."""
+    replaced = max(superseded, key=lambda fact: (fact.created_at, fact.id), default=None)
+    return new if replaced is None else replace(new, supersedes=replaced.id)
 
 
 def find_duplicate(existing: Iterable[Fact], candidate: Fact) -> Fact | None:

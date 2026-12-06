@@ -39,11 +39,19 @@ def make(server, **overrides):
 
 
 def episode(summary="moved to Rome"):
-    return Episode(id="e1", user_id="u1", summary=summary, created_at=NOW)
+    return Episode(id="e1", user_id="u1", summary=summary, created_at=NOW, session_id="s1")
 
 
 def fact(text="lives in Oslo", key="city"):
-    return Fact(id="f1", user_id="u1", text=text, source="chat", created_at=NOW, profile_key=key)
+    return Fact(
+        id="f1",
+        user_id="u1",
+        text=text,
+        source="chat",
+        created_at=NOW,
+        session_id="s1",
+        profile_key=key,
+    )
 
 
 async def test_summarize_returns_the_trimmed_model_text():

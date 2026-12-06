@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from june.memory.domain import Episode, Fact, find_duplicate, supersede
+from june.memory.domain import Episode, Fact, find_duplicate, link_supersession, supersede
 from june.memory.ports import Embedder, IndexEntry, SearchFilter, VectorIndex, WriteGuard
 from june.shared import Clock, IdGenerator
 
@@ -27,7 +27,13 @@ class RememberFact:
         self._guard = guard
 
     async def execute(
-        self, user_id: str, text: str, source: str, profile_key: str | None = None
+        self,
+        user_id: str,
+        text: str,
+        source: str,
+        profile_key: str | None = None,
+        *,
+        session_id: str,
     ) -> Fact:
         if self._guard is not None:
             await self._guard.check(text)
@@ -37,6 +43,7 @@ class RememberFact:
             text=text,
             source=source,
             created_at=self._clock.now(),
+            session_id=session_id,
             profile_key=profile_key,
         )
         existing_entries = await self._index.list(user_id, _ACTIVE_FACTS)
@@ -46,6 +53,7 @@ class RememberFact:
             return duplicate
         [vector] = await self._embedder.embed([fact.text], role="document")
         superseded = {old.id: old for old in supersede(existing, fact)}
+        fact = link_supersession(fact, superseded.values())
         updated = [
             replace(entry, item=superseded[entry.id])
             for entry in existing_entries
@@ -73,7 +81,7 @@ class RememberEpisode:
         self._ids = ids
         self._guard = guard
 
-    async def execute(self, user_id: str, summary: str) -> Episode:
+    async def execute(self, user_id: str, summary: str, *, session_id: str) -> Episode:
         if self._guard is not None:
             await self._guard.check(summary)
         episode = Episode(
@@ -81,6 +89,7 @@ class RememberEpisode:
             user_id=user_id,
             summary=summary,
             created_at=self._clock.now(),
+            session_id=session_id,
         )
         [vector] = await self._embedder.embed([episode.summary], role="document")
         await self._index.upsert(

@@ -22,6 +22,7 @@ def fact(id, user="u1", minutes=0, **kw):
         text=f"text {id}",
         source="chat",
         created_at=T0 + timedelta(minutes=minutes),
+        session_id="s1",
         **kw,
     )
 
@@ -32,6 +33,7 @@ def episode(id, user="u1", minutes=0, **kw):
         user_id=user,
         summary=f"summary {id}",
         created_at=T0 + timedelta(minutes=minutes),
+        session_id="s1",
         **kw,
     )
 

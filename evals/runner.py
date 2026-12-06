@@ -40,9 +40,9 @@ def _tools_called(app: Agent) -> frozenset[str]:
 
 async def _drive(case: EvalCase, app: Agent) -> Observation:
     user_id = app.settings.user_id
-    for fact in case.seed:
-        await app.remember_fact.execute(user_id, fact, SEED_SOURCE)
     session = await app.chat_service.start_session(user_id)
+    for fact in case.seed:
+        await app.remember_fact.execute(user_id, fact, SEED_SOURCE, session_id=session.id)
     reply = None
     for message in case.turns:
         reply = await app.chat_service.chat(session, message)

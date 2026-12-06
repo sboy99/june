@@ -80,12 +80,15 @@ def make_fact(fact_id="f1", user_id="u1", superseded_by=None) -> Fact:
         text="likes tea",
         source="user",
         created_at=NOW,
+        session_id="s1",
         superseded_by=superseded_by,
     )
 
 
 def make_episode(episode_id="e1", user_id="u1") -> Episode:
-    return Episode(id=episode_id, user_id=user_id, summary="talked", created_at=NOW)
+    return Episode(
+        id=episode_id, user_id=user_id, summary="talked", created_at=NOW, session_id="s1"
+    )
 
 
 def test_index_entry_exposes_id_user_and_kind_of_its_item():

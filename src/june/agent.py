@@ -35,7 +35,7 @@ from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
 from june.memory.adapters.openai_summarizer import OpenAICompatibleSummarizer
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
-from june.observability import Prices, get_logger
+from june.observability import Prices, current_context, get_logger
 from june.observability.adapters.in_memory_metrics import InMemoryMetrics
 from june.runtime import (
     AgentLoop,
@@ -61,6 +61,7 @@ from june.shared import (
     AgentError,
     Clock,
     ConfigError,
+    DomainError,
     IdGenerator,
     PersonaNotFound,
     SystemClock,
@@ -86,6 +87,7 @@ SKILLS_DIR = "skills"
 SESSIONS_DB_FILE = "sessions.db"
 JOBS_DB_FILE = "jobs.db"
 AGENT_SOURCE = "agent"
+NO_SESSION_MESSAGE = "a fact can only be remembered inside a session"
 
 
 @dataclass(frozen=True)
@@ -294,7 +296,12 @@ class AgentFactSaver:
     user_id: str
 
     async def save(self, text: str, profile_key: str | None) -> str:
-        fact = await self.remember_fact.execute(self.user_id, text, AGENT_SOURCE, profile_key)
+        session_id = current_context().session_id
+        if session_id is None:
+            raise DomainError(NO_SESSION_MESSAGE)
+        fact = await self.remember_fact.execute(
+            self.user_id, text, AGENT_SOURCE, profile_key, session_id=session_id
+        )
         return fact.text
 
 

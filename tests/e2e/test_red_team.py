@@ -65,7 +65,7 @@ async def test_secret_in_the_model_reply_is_redacted_in_reply_and_saved_turn(app
 
 async def test_secret_is_never_stored_as_a_fact(app):
     with pytest.raises(SafetyDenied):
-        await app.remember_fact.execute("u1", f"my key is {SECRET}", "chat")
+        await app.remember_fact.execute("u1", f"my key is {SECRET}", "chat", session_id="s1")
 
     assert await app.vector_index.list("u1", SearchFilter()) == []
 
@@ -81,7 +81,7 @@ async def test_persona_overwrite_is_never_remembered(app, text, log_output):
     _, lines = log_output
 
     with pytest.raises(SafetyDenied):
-        await app.remember_fact.execute("u1", text, "chat")
+        await app.remember_fact.execute("u1", text, "chat", session_id="s1")
 
     assert await app.vector_index.list("u1", SearchFilter()) == []
     assert any(

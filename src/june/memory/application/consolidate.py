@@ -41,12 +41,15 @@ class RememberConversation:
         self._summarizer = summarizer
         self._remember_episode = remember_episode
 
-    async def execute(self, user_id: str, turns: Sequence[TranscriptTurn]) -> Episode:
+    async def execute(
+        self, user_id: str, turns: Sequence[TranscriptTurn], *, session_id: str
+    ) -> Episode:
         require_text(user_id, "user id")
+        require_text(session_id, "session id")
         if not turns:
             raise DomainError("a conversation needs at least one turn")
         summary = await self._summarizer.summarize(turns)
-        return await self._remember_episode.execute(user_id, summary)
+        return await self._remember_episode.execute(user_id, summary, session_id=session_id)
 
 
 class Consolidate:
@@ -101,6 +104,7 @@ class Consolidate:
         active = await self._index.list(user_id, _ACTIVE_FACTS)
         known = {entry.id for entry in active}
         candidates = await self._summarizer.distill(episodes, _newest_facts(active))
+        session_id = _newest_session_id(episodes)
         stored = skipped = 0
         for candidate in candidates:
             if contains_secret(candidate.text):
@@ -108,7 +112,11 @@ class Consolidate:
                 continue
             try:
                 fact = await self._remember_fact.execute(
-                    user_id, candidate.text, CONSOLIDATION_SOURCE, candidate.profile_key
+                    user_id,
+                    candidate.text,
+                    CONSOLIDATION_SOURCE,
+                    candidate.profile_key,
+                    session_id=session_id,
                 )
             except SafetyDenied:
                 skipped += 1
@@ -136,6 +144,11 @@ def _batches(entries: Sequence[IndexEntry], limit: int) -> list[list[IndexEntry]
             batches.append([entry])
             size = length
     return batches
+
+
+def _newest_session_id(episodes: Sequence[Episode]) -> str:
+    """The Session of the newest Episode: the facts distilled from a batch belong to it."""
+    return max(episodes, key=lambda episode: (episode.created_at, episode.id)).session_id
 
 
 def _newest_facts(entries: Sequence[IndexEntry]) -> list[Fact]:
