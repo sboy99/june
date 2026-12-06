@@ -105,3 +105,15 @@ Changed: ticket 04 opened.
 | Phase | Question | Answer | By | Why |
 |---|---|---|---|---|
 | Review 2 | Correction false positives | Should-fix, ticket 04 | auto | Misattributes feedback; no data loss |
+
+## Review 3
+
+Found (fresh reviewer, read by hand; `make check` green): no blockers. S1 from Review 2 is fixed. One should-fix:
+- Should-fix (unresolved): the 2-word rule in `_CONTENT` (`memory/domain/feedback.py:24-30`) makes the most common correction undetectable: "No, it's Pune", "No, it is Pune", "Actually it is Pune". Cost: no CORRECTION signal, no SUPERSEDE hint to the Extractor, no Skill-failure or abandon effect. The explicit path and "no, I meant X" still work. Suggested fix: allow one non-closer word after `it's`/`it is`/`that's`, extend the closers list (late, enough, nothing, cool, sure, right, true, hard, easy, fine), add positive and negative tests.
+- Nits: "No, Pune" (no clause) is not detected; the closer list is closed and English only.
+
+Decided: the loop limit (3 rounds) is reached, so no ticket 05. Left unresolved and reported in the PR; classified needs-human-review.
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 3 | Single-word corrections missed | Unresolved; stop loop, draft PR | auto | Factory rule: 3 rounds max |
