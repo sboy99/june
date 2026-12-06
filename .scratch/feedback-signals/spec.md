@@ -65,3 +65,11 @@ Reward model or RL, web UI thumbs, dashboards, editing skill files, changing the
 | Spec | Rephrase band | Overlap 0.3 to 0.6 with previous Turn | auto | Needs a rule distinct from re-ask |
 | Spec | Signal on extraction schedule | Explicit signals re-run extraction for that Turn | auto | Extractor must see them |
 | Spec | Legacy turn ids | `legacy-<session_id>-<index>` | auto | Deterministic migration |
+| Build | Turn `id` position and value | Last field, required, UUID hex | auto | Keeps existing argument order |
+| Build | Where `RecordFeedback` lives | `runtime/application` | auto | Needs Sessions and memory; same-level modules can't import each other |
+| Build | `detect_implicit` input | Strings, not Turns | auto | memory domain can't import conversation |
+| Build | Implicit signal target Turn | re_ask/rephrase: earlier Turn; correction: own Turn; abandon: last Turn | auto | Extraction sees its own signal |
+| Build | Abandon rule | Session end, last user message is a question or correction, no thumbs-up | auto | Spec's "unresolved" |
+| Build | `TurnContext` storage | Bounded in-memory (1000) | auto | CLI is single-process |
+| Build | Skill stats scope | Per skill name, global | auto | Port has no user argument |
+| Build | Feedback storage | Same `memory.db`, migration v5 | auto | ADR 0026 |
