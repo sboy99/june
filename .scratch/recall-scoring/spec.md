@@ -71,3 +71,10 @@ Decided: fix 1, 2, 3, 6, 7 in ticket 02. For 7, the upsert keeps the larger `las
 | Review 1 | Fix: upsert SQL | `item_json = json_set(excluded.item_json, '$.last_accessed', larger of stored and incoming)` compared with `julianday` | auto | same ordering rule as `touch` |
 | Review 1 | Fix: bench assertion | after the run, every recalled id must have `last_accessed` later than its creation; empty recall fails | auto | proves touch ran in the timed path |
 | Review 1 | Fix: bench evidence | median p95 of 3 runs = 50.8 ms (limit 52.9); two runs over the 50 ms script budget recorded | auto | spec acceptance |
+
+## Review 2
+Found: no blockers; all Review 1 items resolved (new contract tests run on all three adapters). Should-fix: (1) `evals/retrieval/benchmark.py` still has `P95_BUDGET_MS = 50.0`, so `make bench-recall` exits 1 on runs the spec calls passing (50.8, 51.4 ms); the script contradicts the acceptance limit (baseline +10% = 52.9 ms); (2) no v3 -> v4 migration test: nothing checks that a v3 database loses the broad FTS trigger and keeps the narrowed one. Nits (left except the cheap `touch`-leaves-FTS-alone assertion): `julianday` ms resolution and a fragile 500 us test; no `at >= created_at` check in `touch`; repeated `weights.normalised()`; second `type: ignore`.
+Decided: fix 1 and 2 in ticket 03. For 1, the script derives its budget from the recorded baseline p95 (48.1 ms) times 1.10 instead of a bare 52.9, and the ADR notes that the older 50 ms absolute budget of ADR 0027 is replaced by this relative one for R1.2 (auto: matches the issue's wording; flagged for the human reviewer because it relaxes a script check). Use a 5 ms fraction in the fragile test.
+| Review 2 | Script latency budget | baseline p95 x 1.10, constants in the script, ADR 0028 notes it | auto | acceptance is relative to baseline; flag in PR |
+| Review 2 | Migration test | add v3 -> v4 test | auto | only guard is a bench run |
+| Review 2 | Nits | left, except 5 ms fraction and touch-leaves-FTS assertion | auto | cheap |
