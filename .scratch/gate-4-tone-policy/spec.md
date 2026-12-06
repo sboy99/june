@@ -1,6 +1,6 @@
 # Gate 4 tone policy (SHIP-521, R1.7)
 
-Status: open
+Status: closed
 Source: Linear SHIP-521 (blocked by SHIP-520, merged; blocks SHIP-528)
 Branch: `factory/SHIP-521-gate-4-tone-policy`
 
