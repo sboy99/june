@@ -72,3 +72,8 @@ Found: no blockers; all four Review 1 items resolved. Should-fix: (S1) no `Recal
 Decided: fix S1 and S2 in ticket 04. Re-run `make bench-recall` after the vec0 cache removal and record the numbers. Fix the eager-default nit while there (one line). Other nits left.
 | Review 2 | S2 close in prod | close in agent teardown if a hook exists, else document process lifetime in ADR 0027 | auto | avoids widening the port |
 | Review 2 | Benchmark | re-run before PR | auto | thin p95 margin |
+| Review 2 fix | Skill index close in prod | documented process lifetime in ADR 0027 | auto | no teardown hook exists |
+| Review 2 fix | Bench p95 | 75.1 ms (median 44.4) after ticket 04; 72.8 ms before it; build run measured 48.1 ms. Fails the 50 ms criterion; open ticket 05 | auto | acceptance criterion, regression likely from Review 1 cache removal |
+
+## Review 2 follow-up
+Ticket 04 closed. `make bench-recall` at 100k records fails the p95 < 50 ms acceptance criterion (75.1 ms). The pre-fix build run reported 48.1 ms, so ticket 05 must find the cause (suspect: per-call `sqlite_master` lookups after the Review 1 cache removal, or run-to-run noise) and bring p95 under budget without weakening the criterion.
