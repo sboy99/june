@@ -82,3 +82,21 @@ Showing emotion in replies (R1.6, R1.7), detecting emotion from voice, images or
 | Build | Persona with no `Version:` line | `persona_version` is `unversioned` | auto | Persona file format unchanged |
 | Build | `AffectEvent` gains `session_id`; `apply_event` takes an `AffectDynamics` bundle | Accepted deviation | auto | Spec signature was too loose |
 | Build | Extractor `appraisal` numbers | Parsed and kept on the candidate, never passed to the store | auto | Model must not supply numbers that reach the store |
+| Review 1 | Do the two should-fix findings block the merge? | They are fixed in one review ticket (03) | auto | The skill fixes all should-fix items before PR |
+| Review 1 | Narrow `Agent.affect` to read-only? | No, nit left as is | auto | R1.6 and R1.13 need read access; cheap later |
+| Review 1 | Rate limit on events per user? | Deferred | auto | Acceptance criterion is a per-event cap, which is met; a limit needs its own spec |
+
+## Review 1
+
+**Found** (`make check` and `make arch` pass; no blockers):
+
+1. should-fix: `SqliteAffectStore._in_transaction` does not guard `COMMIT`. A "database is locked" error on `COMMIT` leaves the `BEGIN IMMEDIATE` transaction open on the shared connection, so every later `record` fails permanently until restart.
+2. should-fix: `SqliteAffectStore.record` reads `clock.now()` before taking the write lock. Concurrent same-user writes can store an earlier `mood.at` after a later one, so the mood time goes backwards and the next decay counts an interval twice.
+3. nit: a retried extraction can create a duplicate pending Episode when `affect.record` fails after the Episode is saved (matches the spec decision).
+4. nit: `Agent.affect` exposes `record` as well as the read methods.
+5. nit: no limit on events per user (a cap bounds only one event).
+6. nit: `StoreName` gains `"dropped"`.
+
+**Decided:** fix 1 and 2 in ticket 03; nits 3 to 6 stay as they are (see the log above).
+
+**Changed:** ticket `03-review-1-fixes.md` opened.
