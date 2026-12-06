@@ -25,6 +25,9 @@ One definition per term. The owning module is in brackets. A new concept needs a
 - **Recency decay** [memory]: a factor in (0, 1] that falls with the time since a memory's Last accessed by half-life (30 days by default), so recall can favour recently used memories.
 - **Recall score** [memory]: the single number recall ranks by: the weighted mean of normalised relevance (hybrid RRF score over its maximum), Recency decay and Importance, each in [0, 1]. Weights come from `JUNE_RECALL_WEIGHT_RELEVANCE`, `_RECENCY` and `_IMPORTANCE` (0.6, 0.25, 0.15) and are normalised by their sum (see [ADR 0028](adr/0028-combined-recall-score.md)).
 - **Recall weights** [memory] (`RecallWeights`): the three non-negative weights of the Recall score, not all zero.
+- **Memory router** [memory] (`MemoryRouter`): sanitizes a Memory candidate through Gate 3, then stores it by Memory type: event and lesson as a pending Episode, fact and preference as a Fact at or above the Importance threshold (else a pending Episode), relationship_event in the Affect store (see [ADR 0029](adr/0029-gate-3-redacts-secrets-and-routes-by-memory-type.md)).
+- **Affect store** [memory] (`AffectStore`): the port that receives relationship events; its only adapter is a no-op until R1.5.
+- **Importance threshold** [memory]: the Importance at or above which the Memory router stores a fact or preference as a Fact; `JUNE_ROUTE_IMPORTANCE_THRESHOLD`, default 0.7, in [0, 1].
 - **Retention** [memory]: the rules for when old memory may be forgotten: consolidated Episodes after a retention period, superseded Facts after a grace period; pending Episodes and active Facts never expire.
 - **Retention policy** [memory]: the two non-negative durations (episode retention, superseded grace) that Retention rules apply.
 - **Episode status** [memory]: `pending` (not yet consolidated; never expires) or `consolidated` (turned into durable memory; expires after the retention period).

@@ -5,14 +5,16 @@ from june.memory.application import (
     ConsolidationResult,
     Forget,
     GuardedSkillStore,
+    MemoryRouter,
     Recall,
     RecalledMemory,
     RememberConversation,
     RememberEpisode,
     RememberFact,
 )
-from june.memory.domain import Episode, Fact, Skill
+from june.memory.domain import Episode, Fact, MemoryCandidate, RoutedMemory, Skill
 from june.memory.ports import (
+    AffectStore,
     Embedder,
     EmbedderInfo,
     EmbedRole,
@@ -35,6 +37,10 @@ __all__ = [
     "Episode",
     "Fact",
     "Skill",
+    "MemoryCandidate",
+    "MemoryRouter",
+    "RoutedMemory",
+    "AffectStore",
     "Consolidate",
     "ConsolidationResult",
     "Forget",
