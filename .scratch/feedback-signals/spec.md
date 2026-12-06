@@ -91,3 +91,17 @@ Changed: ticket 03 opened.
 |---|---|---|---|---|
 | Review 1 | Skill stats scope | Per `user_id` (reverses Build decision) | auto | Matches "every query scoped by user" |
 | Review 1 | Merge block | No blockers; fix loop round 1 | auto | No security or data-loss risk |
+
+## Review 2
+
+Found (fresh reviewer, read by hand; `make check` green): no blockers. Review 1 items 1, 3, 4 verified fixed; item 2 only partly.
+- Should-fix S1: `is_correction` still true for "No, that's all", "No, it's fine", "No, I'm good thanks", "No, my pleasure", "Actually, it's fine"; "that's wrong" and "that's not right" match anywhere in the text.
+- Nits (no ticket): explicit `correction` not deduped per (turn, kind); revert drifts when importance was clamped; `_extracted` set unbounded and key added before `schedule()`; thumb ordering can tie on equal `created_at`.
+
+Decided: S1 goes in ticket 04. Fix: the correcting clause must carry content (closed list of closers excluded; anchor "that's wrong"/"that's not right" to the start of the message or after "no,"); add negative tests.
+
+Changed: ticket 04 opened.
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 2 | Correction false positives | Should-fix, ticket 04 | auto | Misattributes feedback; no data loss |
