@@ -1,6 +1,6 @@
 # 03 Review 2 fixes
 
-Status: open
+Status: closed
 Spec: ../spec.md (see "Review 2")
 
 1. `evals/retrieval/benchmark.py`: replace the bare 50 ms p95 budget by baseline (48.1 ms, named constant with a comment pointing at the spec) times 1.10; update the ADR 0028 consequences text and `make bench-recall` docs accordingly. Do not change anything else about what is measured.

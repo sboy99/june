@@ -36,6 +36,8 @@ Learned or tuned weights; second-LLM re-ranking; skill retrieval changes; lifecy
 
 Review 1 re-measure (after the upsert `max` fix; the benchmark now also asserts that recalled records moved `last_accessed`, and passed): three runs, median 35.0-35.2 ms, p95 50.8, 48.3, 51.4 ms. Median p95 50.8 ms, within the 52.9 ms limit (baseline +10%). Two of three runs were over the 50 ms script budget (50.8 and 51.4 ms); the script budget is unchanged and is not the acceptance criterion.
 
+Review 2 re-measure (script budget now baseline 48.1 ms x 1.10 = 52.9 ms): one run, median 35.0 ms, p95 52.7 ms, PASS (close to the limit; run-to-run noise is about 5 ms).
+
 ## Decisions
 | Phase | Question | Answer | By | Why |
 |---|---|---|---|---|
@@ -78,3 +80,5 @@ Decided: fix 1 and 2 in ticket 03. For 1, the script derives its budget from the
 | Review 2 | Script latency budget | baseline p95 x 1.10, constants in the script, ADR 0028 notes it | auto | acceptance is relative to baseline; flag in PR |
 | Review 2 | Migration test | add v3 -> v4 test | auto | only guard is a bench run |
 | Review 2 | Nits | left, except 5 ms fraction and touch-leaves-FTS assertion | auto | cheap |
+| Review 2 fixes | Fraction test + FTS check | 5 ms fraction; touch-leaves-FTS asserted via keyword search after touch | auto | cheap, per ticket |
+| Review 2 fixes | Docs for new budget | ADR 0027 and 0028 and Makefile comment updated | auto | keep docs matching the script |
