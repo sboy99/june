@@ -67,3 +67,21 @@ The Extractor (R1.4), the real affect store (R1.5), new redaction rules, TTL and
 | Spec | Keep `check` and add `sanitize`? | Add `sanitize`, keep `check` | auto | Skills and old callers keep deny behaviour |
 | Spec | Router has no caller yet; wire it? | Expose on `Agent`, no caller | auto | Extractor is R1.4 |
 | Spec | Affect port shape | `record(user_id, text, *, session_id)` | auto | R1.5 will refine it |
+
+## Review 1
+
+Found (fresh reviewer; `make arch` and probes run, tests not rerun):
+- Blocker: `redact_text` masks only the first token after `key:`/`key=`. `sanitize` trusts it, so `Authorization: Basic dXNlcjpwYXNz` becomes `[REDACTED] dXNlcjpwYXNz` and is stored. Verified by probe. Violates story 6.
+- Should-fix: ADR 0029 misstates ADR 0011 (0011 is only fail-closed on checker error; secrets-deny lives in `SecretClassifier` and the ARCHITECTURE gate table). Reword: it does not supersede 0011.
+- Should-fix: no test for multi-token secrets.
+- Nits (no ticket): `trace_id` depends on request context (note in ADR); `profile_key` not validated; `type` kwarg shadows builtin; `__all__` order; double `guard.check` after `sanitize` (left, defence in depth).
+
+Decided: blocker and should-fix go in ticket 02. Fix inside `sanitize` only (a Gate 3 local pass); the shared log redaction patterns stay unchanged, since new redaction rules are out of scope and log behaviour must not change. Spec itself is right.
+
+Changed: ticket 02 opened.
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 1 | Partial-secret leak severity | Blocker | auto | Secret persists in permanent store |
+| Review 1 | Where to fix | Gate-local pass in `sanitize`, not shared patterns | auto | Out of scope to change redaction rules; keeps logs unchanged |
+| Review 1 | Double `guard.check` | Leave | auto | Defence in depth |
