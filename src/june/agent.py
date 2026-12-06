@@ -35,6 +35,7 @@ from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
 from june.memory.adapters.openai_summarizer import OpenAICompatibleSummarizer
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
+from june.memory.adapters.sqlite_skill_index import SqliteSkillIndex
 from june.observability import Prices, current_context, get_logger
 from june.observability.adapters.in_memory_metrics import InMemoryMetrics
 from june.runtime import (
@@ -252,7 +253,13 @@ def _build_memory(
     )
     return MemoryParts(
         index=index,
-        skill_store=GuardedSkillStore(FileSkillStore(settings.data_dir / SKILLS_DIR), guard),
+        skill_store=GuardedSkillStore(
+            FileSkillStore(
+                settings.data_dir / SKILLS_DIR,
+                SqliteSkillIndex(settings.data_dir / MEMORY_DB_FILE),
+            ),
+            guard,
+        ),
         session_store=SqliteSessionStore(settings.data_dir / SESSIONS_DB_FILE),
         remember_fact=remember_fact,
         remember_episode=remember_episode,

@@ -3,6 +3,8 @@
 from june.memory.domain import Skill
 from june.memory.ports import SkillStore, WriteGuard
 
+_Names = list[str]
+
 
 class GuardedSkillStore:
     """Checks a Skill's name, description and steps before `save`; other calls pass through."""
@@ -23,3 +25,6 @@ class GuardedSkillStore:
 
     async def delete(self, name: str) -> None:
         await self._inner.delete(name)
+
+    async def search(self, query: str, *, limit: int = 5) -> _Names:
+        return await self._inner.search(query, limit=limit)

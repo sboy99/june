@@ -37,6 +37,7 @@ One definition per term. The owning module is in brackets. A new concept needs a
 - **Hybrid score** [memory]: Reciprocal Rank Fusion score of an entry, the sum of `1 / (60 + rank)` over the lists holding it. Only its order means anything.
 - **Hybrid hit** [memory] (`HybridHit`): Index entry returned by Hybrid search with its Hybrid score, cosine similarity, `snippet` (matching text) and its rank in each list (None when absent).
 - **Keyword query cleaning** [memory]: every word of the query is quoted before it reaches FTS5, filler words are dropped, and operators (`"`, `-`, `NOT`, `NEAR`, `*`) in the query text are plain words. A query with no word left searches vectors only.
+- **Skill search** [memory] (`SkillStore.search`): finds Skill names by the words of their name and description, best keyword match first (all words, else any word). Served by FTS5 table `skills` in the memory database (`SkillIndex` port), which the Skill store keeps in step on save and delete and rebuilds from the Skill files, the source of truth, on the first search after start or after an index failure.
 - **Fact candidate** [memory]: a fact (text and optional Profile key) proposed by the summarizer; supersede and dedupe rules decide what becomes a Fact.
 - **Transcript turn** [memory]: one user or assistant message handed to the summarizer; tool activity is not representable.
 - **Persona** [persona/SOUL.md]: the agent's identity, tone and values, loaded at startup and read-only to the agent.

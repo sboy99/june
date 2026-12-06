@@ -240,6 +240,9 @@ class VectorIndex(Protocol):
     async def optimize(self) -> None: ...
 
 
+_SkillNames = list[str]
+
+
 class SkillStore(Protocol):
     """Port: persists learned skills; `Skill.name` is the identity.
 
@@ -249,6 +252,12 @@ class SkillStore(Protocol):
     - `get` of a missing name returns None; `delete` of a missing name is not
       an error.
     - `list` returns skills ordered by name.
+    - `search` returns skill names, best keyword match first, at most `limit`
+      long (`limit < 1` raises `PermanentAdapterError`). A skill matches by the
+      words of its name and description. Any query string is accepted and a blank
+      one finds nothing. The files stay the source of truth: a skill saved or
+      deleted is found or gone at once, and an index that is out of step is
+      rebuilt from them.
     - A name that could escape the store (path separator, `..`, absolute
       path, NUL) raises `PermanentAdapterError` on every method, `save`
       included.
@@ -263,6 +272,31 @@ class SkillStore(Protocol):
     async def list(self) -> list[Skill]: ...
 
     async def delete(self, name: str) -> None: ...
+
+    async def search(self, query: str, *, limit: int = 5) -> _SkillNames: ...
+
+
+class SkillIndex(Protocol):
+    """Port: a keyword index over skill names and descriptions, kept by a `SkillStore`.
+
+    Contract every adapter must meet:
+
+    - `upsert` replaces the entry with the same name; `delete` of a missing name
+      is not an error; `replace_all` makes the index hold exactly the given skills.
+    - `search` returns names best match first, at most `limit` long, and accepts
+      any query string (it never raises because of its text). Entries holding every
+      query word come first; if none do, entries holding any word.
+    - Only `TransientAdapterError` and `PermanentAdapterError` (from
+      `june.shared`) escape.
+    """
+
+    async def upsert(self, skill: Skill) -> None: ...
+
+    async def delete(self, name: str) -> None: ...
+
+    async def replace_all(self, skills: Sequence[Skill]) -> None: ...
+
+    async def search(self, query: str, *, limit: int) -> list[str]: ...
 
 
 @dataclass(frozen=True, slots=True)

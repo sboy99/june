@@ -1,6 +1,6 @@
 # 02 Skill FTS5 index
 
-Status: ready-for-agent
+Status: closed
 Spec: ../spec.md
 Blocked by: 01
 
