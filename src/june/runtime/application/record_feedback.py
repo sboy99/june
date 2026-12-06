@@ -42,6 +42,7 @@ UNKNOWN_SESSION_MESSAGE = "unknown session"
 UNKNOWN_TURN_MESSAGE = "unknown turn"
 NO_TURN_MESSAGE = "no answered turn to give feedback on"
 NOT_EXPLICIT_MESSAGE = "only explicit feedback can be recorded"
+MAX_EXTRACTED_KEYS = 10_000
 _log = get_logger(__name__)
 
 
@@ -121,10 +122,12 @@ class RecordFeedback:
         key = (session.id, turn.id, kind)
         if self._extraction is None or kind not in EXTRACTION_KINDS or key in self._extracted:
             return
-        self._extracted.add(key)
         self._extraction.schedule(
             session.user_id, session.id, turn.user_message, turn.reply, turn_id=turn.id
         )
+        if len(self._extracted) >= MAX_EXTRACTED_KEYS:
+            self._extracted.clear()
+        self._extracted.add(key)
 
     async def observe(self, before: Session, new_turn: Turn) -> None:
         """Record the implicit signals the new Turn shows; `before` lacks `new_turn`.

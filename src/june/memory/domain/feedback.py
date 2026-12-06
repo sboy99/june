@@ -19,12 +19,15 @@ REPHRASE_MIN = 0.3
 MAX_NOTE_CHARS = 500
 IMPORTANCE_STEP = 0.1
 _WORD = re.compile(r"\w+")
-_CORRECTING_CLAUSE = r"(?:i\s+meant|it'?s|it\s+is|that'?s|i\s+said|i'?m|i\s+am|my)\b"
+_CLOSERS = r"fine|good|ok|okay|all|great|perfect|alright|done|thanks?|thank|welcome|pleasure"
+# A correcting clause must carry content: at least two words, the first not a closer.
+_CONTENT = rf"(?!(?:{_CLOSERS})\b)\w+(?:\W+\w+)+"
+_CORRECTING_CLAUSE = r"(?:it'?s|it\s+is|that'?s|i\s+said|i'?m|i\s+am|my)"
 _CORRECTION_START = re.compile(
-    rf"^(?:no[,.]?\s+{_CORRECTING_CLAUSE}"
-    r"|actually,?\s+(?:it'?s|it\s+is|i'?m|i\s+am|my)\b|i\s+meant\b)"
+    rf"^(?:no[,.]?\s+(?:i\s+meant\b|{_CORRECTING_CLAUSE}\s+{_CONTENT})"
+    rf"|actually,?\s+{_CORRECTING_CLAUSE}\s+{_CONTENT}|i\s+meant\b)"
 )
-_CORRECTION_PHRASES = ("that's wrong", "that is wrong", "that's not right")
+_CORRECTION_PHRASE = re.compile(r"^(?:no[,.]?\s+)?that(?:'s|\s+is)\s+(?:wrong|not\s+right)\b")
 _QUESTION_END = "?"
 
 
@@ -111,11 +114,12 @@ def word_overlap(first: str, second: str) -> float:
 def is_correction(message: str) -> bool:
     """True when the message is a correcting clause ("no, I meant Pune", "actually it's Pune").
 
-    A bare "no," or "actually" is not enough, and "I meant" counts only at the start or after
-    "no,".
+    A bare "no," or "actually" is not enough: the clause needs two words of content that do not
+    open with a closer ("No, it's fine"). "I meant" and "that's wrong" count only at the start
+    or after "no,".
     """
     text = " ".join(message.lower().replace("\u2019", "'").split())
-    return bool(_CORRECTION_START.match(text)) or any(p in text for p in _CORRECTION_PHRASES)
+    return bool(_CORRECTION_START.match(text) or _CORRECTION_PHRASE.match(text))
 
 
 def is_unresolved(message: str) -> bool:

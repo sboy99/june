@@ -93,15 +93,17 @@ def test_overlap_handles_non_ascii_words():
     "message",
     [
         "no, I meant Pune",
-        "No. It's Pune",
-        "no it is Pune",
-        "Actually it is Pune",
+        "No. It's in Pune",
+        "no it is in Pune",
+        "Actually it is in Pune",
         "actually, I'm in Pune",
         "Actually my city is Pune",
         "that's wrong",
+        "that's wrong, I live in Pune",
+        "No, that's not right",
         "I meant Pune",
         "No,   I meant\nPune",
-        "no, it\u2019s Pune",
+        "no, it\u2019s in Pune",
     ],
 )
 def test_corrections_are_recognised(message):
@@ -121,6 +123,12 @@ def test_corrections_are_recognised(message):
         "actually",
         "what I meant by that was",
         "so I meant Pune",
+        "No, that's all",
+        "No, it's fine",
+        "No, I'm good thanks",
+        "No, my pleasure",
+        "Actually, it's fine",
+        "I know that's not right for everyone, but ok",
     ],
 )
 def test_plain_messages_are_not_corrections(message):

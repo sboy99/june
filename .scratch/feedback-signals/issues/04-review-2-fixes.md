@@ -1,6 +1,6 @@
 # 04: Review 2 fixes
 
-Status: ready-for-agent
+Status: closed
 Blocked by: none
 
 Fix S1 in `.scratch/feedback-signals/spec.md` "Review 2": tighten `is_correction` (`src/june/memory/domain/feedback.py`).
