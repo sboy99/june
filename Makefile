@@ -24,6 +24,6 @@ eval:
 eval-retrieval:
 	uv run python -m evals.retrieval
 
-# Opt-in, slow: Recall latency at 100k records (p95 must stay under 50 ms).
+# Opt-in, slow: Recall latency at 100k records (p95 must stay within baseline 48.1 ms + 10%).
 bench-recall:
 	uv run python -m evals.retrieval.benchmark

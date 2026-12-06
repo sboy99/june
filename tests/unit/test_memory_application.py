@@ -375,6 +375,9 @@ class _FixedHybridIndex:
     async def hybrid_search(self, *args, **kwargs):
         return self._hits
 
+    async def touch(self, user_id, ids, at):
+        return None
+
 
 async def test_recall_keeps_strict_keyword_hit_below_min_similarity_and_drops_loose_one(
     index, embedder, clock, remember_fact

@@ -31,7 +31,8 @@ END""",
     INSERT INTO entries_fts(entries_fts, rowid, content, tags)
     VALUES ('delete', old.rowid, old.content, old.tags);
 END""",
-    """CREATE TRIGGER IF NOT EXISTS entries_fts_update AFTER UPDATE ON entries BEGIN
+    """CREATE TRIGGER IF NOT EXISTS entries_fts_update AFTER UPDATE OF content, tags
+    ON entries BEGIN
     INSERT INTO entries_fts(entries_fts, rowid, content, tags)
     VALUES ('delete', old.rowid, old.content, old.tags);
     INSERT INTO entries_fts(rowid, content, tags) VALUES (new.rowid, new.content, new.tags);

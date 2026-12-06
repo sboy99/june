@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import get_args
 
 from evals.retrieval.dataset import EXACT_CATEGORIES, Category, Query, RecallSet, build_recall_set
-from june.memory import Embedder, IndexEntry
+from june.memory import Embedder, IndexEntry, SearchFilter
 from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.memory.domain import Fact
@@ -97,7 +97,14 @@ async def run_comparison() -> dict[str, Comparison]:
             kwargs = {"limit": DEPTH, "embedder": embedder.info}
             hits = await index.search(USER_ID, vector, **kwargs)  # type: ignore[arg-type]
             vector_only[query.text] = [h.entry.id for h in hits]
-            fused = await index.hybrid_search(USER_ID, query.text, vector, **kwargs)  # type: ignore[arg-type]
+            active = SearchFilter(active_only=True)
+            fused = await index.hybrid_search(
+                USER_ID,
+                query.text,
+                vector,
+                filter=active,
+                **kwargs,  # type: ignore[arg-type]
+            )
             hybrid[query.text] = [h.entry.id for h in fused]
     finally:
         index.close()

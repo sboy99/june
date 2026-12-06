@@ -213,3 +213,35 @@ def test_opening_a_database_with_a_non_object_item_fails_and_changes_nothing(old
 
     assert _dump(old_db) == before
     assert _user_version(old_db) == 0
+
+
+_BROAD_UPDATE_TRIGGER = """
+CREATE TRIGGER entries_fts_update AFTER UPDATE ON entries BEGIN
+    INSERT INTO entries_fts(entries_fts, rowid, content, tags)
+    VALUES ('delete', old.rowid, old.content, old.tags);
+    INSERT INTO entries_fts(rowid, content, tags) VALUES (new.rowid, new.content, new.tags);
+END
+"""
+
+
+def _update_trigger_sql(path: Path) -> str:
+    with sqlite3.connect(path) as conn:
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'entries_fts_update'"
+        ).fetchone()
+    return row[0]
+
+
+def test_a_v3_database_gets_the_narrow_fts_update_trigger_at_v4(tmp_path):
+    path = tmp_path / "v3.db"
+    SqliteVectorIndex(path).close()
+    with sqlite3.connect(path) as conn:
+        conn.execute("DROP TRIGGER entries_fts_update")
+        conn.execute(_BROAD_UPDATE_TRIGGER)
+        conn.execute("PRAGMA user_version = 3")
+    assert "UPDATE OF" not in _update_trigger_sql(path)
+
+    SqliteVectorIndex(path).close()
+
+    assert "UPDATE OF content, tags" in _update_trigger_sql(path)
+    assert _user_version(path) == 4

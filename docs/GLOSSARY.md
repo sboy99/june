@@ -19,10 +19,12 @@ One definition per term. The owning module is in brackets. A new concept needs a
 - **Affect** [memory] (`Affect`): optional, frozen emotional colouring of a memory: valence in [-1, 1], arousal in [0, 1] and rapport delta in [-1, 1].
 - **Supersedes** [memory]: the backward link of a memory record to the older record it replaced; the forward link is `superseded_by`. The supersede flow sets both. It holds one id: when a new Fact replaces several active Facts, `supersedes` names only the newest of them, while every replaced Fact still gets `superseded_by`.
 - **Source episode** [memory]: optional id of the Episode a record was drawn from.
-- **Last accessed** [memory]: when a record was last read; starts as its creation time and never precedes it.
+- **Last accessed** [memory]: when a record was last returned by recall; starts as its creation time, never precedes it and never moves backwards. Recall sets it through `VectorIndex.touch`; it is the time the Recency decay counts from.
 - **Session id** [memory]: the id of the Session a memory record was made in; required. Records that predate it carry `legacy`. Facts distilled by Consolidation take the session id of the newest Episode in the batch, even when the batch spans Sessions, until `source_episode` is set.
 - **Index migration** [memory]: the versioned in-place upgrade of the SQLite index when it opens, tracked by `PRAGMA user_version` (see [ADR 0026](adr/0026-versioned-sqlite-index-migration.md)).
-- **Recency decay** [memory]: a factor in (0, 1] that falls with a memory's age by half-life, so recall can favour newer memories.
+- **Recency decay** [memory]: a factor in (0, 1] that falls with the time since a memory's Last accessed by half-life (30 days by default), so recall can favour recently used memories.
+- **Recall score** [memory]: the single number recall ranks by: the weighted mean of normalised relevance (hybrid RRF score over its maximum), Recency decay and Importance, each in [0, 1]. Weights come from `JUNE_RECALL_WEIGHT_RELEVANCE`, `_RECENCY` and `_IMPORTANCE` (0.6, 0.25, 0.15) and are normalised by their sum (see [ADR 0028](adr/0028-combined-recall-score.md)).
+- **Recall weights** [memory] (`RecallWeights`): the three non-negative weights of the Recall score, not all zero.
 - **Retention** [memory]: the rules for when old memory may be forgotten: consolidated Episodes after a retention period, superseded Facts after a grace period; pending Episodes and active Facts never expire.
 - **Retention policy** [memory]: the two non-negative durations (episode retention, superseded grace) that Retention rules apply.
 - **Episode status** [memory]: `pending` (not yet consolidated; never expires) or `consolidated` (turned into durable memory; expires after the retention period).
@@ -32,7 +34,7 @@ One definition per term. The owning module is in brackets. A new concept needs a
 - **Vector** [memory]: an immutable tuple of finite floats an Embedder produces for a text.
 - **Search filter** [memory]: optional narrowing of a vector index search or listing by kind (`fact` or `episode`), active facts only, or episode status.
 - **Search hit** [memory] (`SearchHit`): an Index entry returned by a search with its cosine similarity score, best first.
-- **Recalled memory** [memory] (`RecalledMemory`): a Fact or Episode returned by recall with its cosine similarity, its Recency decay and the final score (similarity times decay).
+- **Recalled memory** [memory] (`RecalledMemory`): a Fact or Episode returned by recall with its cosine similarity (information only), its Recency decay, its Importance and the final Recall score.
 - **Hybrid search** [memory] (`VectorIndex.hybrid_search`): one search that merges a keyword list (SQLite FTS5, BM25) and a vector list (top 50 each) by Reciprocal Rank Fusion, so exact names, ids, tool names and error strings are found as well as paraphrases (see [ADR 0027](adr/0027-hybrid-fts5-vector-retrieval.md)).
 - **Hybrid score** [memory]: Reciprocal Rank Fusion score of an entry, the sum of `1 / (60 + rank)` over the lists holding it. Only its order means anything.
 - **Hybrid hit** [memory] (`HybridHit`): Index entry returned by Hybrid search with its Hybrid score, cosine similarity, `snippet` (matching text) and its rank in each list (None when absent).

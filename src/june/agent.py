@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from pathlib import Path
 
 from june.agent_scheduling import build_job_runner, scheduled_chat
@@ -36,6 +37,7 @@ from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
 from june.memory.adapters.openai_summarizer import OpenAICompatibleSummarizer
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.memory.adapters.sqlite_skill_index import SqliteSkillIndex
+from june.memory.domain import RecallWeights
 from june.observability import Prices, current_context, get_logger
 from june.observability.adapters.in_memory_metrics import InMemoryMetrics
 from june.runtime import (
@@ -263,7 +265,17 @@ def _build_memory(
         session_store=SqliteSessionStore(settings.data_dir / SESSIONS_DB_FILE),
         remember_fact=remember_fact,
         remember_episode=remember_episode,
-        recall=Recall(index, embedder, clock),
+        recall=Recall(
+            index,
+            embedder,
+            clock,
+            half_life=timedelta(days=settings.recall_half_life_days),
+            weights=RecallWeights(
+                settings.recall_weight_relevance,
+                settings.recall_weight_recency,
+                settings.recall_weight_importance,
+            ),
+        ),
         closer=closer,
         consolidate=consolidate,
     )
