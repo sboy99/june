@@ -10,13 +10,13 @@ REDACTED = "[REDACTED]"
 # Single source of truth; `_` marks an optional separator (`api_key`, `api-key`, `apikey`).
 _SENSITIVE_WORDS = ("api_key", "token", "password", "secret", "authorization", "cookie")
 _SENSITIVE_KEY_PARTS = tuple(word.replace("_", "") for word in _SENSITIVE_WORDS)
-_SENSITIVE_WORD_REGEX = "|".join(word.replace("_", "[_-]?") for word in _SENSITIVE_WORDS)
+SENSITIVE_WORD_REGEX = "|".join(word.replace("_", "[_-]?") for word in _SENSITIVE_WORDS)
 # Counts, not credentials: a plain number under these names is kept (anything else is masked).
 _NUMERIC_COUNT_KEYS = frozenset({"input_tokens", "output_tokens"})
 _VALUE_PATTERNS = (
     re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{6,}"),
-    re.compile(rf"""(?ix)\b(?:{_SENSITIVE_WORD_REGEX})\b["']?\s*[=:]\s*(?:"[^"]*"|'[^']*'|\S+)"""),
+    re.compile(rf"""(?ix)\b(?:{SENSITIVE_WORD_REGEX})\b["']?\s*[=:]\s*(?:"[^"]*"|'[^']*'|\S+)"""),
 )
 
 

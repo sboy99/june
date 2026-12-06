@@ -34,7 +34,7 @@ A `MemoryRouter` (memory module) takes an approved candidate and sends it to a s
 
 ## Implementation Decisions
 
-- `MemoryWriteGate.sanitize(text) -> str`: redacts secrets with the log redaction patterns, then runs the existing classifier on the redacted text, so poisoning, injection and any leftover secret are still denied. `check` stays unchanged (Skills and existing callers).
+- `MemoryWriteGate.sanitize(text) -> str`: redacts secrets with the log redaction patterns, then runs the existing classifier on the redacted text, so poisoning and injection are still denied. It redacts values that follow a sensitive key and does not detect free-standing token shapes (`ghp_...`, `AKIA...`, URL credentials); that is a follow-up. `check` stays unchanged (Skills and existing callers).
 - `memory.ports.WriteGuard` gains `sanitize`. `memory.ports.AffectStore` (new port): `async record(user_id, text, *, session_id) -> None`. `NoOpAffectStore` adapter in `memory/adapters`.
 - `RememberFact` and `RememberEpisode` accept optional keyword `type` and `importance` and set them on the record. Defaults unchanged.
 - `MemoryRouter` in `memory/application/route.py`: `execute(MemoryCandidate) -> RoutedMemory`. `MemoryCandidate` and `RoutedMemory` are frozen dataclasses in `memory/domain`. The router sanitizes first, then routes.

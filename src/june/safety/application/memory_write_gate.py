@@ -2,14 +2,23 @@
 
 import re
 
-from june.observability.redaction import REDACTED, redact_text
+from june.observability.redaction import REDACTED, SENSITIVE_WORD_REGEX, redact_text
 from june.safety.application.decide import enforce
 from june.safety.ports import Classifier, Judge
 
-# Gate 3 pass: after a sensitive key and `:` or `=`, the whole rest of the line is the secret
-# (covers multi-token values such as `Authorization: Basic <b64>`).
+# Gate 3 pass: after a sensitive key (also inside compound names such as `client_secret`) and `:`
+# or `=`, the whole value is the secret: the rest of the line (covers `Authorization: Basic <b64>`),
+# the next non-empty line when the value is empty, or a quoted value up to its closing quote.
+_SECRET_KEYS = rf"{SENSITIVE_WORD_REGEX}|passwd|pwd|private[_-]?key"
 _SECRET_LINE = re.compile(
-    r"(?i)\b(?:api[_-]?key|token|password|secret|authorization|cookie)\b[\"']?[ \t]*[=:][^\n]*"
+    rf"""(?ix)
+    (?:{_SECRET_KEYS})(?:[_-]\w+)*["']?[ \t]*[=:]
+    (?:
+        [ \t]*(?P<quote>["'])[\s\S]*?(?P=quote)[^\n]*
+        |
+        [ \t]*(?:\n\s*)?[^\n]*
+    )
+    """
 )
 
 
