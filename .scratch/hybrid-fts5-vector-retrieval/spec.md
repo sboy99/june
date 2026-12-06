@@ -77,3 +77,10 @@ Decided: fix S1 and S2 in ticket 04. Re-run `make bench-recall` after the vec0 c
 
 ## Review 2 follow-up
 Ticket 04 closed. `make bench-recall` at 100k records fails the p95 < 50 ms acceptance criterion (75.1 ms). The pre-fix build run reported 48.1 ms, so ticket 05 must find the cause (suspect: per-call `sqlite_master` lookups after the Review 1 cache removal, or run-to-run noise) and bring p95 under budget without weakening the criterion.
+| Latency fix | Table-name cache | none | auto | sqlite_master lookups cost 0 ms; cache risks rollback bug |
+| Latency fix | Benchmark calls `optimize()` after load | yes | auto | production maintenance API; cold FTS pages otherwise |
+| Latency fix | `PRAGMA cache_size` | 256 MiB cap (not preallocated) | auto | 64 MiB left cold tail |
+| Latency fix | Row fetch + snippet | one `rowid IN` statement; rank/limit in subquery before `snippet()` | auto | cut tail latency |
+| Latency fix | Reduce vec0 brute-force | no | auto | budget met; floor 28-31 ms |
+
+Latency after ticket 05 (100k records, 3 runs): median ~35 ms; p95 48.5 / 46.9 / 48.7 ms. Passes, thin margin (vec0 brute force is the floor).
