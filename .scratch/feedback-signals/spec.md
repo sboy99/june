@@ -1,0 +1,67 @@
+# Feedback signals into the Extractor (SHIP-522, R1.8)
+
+Status: ready-for-agent
+Source: Linear SHIP-522, milestone "Release 0.1.0"
+Branch: `factory/SHIP-522-feedback-signals`
+
+## Problem Statement
+
+June cannot tell whether an answer worked. A user who says "no, I meant Pune" or gives a thumbs-down leaves no trace, so wrong Facts stay, useless Skills keep being loaded, and nothing is learned.
+
+## Solution
+
+A `Feedback signal` (memory module) records how the user reacted to a Turn: explicit (thumbs up, thumbs down, correction) or implicit (re-ask, rephrase, abandon). Each signal carries `user_id`, `session_id`, the turn id and, when known, the Episode id. A `FeedbackRecorder` port is the one entry point; the CLI and any other interface call it. Signals are passed to the Extractor as extra input for that Turn. They change importance, lessons and Skill success rates, never the model.
+
+## User Stories
+
+1. As a user, `/up` and `/down` in the CLI rate the last answer (or a given turn id).
+2. As a user, "no, I meant Pune" is recorded as a correction and supersedes the wrong Fact.
+3. As a user, asking the same thing again within 3 Turns, or rephrasing it, is recorded as an implicit signal without me doing anything.
+4. As a user, ending a Session right after an unresolved Turn is recorded as an abandon signal.
+5. As a user, a thumbs-down on an answer where a Skill was loaded lowers that Skill's success rate; a thumbs-up raises it.
+6. As a user, a thumbs signal raises or lowers the importance of the memories recalled for that Turn.
+7. As an operator, every signal row has `user_id`, `session_id`, turn id and kind.
+8. As an operator, another interface can record signals through the same port.
+
+## Implementation Decisions
+
+- Turn gets an `id` (UUID string, required). The SQLite session store migrates (versioned, additive) and old rows get a deterministic legacy id (`legacy-<session_id>-<index>`). `Session.with_turn` unchanged apart from the id.
+- Domain (`memory/domain/feedback.py`): `FeedbackKind` closed enum (`thumbs_up`, `thumbs_down`, `correction`, `re_ask`, `rephrase`, `abandon`); `FeedbackSignal` frozen value (id, kind, user_id, session_id, turn_id, episode_id optional, created_at, optional note text for corrections, bounded length). Pure rules `detect_implicit(recent_turns, new_turn)`: re_ask = word-overlap (Jaccard, lowercased words) >= `REASK_OVERLAP = 0.6` with a Turn in the last `REASK_WINDOW = 3` Turns; rephrase = overlap between `REPHRASE_MIN = 0.3` and `REASK_OVERLAP` with the previous Turn; abandon = Session closed with the last Turn flagged unresolved (last user message is a question-or-correction signal with no later Turn). Thresholds are named constants.
+- Correction detection: a deterministic prefix/phrase rule ("no,", "that's wrong", "I meant", "actually") marks a user message as a correction signal; the Extractor still decides the SUPERSEDE.
+- Port `FeedbackRecorder` (memory/ports.py): `record(signal)`, `list_for_turn(user_id, session_id, turn_id)`, `list_for_session(user_id, session_id)`. Adapters: in-memory and SQLite (same database file as the memory index, new table, versioned migration per ADR 0026). Shared contract suite. All queries scoped by `user_id`.
+- Application `RecordFeedback` use case: validates the turn belongs to the user's Session, builds the signal, stores it, and applies effects: thumbs update importance of the records recalled for that Turn (step 0.1, clamped to [0, 1], via the index) and Skill stats for the Skill loaded on that Turn. Effects are best effort: a failure is logged and never raised to the user.
+- Skill stats: new port `SkillStatsStore` (`record_outcome(skill_name, success)`, `get(skill_name)`) with in-memory and SQLite adapters. Counts live in the memory database, not in skill files (`skills/` is a protected path). `success_rate` = successes / uses, `None` with no uses. Thumbs-down = failure, thumbs-up = success; implicit re_ask, rephrase and abandon count as failure for the loaded Skill; a correction counts as failure.
+- Which Skill: `ChatService` records, per Turn, the name of the Skill the Context builder loaded in full (best word match) in a small per-turn record kept with the Turn id (`TurnContext`: turn id, loaded skill name, recalled record ids). `RecordFeedback` reads it.
+- Extractor input: `Extractor.propose(exchange, similar, signals=())` gains an optional `signals` argument. The prompt adds the signals as fenced quoted data (random tag, same as the exchange). A correction signal tells the model to prefer SUPERSEDE of the matching similar Fact. With signals the model may emit a `lesson` candidate (Memory type `lesson`, routed as pending Episode per ADR 0029). `NoOpExtractor` ignores signals. Signals for a Turn are loaded by `TurnExtraction` before the call. Validation, Gate 3 and the confidence floor are unchanged.
+- Explicit thumbs after the Turn: `RecordFeedback` for `thumbs_*` and `correction` also schedules a fresh extraction for that Turn through `TurnExtraction`, so the Extractor sees the signal.
+- CLI: chat commands `/up` and `/down` (optional turn id argument; default last Turn). Exit codes and streams follow ADR 0019. Interfaces call the port through the agent object.
+- Agent builder wires the recorder, stats store and use case. Composition stays in the one composition root.
+- New ADR 0034 (feedback signals; extends 0030, 0026). Glossary: Feedback signal, Feedback kind, Feedback recorder, Skill stats, Success rate, Turn id. ARCHITECTURE.md updated.
+- Evals: new `evals/cases` (correction supersedes the wrong Fact; thumbs-down lowers the Skill rate), reported by `make eval`.
+
+## Testing Decisions
+
+- Domain rules: each implicit rule, boundaries at the thresholds, window of 3, non-ASCII text.
+- Contract suite for `FeedbackRecorder` and `SkillStatsStore`, run against in-memory and SQLite; user scoping; migration from an old session database.
+- `RecordFeedback`: each kind stored with user_id, session_id, turn id; foreign Session or unknown turn id rejected; effects best effort; importance clamped.
+- Extractor: signals reach the prompt fenced; correction yields SUPERSEDE of the wrong Fact with the mock model; injected text in a note stays data.
+- CLI: `/up`, `/down`, default last turn, bad turn id, exit codes.
+- `make check` and `make arch` pass; coverage of touched modules >= 80%.
+
+## Out of Scope
+
+Reward model or RL, web UI thumbs, dashboards, editing skill files, changing the model.
+
+## Decisions
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Grill | Turn id and Skill success rate model | Add `id` to Turn (migration); Skill stats in a sidecar store | user | skills/ is protected |
+| Grill | How to know a Skill drove an answer | Record the Skill loaded in context per Turn | user | Smallest change |
+| Grill | Implicit signal detection | Deterministic rules, N=3 | user | Testable, no model call |
+| Grill | What signals change | Importance, lessons, Skill stats | user | Matches issue |
+| Grill | Tickets, branch, merge | 2 tickets, `factory/SHIP-522-feedback-signals`, needs-human-review | user | Approved defaults |
+| Grill | Thresholds | Overlap 0.6, importance step 0.1, thumbs default last Turn | user | Approved defaults |
+| Spec | Rephrase band | Overlap 0.3 to 0.6 with previous Turn | auto | Needs a rule distinct from re-ask |
+| Spec | Signal on extraction schedule | Explicit signals re-run extraction for that Turn | auto | Extractor must see them |
+| Spec | Legacy turn ids | `legacy-<session_id>-<index>` | auto | Deterministic migration |
