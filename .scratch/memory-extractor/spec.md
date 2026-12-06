@@ -10,7 +10,7 @@ June only remembers when the user says "remember this" or when a Session ends an
 
 ## Solution
 
-A `MemoryExtractor` (memory module) runs in the background after each answered Turn, off the reply path. It makes one small-model call (via the `ChatModel` port) with the last exchange and the top similar active memories. The model returns candidates, each with an action: ADD, UPDATE, SUPERSEDE or NOOP. The extractor treats the output strictly as data, then writes only through `MemoryRouter` (Gate 3 `sanitize`). Failure never reaches the reply; it is logged and retried once.
+A `MemoryExtractor` (memory module) runs in the background after each answered Turn, off the reply path. It makes one small-model call (OpenAI-compatible adapter called directly, like the summarizer; `memory` may not import `llm`) with the last exchange and the top similar active memories. The model returns candidates, each with an action: ADD, UPDATE, SUPERSEDE or NOOP. The extractor treats the output strictly as data, then writes only through `MemoryRouter` (Gate 3 `sanitize`). Failure never reaches the reply; it is logged and retried once.
 
 ## User Stories
 
@@ -27,7 +27,7 @@ A `MemoryExtractor` (memory module) runs in the background after each answered T
 ## Implementation Decisions
 
 - `MemoryExtractor.execute(user_id, session_id, user_message, reply)` in `memory/application/extract.py`. `ChatService` schedules it per answered Turn (stop `answered`/`truncated`, never `safety_denied` or errors) as a background task with `ensure_trace`, like `SessionCloser`; one task per user at a time. Only the user message and reply are passed; tool results are not.
-- Port `memory.ports.Extractor`: `propose(exchange, similar) -> list[ExtractedCandidate]`. Adapters: `OpenAICompatibleExtractor` (via `ChatModel`, one call, JSON output) and `NoOpExtractor` (offline default; proposes nothing). Domain value types: `ExtractedCandidate` (action, type, text, importance, confidence, optional profile key, optional target id, optional appraisal `Affect`).
+- Port `memory.ports.Extractor`: `propose(exchange, similar) -> list[ExtractedCandidate]`. Adapters: `OpenAICompatibleExtractor` (OpenAI SDK directly, one call, JSON output) and `NoOpExtractor` (offline default; proposes nothing). Domain value types: `ExtractedCandidate` (action, type, text, importance, confidence, optional profile key, optional target id, optional appraisal `Affect`).
 - Similar context: top 5 active records by hybrid search for the exchange text.
 - Output is untrusted data: parse JSON, validate every field, drop invalid or unknown-action candidates, cap at 5 per turn, drop confidence < 0.5. Model text is never executed or treated as instructions; the prompt marks the exchange as quoted data.
 - Reconcile: ADD routes via `MemoryRouter`. SUPERSEDE and UPDATE use the existing Fact supersede flow (Profile key or target id) after `sanitize`. NOOP does nothing. A target id not among the supplied similar records is treated as ADD.
@@ -61,3 +61,20 @@ Explicit "remember this" path, batch backfill, extracting from tool results, the
 | Grill | Trigger, top-k, confidence floor, candidate cap | Answered Turns only; 5; 0.5; 5 | user | Approved defaults |
 | Spec | Unknown target id from model | Treat as ADD | auto | Never trust model-supplied ids |
 | Spec | Default extractor offline | `NoOpExtractor` | auto | Mirrors `ExtractiveSummarizer` |
+
+| Review 1 | Adapter bypasses `ChatModel` port | Accept; spec amended | auto | `.importlinter` forbids memory -> llm; summarizer precedent; ADR 0030 records it |
+| Review 1 | Extra-call/touch on every turn (finding 1) | Should-fix | auto | Perf and ranking side effect, not security |
+| Review 1 | Model-supplied `profile_key` overwrite (finding 2) | Should-fix | auto | Needs cooperating model; old Fact kept, reversible |
+
+## Review 1
+
+Found (fresh reviewer, read-only; `make check` green): no blockers. Gate 3 covers ADD, UPDATE and SUPERSEDE; reply isolation holds.
+- Should-fix 1: similar lookup runs `Recall` per attempt, even with `NoOpExtractor`; embeds every turn and touches `last_accessed`, reshuffling recall ranking.
+- Should-fix 2: model-supplied `profile_key` can supersede a user-stated Fact from any source; Gate 3 inspects only `text`.
+- Should-fix 3: no test sends injected text through UPDATE/SUPERSEDE.
+- Should-fix 4: `TurnExtraction._locks` never pruned; unbounded queued tasks per user.
+- Nits (no ticket): applied counter reports requested not executed action; replace path skips importance threshold (note in ADR); shared JSON-mode flag; raw exchange sent unredacted to extractor endpoint (note in ADR); private `_extraction` swap in a test.
+
+Decided: all four should-fix go in ticket 03. Spec text corrected (ChatModel).
+
+Changed: ticket 03 opened.
