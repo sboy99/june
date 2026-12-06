@@ -305,6 +305,19 @@ async def test_hybrid_returns_superseded_facts_only_when_the_filter_allows(index
     assert {h.entry.id for h in everything} == {"old", "new"}
 
 
+async def test_hybrid_without_a_filter_includes_superseded_facts(index):
+    await index.upsert(
+        [
+            entry(worded("old", "likes pineapple", superseded_by="new")),
+            entry(worded("new", "likes pineapple")),
+        ]
+    )
+
+    hits = await hybrid(index, "pineapple")
+
+    assert {h.entry.id for h in hits} == {"old", "new"}
+
+
 async def test_hybrid_never_leaks_across_users(index):
     await index.upsert(
         [entry(worded("mine", "pineapple")), entry(worded("theirs", "pineapple", "u2"))]

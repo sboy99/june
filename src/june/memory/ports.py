@@ -197,7 +197,9 @@ class VectorIndex(Protocol):
     - `hybrid_search` merges a keyword search over the entries' text (best match
       first) with the vector search, by Reciprocal Rank Fusion (k=60), for one
       user. Superseded Facts are returned only when `filter.active_only` is
-      False. The text is cleaned first: no word in it can act as query syntax,
+      False, so a call with no filter includes them: pass `active_only=True`
+      unless the caller wants history. The text is cleaned first: no word in it
+      can act as query syntax,
       and any string is accepted. A text with no searchable word gives the
       vector list only. Hits are best first (ties broken by id) and at most
       `limit` long. An entry whose embedder identity differs may still appear
