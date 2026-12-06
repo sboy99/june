@@ -25,8 +25,10 @@ class Recorder:
     def __init__(self, log, name, fail=None, gate=None, every=1):
         self.log, self.name, self.fail, self.gate, self.every = log, name, fail, gate, every
         self.succeeded = 0
+        self.session_ids = []
 
-    async def execute(self, user_id, turns=None):
+    async def execute(self, user_id, turns=None, *, session_id=None):
+        self.session_ids.append(session_id)
         if self.gate is not None:
             await self.gate.wait()
         self.log.append((self.name, user_id, turns))
@@ -315,7 +317,7 @@ class FixedIds:
 class TraceSeeingRecorder(Recorder):
     """Records the trace id bound while each memory use case runs."""
 
-    async def execute(self, user_id, turns=None):
+    async def execute(self, user_id, turns=None, *, session_id=None):
         self.log.append((self.name, current_context().trace_id))
         self.succeeded += 1
 
@@ -336,3 +338,19 @@ async def test_background_work_runs_under_a_trace_id_from_the_injected_generator
     await built.drain()
 
     assert log == [("remember", "closer-trace"), ("consolidate", "closer-trace")]
+
+
+async def test_the_episode_is_stored_under_the_id_of_the_ended_session():
+    log: list = []
+    remember = Recorder(log, "remember")
+    built = SessionCloser(
+        cast(Any, remember),
+        cast(Any, Recorder(log, "consolidate", every=2)),
+        every_n_episodes=2,
+        clock=Clock(),
+    )
+
+    built.end_session(session(user_id="u7"))
+    await built.drain()
+
+    assert remember.session_ids == ["s-u7"]

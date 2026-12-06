@@ -1,5 +1,5 @@
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -115,7 +115,7 @@ async def test_conversation_is_summarized_into_a_pending_episode(remember_episod
     use_case = RememberConversation(summarizer, remember_episode)
     turns = [TranscriptTurn("user", "hi"), TranscriptTurn("assistant", "hello")]
 
-    episode = await use_case.execute("u1", turns)
+    episode = await use_case.execute("u1", turns, session_id="s1")
 
     assert episode.summary == "talked about hiking"
     assert episode.status is EpisodeStatus.PENDING
@@ -128,7 +128,7 @@ async def test_empty_conversation_is_rejected_before_any_call(remember_episode, 
     use_case = RememberConversation(summarizer, remember_episode)
 
     with pytest.raises(DomainError):
-        await use_case.execute("u1", [])
+        await use_case.execute("u1", [], session_id="s1")
 
     assert summarizer.summarize_calls == []
     assert embedder.calls == 0
@@ -142,8 +142,8 @@ def test_tool_activity_is_not_a_transcript_turn():
 async def test_consolidation_stores_candidates_as_facts_and_marks_episodes(
     index, remember_fact, remember_episode
 ):
-    await remember_episode.execute("u1", "likes tea")
-    await remember_episode.execute("u1", "lives in Oslo")
+    await remember_episode.execute("u1", "likes tea", session_id="s1")
+    await remember_episode.execute("u1", "lives in Oslo", session_id="s1")
     candidates = [FactCandidate("likes tea"), FactCandidate("lives in Oslo", "city")]
     summarizer = FakeSummarizer(candidates)
 
@@ -159,7 +159,7 @@ async def test_consolidation_stores_candidates_as_facts_and_marks_episodes(
 
 
 async def test_consolidated_episodes_keep_their_vectors(index, remember_fact, remember_episode):
-    await remember_episode.execute("u1", "likes tea")
+    await remember_episode.execute("u1", "likes tea", session_id="s1")
     [before] = await index.list("u1", PENDING)
 
     await consolidator(index, FakeSummarizer(), remember_fact).execute("u1")
@@ -170,7 +170,7 @@ async def test_consolidated_episodes_keep_their_vectors(index, remember_fact, re
 
 
 async def test_second_run_is_a_noop(index, remember_fact, remember_episode, embedder):
-    await remember_episode.execute("u1", "likes tea")
+    await remember_episode.execute("u1", "likes tea", session_id="s1")
     summarizer = FakeSummarizer([FactCandidate("likes tea")])
     use_case = consolidator(index, summarizer, remember_fact)
     await use_case.execute("u1")
@@ -184,7 +184,7 @@ async def test_second_run_is_a_noop(index, remember_fact, remember_episode, embe
 
 
 async def test_summarizer_failure_leaves_episodes_pending(index, remember_fact, remember_episode):
-    await remember_episode.execute("u1", "likes tea")
+    await remember_episode.execute("u1", "likes tea", session_id="s1")
     error = TransientAdapterError("boom")
     use_case = consolidator(index, FakeSummarizer(error=error), remember_fact)
 
@@ -197,7 +197,7 @@ async def test_summarizer_failure_leaves_episodes_pending(index, remember_fact, 
 
 
 async def test_permanent_summarizer_failure_passes_through(index, remember_fact, remember_episode):
-    await remember_episode.execute("u1", "likes tea")
+    await remember_episode.execute("u1", "likes tea", session_id="s1")
     use_case = consolidator(index, FakeSummarizer(error=PermanentAdapterError("no")), remember_fact)
 
     with pytest.raises(PermanentAdapterError):
@@ -207,16 +207,16 @@ async def test_permanent_summarizer_failure_passes_through(index, remember_fact,
 async def test_failure_while_storing_facts_leaves_episodes_pending_and_rerun_dedupes(
     index, remember_episode, embedder, ids
 ):
-    await remember_episode.execute("u1", "likes tea")
+    await remember_episode.execute("u1", "likes tea", session_id="s1")
     summarizer = FakeSummarizer([FactCandidate("likes tea"), FactCandidate("lives in Oslo")])
 
     class FlakyRememberFact(RememberFact):
         failing = True
 
-        async def execute(self, user_id, text, source, profile_key=None):
+        async def execute(self, user_id, text, source, profile_key=None, *, session_id):
             if self.failing and text == "lives in Oslo":
                 raise TransientAdapterError("down")
-            return await super().execute(user_id, text, source, profile_key)
+            return await super().execute(user_id, text, source, profile_key, session_id=session_id)
 
     flaky = FlakyRememberFact(index, embedder, FixedClock(NOW), ids)
     use_case = consolidator(index, summarizer, flaky)
@@ -238,7 +238,7 @@ async def test_failure_while_storing_facts_leaves_episodes_pending_and_rerun_ded
     ["api_key=abc123def", "my token: s3cr3tvalue", "use sk-abcdef123456", "Bearer abc.def.ghi"],
 )
 async def test_secret_candidates_are_never_stored(index, remember_fact, remember_episode, secret):
-    await remember_episode.execute("u1", "something")
+    await remember_episode.execute("u1", "something", session_id="s1")
     summarizer = FakeSummarizer([FactCandidate(secret), FactCandidate("likes tea")])
 
     result = await consolidator(index, summarizer, remember_fact).execute("u1")
@@ -249,8 +249,8 @@ async def test_secret_candidates_are_never_stored(index, remember_fact, remember
 
 
 async def test_existing_fact_counts_as_skipped(index, remember_fact, remember_episode):
-    await remember_fact.execute("u1", "Likes  Tea", "chat")
-    await remember_episode.execute("u1", "tea talk")
+    await remember_fact.execute("u1", "Likes  Tea", "chat", session_id="s1")
+    await remember_episode.execute("u1", "tea talk", session_id="s1")
     summarizer = FakeSummarizer([FactCandidate("likes tea")])
 
     result = await consolidator(index, summarizer, remember_fact).execute("u1")
@@ -260,8 +260,8 @@ async def test_existing_fact_counts_as_skipped(index, remember_fact, remember_ep
 
 
 async def test_profile_key_candidate_supersedes_old_fact(index, remember_fact, remember_episode):
-    old = await remember_fact.execute("u1", "lives in Oslo", "chat", "city")
-    await remember_episode.execute("u1", "moved")
+    old = await remember_fact.execute("u1", "lives in Oslo", "chat", "city", session_id="s1")
+    await remember_episode.execute("u1", "moved", session_id="s1")
     summarizer = FakeSummarizer([FactCandidate("lives in Rome", "city")])
 
     await consolidator(index, summarizer, remember_fact).execute("u1")
@@ -273,8 +273,8 @@ async def test_profile_key_candidate_supersedes_old_fact(index, remember_fact, r
 async def test_only_the_given_users_episodes_are_consolidated(
     index, remember_fact, remember_episode
 ):
-    await remember_episode.execute("u1", "one")
-    await remember_episode.execute("u2", "two")
+    await remember_episode.execute("u1", "one", session_id="s1")
+    await remember_episode.execute("u2", "two", session_id="s1")
 
     await consolidator(index, FakeSummarizer(), remember_fact).execute("u1")
 
@@ -282,7 +282,7 @@ async def test_only_the_given_users_episodes_are_consolidated(
 
 
 async def test_concurrent_runs_for_one_user_are_serialized(index, remember_fact, remember_episode):
-    await remember_episode.execute("u1", "likes tea")
+    await remember_episode.execute("u1", "likes tea", session_id="s1")
     summarizer = FakeSummarizer([FactCandidate("likes tea")], delay=0.05)
     use_case = consolidator(index, summarizer, remember_fact)
 
@@ -294,8 +294,8 @@ async def test_concurrent_runs_for_one_user_are_serialized(index, remember_fact,
 
 
 async def test_different_users_do_not_block_each_other(index, remember_fact, remember_episode):
-    await remember_episode.execute("u1", "a")
-    await remember_episode.execute("u2", "b")
+    await remember_episode.execute("u1", "a", session_id="s1")
+    await remember_episode.execute("u2", "b", session_id="s1")
     summarizer = FakeSummarizer(delay=0.05)
     use_case = consolidator(index, summarizer, remember_fact)
 
@@ -310,10 +310,10 @@ async def test_blank_user_id_is_rejected(index, remember_fact):
 
 
 async def test_distill_receives_only_the_users_active_facts(index, remember_fact, remember_episode):
-    old = await remember_fact.execute("u1", "lives in Oslo", "chat", "city")
-    await remember_fact.execute("u1", "lives in Rome", "chat", "city")
-    await remember_fact.execute("u2", "likes tea", "chat")
-    await remember_episode.execute("u1", "talked")
+    old = await remember_fact.execute("u1", "lives in Oslo", "chat", "city", session_id="s1")
+    await remember_fact.execute("u1", "lives in Rome", "chat", "city", session_id="s1")
+    await remember_fact.execute("u2", "likes tea", "chat", session_id="s1")
+    await remember_episode.execute("u1", "talked", session_id="s1")
     summarizer = FakeSummarizer()
 
     await consolidator(index, summarizer, remember_fact).execute("u1")
@@ -325,9 +325,9 @@ async def test_distill_receives_only_the_users_active_facts(index, remember_fact
 async def test_pending_count_counts_only_the_users_pending_episodes(
     index, remember_fact, remember_episode
 ):
-    await remember_episode.execute("u1", "one")
-    await remember_episode.execute("u1", "two")
-    await remember_episode.execute("u2", "other")
+    await remember_episode.execute("u1", "one", session_id="s1")
+    await remember_episode.execute("u1", "two", session_id="s1")
+    await remember_episode.execute("u2", "other", session_id="s1")
     use_case = consolidator(index, FakeSummarizer(), remember_fact)
 
     assert await use_case.pending_count("u1") == 2
@@ -342,7 +342,7 @@ async def test_episodes_are_distilled_in_batches_that_fit_the_size_limit(
     index, remember_fact, remember_episode
 ):
     for name in ("a" * 40, "b" * 40, "c" * 40, "d" * 40):
-        await remember_episode.execute("u1", name)
+        await remember_episode.execute("u1", name, session_id="s1")
     summarizer = FakeSummarizer([FactCandidate("likes tea")])
     use_case = Consolidate(index, summarizer, remember_fact, max_batch_chars=100)
 
@@ -356,8 +356,8 @@ async def test_episodes_are_distilled_in_batches_that_fit_the_size_limit(
 async def test_an_episode_larger_than_the_limit_gets_a_batch_of_its_own(
     index, remember_fact, remember_episode
 ):
-    await remember_episode.execute("u1", "x" * 500)
-    await remember_episode.execute("u1", "y")
+    await remember_episode.execute("u1", "x" * 500, session_id="s1")
+    await remember_episode.execute("u1", "y", session_id="s1")
     summarizer = FakeSummarizer()
 
     await Consolidate(index, summarizer, remember_fact, max_batch_chars=100).execute("u1")
@@ -369,7 +369,7 @@ async def test_a_failing_batch_leaves_only_its_episodes_and_later_ones_pending(
     index, remember_fact, remember_episode
 ):
     for name in ("a" * 40, "b" * 40, "c" * 40, "d" * 40):
-        await remember_episode.execute("u1", name)
+        await remember_episode.execute("u1", name, session_id="s1")
     summarizer = FakeSummarizer([FactCandidate("likes tea")])
     summarizer.fail_on_call = 2
     use_case = Consolidate(index, summarizer, remember_fact, max_batch_chars=100)
@@ -385,10 +385,26 @@ async def test_later_batches_see_facts_stored_by_earlier_ones(
     index, remember_fact, remember_episode
 ):
     for name in ("a" * 40, "b" * 40, "c" * 40):
-        await remember_episode.execute("u1", name)
+        await remember_episode.execute("u1", name, session_id="s1")
     summarizer = FakeSummarizer([FactCandidate("likes tea")])
 
     result = await Consolidate(index, summarizer, remember_fact, max_batch_chars=60).execute("u1")
 
     assert [fact.text for fact in summarizer.known_facts_seen] == ["likes tea"]
     assert (result.facts_stored, result.facts_skipped) == (1, 2)
+
+
+async def test_consolidated_facts_carry_the_session_of_the_newest_episode(
+    index, embedder, ids, remember_fact
+):
+    clock = FixedClock(NOW)
+    remember_episode = RememberEpisode(index, embedder, clock, ids)
+    await remember_episode.execute("u1", "older talk", session_id="old-session")
+    later = RememberEpisode(index, embedder, FixedClock(NOW + timedelta(hours=1)), ids)
+    await later.execute("u1", "newer talk", session_id="new-session")
+    summarizer = FakeSummarizer([FactCandidate("likes tea")])
+
+    await consolidator(index, summarizer, remember_fact).execute("u1")
+
+    facts = [e.item for e in await index.list("u1", SearchFilter(kind="fact"))]
+    assert [fact.session_id for fact in facts] == ["new-session"]

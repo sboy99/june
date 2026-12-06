@@ -28,13 +28,16 @@ def fact(id="f1", user_id="u1", text="Likes tea", profile_key=None, superseded_b
         text=text,
         source="user",
         created_at=T0,
+        session_id="s1",
         profile_key=profile_key,
         superseded_by=superseded_by,
     )
 
 
 def episode(status=EpisodeStatus.PENDING, created_at=T0):
-    return Episode(id="e1", user_id="u1", summary="s", created_at=created_at, status=status)
+    return Episode(
+        id="e1", user_id="u1", summary="s", created_at=created_at, session_id="s1", status=status
+    )
 
 
 # supersede

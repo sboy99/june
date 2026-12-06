@@ -6,16 +6,17 @@ import math
 import sqlite3
 import threading
 from collections.abc import Callable, Sequence
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from june.memory.domain import Episode, EpisodeStatus, Fact
+from june.memory.adapters.sqlite_codec import item_from_json, item_to_json
+from june.memory.adapters.sqlite_migration import migrate
+from june.memory.domain import Episode, Fact
 from june.memory.ports import EmbedderInfo, IndexEntry, SearchFilter, SearchHit, Vector
 from june.shared import AdapterError, DomainError, PermanentAdapterError, TransientAdapterError
 from june.shared.helpers import require_adapter_text
 
-_SCHEMA = """
+_TABLES = """
 CREATE TABLE IF NOT EXISTS entries (
     user_id TEXT NOT NULL,
     id TEXT NOT NULL,
@@ -31,18 +32,34 @@ CREATE TABLE IF NOT EXISTS entries (
     PRIMARY KEY (user_id, id)
 );
 CREATE INDEX IF NOT EXISTS entries_user_kind ON entries (user_id, kind);
+"""
+_VIEWS = """
 -- Read-only views for inspecting the database; the application reads `entries`.
 DROP VIEW IF EXISTS facts;
 CREATE VIEW facts AS
 SELECT user_id, id, created_at, superseded_by,
        json_extract(item_json, '$.text') AS text,
        json_extract(item_json, '$.profile_key') AS profile_key,
-       json_extract(item_json, '$.source') AS source
+       json_extract(item_json, '$.source') AS source,
+       json_extract(item_json, '$.session_id') AS session_id,
+       json_extract(item_json, '$.type') AS type,
+       json_extract(item_json, '$.importance') AS importance,
+       json_extract(item_json, '$.confidence') AS confidence,
+       json_extract(item_json, '$.supersedes') AS supersedes,
+       json_extract(item_json, '$.source_episode') AS source_episode,
+       json_extract(item_json, '$.last_accessed') AS last_accessed
 FROM entries WHERE kind = 'fact';
 DROP VIEW IF EXISTS episodes;
 CREATE VIEW episodes AS
 SELECT user_id, id, created_at, status,
-       json_extract(item_json, '$.summary') AS summary
+       json_extract(item_json, '$.summary') AS summary,
+       json_extract(item_json, '$.session_id') AS session_id,
+       json_extract(item_json, '$.type') AS type,
+       json_extract(item_json, '$.importance') AS importance,
+       json_extract(item_json, '$.confidence') AS confidence,
+       json_extract(item_json, '$.supersedes') AS supersedes,
+       json_extract(item_json, '$.source_episode') AS source_episode,
+       json_extract(item_json, '$.last_accessed') AS last_accessed
 FROM entries WHERE kind = 'episode';
 """
 _BUSY_MARKERS = ("locked", "busy")
@@ -58,47 +75,10 @@ def _translate(exc: sqlite3.Error) -> AdapterError:
     return PermanentAdapterError(text, cause=exc)
 
 
-def _item_to_json(item: Fact | Episode) -> str:
-    base: dict[str, Any] = {"id": item.id, "user_id": item.user_id}
-    base["created_at"] = item.created_at.isoformat()
-    if isinstance(item, Fact):
-        base.update(
-            text=item.text,
-            source=item.source,
-            profile_key=item.profile_key,
-            superseded_by=item.superseded_by,
-        )
-    else:
-        base.update(summary=item.summary, status=item.status.value)
-    return json.dumps(base, ensure_ascii=False)
-
-
-def _item_from_json(kind: str, raw: str) -> Fact | Episode:
-    data = json.loads(raw)
-    created_at = datetime.fromisoformat(data["created_at"])
-    if kind == "fact":
-        return Fact(
-            id=data["id"],
-            user_id=data["user_id"],
-            text=data["text"],
-            source=data["source"],
-            created_at=created_at,
-            profile_key=data["profile_key"],
-            superseded_by=data["superseded_by"],
-        )
-    return Episode(
-        id=data["id"],
-        user_id=data["user_id"],
-        summary=data["summary"],
-        created_at=created_at,
-        status=EpisodeStatus(data["status"]),
-    )
-
-
 def _row_to_entry(row: sqlite3.Row) -> IndexEntry:
     try:
         return IndexEntry(
-            item=_item_from_json(row["kind"], row["item_json"]),
+            item=item_from_json(row["kind"], row["item_json"]),
             vector=tuple(json.loads(row["vector_json"])),
             embedder=EmbedderInfo(
                 name=row["embedder_name"],
@@ -119,7 +99,7 @@ def _entry_to_params(entry: IndexEntry) -> tuple[Any, ...]:
         item.created_at.isoformat(),
         item.superseded_by if isinstance(item, Fact) else None,
         item.status.value if isinstance(item, Episode) else None,
-        _item_to_json(item),
+        item_to_json(item),
         json.dumps(list(entry.vector)),
         entry.embedder.name,
         entry.embedder.version,
@@ -162,7 +142,9 @@ class SqliteVectorIndex:
         try:
             self._conn = sqlite3.connect(str(path), check_same_thread=False)
             self._conn.row_factory = sqlite3.Row
-            self._conn.executescript(_SCHEMA)
+            self._conn.executescript(_TABLES)
+            migrate(self._conn)
+            self._conn.executescript(_VIEWS)
         except sqlite3.Error as exc:
             raise _translate(exc) from exc
 

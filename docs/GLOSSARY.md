@@ -12,6 +12,16 @@ One definition per term. The owning module is in brackets. A new concept needs a
 - **Profile key** [memory]: an optional label on a Fact (for example `name`, `timezone`) naming a single-valued attribute of the user; compared trimmed and case-insensitively.
 - **Supersede** [memory]: replace a user's active Fact with a newer Fact that has the same Profile key; the old Fact is kept, marked as superseded by the new one.
 - **Active fact** [memory]: a Fact that has not been superseded.
+- **Memory record** [memory]: a Fact or an Episode; both carry the schema v2 fields below.
+- **Memory type** [memory] (`MemoryType`): what kind of memory a record is: `fact`, `preference`, `event`, `relationship_event` or `lesson`. New records default to `fact`.
+- **Importance** [memory]: how much a memory matters, a float in [0, 1]; default 0.5.
+- **Confidence** [memory]: how sure the agent is that the memory is true, a float in [0, 1]; default 1.0.
+- **Affect** [memory] (`Affect`): optional, frozen emotional colouring of a memory: valence in [-1, 1], arousal in [0, 1] and rapport delta in [-1, 1].
+- **Supersedes** [memory]: the backward link of a memory record to the older record it replaced; the forward link is `superseded_by`. The supersede flow sets both. It holds one id: when a new Fact replaces several active Facts, `supersedes` names only the newest of them, while every replaced Fact still gets `superseded_by`.
+- **Source episode** [memory]: optional id of the Episode a record was drawn from.
+- **Last accessed** [memory]: when a record was last read; starts as its creation time and never precedes it.
+- **Session id** [memory]: the id of the Session a memory record was made in; required. Records that predate it carry `legacy`. Facts distilled by Consolidation take the session id of the newest Episode in the batch, even when the batch spans Sessions, until `source_episode` is set.
+- **Index migration** [memory]: the versioned in-place upgrade of the SQLite index when it opens, tracked by `PRAGMA user_version` (see [ADR 0026](adr/0026-versioned-sqlite-index-migration.md)).
 - **Recency decay** [memory]: a factor in (0, 1] that falls with a memory's age by half-life, so recall can favour newer memories.
 - **Retention** [memory]: the rules for when old memory may be forgotten: consolidated Episodes after a retention period, superseded Facts after a grace period; pending Episodes and active Facts never expire.
 - **Retention policy** [memory]: the two non-negative durations (episode retention, superseded grace) that Retention rules apply.

@@ -32,7 +32,9 @@ _log = get_logger(__name__)
 class ConversationRemembering(Protocol):
     """Matches `RememberConversation`: store a transcript as a pending Episode."""
 
-    async def execute(self, user_id: str, turns: Sequence[TranscriptTurn]) -> Episode: ...
+    async def execute(
+        self, user_id: str, turns: Sequence[TranscriptTurn], *, session_id: str
+    ) -> Episode: ...
 
 
 class Consolidating(Protocol):
@@ -104,7 +106,9 @@ class SessionCloser:
 
     async def _store_episode(self, session: Session) -> bool:
         try:
-            await self._remember.execute(session.user_id, _transcript(session))
+            await self._remember.execute(
+                session.user_id, _transcript(session), session_id=session.id
+            )
         except AgentError as exc:
             _log.warning("session close failed: %s", exc.code)
             return False

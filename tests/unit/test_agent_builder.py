@@ -116,7 +116,7 @@ def test_app_wires_memory_under_the_data_dir(persona, tmp_path):
 async def test_wired_memory_remembers_and_recalls(persona, tmp_path):
     app = build_agent(Settings(persona_path=persona, data_dir=tmp_path))
 
-    await app.remember_fact.execute("u1", "likes green tea", "chat")
+    await app.remember_fact.execute("u1", "likes green tea", "chat", session_id="s1")
     recalled = await app.recall.execute("u1", "green tea")
     await app.forget.everything("u1")
 

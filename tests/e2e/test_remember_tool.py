@@ -130,3 +130,13 @@ def test_the_registry_exposes_remember_at_low_risk_with_a_useful_description(app
     assert len(definition.description.split()) <= MAX_DESCRIPTION_WORDS
     description = definition.description.lower()
     assert all(word in description for word in ("remember", "profile_key", "secret"))
+
+
+async def test_a_remembered_fact_carries_the_id_of_the_session_it_was_saved_in(app, model):
+    model.load(remember_call(text="likes tea"), "saved")
+    session = await app.chat_service.start_session("u1")
+
+    await app.chat_service.chat(session, "save that")
+
+    [entry] = await app.vector_index.list("u1")
+    assert entry.item.session_id == session.id

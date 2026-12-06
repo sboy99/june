@@ -12,12 +12,25 @@ T0 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
 
 def make_fact(**overrides):
-    values = {"id": "f1", "user_id": "u1", "text": "Likes tea", "source": "user", "created_at": T0}
+    values = {
+        "id": "f1",
+        "user_id": "u1",
+        "text": "Likes tea",
+        "source": "user",
+        "created_at": T0,
+        "session_id": "s1",
+    }
     return Fact(**{**values, **overrides})
 
 
 def make_episode(**overrides):
-    values = {"id": "e1", "user_id": "u1", "summary": "Talked about tea", "created_at": T0}
+    values = {
+        "id": "e1",
+        "user_id": "u1",
+        "summary": "Talked about tea",
+        "created_at": T0,
+        "session_id": "s1",
+    }
     return Episode(**{**values, **overrides})
 
 

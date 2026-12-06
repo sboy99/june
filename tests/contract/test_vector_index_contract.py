@@ -9,7 +9,7 @@ import pytest
 
 from june.memory import EmbedderInfo, IndexEntry, SearchFilter, VectorIndex
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
-from june.memory.domain import Episode, EpisodeStatus, Fact
+from june.memory.domain import Affect, Episode, EpisodeStatus, Fact, MemoryType
 from june.shared import PermanentAdapterError
 
 pytestmark = pytest.mark.contract
@@ -32,13 +32,17 @@ def fact(fid: str, user: str = "u1", age: int = 0, **extra) -> Fact:
         text=f"text {fid}",
         source="chat",
         created_at=T0 + timedelta(seconds=age),
-        **extra,
+        **{"session_id": "s1", **extra},
     )
 
 
 def episode(eid: str, user: str = "u1", age: int = 0, **extra) -> Episode:
     return Episode(
-        id=eid, user_id=user, summary=f"sum {eid}", created_at=T0 + timedelta(seconds=age), **extra
+        id=eid,
+        user_id=user,
+        summary=f"sum {eid}",
+        created_at=T0 + timedelta(seconds=age),
+        **{"session_id": "s1", **extra},
     )
 
 
@@ -197,3 +201,24 @@ async def test_blank_user_is_permanent_on_every_method(index, user):
 async def test_search_limit_below_one_is_permanent(index, limit):
     with pytest.raises(PermanentAdapterError):
         await index.search("u1", QUERY, limit=limit, embedder=EMB)
+
+
+async def test_schema_v2_fields_round_trip(index):
+    later = T0 + timedelta(hours=2)
+    rich_fact = fact(
+        "f1",
+        session_id="sess-1",
+        type=MemoryType.PREFERENCE,
+        importance=0.8,
+        confidence=0.6,
+        affect=Affect(valence=-0.5, arousal=0.25, rapport_delta=0.1),
+        supersedes="f0",
+        source_episode="e1",
+        last_accessed=later,
+    )
+    rich_episode = episode("e1", session_id="sess-1", type=MemoryType.LESSON, importance=0.1)
+    await index.upsert([entry(rich_fact), entry(rich_episode)])
+
+    assert (await index.get("u1", "f1")).item == rich_fact
+    assert (await index.get("u1", "e1")).item == rich_episode
+    assert (await index.get("u1", "f1")).item.last_accessed == later

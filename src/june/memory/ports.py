@@ -69,7 +69,10 @@ class IndexEntry:
     """A Fact or Episode stored with its vector and the identity of the embedder that made it.
 
     The index is the only store of Facts and Episodes, so `item` is the full
-    domain object, including `superseded_by` and episode status.
+    domain object, including `superseded_by`, episode status and the schema v2
+    fields (session id, type, importance, confidence, affect, `supersedes`,
+    source episode, last accessed), which every adapter must store and return
+    unchanged.
     """
 
     item: Fact | Episode
@@ -140,6 +143,11 @@ class VectorIndex(Protocol):
       returned, changed or deleted by another user's call.
     - `upsert` replaces an entry with the same user and id; it is atomic per
       call.
+    - `get` and `list` return items equal to what `upsert` stored, schema v2
+      fields included. An adapter holding data written before schema v2 must
+      upgrade it on open (old rows: session id `legacy`, type `fact`, importance
+      0.5, confidence 1.0, `last_accessed` = `created_at`) and may do so again
+      safely.
     - `get` returns None for a missing entry.
     - `search` considers only entries whose embedder identity equals
       `embedder`, raises `PermanentAdapterError` when `len(vector)` differs
