@@ -100,3 +100,13 @@ Showing emotion in replies (R1.6, R1.7), detecting emotion from voice, images or
 **Decided:** fix 1 and 2 in ticket 03; nits 3 to 6 stay as they are (see the log above).
 
 **Changed:** ticket `03-review-1-fixes.md` opened.
+
+## Review 2
+
+**Found:** no blockers, no should-fix. Both Review 1 fixes verified (COMMIT guarded with rollback; `now` read under the write lock; mood time `max(now, mood.at)`). `make check` (2250 passed) and `make arch` pass.
+
+Nits: (1) `except BaseException` rolls back on cancellation, which is wanted; (2) `_migrate` script is not guarded like `_in_transaction`, no practical impact because the constructor closes the connection on failure; (3) `snapshot()` never persists the decayed mood, by design (ADR 0031).
+
+**Decided:** no further round; ready for PR.
+
+**Changed:** nothing.
