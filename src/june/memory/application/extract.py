@@ -73,6 +73,9 @@ class MemoryExtractor:
         similar, candidates = proposed
         facts = [item for item in similar if isinstance(item, Fact)]
         fact_ids = frozenset(fact.id for fact in facts)
+        recalled_keys = frozenset(
+            label for fact in facts if (label := sanitize_profile_key(fact.profile_key)) is not None
+        )
         known_keys = {key: key for key in ALLOWED_PROFILE_KEYS}
         for fact in facts:
             label = sanitize_profile_key(fact.profile_key)
@@ -88,7 +91,9 @@ class MemoryExtractor:
         denied = errored = 0
         for candidate in kept:
             try:
-                await self._apply(candidate, user_id, session_id, fact_ids, known_keys)
+                await self._apply(
+                    candidate, user_id, session_id, fact_ids, known_keys, recalled_keys
+                )
             except SafetyDenied:
                 denied += 1
             except AgentError as exc:
@@ -151,9 +156,12 @@ class MemoryExtractor:
         session_id: str,
         fact_ids: frozenset[str],
         known_keys: dict[str, str],
+        recalled_keys: frozenset[str],
     ) -> None:
         key = sanitize_profile_key(candidate.profile_key)
         profile_key = known_keys.get(key) if key is not None else None
+        # An allow-listed key with no recalled Fact may only replace an extractor-sourced Fact.
+        key_only_allowed = key is not None and key not in recalled_keys
         target = candidate.target_id if candidate.target_id in fact_ids else None
         replaces = candidate.action in _REPLACING and candidate.type in _SEMANTIC_TYPES
         if replaces and (target is not None or profile_key is not None):
@@ -167,6 +175,7 @@ class MemoryExtractor:
                 type=candidate.type,
                 importance=candidate.importance,
                 supersede_id=target,
+                key_supersedes_source=DEFAULT_CANDIDATE_SOURCE if key_only_allowed else None,
             )
             return
         await self._router.execute(

@@ -298,16 +298,35 @@ async def test_unrecalled_unlisted_profile_key_does_not_supersede(build, index):
     assert all(f.profile_key is None for f in active if f.id != old.id)
 
 
-async def test_allow_listed_profile_key_supersedes_without_a_similar_fact(build, index):
+async def test_allow_listed_profile_key_supersedes_an_extractor_fact_without_a_similar_fact(
+    build, index
+):
     _, _, remember = build([])
     old = await remember.execute("u1", "Sagar works at Acme", "chat", "employer", session_id="s0")
+    other = await remember.execute(
+        "u1", "Sagar lives in Delhi", "extractor", "city", session_id="s0"
+    )
     extractor, _, _ = build([cand(SUPERSEDE, text="Sagar lives in Pune", profile_key="City")])
-    other = await remember.execute("u1", "Sagar lives in Delhi", "chat", "city", session_id="s0")
 
     await run(extractor, "unrelated words entirely", "Okay.")
 
     active = {f.id for f in await facts(index, active=True)}
     assert other.id not in active and old.id in active
+
+
+async def test_allow_listed_profile_key_does_not_supersede_a_user_sourced_fact(build, index):
+    _, _, remember = build([])
+    user_fact = await remember.execute(
+        "u1", "Sagar lives in Delhi", "chat", "city", session_id="s0"
+    )
+    extractor, _, _ = build([cand(SUPERSEDE, text="Sagar lives in Pune", profile_key="city")])
+
+    result = await run(extractor, "unrelated words entirely", "Okay.")
+
+    active = await facts(index, active=True)
+    assert result.applied == {"supersede": 1}
+    assert user_fact.id in {f.id for f in active}
+    assert [f.profile_key for f in active if f.id != user_fact.id] == [None]
 
 
 @pytest.mark.parametrize("key", ["a b; drop table", "x" * 41, "9lives"])

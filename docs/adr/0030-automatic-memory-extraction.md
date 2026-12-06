@@ -26,3 +26,6 @@ Two calls (propose, then reconcile): dearer and slower for no gain in a small ca
 - `TurnExtraction` keeps at most 3 waiting tasks per user (the oldest is dropped and logged) and removes a user's lock when no task is left.
 - Known gap: the replace path (UPDATE/SUPERSEDE) skips the importance threshold that ADD goes through.
 - Known gap: the raw exchange (user message and reply) is sent unredacted to the extractor endpoint.
+
+## Review 2 notes
+- An allow-listed `profile_key` that matches no recalled Fact may supersede only an active Fact whose `source` is `extractor`; if a Fact from another source holds the key, the candidate is stored as ADD without the key.
