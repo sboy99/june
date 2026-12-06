@@ -8,6 +8,7 @@ from june.agent import (
     build_agent,
     build_chat_model,
     build_embedder,
+    build_extractor,
     build_sandbox,
     build_summarizer,
 )
@@ -18,7 +19,9 @@ from june.memory import GuardedSkillStore
 from june.memory.adapters.extractive_summarizer import ExtractiveSummarizer
 from june.memory.adapters.file_skill_store import FileSkillStore
 from june.memory.adapters.hashing_embedder import HashingEmbedder
+from june.memory.adapters.noop_extractor import NoOpExtractor
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
+from june.memory.adapters.openai_extractor import OpenAICompatibleExtractor
 from june.memory.adapters.openai_summarizer import OpenAICompatibleSummarizer
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.memory.domain import Episode, Fact
@@ -274,3 +277,54 @@ def test_agent_exposes_a_memory_router_using_the_threshold_setting(persona, tmp_
     agent = build_agent(settings)
 
     assert agent.memory_router._threshold == 0.9
+
+
+def test_default_extractor_proposes_nothing_and_needs_no_key(persona, tmp_path):
+    settings = Settings(persona_path=persona, data_dir=tmp_path)
+
+    assert settings.extractor_provider == "none"
+    assert isinstance(build_extractor(settings), NoOpExtractor)
+
+
+def test_openai_extractor_falls_back_to_the_summarizers_key_and_url(persona, tmp_path):
+    settings = Settings(
+        persona_path=persona,
+        data_dir=tmp_path,
+        extractor_provider="openai",
+        summarizer_api_key=SecretStr("sk-planted-secret-1234567890"),
+        summarizer_base_url="http://localhost:1234/v1",
+    )
+
+    assert settings.effective_extractor_base_url == "http://localhost:1234/v1"
+    assert isinstance(build_extractor(settings), OpenAICompatibleExtractor)
+
+
+def test_openai_extractor_without_any_key_is_invalid(persona, tmp_path):
+    with pytest.raises(ValidationError) as caught:
+        Settings(
+            persona_path=persona,
+            data_dir=tmp_path,
+            llm_api_key=None,
+            extractor_provider="openai",
+            _env_file=None,  # pyright: ignore[reportCallIssue]
+        )
+
+    assert "JUNE_EXTRACTOR_API_KEY" in str(caught.value)
+
+
+def test_openai_extractor_with_a_blank_model_is_invalid(persona, tmp_path):
+    with pytest.raises(ValidationError) as caught:
+        Settings(
+            persona_path=persona,
+            data_dir=tmp_path,
+            extractor_provider="openai",
+            extractor_api_key=SecretStr("sk-planted-secret-1234567890"),
+            extractor_model=" ",
+        )
+
+    assert "JUNE_EXTRACTOR_MODEL" in str(caught.value)
+
+
+def test_unknown_extractor_provider_is_invalid(persona, tmp_path):
+    with pytest.raises(ValidationError):
+        Settings(persona_path=persona, data_dir=tmp_path, extractor_provider="llama")

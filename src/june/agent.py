@@ -20,8 +20,10 @@ from june.llm.adapters.openai_compatible import OpenAICompatibleChatModel
 from june.memory import (
     Consolidate,
     Embedder,
+    Extractor,
     Forget,
     GuardedSkillStore,
+    MemoryExtractor,
     MemoryRouter,
     Recall,
     RememberConversation,
@@ -35,7 +37,9 @@ from june.memory.adapters.extractive_summarizer import ExtractiveSummarizer
 from june.memory.adapters.file_skill_store import FileSkillStore
 from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.noop_affect_store import NoOpAffectStore
+from june.memory.adapters.noop_extractor import NoOpExtractor
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
+from june.memory.adapters.openai_extractor import OpenAICompatibleExtractor
 from june.memory.adapters.openai_summarizer import OpenAICompatibleSummarizer
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.memory.adapters.sqlite_skill_index import SqliteSkillIndex
@@ -48,6 +52,7 @@ from june.runtime import (
     ContextBuilder,
     SessionCloser,
     ToolRunner,
+    TurnExtraction,
 )
 from june.safety import (
     EndLoopGate,
@@ -179,6 +184,21 @@ def build_embedder(settings: Settings) -> Embedder:
     )
 
 
+def build_extractor(settings: Settings) -> Extractor:
+    """Build the extractor selected by `extractor_provider`."""
+    if settings.extractor_provider == "none":
+        return NoOpExtractor()
+    api_key = settings.effective_extractor_api_key
+    if api_key is None:
+        raise ConfigError("invalid configuration: JUNE_EXTRACTOR_API_KEY is required")
+    return OpenAICompatibleExtractor(
+        model=settings.extractor_model,
+        api_key=api_key.get_secret_value(),
+        base_url=settings.effective_extractor_base_url,
+        json_mode=settings.summarizer_json_mode,
+    )
+
+
 def build_summarizer(settings: Settings) -> Summarizer:
     """Build the summarizer selected by `summarizer_provider`."""
     if settings.summarizer_provider == "extractive":
@@ -241,6 +261,23 @@ class MemoryParts:
     recall: Recall
     closer: SessionCloser
     consolidate: Consolidate
+    extraction: TurnExtraction
+
+
+def _build_recall(
+    settings: Settings, index: VectorIndex, embedder: Embedder, clock: Clock
+) -> Recall:
+    return Recall(
+        index,
+        embedder,
+        clock,
+        half_life=timedelta(days=settings.recall_half_life_days),
+        weights=RecallWeights(
+            settings.recall_weight_relevance,
+            settings.recall_weight_recency,
+            settings.recall_weight_importance,
+        ),
+    )
 
 
 def _build_memory(
@@ -257,6 +294,17 @@ def _build_memory(
         every_n_episodes=settings.consolidate_every_n_episodes,
         ids=ids,
     )
+    recall = _build_recall(settings, index, embedder, clock)
+    router = MemoryRouter(
+        guard,
+        remember_fact,
+        remember_episode,
+        NoOpAffectStore(),
+        importance_threshold=settings.route_importance_threshold,
+    )
+    extraction = TurnExtraction(
+        MemoryExtractor(build_extractor(settings), recall, router, remember_fact, guard), ids
+    )
     return MemoryParts(
         index=index,
         skill_store=GuardedSkillStore(
@@ -269,26 +317,11 @@ def _build_memory(
         session_store=SqliteSessionStore(settings.data_dir / SESSIONS_DB_FILE),
         remember_fact=remember_fact,
         remember_episode=remember_episode,
-        memory_router=MemoryRouter(
-            guard,
-            remember_fact,
-            remember_episode,
-            NoOpAffectStore(),
-            importance_threshold=settings.route_importance_threshold,
-        ),
-        recall=Recall(
-            index,
-            embedder,
-            clock,
-            half_life=timedelta(days=settings.recall_half_life_days),
-            weights=RecallWeights(
-                settings.recall_weight_relevance,
-                settings.recall_weight_recency,
-                settings.recall_weight_importance,
-            ),
-        ),
+        memory_router=router,
+        recall=recall,
         closer=closer,
         consolidate=consolidate,
+        extraction=extraction,
     )
 
 
@@ -311,6 +344,7 @@ def _build_chat_service(
         clock=clock,
         ids=ids,
         closer=memory.closer,
+        extraction=memory.extraction,
         input_guard=InputGate(injection_classifier()),
         reply_guard=EndLoopGate(LengthClassifier()),
         metrics=metrics,

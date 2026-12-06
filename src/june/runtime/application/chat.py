@@ -2,7 +2,8 @@
 
 Per message: recall memories, read the user's profile Facts and the Skills,
 build the context, run the agent loop, save the answered Turn. Ending a
-Session hands it to the Session closer, which works in the background.
+Session hands it to the Session closer, which works in the background. Each answered
+Turn is also handed to the Turn extraction, which decides in the background what to remember.
 """
 
 from contextlib import AbstractContextManager, nullcontext
@@ -22,6 +23,7 @@ from june.observability import (
 from june.runtime.application.context import ContextBuilder
 from june.runtime.application.loop import AgentLoop
 from june.runtime.application.session_closer import SessionCloser
+from june.runtime.application.turn_extraction import TurnExtraction
 from june.runtime.domain import LoopStop
 from june.runtime.ports import TextGuard
 from june.shared import Clock, DomainError, IdGenerator, SafetyDenied
@@ -61,6 +63,7 @@ class ChatService:
         clock: Clock,
         ids: IdGenerator,
         closer: SessionCloser,
+        extraction: TurnExtraction | None = None,
         input_guard: TextGuard | None = None,
         reply_guard: TextGuard | None = None,
         metrics: Metrics | None = None,
@@ -75,6 +78,7 @@ class ChatService:
         self._clock = clock
         self._ids = ids
         self._closer = closer
+        self._extraction = extraction
         self._input_guard = input_guard
         self._reply_guard = reply_guard
         self._metrics = metrics
@@ -92,6 +96,7 @@ class ChatService:
             clock=self._clock,
             ids=self._ids,
             closer=self._closer,
+            extraction=self._extraction,
             input_guard=self._input_guard,
             reply_guard=self._reply_guard,
             metrics=self._metrics,
@@ -121,6 +126,8 @@ class ChatService:
         self._closer.end_session(session)
 
     async def drain(self) -> None:
+        if self._extraction is not None:
+            await self._extraction.drain()
         await self._closer.drain()
 
     async def _answer(self, session: Session, message: str) -> ChatReply:
@@ -156,4 +163,6 @@ class ChatService:
             return _denied(session, exc)
         updated = session.with_turn(Turn(message, reply, self._clock.now()))
         await self._sessions.save(updated)
+        if self._extraction is not None:
+            self._extraction.schedule(session.user_id, session.id, message, reply)
         return ChatReply(reply, updated, result.stop)

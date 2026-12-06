@@ -58,7 +58,9 @@ class MemoryRouter:
 
     async def _store(self, store: StoreName, candidate: MemoryCandidate, text: str) -> str | None:
         if store == "affect":
-            await self._affect.record(candidate.user_id, text, session_id=candidate.session_id)
+            await self._affect.record(
+                candidate.user_id, text, session_id=candidate.session_id, affect=candidate.affect
+            )
             return None
         if store == "semantic":
             fact = await self._remember_fact.execute(

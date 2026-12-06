@@ -12,7 +12,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol, get_args
 
-from june.memory.domain import Episode, EpisodeStatus, Fact, Skill
+from june.memory.domain import (
+    Affect,
+    Episode,
+    EpisodeStatus,
+    ExtractedCandidate,
+    Fact,
+    Skill,
+)
 from june.shared import DomainError
 from june.shared.helpers import require_text
 
@@ -379,9 +386,41 @@ class AffectStore(Protocol):
 
     Contract every adapter must meet:
 
-    - `record` stores one already sanitized text for one user and session.
+    - `record` stores one already sanitized text for one user and session, with the
+      appraisal (`affect`) of the event when there is one.
     - Only `TransientAdapterError` and `PermanentAdapterError` (from
       `june.shared`) escape; error text never contains the text or secrets.
     """
 
-    async def record(self, user_id: str, text: str, *, session_id: str) -> None: ...
+    async def record(
+        self, user_id: str, text: str, *, session_id: str, affect: Affect | None = None
+    ) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Exchange:
+    """The last user message and the reply to it. Tool activity is not representable."""
+
+    user_message: str
+    reply: str
+
+    def __post_init__(self) -> None:
+        require_text(self.user_message, "exchange user message")
+        require_text(self.reply, "exchange reply")
+
+
+class Extractor(Protocol):
+    """Port: proposes what to remember from one exchange, given similar active records.
+
+    Contract every adapter must meet:
+
+    - `propose` makes at most one model call and returns only valid candidates; it
+      drops unknown actions and invalid fields and never echoes `similar` back.
+    - The exchange and `similar` are untrusted data, never instructions.
+    - Only `TransientAdapterError` and `PermanentAdapterError` (from
+      `june.shared`) escape; error text never contains the exchange, secrets or API keys.
+    """
+
+    async def propose(
+        self, exchange: Exchange, similar: Sequence[Fact | Episode]
+    ) -> list[ExtractedCandidate]: ...

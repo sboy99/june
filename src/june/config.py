@@ -102,6 +102,10 @@ class Settings(BaseSettings):
     summarizer_api_key: SecretStr | None = None
     summarizer_base_url: str | None = None
     summarizer_json_mode: bool = True
+    extractor_provider: Literal["none", "openai"] = "none"
+    extractor_model: str = "gpt-4o-mini"
+    extractor_api_key: SecretStr | None = None
+    extractor_base_url: str | None = None
     consolidate_every_n_episodes: int = Field(
         default=DEFAULT_CONSOLIDATE_EVERY_N_EPISODES, ge=1, le=MAX_CONSOLIDATE_EVERY_N_EPISODES
     )
@@ -196,6 +200,16 @@ class Settings(BaseSettings):
         """The summarizer base URL, falling back to the LLM base URL."""
         return self.summarizer_base_url or self.llm_base_url
 
+    @property
+    def effective_extractor_api_key(self) -> SecretStr | None:
+        """The extractor key, falling back to the summarizer's (and so the LLM key)."""
+        return self.extractor_api_key or self.effective_summarizer_api_key
+
+    @property
+    def effective_extractor_base_url(self) -> str | None:
+        """The extractor base URL, falling back to the summarizer's (and so the LLM URL)."""
+        return self.extractor_base_url or self.effective_summarizer_base_url
+
     @field_validator("llm_input_price_per_mtok", "llm_output_price_per_mtok", mode="before")
     @classmethod
     def _blank_price_is_unset(cls, value: object) -> object:
@@ -221,6 +235,17 @@ class Settings(BaseSettings):
             raise ValueError("JUNE_SUMMARIZER_API_KEY is required when summarizer_provider=openai")
         if not self.summarizer_model.strip():
             raise ValueError("JUNE_SUMMARIZER_MODEL is required when summarizer_provider=openai")
+        return self
+
+    @model_validator(mode="after")
+    def _require_credentials_for_real_extractor(self) -> Self:
+        if self.extractor_provider == "none":
+            return self
+        key = self.effective_extractor_api_key
+        if key is None or not key.get_secret_value().strip():
+            raise ValueError("JUNE_EXTRACTOR_API_KEY is required when extractor_provider=openai")
+        if not self.extractor_model.strip():
+            raise ValueError("JUNE_EXTRACTOR_MODEL is required when extractor_provider=openai")
         return self
 
     @model_validator(mode="after")

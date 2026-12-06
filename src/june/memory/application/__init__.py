@@ -5,6 +5,7 @@ from june.memory.application.consolidate import (
     ConsolidationResult,
     RememberConversation,
 )
+from june.memory.application.extract import ExtractionResult, MemoryExtractor
 from june.memory.application.forget import Forget
 from june.memory.application.guarded_skills import GuardedSkillStore
 from june.memory.application.recall import Recall, RecalledMemory
@@ -16,6 +17,8 @@ __all__ = [
     "ConsolidationResult",
     "Forget",
     "GuardedSkillStore",
+    "ExtractionResult",
+    "MemoryExtractor",
     "MemoryRouter",
     "Recall",
     "RecalledMemory",

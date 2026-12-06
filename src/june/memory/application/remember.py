@@ -17,8 +17,15 @@ from june.shared import Clock, IdGenerator
 _ACTIVE_FACTS = SearchFilter(kind="fact", active_only=True)
 
 
+def _active_fact(facts: list[Fact], fact_id: str | None) -> Fact | None:
+    return next((fact for fact in facts if fact.id == fact_id and fact.is_active), None)
+
+
 class RememberFact:
-    """Store a fact, skipping duplicates and superseding facts with the same profile key."""
+    """Store a fact, skipping duplicates and superseding facts with the same profile key.
+
+    `supersede_id` also supersedes the active fact with that id; an unknown id is ignored.
+    """
 
     def __init__(
         self,
@@ -44,6 +51,7 @@ class RememberFact:
         session_id: str,
         type: MemoryType = MemoryType.FACT,
         importance: float = DEFAULT_IMPORTANCE,
+        supersede_id: str | None = None,
     ) -> Fact:
         if self._guard is not None:
             await self._guard.check(text)
@@ -65,6 +73,9 @@ class RememberFact:
             return duplicate
         [vector] = await self._embedder.embed([fact.text], role="document")
         superseded = {old.id: old for old in supersede(existing, fact)}
+        target = _active_fact(existing, supersede_id)
+        if target is not None and target.id not in superseded:
+            superseded[target.id] = target.mark_superseded(fact.id)
         fact = link_supersession(fact, superseded.values())
         updated = [
             replace(entry, item=superseded[entry.id])

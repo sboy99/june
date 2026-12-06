@@ -33,9 +33,11 @@ class Ids:
 class RecordingAffect:
     def __init__(self):
         self.calls = []
+        self.affects = []
 
-    async def record(self, user_id, text, *, session_id):
+    async def record(self, user_id, text, *, session_id, affect=None):
         self.calls.append((user_id, text, session_id))
+        self.affects.append(affect)
 
 
 @pytest.fixture
@@ -190,3 +192,15 @@ def test_candidate_importance_must_be_in_unit_range(importance):
 
 async def test_noop_affect_store_accepts_a_record():
     await NoOpAffectStore().record("u1", "hello", session_id="s1")
+
+
+async def test_relationship_event_passes_its_appraisal_to_the_affect_store(router, affect):
+    from june.memory.domain import Affect
+
+    appraisal = Affect(0.5, 0.3, 0.1)
+
+    await router.execute(
+        MemoryCandidate("u1", "thanked", MemoryType.RELATIONSHIP_EVENT, "s1", affect=appraisal)
+    )
+
+    assert affect.affects == [appraisal]

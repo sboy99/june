@@ -9,8 +9,6 @@ episodes so that does not happen to them.
 """
 
 import json
-import re
-import secrets
 from collections.abc import Sequence
 from typing import Any
 
@@ -18,16 +16,15 @@ import httpx2
 import openai
 
 from june.memory.adapters.openai_errors import translate_openai_error
+from june.memory.adapters.openai_prompt import fence, new_nonce, strip_code_fence
 from june.memory.domain import Episode, Fact
 from june.memory.ports import FactCandidate, TranscriptTurn
 from june.observability import get_logger
 from june.shared import DomainError, PermanentAdapterError
 
 DEFAULT_MAX_INPUT_CHARS = 12_000
-NONCE_BYTES = 8
 MAX_CANDIDATES = 20
 MAX_CANDIDATE_CHARS = 500
-_CODE_FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL | re.IGNORECASE)
 _log = get_logger(__name__)
 _SUMMARIZE_SYSTEM = (
     "You summarize a conversation between a user and an assistant into a short, factual "
@@ -85,11 +82,11 @@ class OpenAICompatibleSummarizer:
         if not turns:
             raise PermanentAdapterError("nothing to summarize")
         transcript = "\n".join(f"{turn.role}: {turn.content}" for turn in turns)
-        nonce = secrets.token_hex(NONCE_BYTES)
+        nonce = new_nonce()
         text = await self._complete(
             self._model,
             _SUMMARIZE_SYSTEM.replace("{nonce}", nonce),
-            _fence("conversation", transcript, self._max_input_chars, nonce),
+            fence("conversation", transcript, self._max_input_chars, nonce),
         )
         summary = text.strip()
         if not summary:
@@ -103,11 +100,11 @@ class OpenAICompatibleSummarizer:
             return []
         notes = "\n".join(f"- {episode.summary}" for episode in episodes)
         known = "\n".join(f"- [{fact.profile_key or ''}] {fact.text}" for fact in known_facts)
-        nonce = secrets.token_hex(NONCE_BYTES)
+        nonce = new_nonce()
         prompt = (
-            _fence("episodes", notes, self._max_input_chars, nonce)
+            fence("episodes", notes, self._max_input_chars, nonce)
             + "\n"
-            + _fence("known_facts", known or "(none)", self._max_input_chars, nonce)
+            + fence("known_facts", known or "(none)", self._max_input_chars, nonce)
         )
         text = await self._complete(
             self._distill_model,
@@ -137,14 +134,9 @@ class OpenAICompatibleSummarizer:
         return response.choices[0].message.content or ""
 
 
-def _fence(label: str, text: str, limit: int, nonce: str) -> str:
-    tag = f"{label}-{nonce}"
-    return f"<{tag}>\n{text[:limit]}\n</{tag}>"
-
-
 def _parse_candidates(text: str) -> list[FactCandidate]:
     try:
-        data = json.loads(_strip_code_fence(text))
+        data = json.loads(strip_code_fence(text))
     except json.JSONDecodeError as exc:
         raise PermanentAdapterError("summarizer returned invalid JSON") from exc
     items = data.get("facts") if isinstance(data, dict) else None
@@ -157,12 +149,6 @@ def _parse_candidates(text: str) -> list[FactCandidate]:
     if items and not candidates:
         raise PermanentAdapterError("summarizer answer has no usable facts")
     return candidates[:MAX_CANDIDATES]
-
-
-def _strip_code_fence(text: str) -> str:
-    stripped = text.strip()
-    match = _CODE_FENCE.match(stripped)
-    return match.group(1) if match else stripped
 
 
 def _to_candidate(item: object) -> FactCandidate | None:
