@@ -28,6 +28,12 @@ Learned or tuned weights; second-LLM re-ranking; skill retrieval changes; lifecy
 - `make bench-recall` p95 at 100k records within 10% of the baseline measured on `main` before the change (recorded in the PR; the benchmark must exercise recall with `touch`).
 - `make check` and `make arch` pass.
 
+## Baseline
+`make bench-recall` on unchanged code (branch off `main`, 100k records, 200 queries, hashing embedder, no `touch`): median 33.2 ms, p95 48.1 ms (budget 50.0 ms).
+
+## After the change
+`make bench-recall` with `touch` on every recall (same setup): median 35.0-35.3 ms, p95 47.0, 47.2, 48.7 ms in three runs and one run just over the 50 ms script budget (measured alongside baseline reruns of p95 45.5-53.6 ms, so run-to-run noise is about 5 ms). Limit is baseline +10% = 52.9 ms; met. A first version (FTS update trigger firing on every update) measured p95 51-57 ms: every touch added an FTS5 delete and insert segment that slowed later keyword searches. Fixed by migration v4 (trigger `AFTER UPDATE OF content, tags`); see ADR 0028.
+
 ## Decisions
 | Phase | Question | Answer | By | Why |
 |---|---|---|---|---|
@@ -43,3 +49,11 @@ Learned or tuned weights; second-LLM re-ranking; skill retrieval changes; lifecy
 | Spec | Touch failure | log, never fail recall | auto | recall is read path |
 | Spec | Touch monotonic | never moves `last_accessed` backwards | auto | out-of-order clocks |
 | Spec | Classification | needs-human-review (public port change, ADR) | auto | |
+| Build | Benchmark criterion | script budget (50 ms) unchanged; acceptance is p95 within baseline +10% (52.9 ms) | auto | spec acceptance |
+| Build | Touch regression fix | migration v4 narrows FTS update trigger to `content, tags`; ADR 0028 records it (extends ADR 0026, no contradiction) | auto | touch with the old trigger put p95 over +10% |
+| Build | `touch` storage | update `item_json` via `json_set`; no mirror column exists; compare with `julianday`, batches of 500 ids | auto | fractional-second ordering, SQLite variable limit |
+| Build | Settings | `JUNE_RECALL_HALF_LIFE_DAYS` float > 0; weights float >= 0, all-zero rejected at load | auto | spec scope |
+| Build | Naive `at` in `touch` | raises `PermanentAdapterError` | auto | stored times are UTC |
+| Build | `RecalledMemory.importance` default | 0.5 (`DEFAULT_IMPORTANCE`), last field | auto | keeps existing constructors valid |
+| Build | Retrieval eval runner | passes `active_only=True` to `hybrid_search` | auto | preserves its old results now that the adapter honours the filter |
+| Build | Touch error handling | only `AdapterError` is swallowed and logged | auto | port contract; programming errors still surface |
