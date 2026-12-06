@@ -6,10 +6,12 @@ Session hands it to the Session closer, which works in the background. Each answ
 Turn is also handed to the Turn extraction, which decides in the background what to remember.
 """
 
+from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 
 from june.conversation import Session, SessionStore, Turn
+from june.llm import Message
 from june.memory import (
     AffectEvent,
     AffectStore,
@@ -35,13 +37,15 @@ from june.runtime.application.loop import AgentLoop
 from june.runtime.application.persona_state import (
     HISTORY_WINDOW,
     build_persona_state,
+    neutral_persona_state,
     render_persona_state,
     select_causes,
 )
+from june.runtime.application.reply_tone import Regenerate, recover_tone
 from june.runtime.application.session_closer import SessionCloser
 from june.runtime.application.turn_extraction import TurnExtraction
-from june.runtime.domain import LoopStop
-from june.runtime.ports import TextGuard
+from june.runtime.domain import LoopResult, LoopStop
+from june.runtime.ports import ReplyRewriter, TextGuard, ToneGuard
 from june.shared import Clock, DomainError, IdGenerator, SafetyDenied
 
 RECALL_LIMIT = 5
@@ -87,6 +91,9 @@ class ChatService:
         prices: Prices | None = None,
         affect: AffectStore | None = None,
         core: PersonalityCore | None = None,
+        tone_guard: ToneGuard | None = None,
+        rewriter: ReplyRewriter | None = None,
+        emotions_enabled: bool = True,
     ) -> None:
         self._sessions = sessions
         self._context_builder = context_builder
@@ -104,6 +111,9 @@ class ChatService:
         self._prices = prices
         self._affect = affect
         self._core = core
+        self._tone_guard = tone_guard
+        self._rewriter = rewriter
+        self._emotions_enabled = emotions_enabled
 
     def with_agent_loop(self, agent_loop: AgentLoop) -> "ChatService":
         """A new service that runs turns on `agent_loop`; this one is unchanged."""
@@ -124,6 +134,9 @@ class ChatService:
             prices=self._prices,
             affect=self._affect,
             core=self._core,
+            tone_guard=self._tone_guard,
+            rewriter=self._rewriter,
+            emotions_enabled=self._emotions_enabled,
         )
 
     async def start_session(self, user_id: str) -> Session:
@@ -155,6 +168,8 @@ class ChatService:
 
     async def _persona_state(self, user_id: str) -> str:
         """The Persona state block, or "" when affect is not wired or the store fails."""
+        if self._core is not None and not self._emotions_enabled:
+            return neutral_persona_state(self._core)
         if self._affect is None or self._core is None:
             return ""
         try:
@@ -198,15 +213,19 @@ class ChatService:
             for entry in entries
             if isinstance(entry.item, Fact) and entry.item.profile_key
         ]
-        prompt = self._context_builder.build(
-            message,
-            profile=profile,
-            memories=memories,
-            skills=await self._skills.list(),
-            history=session.turns,
-            persona_state=await self._persona_state(session.user_id),
-        )
-        result = await self._agent_loop.run(prompt)
+        skills = await self._skills.list()
+
+        def build(persona_state: str) -> tuple[Message, ...]:
+            return self._context_builder.build(
+                message,
+                profile=profile,
+                memories=memories,
+                skills=skills,
+                history=session.turns,
+                persona_state=persona_state,
+            )
+
+        result = await self._agent_loop.run(build(await self._persona_state(session.user_id)))
         if result.stop not in _SAVED_STOPS or not result.reply.strip():
             return ChatReply("", session, result.stop, result.error_code)
         try:
@@ -215,8 +234,39 @@ class ChatService:
                 reply = await self._reply_guard.check(reply)
         except SafetyDenied as exc:
             return _denied(session, exc)
+        reply = await self._enforce_tone(reply, lambda: self._regenerate(build, result))
         updated = session.with_turn(Turn(message, reply, self._clock.now()))
         await self._sessions.save(updated)
         if self._extraction is not None:
             self._extraction.schedule(session.user_id, session.id, message, reply)
         return ChatReply(reply, updated, result.stop)
+
+    async def _enforce_tone(self, reply: str, regenerate: Regenerate) -> str:
+        """The reply if it keeps to the tone policy, else its rewrite, regeneration or fallback."""
+        if self._tone_guard is None:
+            return reply
+        category = await self._tone_guard.check_tone(reply)
+        if category is None:
+            return reply
+        return await recover_tone(
+            reply,
+            category,
+            tone_guard=self._tone_guard,
+            reply_guard=self._reply_guard,
+            rewriter=self._rewriter,
+            regenerate=regenerate,
+        )
+
+    async def _regenerate(
+        self, build: Callable[[str], tuple[Message, ...]], first_run: LoopResult
+    ) -> str | None:
+        """Rerun the turn in the neutral state; None unless it ended in an answer.
+
+        None too when the first run called a tool: a rerun could repeat its side effects.
+        Read-only tools block it too.
+        """
+        if any(message.tool_calls for message in first_run.added):
+            return None
+        neutral = neutral_persona_state(self._core) if self._core is not None else ""
+        result = await self._agent_loop.run(build(neutral))
+        return result.reply if result.stop in _SAVED_STOPS else None

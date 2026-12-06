@@ -30,6 +30,7 @@ from june.memory.domain import (
     EventKind,
 )
 from june.runtime import Budget
+from june.safety import ToneCap
 from june.scheduling import SchedulerConfig
 from june.shared import ConfigError
 
@@ -155,6 +156,8 @@ class Settings(BaseSettings):
     affect_rapport_cap: float = Field(default=DEFAULT_RAPPORT_CAP, ge=0, le=1)
     affect_trust_cap: float = Field(default=DEFAULT_TRUST_CAP, ge=0, le=1)
     affect_appraisals: dict[EventKind, AppraisalDeltas] = Field(default_factory=dict)
+    emotions_enabled: bool = True
+    tone_max_intensity: ToneCap = ToneCap.FIRM
     sandbox_backend: Literal["local", "docker"] = "docker"
     sandbox_image: str = Field(default="python:3.12-slim", pattern=r"^[A-Za-z0-9][^\s]*$")
     sandbox_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
@@ -209,6 +212,11 @@ class Settings(BaseSettings):
             shutdown_grace_seconds=self.scheduler_shutdown_grace_seconds,
             run_timeout_seconds=self.scheduled_timeout_seconds + RUN_TIMEOUT_MARGIN_SECONDS,
         )
+
+    @property
+    def effective_tone_cap(self) -> ToneCap:
+        """The cap in force: `none` when emotions are off, else `JUNE_TONE_MAX_INTENSITY`."""
+        return self.tone_max_intensity if self.emotions_enabled else ToneCap.NONE
 
     @property
     def affect_mood_half_life(self) -> timedelta:

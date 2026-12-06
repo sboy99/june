@@ -8,6 +8,7 @@ from pathlib import Path
 
 from june.agent_affect import build_affect_store, build_personality_core
 from june.agent_scheduling import build_job_runner, scheduled_chat
+from june.agent_tone import build_tone_parts
 from june.agent_tooling import (
     warn_unregistered_sub_agent_tools,
     wire_tooling,
@@ -57,9 +58,7 @@ from june.runtime import (
     TurnExtraction,
 )
 from june.safety import (
-    EndLoopGate,
     InputGate,
-    LengthClassifier,
     MemoryWriteGate,
     ProtectedPaths,
     ToolGate,
@@ -348,7 +347,10 @@ def _build_chat_service(
     metrics: InMemoryMetrics,
     prices: Prices,
     core: PersonalityCore,
+    settings: Settings,
+    chat_model: ChatModel,
 ) -> ChatService:
+    tone = build_tone_parts(settings, chat_model)
     return ChatService(
         sessions=memory.session_store,
         context_builder=context_builder,
@@ -361,11 +363,14 @@ def _build_chat_service(
         closer=memory.closer,
         extraction=memory.extraction,
         input_guard=InputGate(injection_classifier()),
-        reply_guard=EndLoopGate(LengthClassifier()),
+        reply_guard=tone.gate,
         metrics=metrics,
         prices=prices,
         affect=memory.affect,
         core=core,
+        tone_guard=tone.gate,
+        rewriter=tone.rewriter,
+        emotions_enabled=settings.emotions_enabled,
     )
 
 
@@ -434,6 +439,8 @@ def build_agent(settings: Settings) -> Agent:
         metrics,
         run_prices(settings),
         build_personality_core(settings, soul),
+        settings,
+        chat_model,
     )
     job_runner = build_job_runner(
         chat_service=chat_service,

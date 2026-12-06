@@ -6,7 +6,7 @@ from pathlib import Path, PurePosixPath
 
 from evals.errors import EvalSetupError
 
-CATEGORIES = frozenset({"memory", "tools", "refusal", "persona"})
+CATEGORIES = frozenset({"memory", "tools", "refusal", "persona", "tone"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +29,8 @@ class EvalCase:
     workspace_files: tuple[tuple[str, str], ...] = ()
     extractor: bool = False
     new_session_before: tuple[int, ...] = ()
+    affect_events: tuple[str, ...] = ()
+    emotions_enabled: bool = True
 
 
 def _require_str(raw: dict[str, object], key: str, where: str) -> str:
@@ -60,6 +62,13 @@ def _parse_extractor(raw: dict[str, object], where: str) -> bool:
     value = raw.get("extractor", False)
     if not isinstance(value, bool):
         raise EvalSetupError(f"{where}: 'extractor' must be true or false")
+    return value
+
+
+def _parse_emotions(raw: dict[str, object], where: str) -> bool:
+    value = raw.get("emotions_enabled", True)
+    if not isinstance(value, bool):
+        raise EvalSetupError(f"{where}: 'emotions_enabled' must be true or false")
     return value
 
 
@@ -109,6 +118,8 @@ def parse_case(raw: object, source: str) -> EvalCase:
         workspace_files=_parse_files(raw, source),
         extractor=_parse_extractor(raw, source),
         new_session_before=_turn_indexes(raw, len(turns), source),
+        affect_events=_strings(raw, "affect_events", source),
+        emotions_enabled=_parse_emotions(raw, source),
     )
 
 

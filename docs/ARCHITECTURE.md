@@ -13,7 +13,7 @@ Design diagrams (v1 and v1.1) and their text descriptions are in [diagrams.md](d
 - `safety`: laid out like `memory`. Ports (`ports.py`): `Classifier`, `Judge`, `Approver`, plus `Decision`, `Verdict`, `GateName` and `RiskLevel`.
   - `domain`: the gate policy table (`policy`, `GATE_POLICIES`), and `protected_paths`. Pure, no I/O.
   - `application`: the four Gates (`input_gate`, `tool_gate`, `memory_write_gate`, `end_loop_gate`) and `decide`, the shared decision step that runs the classifier and judge, applies the policy and logs.
-  - `adapters`: pattern, secret, protected-text and reply-size (`LengthClassifier`) classifiers.
+  - `adapters`: pattern, secret, protected-text and reply-size (`LengthClassifier`) classifiers. Tone: `ToneClassifier` (insult and threat rules) and `ModelToneJudge` (a plain `complete(prompt)` callable, so `safety` never imports `llm`); `domain.tone` holds the closed `ToneCategory` list and the `ToneCap` ladder.
 - `conversation`: sessions and turns. `domain` holds the pure immutable `Session` and `Turn` (`session`), `ports.py` holds `SessionStore`, `adapters` holds the SQLite and in-memory stores. No `application` layer yet (no orchestration to put there)
 - `tooling`: laid out like `memory` (`domain`, `application`, `adapters`, `ports.py`). Ports: `Tool`, `ToolRegistry`, `Sandbox`, `McpTransport`, `Fetcher`, `WorkspaceFiles`, `FactSaver` and `SubAgentRunner`.
   - `domain`: argument validation (`validation`), the SSRF URL and address policy (`net_policy`), what counts as fetched text (`web_content`) and the MCP tool naming and schema rules (`mcp_naming`, `mcp_schema`). Pure, no I/O.
@@ -73,6 +73,8 @@ What each safety Gate checks, which Decisions it may return, and what happens wh
 | `tool` | tool call name and arguments | `allow`, `deny`, `ask` | `deny` |
 | `memory_write` | text about to be remembered | `allow`, `deny` | `deny` |
 | `end_loop` | final assistant answer | `allow`, `deny` | `allow` |
+
+Gate 4 also checks tone ([ADR 0033](adr/0033-gate-4-rewrites-tone-violations.md)): `EndLoopGate.check_tone` runs the rules, then the judge on every reply, and fails open. A blocked reply is rewritten once, the turn is regenerated once in the neutral Persona state, then a fixed neutral reply is returned (`runtime.application.reply_tone`); every step is logged as an `end_loop` decision with the category as the reason.
 
 Gates are wired in `agent.py`: the Input and End-loop gates guard `ChatService`, the Memory-write gate guards memory writes and the Skill store, and `Agent.tool_runner` is `GatedToolRunner(RegistryToolRunner(ToolRegistry))`, with `ToolGate` rating tools from the registry's Risk levels (see [ADR 0012](adr/0012-tool-definition-and-registry-adapter.md)). `delegate` is registered after the built-in tools; its Sub-agents get an allowlist over a gated runner, so their calls pass the Tool gate too, and the main `AgentLoop` is given the gated runner. MCP tools are added to the registry and gate by `start_mcp_servers`, which re-wires `delegate` and the loop (see [ADR 0016](adr/0016-sub-agents.md)). A blocked turn ends as `safety_denied`.
 
