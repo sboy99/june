@@ -7,6 +7,7 @@ from june.memory.domain.record import (
     DEFAULT_IMPORTANCE,
     UNIT_MAX,
     UNIT_MIN,
+    Affect,
     MemoryType,
     require_range,
 )
@@ -28,6 +29,7 @@ class MemoryCandidate:
     importance: float = DEFAULT_IMPORTANCE
     source: str = DEFAULT_CANDIDATE_SOURCE
     profile_key: str | None = None
+    affect: Affect | None = None
 
     def __post_init__(self) -> None:
         require_text(self.user_id, "candidate user id")

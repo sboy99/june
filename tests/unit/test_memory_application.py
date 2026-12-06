@@ -405,3 +405,33 @@ async def test_recall_keeps_strict_keyword_hit_below_min_similarity_and_drops_lo
 
     # Assert
     assert [m.item.id for m in found] == [strict.item.id]
+
+
+async def test_remember_fact_supersede_id_marks_the_named_active_fact_superseded():
+    from june.memory import RememberFact
+    from june.memory.adapters.hashing_embedder import HashingEmbedder
+    from june.memory.adapters.sqlite_index import SqliteVectorIndex
+    from june.memory.ports import SearchFilter
+    from june.shared import FixedClock
+
+    class Ids:
+        n = 0
+
+        def new_id(self):
+            Ids.n += 1
+            return f"t{Ids.n}"
+
+    index = SqliteVectorIndex(":memory:")
+    remember = RememberFact(
+        index, HashingEmbedder(), FixedClock(datetime(2026, 1, 1, tzinfo=UTC)), Ids()
+    )
+    old = await remember.execute("u1", "likes tea", "chat", session_id="s")
+
+    new = await remember.execute("u1", "likes coffee", "chat", session_id="s", supersede_id=old.id)
+    await remember.execute("u1", "likes juice", "chat", session_id="s", supersede_id="missing")
+
+    items = [e.item for e in await index.list("u1", SearchFilter(kind="fact"))]
+    by_id = {item.id: item for item in items}
+    assert by_id[old.id].superseded_by == new.id and new.supersedes == old.id
+    assert by_id[new.id].is_active and len(items) == 3
+    index.close()

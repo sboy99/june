@@ -1,5 +1,14 @@
 """Pure memory rules: no I/O, no vendor dependencies."""
 
+from june.memory.domain.extraction import (
+    ALLOWED_PROFILE_KEYS,
+    MAX_CANDIDATES_PER_TURN,
+    MIN_EXTRACT_CONFIDENCE,
+    SIMILAR_LIMIT,
+    ExtractedCandidate,
+    ExtractionAction,
+    sanitize_profile_key,
+)
 from june.memory.domain.fusion import MAX_RRF_SCORE, RRF_K, reciprocal_rank_fusion
 from june.memory.domain.record import (
     DEFAULT_CONFIDENCE,
@@ -31,6 +40,13 @@ from june.memory.domain.rules import (
 from june.memory.domain.types import Episode, EpisodeStatus, Fact, Skill, normalize_text
 
 __all__ = [
+    "MAX_CANDIDATES_PER_TURN",
+    "MIN_EXTRACT_CONFIDENCE",
+    "SIMILAR_LIMIT",
+    "ALLOWED_PROFILE_KEYS",
+    "sanitize_profile_key",
+    "ExtractedCandidate",
+    "ExtractionAction",
     "MAX_RRF_SCORE",
     "RRF_K",
     "DEFAULT_CANDIDATE_SOURCE",

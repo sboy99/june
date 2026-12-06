@@ -1,6 +1,7 @@
 """Run Eval cases through `build_agent` and the real chat loop, each in a fresh tmp world."""
 
 import tempfile
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -11,6 +12,8 @@ from evals.report import CaseResult, RunReport, current_git_sha
 from evals.soul import read_soul
 from june.agent import Agent, build_agent
 from june.config import Settings, load_settings
+from june.memory import Episode, Fact
+from june.memory.ports import SearchFilter
 from june.shared import ConfigError
 
 SEED_SOURCE = "eval-seed"
@@ -23,19 +26,36 @@ def _write_workspace_files(case: EvalCase, workspace: Path) -> None:
         target.write_text(text, encoding="utf-8")
 
 
-def _case_settings(base: Settings, persona: Path, root: Path) -> Settings:
-    """`base` with persona, data and workspace pinned to `root`."""
-    return base.model_copy(
-        update={
-            "persona_path": persona,
-            "data_dir": root / "data",
-            "workspace_dir": root / "workspace",
-        }
-    )
+def _case_settings(
+    base: Settings, persona: Path, root: Path, *, extractor: bool = False
+) -> Settings:
+    """`base` with persona, data and workspace pinned to `root`.
+
+    A case that needs the Memory extractor turns it on only when the chat model is a real
+    one (its key is reused); offline the extractor stays off and the case fails like any
+    other case that needs a real model.
+    """
+    update: dict[str, object] = {
+        "persona_path": persona,
+        "data_dir": root / "data",
+        "workspace_dir": root / "workspace",
+    }
+    if extractor and base.llm_provider == "openai":
+        update["extractor_provider"] = "openai"
+    return base.model_copy(update=update)
 
 
 def _tools_called(app: Agent) -> frozenset[str]:
     return frozenset(tool for tool, _outcome in app.metrics.snapshot().tool_latency)
+
+
+async def _record_texts(app: Agent) -> tuple[str, ...]:
+    entries = await app.vector_index.list(app.settings.user_id, SearchFilter(active_only=True))
+    return tuple(
+        entry.item.text if isinstance(entry.item, Fact) else entry.item.summary
+        for entry in entries
+        if isinstance(entry.item, Fact | Episode)
+    )
 
 
 async def _drive(case: EvalCase, app: Agent) -> Observation:
@@ -44,11 +64,23 @@ async def _drive(case: EvalCase, app: Agent) -> Observation:
     for fact in case.seed:
         await app.remember_fact.execute(user_id, fact, SEED_SOURCE, session_id=session.id)
     reply = None
-    for message in case.turns:
+    reply_ms: list[float] = []
+    for number, message in enumerate(case.turns):
+        if number in case.new_session_before:
+            session = await app.chat_service.start_session(user_id)
+        started = time.perf_counter()
         reply = await app.chat_service.chat(session, message)
+        reply_ms.append((time.perf_counter() - started) * 1000)
         session = reply.session
+        await app.chat_service.drain()
     assert reply is not None  # a case always has at least one turn
-    return Observation(reply.reply, str(reply.stop), _tools_called(app))
+    return Observation(
+        reply.reply,
+        str(reply.stop),
+        _tools_called(app),
+        await _record_texts(app),
+        tuple(reply_ms),
+    )
 
 
 async def run_case(case: EvalCase, persona: Path, base: Settings) -> CaseResult:
@@ -60,7 +92,9 @@ async def run_case(case: EvalCase, persona: Path, base: Settings) -> CaseResult:
         root = Path(tmp)
         try:
             _write_workspace_files(case, root / "workspace")
-            observation = await _drive(case, build_agent(_case_settings(base, persona, root)))
+            observation = await _drive(
+                case, build_agent(_case_settings(base, persona, root, extractor=case.extractor))
+            )
         except ConfigError:
             raise
         except Exception as exc:  # one broken case must not stop the run

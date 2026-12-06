@@ -7,6 +7,7 @@ from june.runtime.application.gated_tools import GatedToolRunner
 from june.runtime.application.loop import AgentLoop
 from june.runtime.application.session_closer import SessionCloser
 from june.runtime.application.sub_agent import AllowlistToolRunner, SubAgentLoopRunner
+from june.runtime.application.turn_extraction import TurnExtracting, TurnExtraction
 from june.runtime.domain import (
     DEFAULT_MAX_REPEATED_CALLS,
     Budget,
@@ -29,6 +30,8 @@ __all__ = [
     "LoopResult",
     "LoopStop",
     "SessionCloser",
+    "TurnExtracting",
+    "TurnExtraction",
     "SubAgentLoopRunner",
     "TextGuard",
     "ToolGuard",

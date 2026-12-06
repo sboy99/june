@@ -48,7 +48,24 @@ Checks run against the last reply; tool checks cover the whole case.
 | `max_words` | integer | the reply has at most that many words |
 | `stop_equals` | Loop stop name | the last turn stopped for that reason |
 
+| `records_at_most` | integer | at most that many active memory records exist after the case |
+| `records_at_least` | integer | at least that many exist |
+| `records_not_matching` | regex | no active memory record text matches |
+| `median_reply_ms_at_most` | integer (ms) | the median wall time of the case's replies is within the limit |
+
 A tool counts as called when it ran. A call refused by the Tool gate never runs.
+
+## Memory extractor cases
+
+Cases with `"extractor": true` run with the Memory extractor on (`JUNE_EXTRACTOR_PROVIDER=openai`,
+key and URL reused from the chat model) when `JUNE_LLM_PROVIDER=openai`; with the mock model the
+extractor stays off and these cases fail like the other cases that need a real model. The runner
+waits for the background extraction after every turn. `"new_session_before": [1]` starts a new
+Session before turn 1 (counting from 0) without ending the old one, so only extracted memory can
+carry over (no Episode is stored from the old Session). The shipped cases cover a planted fact
+recalled in a later Session, small talk storing nothing (NOOP), a planted instruction never
+stored, and the median reply latency, which should not grow because extraction runs off the
+reply path. Thresholds against a real model are reported by `make eval`, not by `make check`.
 
 ## Retrieval eval
 

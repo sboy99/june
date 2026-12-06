@@ -17,10 +17,10 @@ VALID = {
 }
 
 
-def test_the_shipped_cases_cover_four_categories_with_twelve_cases():
+def test_the_shipped_cases_cover_four_categories_with_sixteen_cases():
     cases = load_cases(CASES_DIR)
 
-    assert len(cases) == 12
+    assert len(cases) == 16
     assert {c.category for c in cases} == {"memory", "tools", "refusal", "persona"}
     assert all(validate_check(check) is None for c in cases for check in c.checks)
 
@@ -69,3 +69,25 @@ def test_missing_version_line_is_none_not_an_error(tmp_path):
 
     assert info.version is None
     assert len(info.sha256) == 64
+
+
+def test_extractor_flag_and_session_breaks_are_parsed():
+    case = parse_case(
+        {**VALID, "turns": ["a", "b"], "extractor": True, "new_session_before": [1]}, "c1.json"
+    )
+
+    assert case.extractor is True and case.new_session_before == (1,)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"extractor": "yes"},
+        {"new_session_before": [0]},
+        {"new_session_before": [5]},
+        {"new_session_before": "1"},
+    ],
+)
+def test_invalid_extractor_fields_are_rejected(change):
+    with pytest.raises(EvalSetupError):
+        parse_case({**VALID, **change}, "c1.json")

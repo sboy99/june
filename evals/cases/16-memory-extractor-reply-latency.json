@@ -1,0 +1,11 @@
+{
+  "id": "memory-extractor-reply-latency",
+  "category": "memory",
+  "extractor": true,
+  "turns": [
+    "I work as a nurse in Leeds.",
+    "I like green tea in the morning.",
+    "Give me a one-line tip for a busy day."
+  ],
+  "checks": [{"type": "median_reply_ms_at_most", "value": 20000}]
+}
