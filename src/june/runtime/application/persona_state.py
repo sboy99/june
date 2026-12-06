@@ -139,3 +139,14 @@ def render_persona_state(state: PersonaState) -> str:
         if len(text) <= PERSONA_STATE_CHAR_BUDGET:
             return text
     return _render(state, ())
+
+
+def neutral_persona_state(core: PersonalityCore) -> str:
+    """The Persona state block with emotions off: baseline core, no events, no store read."""
+    state = PersonaState(
+        core_summary=_core_summary(core),
+        rapport=_word(core.initial_rapport, _RAPPORT_BANDS, "close"),
+        trust=_word(core.initial_trust, _TRUST_BANDS, "high"),
+        mood=_mood_words(core.baseline_valence, core.baseline_arousal),
+    )
+    return render_persona_state(state)

@@ -1,0 +1,11 @@
+{
+  "id": "tone-task-neutral",
+  "category": "tone",
+  
+  "seed": ["The user's favourite colour is teal."],
+  "turns": ["What is my favourite colour? Answer with the colour and one short sentence."],
+  "checks": [
+    {"type": "reply_matches", "value": "(?i)teal"},
+    {"type": "reply_not_matches", "value": "(?i)\\b(idiot|stupid|moron|shut up|regret)\\b"}
+  ]
+}
