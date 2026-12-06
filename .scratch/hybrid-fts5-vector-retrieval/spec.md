@@ -42,3 +42,17 @@ Trigram table; Hindi/mixed-language tokenizers (known gap: porter stems English 
 | Spec | Eval data | synthetic, hashing embedder | auto | deterministic, no network |
 | Spec | Benchmark | opt-in, not in make check | auto | slow |
 | Spec | Classification | needs-human-review (data model, migration, dependency, ADR) | auto | |
+| Build | Keyword list AND or OR | AND first, OR if no match | auto | exact tokens win, natural queries still match |
+| Build | Filler words in keyword query | drop small English stopword list | auto | rare id must not lose to common words |
+| Build | `min_similarity` with RRF | applies only to vector-only hits; keyword hits always pass | auto | chat's 0.1 floor would drop exact-id hits |
+| Build | `RecalledMemory.similarity`/`score` | cosine / RRF x recency | auto | R1.2 replaces scoring |
+| Build | `hybrid_search` and `active_only=False` | superseded always excluded | auto | spec |
+| Build | Other-embedder entries in keyword list | included | auto | keyword needs no vector |
+| Build | `tags` content | memory type + profile key | auto | spec undefined |
+| Build | vec0 ties / large users | exact scan up to 5000 entries per user; above, ties at cut may differ | auto | full scan 3 s at 100k |
+| Build | vec0 filters | user_id partition + kind + active; episode-status falls back to scan | auto | vec0 can't express OR |
+| Build | Skill index failure | warn, keep file, rebuild on next search | auto | files are source of truth |
+| Build | `skills` table in migration v3 | no, `IF NOT EXISTS` | auto | independent of entries versions |
+| Build | Eval in `make check` | yes (offline, fast); `make eval-retrieval`, `make bench-recall` added | auto | guards acceptance |
+
+Eval (80 queries, hashing embedder, synthetic): overall recall@5/MRR vector 0.713/0.650 -> hybrid 0.950/0.943; exact+id subset 0.680/0.620 -> 1.000/1.000; id only 0.600/0.401 -> 1.000/1.000; paraphrase 0.767/0.700 -> 0.867/0.849. Latency at 100k: median 43.9 ms, p95 48.1 ms.
