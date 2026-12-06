@@ -68,3 +68,16 @@ Changed: spec unchanged.
 |---|---|---|---|---|
 | Review 1 | Which findings get fixed | 4 should-fix, in one ticket | auto | Rule: one ticket per round, none for nits |
 | Review 1 | Stale-cause cutoff | Not added | auto | Not in spec |
+
+## Review 2
+
+Found: no blockers, no should-fix. All four Review 1 items verified fixed. Nits: no chat-level test for the wider history window; sequential `index.get` over every source episode; partial summaries lost on one lookup failure; unreachable final fallback; private `_neutralise` import; cut-off tag text inert.
+Decided: no ticket for nits. Loop ends.
+Changed: none.
+
+## Decisions (Review 2)
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 2 | Do nits block merge | No | auto | No blockers or should-fix |
+| Classify | routine vs needs-human-review | needs-human-review | auto | New ADR 0032 added; rule says ADR touched |
