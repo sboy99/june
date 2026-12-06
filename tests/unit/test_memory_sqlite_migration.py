@@ -195,3 +195,21 @@ def test_upgrading_an_item_keeps_fields_it_already_has():
 
     assert (upgraded["session_id"], upgraded["importance"]) == ("s9", 0.2)
     assert upgraded["confidence"] == 1.0
+
+
+@pytest.mark.parametrize("raw", ["null", "[1, 2]", '"text"'])
+def test_upgrading_a_non_object_item_is_a_permanent_adapter_error(raw):
+    with pytest.raises(PermanentAdapterError):
+        upgrade_item_to_v2(raw)
+
+
+def test_opening_a_database_with_a_non_object_item_fails_and_changes_nothing(old_db):
+    with sqlite3.connect(old_db) as conn:
+        conn.execute("UPDATE entries SET item_json = 'null' WHERE id = 'e1'")
+    before = _dump(old_db)
+
+    with pytest.raises(PermanentAdapterError):
+        SqliteVectorIndex(old_db)
+
+    assert _dump(old_db) == before
+    assert _user_version(old_db) == 0

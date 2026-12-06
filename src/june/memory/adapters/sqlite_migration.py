@@ -6,7 +6,6 @@ memory record schema v2. A step rewrites only `item_json` and is safe to repeat.
 
 import json
 import sqlite3
-from typing import Any
 
 from june.memory.domain import DEFAULT_CONFIDENCE, DEFAULT_IMPORTANCE, LEGACY_SESSION_ID, MemoryType
 from june.shared import PermanentAdapterError
@@ -18,7 +17,9 @@ _USER_VERSION = "PRAGMA user_version"
 
 def upgrade_item_to_v2(raw: str) -> str:
     """Add the schema v2 fields an old item lacks; fields already present are kept."""
-    data: dict[str, Any] = json.loads(raw)
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise PermanentAdapterError("index database holds a corrupt entry")
     data.setdefault("session_id", LEGACY_SESSION_ID)
     data.setdefault("type", MemoryType.FACT.value)
     data.setdefault("importance", DEFAULT_IMPORTANCE)

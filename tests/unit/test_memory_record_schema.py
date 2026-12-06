@@ -150,6 +150,16 @@ def test_link_supersession_points_at_the_newest_replaced_fact():
     assert linked.supersedes == "b"
 
 
+def test_link_supersession_records_a_single_link_when_several_facts_are_replaced():
+    replaced = [
+        make_fact(id=name, created_at=T0 + timedelta(days=day)) for day, name in enumerate("abc")
+    ]
+
+    linked = link_supersession(make_fact(id="d"), replaced)
+
+    assert linked.supersedes == "c"
+
+
 def test_link_supersession_without_replaced_facts_changes_nothing():
     fact = make_fact(id="c")
 
