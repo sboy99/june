@@ -78,3 +78,17 @@ Found (fresh reviewer, read-only; `make check` green): no blockers. Gate 3 cover
 Decided: all four should-fix go in ticket 03. Spec text corrected (ChatModel).
 
 Changed: ticket 03 opened.
+
+## Review 2
+
+Found (fresh reviewer, read-only; `make check` green): no blockers. All four Review 1 should-fix items verified fixed.
+- Should-fix A: an allow-listed `profile_key` with no matching recalled Fact can supersede a user-stated Fact (e.g. `city` from the explicit remember path) because Gate 3 checks only text and `supersede` matches on key only.
+- Nits (no ticket): `applied` counts requested not executed action; drop-oldest warning lacks user correlation; `_pending`/`_waiting` parallel maps.
+
+Decided: should-fix A goes in ticket 04. Fix: for an allow-listed key without a matching recalled Fact, supersede only when the existing active Fact's `source` is extractor; else store as ADD without the key.
+
+Changed: ticket 04 opened.
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 2 | Allow-listed key overwrites user Fact | Should-fix, ticket 04, no merge block | auto | Reversible; model must lie |
