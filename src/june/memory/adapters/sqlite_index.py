@@ -417,7 +417,7 @@ class SqliteVectorIndex:
         embedder: EmbedderInfo,
     ) -> _Hybrids:
         vector_pairs = self._vector_hits(conn, user_id, vector, HYBRID_CANDIDATES, flt, embedder)
-        fts_rows = self._keyword_rows(conn, user_id, query_text, flt)
+        fts_rows, fts_strict = self._keyword_rows(conn, user_id, query_text, flt)
         similarity = {row["id"]: score for row, score in vector_pairs}
         rows = {row["id"]: row for row, _ in vector_pairs} | {row["id"]: row for row in fts_rows}
         fts_ids = [row["id"] for row in fts_rows]
@@ -434,6 +434,7 @@ class SqliteVectorIndex:
                 snippet=snippets.get(entry_id, ""),
                 fts_rank=fts_ids.index(entry_id) + 1 if entry_id in snippets else None,
                 vector_rank=vector_ids.index(entry_id) + 1 if entry_id in similarity else None,
+                fts_strict=fts_strict and entry_id in snippets,
             )
             for entry_id, score in fused
         ]
@@ -447,23 +448,26 @@ class SqliteVectorIndex:
     @staticmethod
     def _keyword_rows(
         conn: sqlite3.Connection, user_id: str, query_text: str, flt: SearchFilter
-    ) -> _Rows:
-        """Entries holding every word (BM25), or when none do, entries holding any word."""
+    ) -> tuple[_Rows, bool]:
+        """Entries holding every word (BM25), or when none do, entries holding any word.
+
+        The flag is True when the rows hold every word.
+        """
         extra, params = _filter_sql(flt)
         for operator in ("AND", "OR"):
             match = clean_query(query_text, operator)
             if not match:
-                return []
+                return [], False
             try:
                 rows = fts_search(conn, user_id, match, extra, params, HYBRID_CANDIDATES)
             except sqlite3.OperationalError as exc:
                 if "fts5" not in str(exc).lower():
                     raise
                 _log.warning("keyword search rejected the cleaned query: %s", type(exc).__name__)
-                return []
+                return [], False
             if rows:
-                return rows
-        return []
+                return rows, operator == "AND"
+        return [], False
 
     async def _run[T](self, work: Callable[[sqlite3.Connection], T]) -> T:
         return await asyncio.to_thread(self._run_locked, work)

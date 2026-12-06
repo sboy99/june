@@ -356,3 +356,11 @@ async def test_blank_session_id_is_rejected(remember_fact, remember_episode, ses
         await remember_fact.execute("u1", "likes tea", "chat", session_id=session_id)
     with pytest.raises(DomainError):
         await remember_episode.execute("u1", "talked", session_id=session_id)
+
+
+async def test_or_fallback_keyword_hits_must_clear_min_similarity(remember_fact, recall):
+    await remember_fact.execute("u1", "likes green tea", "chat", session_id="s1")
+
+    # "coffee" matches nothing, so only the any-word fallback finds the fact.
+    assert await recall.execute("u1", "green coffee", min_similarity=1.1) == []
+    assert len(await recall.execute("u1", "green coffee")) == 1

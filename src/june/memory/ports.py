@@ -142,7 +142,8 @@ class HybridHit:
     when the entry has another embedder identity). `snippet` is the matching text
     from keyword search, empty when the keyword list did not hold the entry.
     `fts_rank` and `vector_rank` are 1-based positions in each list, or None when
-    absent from it.
+    absent from it. `fts_strict` is True only when keyword search matched every query
+    word; hits from its any-word fallback are False.
     """
 
     entry: IndexEntry
@@ -151,6 +152,7 @@ class HybridHit:
     snippet: str
     fts_rank: int | None
     vector_rank: int | None
+    fts_strict: bool = False
 
     def __post_init__(self) -> None:
         if self.score < 0.0:

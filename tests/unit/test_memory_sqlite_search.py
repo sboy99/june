@@ -6,11 +6,12 @@ from datetime import UTC, datetime
 
 import pytest
 
-from june.memory import EmbedderInfo, IndexEntry
+from june.memory import EmbedderInfo, IndexEntry, SearchFilter
 from june.memory.adapters import sqlite_startup
 from june.memory.adapters.sqlite_fts import MAX_QUERY_WORDS, clean_query
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.memory.adapters.sqlite_migration import CURRENT_VERSION
+from june.memory.adapters.sqlite_vec import VecStore
 from june.memory.domain import Fact, reciprocal_rank_fusion
 from june.shared import PermanentAdapterError
 
@@ -192,3 +193,33 @@ def test_refused_wal_mode_is_a_warning(caplog):
         sqlite_startup.configure_connection(Conn())  # type: ignore[arg-type]
 
     assert "WAL mode unavailable" in caplog.text
+
+
+def test_a_rolled_back_first_write_at_a_new_dimension_can_be_retried(tmp_path):
+    SqliteVectorIndex(tmp_path / "m.db").close()  # a database with the `entries` table
+    conn = sqlite3.connect(tmp_path / "m.db", isolation_level=None)
+    store = VecStore(conn)
+    args = (1, 4, "u1", "fact", True, "[1.0, 0.0, 0.0, 0.0]")
+
+    conn.execute("BEGIN")
+    store.write(conn, *args)
+    conn.execute("ROLLBACK")  # the table created in that transaction is gone too
+    conn.execute("BEGIN")
+    store.write(conn, *args)
+    conn.execute("COMMIT")
+
+    assert store.knn(conn, 4, args[-1], "u1", SearchFilter(), 3)[0][0] == 1
+    conn.close()
+
+
+async def test_only_every_word_keyword_hits_are_strict(tmp_path):
+    index = SqliteVectorIndex(tmp_path / "m.db")
+    await index.upsert([fact("f1", "likes green tea")])
+    ask = {"limit": 3, "embedder": EMB}
+
+    both = await index.hybrid_search("u1", "green tea", (0.0, 1.0, 0.0), **ask)
+    one = await index.hybrid_search("u1", "green coffee", (0.0, 1.0, 0.0), **ask)
+    index.close()
+
+    assert [(h.fts_rank, h.fts_strict) for h in both] == [(1, True)]
+    assert [(h.fts_rank, h.fts_strict) for h in one] == [(1, False)]

@@ -37,13 +37,15 @@ def try_load(conn: sqlite3.Connection) -> bool:
 
 
 class VecStore:
-    """Keeps the `vec0` tables in step with `entries`; a no-op when `sqlite-vec` is missing."""
+    """Keeps the `vec0` tables in step with `entries`; a no-op when `sqlite-vec` is missing.
+
+    Which dimensions have a table is read from `sqlite_master` each time, never cached:
+    a rolled-back write must not leave a table the cache still believes in.
+    """
 
     def __init__(self, conn: sqlite3.Connection, *, enabled: bool = True) -> None:
         self.available = enabled and try_load(conn)
-        self._dimensions: set[int] = set()
         if self.available:
-            self._dimensions = self._existing_dimensions(conn)
             self._sync(conn)
 
     def write(
@@ -69,7 +71,7 @@ class VecStore:
     def remove(self, conn: sqlite3.Connection, rowids: list[int]) -> None:
         if not self.available:
             return
-        for dimensions in self._dimensions:
+        for dimensions in self._existing_dimensions(conn):
             conn.executemany(
                 f"DELETE FROM {_table(dimensions)} WHERE rowid = ?", [(r,) for r in rowids]
             )
@@ -84,7 +86,7 @@ class VecStore:
         k: int,
     ) -> list[tuple[int, float]]:
         """Nearest `(rowid, cosine similarity)` pairs, best first, for one user."""
-        if dimensions not in self._dimensions:
+        if dimensions not in self._existing_dimensions(conn):
             return []
         sql = (
             f"SELECT rowid, distance FROM {_table(dimensions)} "
@@ -100,14 +102,13 @@ class VecStore:
         return [(int(r[0]), 0.0 if r[1] is None else 1.0 - float(r[1])) for r in rows]
 
     def _ensure_table(self, conn: sqlite3.Connection, dimensions: int) -> None:
-        if dimensions in self._dimensions:
+        if dimensions in self._existing_dimensions(conn):
             return
         conn.execute(
             f"CREATE VIRTUAL TABLE IF NOT EXISTS {_table(dimensions)} USING vec0("
             "user_id text partition key, kind_code integer, active integer, "
             f"embedding float[{int(dimensions)}] distance_metric=cosine)"
         )
-        self._dimensions.add(dimensions)
 
     @staticmethod
     def _existing_dimensions(conn: sqlite3.Connection) -> set[int]:
@@ -127,7 +128,7 @@ class VecStore:
             rows = conn.execute("SELECT DISTINCT embedder_dimensions FROM entries").fetchall()
             for (dimensions,) in rows:
                 self._ensure_table(conn, int(dimensions))
-            for dimensions in self._dimensions:
+            for dimensions in self._existing_dimensions(conn):
                 table = _table(dimensions)
                 conn.execute(f"DELETE FROM {table} WHERE rowid NOT IN (SELECT rowid FROM entries)")
                 conn.execute(

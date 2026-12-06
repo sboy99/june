@@ -71,7 +71,7 @@ class Recall:
         memories = [
             self._rank(hit.entry.item, hit.similarity, hit.score, now)
             for hit in hits
-            if hit.fts_rank is not None or hit.similarity > min_similarity
+            if hit.fts_strict or hit.similarity > min_similarity
         ]
         memories.sort(key=lambda memory: (-memory.score, memory.item.id))
         return memories[:limit]

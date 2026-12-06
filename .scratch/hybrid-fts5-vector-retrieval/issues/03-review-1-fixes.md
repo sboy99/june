@@ -1,6 +1,6 @@
 # 03 Review 1 fixes
 
-Status: ready-for-agent
+Status: closed
 Spec: ../spec.md (Review 1)
 
 1. `sqlite_vec.py` `_ensure_table`/`write`: add a dimension to the cache only after commit (or re-check `sqlite_master`); test write failure then retry at the same new dimension.
