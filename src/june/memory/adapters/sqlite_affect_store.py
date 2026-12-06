@@ -5,6 +5,7 @@ Two tables: `states` (one row per user) and `events` (append only). The file has
 """
 
 import asyncio
+import contextlib
 import json
 import sqlite3
 import threading
@@ -171,9 +172,10 @@ class SqliteAffectStore:
         self, user_id: str, kind: EventKind, *, session_id: str, source_episodes: tuple[str, ...]
     ) -> AffectEvent:
         require_adapter_text(user_id, "user id")
-        now, event_id = self._clock.now(), self._ids.new_id()
+        event_id = self._ids.new_id()
 
         def write(conn: sqlite3.Connection) -> AffectEvent:
+            now = self._clock.now()
             row = conn.execute("SELECT * FROM states WHERE user_id = ?", (user_id,)).fetchone()
             current = (
                 initial_snapshot(self._dynamics.core, now)
@@ -248,8 +250,9 @@ class SqliteAffectStore:
         self._conn.execute("BEGIN IMMEDIATE")
         try:
             result = work(self._conn)
+            self._conn.execute("COMMIT")
         except BaseException:
-            self._conn.execute("ROLLBACK")
+            with contextlib.suppress(sqlite3.Error):
+                self._conn.execute("ROLLBACK")
             raise
-        self._conn.execute("COMMIT")
         return result

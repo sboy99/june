@@ -69,7 +69,8 @@ def apply_event(
     """Decay the mood to `now`, add the rule, cap rapport and trust per event, clamp to range.
 
     Returns the new snapshot and the event holding the deltas actually applied (after the
-    cap and the clamp, measured from the decayed mood). Never changes its inputs.
+    cap and the clamp, measured from the decayed mood). The new mood time is the later of
+    `now` and the stored mood time, so it never moves backwards. Never changes its inputs.
     """
     decayed = decay_snapshot(snapshot, dynamics, now)
     rapport = _step(decayed.state.rapport, rule.rapport, dynamics.rapport_cap)
@@ -88,7 +89,8 @@ def apply_event(
         source_episodes=source_episodes,
         created_at=now,
     )
-    updated = AffectSnapshot(RelationshipState(rapport, trust), Mood(valence, arousal, now))
+    mood_at = max(now, snapshot.mood.at)
+    updated = AffectSnapshot(RelationshipState(rapport, trust), Mood(valence, arousal, mood_at))
     return updated, event
 
 

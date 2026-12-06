@@ -1,6 +1,6 @@
 # 03: Review 1 fixes
 
-Status: ready-for-agent
+Status: closed
 Blocked by: none
 
 Fix both should-fix findings from Review 1 in `.scratch/affect-relationship-store/spec.md` (SHIP-518):

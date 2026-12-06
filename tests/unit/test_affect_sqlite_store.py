@@ -5,7 +5,7 @@ import pytest
 
 from june.memory import EventKind
 from june.memory.adapters.sqlite_affect_store import SCHEMA_VERSION, SqliteAffectStore
-from june.shared import FixedClock, PermanentAdapterError
+from june.shared import FixedClock, PermanentAdapterError, TransientAdapterError
 from tests.affect_support import DYNAMICS, T0, TABLE, SeqIds
 
 pytestmark = pytest.mark.unit
@@ -101,4 +101,69 @@ async def test_events_use_the_clock_at_record_time(tmp_path):
     event = await store.record("u1", EventKind.PRAISED, session_id="s1", source_episodes=("e1",))
 
     assert event.created_at == T0 + timedelta(hours=2)
+    store.close()
+
+
+class _ClockSequence:
+    def __init__(self, *times):
+        self._times = list(times)
+
+    def now(self):
+        return self._times.pop(0)
+
+
+class _CommitFailsOnce:
+    """Connection wrapper whose first COMMIT fails and leaves the transaction open."""
+
+    def __init__(self, conn):
+        self._conn = conn
+        self._failed = False
+
+    def execute(self, sql, *args):
+        if sql == "COMMIT" and not self._failed:
+            self._failed = True
+            raise sqlite3.OperationalError("database is locked")
+        return self._conn.execute(sql, *args)
+
+    def close(self):
+        self._conn.close()
+
+
+async def test_a_failed_commit_rolls_back_and_a_later_record_succeeds(tmp_path):
+    store = open_store(tmp_path / "affect.db")
+    store._conn = _CommitFailsOnce(store._conn)
+
+    with pytest.raises(TransientAdapterError):
+        await store.record("u1", EventKind.THANKED, session_id="s1", source_episodes=("e1",))
+    await store.record("u1", EventKind.THANKED, session_id="s1", source_episodes=("e2",))
+
+    [event] = await store.history("u1", 10)
+    assert event.source_episodes == ("e2",)
+    store.close()
+
+
+async def test_the_clock_is_read_while_the_write_lock_is_held(tmp_path):
+    held = []
+
+    class LockProbeClock:
+        def now(self):
+            held.append(store._lock.locked())
+            return T0
+
+    store = open_store(tmp_path / "affect.db", LockProbeClock())
+
+    await store.record("u1", EventKind.THANKED, session_id="s1", source_episodes=("e1",))
+
+    assert held and all(held)
+    store.close()
+
+
+async def test_out_of_order_timestamps_never_move_the_mood_time_backwards(tmp_path):
+    later = T0 + timedelta(minutes=10)
+    store = open_store(tmp_path / "affect.db", _ClockSequence(later, T0))
+
+    await store.record("u1", EventKind.THANKED, session_id="s1", source_episodes=("e1",))
+    await store.record("u1", EventKind.THANKED, session_id="s1", source_episodes=("e2",))
+
+    assert (await store.snapshot("u1", T0)).mood.at == later
     store.close()

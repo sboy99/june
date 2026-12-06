@@ -128,6 +128,16 @@ def test_apply_event_does_not_mutate_its_inputs():
     assert snapshot == before
 
 
+def test_mood_time_never_moves_backwards_for_an_earlier_event_time():
+    later = T0 + HALF_LIFE
+    snapshot = initial_snapshot(CORE, later)
+
+    updated, event = apply(snapshot, AppraisalRule(valence=0.2), now=T0)
+
+    assert updated.mood.at == later
+    assert event.created_at == T0
+
+
 def test_an_event_without_a_source_episode_is_refused():
     with pytest.raises(DomainError):
         apply(initial_snapshot(CORE, T0), AppraisalRule(), sources=())
