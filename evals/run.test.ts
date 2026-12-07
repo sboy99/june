@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runSuites } from "./run.ts";
+import { EVAL_SUITES, runSuites } from "./run.ts";
 
 const roots: string[] = [];
 
@@ -41,4 +41,8 @@ test("exits non-zero when a suite has no test file", async () => {
 test("exits non-zero when a test fails", async () => {
   const root = makeRoot({ a: PASSING, b: FAILING });
   expect(await runSuites(root, ["a", "b"])).not.toBe(0);
+});
+
+test("the default suites include the platform smoke tests", () => {
+  expect(EVAL_SUITES).toContain("platform");
 });

@@ -8,6 +8,7 @@ export const EVAL_SUITES: readonly string[] = [
   "injection",
   "recall",
   "skills",
+  "platform",
 ];
 
 const TEST_FILE_PATTERN = /\.(test|spec)\.[cm]?[jt]sx?$/;
