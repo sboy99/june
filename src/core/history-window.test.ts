@@ -1,0 +1,72 @@
+import { expect, test } from "bun:test";
+import type { Message } from "./session.ts";
+import { selectHistoryWindow } from "./history-window.ts";
+
+const msg = (role: Message["role"], content: string, partial = false): Message => ({
+  id: crypto.randomUUID(),
+  sessionId: "s",
+  userId: "u",
+  role,
+  content,
+  redactions: [],
+  partial,
+  traceId: "t",
+  createdAt: "2026-01-01T00:00:00.000Z",
+});
+
+const texts = (messages: readonly Message[]) => messages.map((m) => m.content);
+
+// 8 chars each = 2 tokens per message, 4 tokens per Turn.
+const history = [
+  msg("user", "aaaaaaaa"),
+  msg("assistant", "bbbbbbbb"),
+  msg("user", "cccccccc"),
+  msg("assistant", "dddddddd"),
+  msg("user", "eeeeeeee"),
+  msg("assistant", "ffffffff"),
+];
+
+test("keeps the newest whole Turns that fit and drops older ones whole", () => {
+  expect(texts(selectHistoryWindow(history, 8))).toEqual(["cccccccc", "dddddddd", "eeeeeeee", "ffffffff"]);
+});
+
+test("a budget that fits everything keeps the whole history oldest first", () => {
+  expect(selectHistoryWindow(history, 12)).toEqual(history);
+});
+
+test("never splits a Turn: a budget between two Turns keeps only the whole ones", () => {
+  expect(texts(selectHistoryWindow(history, 7))).toEqual(["eeeeeeee", "ffffffff"]);
+});
+
+test("drops a single Turn larger than the budget instead of truncating it", () => {
+  expect(selectHistoryWindow(history, 3)).toEqual([]);
+});
+
+test("stops at the first Turn that does not fit rather than skipping to older small ones", () => {
+  const mixed = [msg("user", "ab"), msg("assistant", "ab"), msg("user", "x".repeat(40)), msg("assistant", "ok")];
+
+  expect(selectHistoryWindow(mixed, 5)).toEqual([]);
+});
+
+test("a trailing user message with no reply is its own Turn", () => {
+  const trailing = [...history.slice(0, 2), msg("user", "gggggggg")];
+
+  expect(texts(selectHistoryWindow(trailing, 2))).toEqual(["gggggggg"]);
+});
+
+test("a partial assistant reply stays with its user message and counts toward the Turn", () => {
+  const partial = [msg("user", "aaaaaaaa"), msg("assistant", "bbbb", true)];
+
+  expect(selectHistoryWindow(partial, 3)).toEqual(partial);
+  expect(selectHistoryWindow(partial, 2)).toEqual([]);
+});
+
+test("empty messages are ignored and cost nothing", () => {
+  const withEmpty = [msg("user", "aaaaaaaa"), msg("assistant", "")];
+
+  expect(texts(selectHistoryWindow(withEmpty, 2))).toEqual(["aaaaaaaa"]);
+});
+
+test("a zero budget keeps nothing", () => {
+  expect(selectHistoryWindow(history, 0)).toEqual([]);
+});

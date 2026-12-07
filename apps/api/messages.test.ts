@@ -44,7 +44,7 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
     sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
     userId: "local",
     gateway,
-    context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA")),
+    context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
     ...(gates ? { gates } : {}),
   });
   const created = await app.request("/sessions", { method: "POST" });
