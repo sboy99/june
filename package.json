@@ -11,7 +11,7 @@
     "dev:worker": "bun run apps/worker/main.ts",
     "typecheck": "bun check",
     "evals": "bun evals/run.ts",
-    "depcruise": "depcruise src apps --config .dependency-cruiser.cjs"
+    "depcruise": "depcruise src apps evals drizzle.config.ts --config .dependency-cruiser.cjs"
   },
   "devDependencies": {
     "@swc/core": "^1.16.30",
