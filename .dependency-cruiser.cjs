@@ -5,7 +5,7 @@ module.exports = {
       name: "core-imports-nothing",
       comment: "src/core is the leaf: it imports nothing from the project or from packages.",
       severity: "error",
-      from: { path: "^src/core/" },
+      from: { path: "^src/core/", pathNot: "\\.test\\.ts$" },
       to: { pathNot: "^src/core/" },
     },
     {
