@@ -24,7 +24,7 @@ Living document. Update it in the same change whenever the folder structure or t
 │   └── diagrams/
 │       └── architecture-diagram-v1.png   Agent architecture v1.1
 ├── apps/                Composition roots: the only places collaborators are constructed
-│   ├── api/             main.ts (`bun run dev:api`), app.ts (Hono app factory, `POST /sessions`, SSE `POST /sessions/:id/messages`), turn.ts (Turn flow and the `TurnGates` seam for Gate 1 and Gate 4)
+│   ├── api/             main.ts (`bun run dev:api`), app.ts (Hono app factory, `POST /sessions`, SSE `POST /sessions/:id/messages`), turn.ts (Turn flow and the `TurnGates` seam for Gate 1 and Gate 4), gates.ts (`inputGate` adapts a Gate 1 `IGuard` to the seam)
 │   ├── worker/          main.ts (`bun run dev:worker`), job worker
 │   └── cli/             main.ts (`bun run cli`), repl.ts (REPL loop), client.ts (HTTP and SSE events), sse.ts (SSE parser). Thin client: no collaborators, no composition root; keeps the session id in `data/cli-session`
 ├── test/                Repo-level tests (layout)
@@ -37,6 +37,7 @@ Living document. Update it in the same change whenever the folder structure or t
     ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores, user, session and message repositories
     ├── session/         SessionManager (create, get, history, append messages) and SessionNotFound
     ├── context/         PersonaProvider (loaded once, fails fast) and ContextBuilder v1 (persona, whole history, new message)
+    ├── guard/           Check (abstract), SecretPatternCheck, PiiPatternCheck, SizeCapCheck, GuardPipeline (Gate 1 = size cap, secrets, PII; audits hash only)
     ├── obs/             Tracer, spans, file and in-memory exporters
     ├── gateway/         ModelGateway (Tier to model, GenAI spans via core `ITracer`), OpenAiCompatProvider (fetch + SSE), ModelProviderError, FakeModelGateway
     ├── config/          Config loading and SecretStore

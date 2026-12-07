@@ -1,9 +1,10 @@
 import type { Envelope } from "./envelope.ts";
 import type { GateId } from "./events.ts";
+import type { Redaction } from "./session.ts";
 
 export type GuardVerdict =
   | { readonly action: "allow" }
-  | { readonly action: "redact"; readonly content: string }
+  | { readonly action: "redact"; readonly content: string; readonly redactions: readonly Redaction[] }
   | { readonly action: "ask"; readonly reason: string }
   | { readonly action: "deny"; readonly reason: string };
 
