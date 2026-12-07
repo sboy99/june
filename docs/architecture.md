@@ -26,7 +26,7 @@ Living document. Update it in the same change whenever the folder structure or t
 ├── apps/                Composition roots: the only places collaborators are constructed
 │   ├── api/             main.ts (`bun run dev:api`), app.ts (Hono app factory, `POST /sessions`, SSE `POST /sessions/:id/messages`), turn.ts (Turn flow and the `TurnGates` seam for Gate 1 and Gate 4), gates.ts (`inputGate` adapts a Gate 1 `IGuard` to the seam)
 │   ├── worker/          main.ts (`bun run dev:worker`), job worker
-│   └── cli/             Empty until S1
+│   └── cli/             main.ts (`bun run cli`), repl.ts (REPL loop), client.ts (HTTP and SSE events), sse.ts (SSE parser). Thin client: no collaborators, no composition root; keeps the session id in `data/cli-session`
 ├── test/                Repo-level tests (layout)
 ├── evals/               Eval suites run by `evals/run.ts`
 │   ├── qa/ tasks/ injection/ recall/ skills/   Placeholders until their stages
