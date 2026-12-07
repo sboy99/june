@@ -1,0 +1,19 @@
+{
+  "name": "june",
+  "version": "0.1.0",
+  "module": "index.ts",
+  "author": "shadowboy191@gmail.com",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "bun build",
+    "shoot": "bun run src/main.ts",
+    "typecheck": "bun check"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  }
+}
