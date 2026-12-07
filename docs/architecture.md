@@ -17,8 +17,13 @@ Living document. Update it in the same change whenever the folder structure or t
 │   ├── agents/          Config for agent skills (issue tracker, triage labels, domain docs)
 │   └── diagrams/
 │       └── architecture-diagram-v1.png   Agent architecture v1.1
-└── src/
-    └── main.ts          Entry point (`bun run shoot`)
+├── apps/
+│   ├── api/main.ts      API composition root (`bun run dev:api`)
+│   ├── worker/main.ts   Worker composition root (`bun run dev:worker`)
+│   └── cli/             Empty until S1
+├── evals/               Eval suites
+└── src/                 Layers, imported as `@june/*`
+    ├── core/  store/  obs/  config/  jobs/  events/
 ```
 
 ## Diagrams
