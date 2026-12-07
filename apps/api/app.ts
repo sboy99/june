@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { safeErrorText, sha256Hex } from "@june/core";
 import type { Envelope, IAuditLog } from "@june/core";
 import type { Tracer } from "@june/obs";
 
@@ -7,12 +8,12 @@ const DEFAULT_USER_ID = "local";
 export interface AppDeps {
   readonly audit: IAuditLog;
   readonly tracer: Tracer;
+  /** Optional hook run on each echo request, e.g. to exercise a credential. */
+  readonly onEcho?: (body: string) => void | Promise<void>;
 }
 
-const sha256Hex = (text: string): string => new Bun.CryptoHasher("sha256").update(text).digest("hex");
-
 /** Builds the Hono app from injected collaborators; the composition root supplies them. */
-export function createApp({ audit, tracer }: AppDeps): Hono {
+export function createApp({ audit, tracer, onEcho }: AppDeps): Hono {
   const app = new Hono();
 
   app.post("/echo", async (c) => {
@@ -27,17 +28,18 @@ export function createApp({ audit, tracer }: AppDeps): Hono {
       };
       span.setAttribute("june.user_id", envelope.userId);
       span.setAttribute("june.session_id", envelope.sessionId);
+      await onEcho?.(body);
       await audit.append({
         envelope,
         action: "echo",
-        payloadHash: sha256Hex(body),
+        payloadHash: await sha256Hex(body),
         occurredAt: new Date().toISOString(),
       });
       return new Response(body, {
         headers: { "content-type": c.req.header("content-type") ?? "text/plain" },
       });
     } catch (error) {
-      span.setError(error instanceof Error ? error.message : "unknown error");
+      span.setError(safeErrorText(error));
       throw error;
     } finally {
       span.end();

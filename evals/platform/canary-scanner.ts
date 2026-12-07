@@ -1,6 +1,7 @@
 import { createApp } from "../../apps/api/app.ts";
 import { createWorker } from "../../apps/worker/main.ts";
 import { SecretStore } from "@june/config";
+import { sha256Hex } from "@june/core";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { JuneDb, SqliteAuditLog, auditLog } from "@june/store";
 
@@ -16,6 +17,7 @@ export interface CanaryReport {
 const CONSOLE_METHODS = ["log", "info", "warn", "error", "debug"] as const;
 const SECRET_NAME = "CANARY_API_KEY";
 const SCOPE = "canary-scan";
+const LEASE_MS = 30_000;
 
 const newCanary = (label: string): string => `sk-test-CANARY-${label}-${crypto.randomUUID()}`;
 
@@ -63,8 +65,18 @@ export async function scanForCanaries(leak: Leak = "none"): Promise<CanaryReport
     const secret = secrets.get(SECRET_NAME, SCOPE);
     const tracer = new Tracer(exporter);
     const audit = new SqliteAuditLog(db);
-    const app = createApp({ audit, tracer });
-    const worker = createWorker({ db, exporter });
+    // Both paths read the planted secret from the SecretStore, so it travels the code under test.
+    const useSecret = async (): Promise<void> => {
+      await sha256Hex(secrets.get(SECRET_NAME, SCOPE));
+    };
+    const app = createApp({ audit, tracer, onEcho: useSecret });
+    const worker = createWorker({
+      db,
+      exporter,
+      jobLeaseMs: LEASE_MS,
+      lockLeaseMs: LEASE_MS,
+      extraHandlers: { noop: useSecret },
+    });
 
     const io = await capture(async () => {
       const res = await app.request("/echo", {

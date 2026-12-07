@@ -8,7 +8,7 @@ function setup(clock: { now: number }) {
   const db = JuneDb.open(":memory:");
   dbs.push(db);
   const exporter = new InMemorySpanExporter();
-  const worker = createWorker({ db, exporter, clock: () => clock.now, onError: () => {},
+  const worker = createWorker({ db, exporter, jobLeaseMs: 30_000, lockLeaseMs: 30_000, clock: () => clock.now, onError: () => {},
     extraHandlers: {
       "always-fails": async () => {
         throw new Error("boom");
