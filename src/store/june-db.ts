@@ -41,9 +41,9 @@ export class JuneDb {
     useExtensionCapableSqlite();
     const sqlite = new Database(path, { create: true, strict: true });
     try {
-      sqlite.exec("PRAGMA journal_mode = WAL");
-      sqlite.exec("PRAGMA foreign_keys = ON");
-      sqlite.exec("PRAGMA busy_timeout = 5000");
+      sqlite.run("PRAGMA journal_mode = WAL");
+      sqlite.run("PRAGMA foreign_keys = ON");
+      sqlite.run("PRAGMA busy_timeout = 5000");
       sqliteVec.load(sqlite);
       const db = new JuneDb(sqlite);
       migrate(db.orm, { migrationsFolder: MIGRATIONS_FOLDER });
@@ -59,7 +59,7 @@ export class JuneDb {
   }
 
   exec(sql: string): void {
-    this.sqlite.exec(sql);
+    this.sqlite.run(sql);
   }
 
   pragma(name: string): unknown {
