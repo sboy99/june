@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { scanForCanaries, type Sink } from "./canary-scanner.ts";
+import { scanForCanaries, type Leak } from "./canary-scanner.ts";
 
 test("no canary reaches stdout, stderr, spans or audit_log on the echo and no-op job paths", async () => {
   const report = await scanForCanaries();
@@ -7,7 +7,7 @@ test("no canary reaches stdout, stderr, spans or audit_log on the echo and no-op
   expect(report.leakedSinks).toEqual([]);
 });
 
-const LEAKS: readonly Sink[] = ["stdout", "stderr", "spans", "audit_log"];
+const LEAKS: readonly Exclude<Leak, "none">[] = ["stdout", "stderr", "spans", "audit_log"];
 
 for (const sink of LEAKS) {
   test(`scanner fails when a canary is deliberately leaked to ${sink}`, async () => {
