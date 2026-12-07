@@ -1,0 +1,70 @@
+import { parseSse } from "./sse.ts";
+
+export type ServerEvent =
+  | { readonly event: "meta"; readonly data: { sessionId: string; turnId: string; traceId: string } }
+  | { readonly event: "delta"; readonly data: { text: string } }
+  | { readonly event: "done"; readonly data: { model: string; partial: boolean } }
+  | { readonly event: "error"; readonly data: { code: string; message: string } };
+
+export class ApiUnreachable extends Error {
+  constructor(readonly url: string) {
+    super(`Cannot reach ${url}`);
+    this.name = "ApiUnreachable";
+  }
+}
+
+/** The API answered with a non-success status; `message` is safe to show the user. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+async function post(apiUrl: string, path: string, body: unknown): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiUnreachable(apiUrl);
+  }
+  if (response.ok) return response;
+  const payload: unknown = await response.json().catch(() => undefined);
+  const message =
+    payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
+      ? payload.error
+      : `The API returned status ${response.status}.`;
+  throw new ApiError(response.status, message);
+}
+
+export async function createSession(apiUrl: string): Promise<string> {
+  const response = await post(apiUrl, "/sessions", {});
+  const payload = (await response.json()) as { sessionId: string };
+  return payload.sessionId;
+}
+
+/** Posts a message and yields the Turn's SSE events as they arrive. */
+export async function* sendMessage(
+  apiUrl: string,
+  sessionId: string,
+  content: string,
+): AsyncGenerator<ServerEvent> {
+  const response = await post(apiUrl, `/sessions/${encodeURIComponent(sessionId)}/messages`, { content });
+  if (!response.body) return;
+  for await (const frame of parseSse(response.body)) {
+    let data: unknown;
+    try {
+      data = JSON.parse(frame.data);
+    } catch {
+      continue;
+    }
+    yield { event: frame.event, data } as ServerEvent;
+  }
+}

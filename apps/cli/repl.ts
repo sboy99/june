@@ -1,0 +1,72 @@
+import { ApiError, ApiUnreachable, createSession, sendMessage } from "./client.ts";
+
+export interface ReplOptions {
+  readonly apiUrl: string;
+  /** File holding the current session id. */
+  readonly sessionFile: string;
+  readonly lines: AsyncIterable<string>;
+  readonly print: (text: string) => void;
+}
+
+const EXIT_COMMAND = "/exit";
+const NEW_COMMAND = "/new";
+const NOT_FOUND = 404;
+
+async function readSessionId(path: string): Promise<string | undefined> {
+  const file = Bun.file(path);
+  if (!(await file.exists())) return undefined;
+  const id = (await file.text()).trim();
+  return id || undefined;
+}
+
+function describe(error: unknown): string {
+  if (error instanceof ApiUnreachable) return `Cannot reach the June API at ${error.url}. Is it running?`;
+  if (error instanceof ApiError) return error.message;
+  return "Something went wrong.";
+}
+
+/** Reads lines, streams each reply to `print`, and keeps the current session id on disk. */
+export async function runRepl({ apiUrl, sessionFile, lines, print }: ReplOptions): Promise<void> {
+  let sessionId = await readSessionId(sessionFile);
+
+  const startSession = async (): Promise<string> => {
+    const id = await createSession(apiUrl);
+    await Bun.write(sessionFile, id);
+    return id;
+  };
+
+  const stream = async (content: string, id: string): Promise<void> => {
+    for await (const event of sendMessage(apiUrl, id, content)) {
+      if (event.event === "delta") print(event.data.text);
+      else if (event.event === "error") print(`\n[error] ${event.data.message}`);
+    }
+    print("\n");
+  };
+
+  const speak = async (content: string): Promise<void> => {
+    sessionId ??= await startSession();
+    try {
+      await stream(content, sessionId);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== NOT_FOUND) throw error;
+      sessionId = await startSession();
+      await stream(content, sessionId);
+    }
+  };
+
+  for await (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line === EXIT_COMMAND) return;
+    try {
+      if (line === NEW_COMMAND) {
+        sessionId = await startSession();
+        print("Started a new session.\n");
+      } else {
+        await speak(line);
+      }
+    } catch (error) {
+      print(`${describe(error)}\n`);
+    }
+  }
+}

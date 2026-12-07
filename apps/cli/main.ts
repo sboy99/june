@@ -1,0 +1,25 @@
+// CLI entry point: a thin SSE client with no collaborators, so no composition root.
+import { createInterface } from "node:readline";
+import { runRepl } from "./repl.ts";
+
+const DEFAULT_API_URL = "http://127.0.0.1:3000";
+const SESSION_FILE = "data/cli-session";
+
+const apiUrl = process.env.JUNE_API_URL ?? DEFAULT_API_URL;
+const rl = createInterface({ input: process.stdin, output: process.stdout, prompt: "> " });
+
+async function* promptLines(): AsyncGenerator<string> {
+  rl.prompt();
+  for await (const line of rl) {
+    yield line;
+    rl.prompt();
+  }
+}
+
+await runRepl({
+  apiUrl,
+  sessionFile: SESSION_FILE,
+  lines: promptLines(),
+  print: (text) => process.stdout.write(text),
+});
+rl.close();
