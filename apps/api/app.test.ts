@@ -10,6 +10,8 @@ import {
 } from "@june/store";
 import { SessionManager } from "@june/session";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { ContextBuilder, PersonaProvider } from "@june/context";
+import { FakeModelGateway } from "@june/gateway";
 import { createApp } from "./app.ts";
 
 let dir: string;
@@ -17,7 +19,7 @@ let db: JuneDb;
 let exporter: InMemorySpanExporter;
 let app: ReturnType<typeof createApp>;
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "june-api-"));
   db = JuneDb.open(join(dir, "june.db"));
   exporter = new InMemorySpanExporter();
@@ -26,6 +28,8 @@ beforeEach(() => {
     tracer: new Tracer(exporter),
     sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
     userId: "local",
+    gateway: new FakeModelGateway([]),
+    context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "persona")),
   });
 });
 

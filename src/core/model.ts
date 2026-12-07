@@ -9,6 +9,8 @@ export interface ModelRequest {
   readonly envelope: Envelope;
   readonly messages: readonly ModelMessage[];
   readonly maxTokens?: number;
+  /** Aborts the model request, e.g. when the client disconnects. */
+  readonly signal?: AbortSignal;
 }
 
 export interface ModelUsage {

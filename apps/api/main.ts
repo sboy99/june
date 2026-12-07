@@ -1,5 +1,7 @@
 // API composition root: the only place collaborators are constructed.
-import { loadConfig, loadLlmConfig } from "@june/config";
+import { loadConfig, loadLlmConfig, MODEL_SCOPE, SecretStore } from "@june/config";
+import { ContextBuilder, PersonaProvider } from "@june/context";
+import { ModelGateway, OpenAiCompatProvider } from "@june/gateway";
 import { FileSpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
 import {
@@ -12,12 +14,26 @@ import {
 import { createApp } from "./app.ts";
 
 const config = loadConfig();
-// Fail fast on missing or bad model settings; the gateway that consumes them lands in a later ticket.
-loadLlmConfig();
+const llm = loadLlmConfig();
+const apiKey = new SecretStore().get("JUNE_LLM_API_KEY", MODEL_SCOPE);
+const persona = await PersonaProvider.load(config.personaFile, (path) => Bun.file(path).text());
 const db = JuneDb.open(config.dbPath);
 const tracer = new Tracer(new FileSpanExporter(config.traceFile));
 await new SqliteUserRepository(db).upsert(config.userId, new Date().toISOString());
 const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
-const app = createApp({ audit: new SqliteAuditLog(db), tracer, sessions, userId: config.userId });
+// Passing the real Tracer as ITracer is the type-check that it satisfies the core interface.
+const gateway = new ModelGateway(
+  new OpenAiCompatProvider({ baseUrl: llm.baseUrl, apiKey }),
+  { main: llm.mainModel, small: llm.smallModel },
+  tracer,
+);
+const app = createApp({
+  audit: new SqliteAuditLog(db),
+  tracer,
+  sessions,
+  userId: config.userId,
+  gateway,
+  context: new ContextBuilder(persona),
+});
 
 Bun.serve({ hostname: config.host, port: config.port, fetch: app.fetch });

@@ -48,6 +48,12 @@ export class SessionManager {
     return session;
   }
 
+  /** The whole conversation, oldest first. The history window (#14) adds a budget here. */
+  async history(userId: string, sessionId: string): Promise<readonly Message[]> {
+    await this.get(userId, sessionId);
+    return this.messages.listBySession(userId, sessionId);
+  }
+
   appendUser(userId: string, sessionId: string, message: NewMessage): Promise<Message> {
     return this.append(userId, sessionId, "user", message);
   }
