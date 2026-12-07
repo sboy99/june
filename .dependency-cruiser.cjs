@@ -1,0 +1,32 @@
+/** @type {import('dependency-cruiser').IConfiguration} */
+module.exports = {
+  forbidden: [
+    {
+      name: "core-imports-nothing",
+      comment: "src/core is the leaf: it imports nothing from the project or from packages.",
+      severity: "error",
+      from: { path: "^src/core/", pathNot: "\\.test\\.ts$" },
+      to: { pathNot: "^src/core/" },
+    },
+    {
+      name: "modules-import-only-core",
+      comment: "A module may import @june/core and itself, never another module.",
+      severity: "error",
+      from: { path: "^src/([^/]+)/", pathNot: "^src/core/" },
+      to: { path: "^src/([^/]+)/", pathNot: ["^src/core/", "^src/$1/"] },
+    },
+    {
+      name: "only-store-imports-sqlite",
+      comment: "Only src/store may import bun:sqlite or Drizzle.",
+      severity: "error",
+      from: { pathNot: "^src/store/" },
+      to: { path: ["^bun:sqlite$", "drizzle-orm"] },
+    },
+  ],
+  options: {
+    doNotFollow: { path: "node_modules" },
+    tsConfig: { fileName: "tsconfig.json" },
+    tsPreCompilationDeps: true,
+    includeOnly: undefined,
+  },
+};
