@@ -14,7 +14,6 @@ import type { ContextBuilder } from "@june/context";
 import { ModelProviderError } from "@june/gateway";
 import type { ActiveSpan, Tracer } from "@june/obs";
 import { SessionNotFound, type SessionManager } from "@june/session";
-import { z } from "zod";
 
 export type TurnErrorCode = "model_unavailable" | "gate4_blocked" | "internal";
 
@@ -65,10 +64,9 @@ export interface TurnDeps {
 }
 
 export type StartedTurn =
-  | { readonly ok: false; readonly status: 400 | 404 | 422; readonly error: string }
+  | { readonly ok: false; readonly reason: "not_found" | "denied"; readonly error: string }
   | { readonly ok: true; readonly events: AsyncGenerator<TurnEvent> };
 
-const bodySchema = z.object({ content: z.string().min(1) });
 const SAFE_MESSAGES: Record<TurnErrorCode, string> = {
   model_unavailable: "The model is unavailable right now.",
   gate4_blocked: "The reply was blocked by a safety check.",
@@ -79,13 +77,13 @@ const SAFE_MESSAGES: Record<TurnErrorCode, string> = {
 export async function startTurn(
   deps: TurnDeps,
   sessionId: string,
-  body: unknown,
+  content: string,
   signal: AbortSignal,
 ): Promise<StartedTurn> {
   const root = deps.tracer.startSpan("turn");
   const envelope: Envelope = { userId: deps.userId, sessionId, traceId: root.traceId, principal: "user" };
   try {
-    const prepared = await prepare(deps, envelope, root, body);
+    const prepared = await prepare(deps, envelope, root, content);
     if (!prepared.ok) {
       root.end();
       return prepared;
@@ -109,18 +107,15 @@ async function prepare(
   deps: TurnDeps,
   envelope: Envelope,
   root: ActiveSpan,
-  body: unknown,
+  content: string,
 ): Promise<Prepared | Extract<StartedTurn, { ok: false }>> {
   const history = await traced(deps, root, "session.load", () =>
     deps.sessions.history(envelope.userId, envelope.sessionId),
   ).catch((error: unknown) => (error instanceof SessionNotFound ? null : Promise.reject(error)));
-  if (history === null) return { ok: false, status: 404, error: "session not found" };
+  if (history === null) return { ok: false, reason: "not_found", error: "session not found" };
 
-  const parsed = bodySchema.safeParse(body);
-  if (!parsed.success) return { ok: false, status: 400, error: "content must be a non-empty string" };
-
-  const verdict = await traced(deps, root, "gate1", () => deps.gates.input(parsed.data.content, envelope));
-  if (verdict.action === "deny") return { ok: false, status: 422, error: verdict.message };
+  const verdict = await traced(deps, root, "gate1", () => deps.gates.input(content, envelope));
+  if (verdict.action === "deny") return { ok: false, reason: "denied", error: verdict.message };
   return { ok: true, text: verdict.text, redactions: verdict.redactions, history };
 }
 

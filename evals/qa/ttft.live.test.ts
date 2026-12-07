@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createSession, sendMessage } from "../../apps/cli/client.ts";
+import { createSession, sendMessage } from "@app/cli/client.ts";
 import { liveEnabled } from "../run.ts";
 import { TTFT_P95_LIMIT_MS, TTFT_RUNS, measureTtft } from "./ttft.ts";
 

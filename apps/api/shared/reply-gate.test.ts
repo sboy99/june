@@ -3,7 +3,7 @@ import type { AuditEntry, Chunk, Envelope, IAuditLog, IEventBus, Redaction } fro
 import { GuardPipeline, SecretPatternCheck, StreamGuard } from "@june/guard";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { replyGate } from "./gates.ts";
-import { TurnFailure } from "./turn.ts";
+import { TurnFailure } from "../sessions/turn.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
 const CANARY = "sk-canary0123456789abcdefghijklmnop";

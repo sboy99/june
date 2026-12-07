@@ -1,4 +1,4 @@
-import { createWorker } from "../../apps/worker/main.ts";
+import { createWorker } from "@app/worker/main.ts";
 import { SecretStore } from "@june/config";
 import { FakeModelGateway } from "@june/gateway";
 import { sha256Hex } from "@june/core";

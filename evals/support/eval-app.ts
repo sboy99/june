@@ -1,6 +1,6 @@
-import { createApp } from "../../apps/api/app.ts";
-import { createGates } from "../../apps/api/gates.ts";
-import { passThroughGates } from "../../apps/api/pass-through-gates.ts";
+import { createApp } from "@app/api/app.ts";
+import { createGates } from "@app/api/shared/gates.ts";
+import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { ContextBuilder, PersonaProvider } from "@june/context";
 import type { IAuditLog, IModelGateway } from "@june/core";
 import { InProcessEventBus } from "@june/events";

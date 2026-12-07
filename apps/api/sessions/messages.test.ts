@@ -13,8 +13,8 @@ import {
   SqliteMessageRepository,
   SqliteSessionRepository,
 } from "@june/store";
-import { createApp } from "./app.ts";
-import { passThroughGates } from "./pass-through-gates.ts";
+import { createApp } from "../app.ts";
+import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { TurnFailure, type TurnGates } from "./turn.ts";
 
 let dir: string;
@@ -276,4 +276,26 @@ test("one trace per turn covers the stored rows and the named spans", async () =
     expect(row).toMatchObject({ user_id: "local", trace_id: traceId });
     expect(row.session_id).toBeTruthy();
   }
+});
+
+test("POST /sessions returns 201 with an id and stores the session for the configured user", async () => {
+  const { app } = await setup(reply("x"));
+
+  const res = await app.request("/sessions", { method: "POST", headers: { "x-user-id": "mallory" } });
+
+  expect(res.status).toBe(201);
+  const { sessionId } = (await res.json()) as { sessionId: string };
+  expect(db.rows("sessions").find((row) => row.id === sessionId)).toMatchObject({
+    user_id: "local",
+    channel: "api",
+  });
+});
+
+test("an invalid body gets 400 even when the session does not exist", async () => {
+  const { send, gateway } = await setup(reply("x"));
+
+  const res = await send("", "nope");
+
+  expect(res.status).toBe(400);
+  expect(gateway.calls).toHaveLength(0);
 });

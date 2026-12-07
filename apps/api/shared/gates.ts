@@ -8,7 +8,7 @@ import {
   StreamBlockedError,
   StreamGuard,
 } from "@june/guard";
-import { TurnFailure, type TurnGates } from "./turn.ts";
+import { TurnFailure, type TurnGates } from "../sessions/turn.ts";
 
 /** Adapts Gate 1 (an `IGuard`) to the Turn's `input` seam. */
 export function inputGate(guard: IGuard): TurnGates["input"] {

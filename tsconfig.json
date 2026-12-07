@@ -8,7 +8,7 @@
     "jsx": "react-jsx",
     "allowJs": true,
     "types": ["bun"],
-    "paths": { "@june/*": ["./src/*"] },
+    "paths": { "@june/*": ["./src/*"], "@app/*": ["./apps/*"] },
 
     // Bundler mode
     "moduleResolution": "bundler",

@@ -10,9 +10,9 @@ import { GuardPipeline, PiiPatternCheck, SecretPatternCheck, SizeCapCheck } from
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
 import { JuneDb, SqliteMessageRepository, SqliteSessionRepository } from "@june/store";
-import { createApp } from "./app.ts";
-import { inputGate } from "./gates.ts";
-import { passThroughGates } from "./pass-through-gates.ts";
+import { createApp } from "../app.ts";
+import { inputGate } from "../shared/gates.ts";
+import { passThroughGates } from "../shared/pass-through-gates.ts";
 
 const CANARY_KEY = "sk-canary0123456789abcdefghijklmnop";
 const MAX_CHARS = 200;

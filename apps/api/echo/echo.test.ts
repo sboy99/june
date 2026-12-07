@@ -12,8 +12,8 @@ import { SessionManager } from "@june/session";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { ContextBuilder, PersonaProvider } from "@june/context";
 import { FakeModelGateway } from "@june/gateway";
-import { createApp } from "./app.ts";
-import { passThroughGates } from "./pass-through-gates.ts";
+import { createApp } from "../app.ts";
+import { passThroughGates } from "../shared/pass-through-gates.ts";
 
 let dir: string;
 let db: JuneDb;
@@ -76,13 +76,4 @@ test("audit row stores a hash, never the raw payload", async () => {
 
   const [row] = db.rows("audit_log");
   expect(JSON.stringify(row)).not.toContain("world");
-});
-
-test("POST /sessions returns 201 with an id and stores the session for the configured user", async () => {
-  const res = await app.request("/sessions", { method: "POST", headers: { "x-user-id": "mallory" } });
-
-  expect(res.status).toBe(201);
-  const { sessionId } = (await res.json()) as { sessionId: string };
-  const [row] = db.rows("sessions");
-  expect(row).toMatchObject({ id: sessionId, user_id: "local", channel: "api" });
 });

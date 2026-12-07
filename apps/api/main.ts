@@ -13,7 +13,7 @@ import {
   SqliteUserRepository,
 } from "@june/store";
 import { createApp } from "./app.ts";
-import { createGates } from "./gates.ts";
+import { createGates } from "./shared/gates.ts";
 
 const config = loadConfig();
 const llm = loadLlmConfig();

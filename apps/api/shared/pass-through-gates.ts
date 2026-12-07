@@ -1,4 +1,4 @@
-import type { TurnGates } from "./turn.ts";
+import type { TurnGates } from "../sessions/turn.ts";
 
 /**
  * No guardrails: content passes through untouched. For tests and evals only; production code

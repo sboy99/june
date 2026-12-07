@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { createApp } from "../../apps/api/app.ts";
-import { passThroughGates } from "../../apps/api/pass-through-gates.ts";
+import { createApp } from "@app/api/app.ts";
+import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { ContextBuilder, PersonaProvider } from "@june/context";
 import { FakeModelGateway, ModelGateway, ModelProviderError, type ModelStreamProvider } from "@june/gateway";
 import { InMemorySpanExporter, Tracer } from "@june/obs";

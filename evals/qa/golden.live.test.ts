@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { createSession, sendMessage } from "../../apps/cli/client.ts";
+import { createSession, sendMessage } from "@app/cli/client.ts";
 import { liveEnabled } from "../run.ts";
 import { GOLDEN_THRESHOLD, loadGoldenCases, scoreGolden, writeScore, type Ask } from "./golden.ts";
 
