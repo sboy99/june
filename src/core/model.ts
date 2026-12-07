@@ -22,7 +22,34 @@ export interface ModelResponse {
   readonly usage: ModelUsage;
 }
 
+/** Which configured model serves a request. */
+export type Tier = "main" | "small";
+
+export type Chunk =
+  | { readonly type: "delta"; readonly text: string }
+  | { readonly type: "usage"; readonly usage: ModelUsage; readonly model: string };
+
 /** Router with fallback in front of the language models. */
 export interface IModelGateway {
-  complete(request: ModelRequest): Promise<ModelResponse>;
+  stream(request: ModelRequest, tier: Tier): AsyncIterable<Chunk>;
+}
+
+/** Collects a stream for callers that do not need incremental output. */
+export async function completeText(
+  gateway: IModelGateway,
+  request: ModelRequest,
+  tier: Tier,
+): Promise<ModelResponse> {
+  let content = "";
+  let model = "";
+  let usage: ModelUsage = { inputTokens: 0, outputTokens: 0 };
+  for await (const chunk of gateway.stream(request, tier)) {
+    if (chunk.type === "delta") {
+      content += chunk.text;
+    } else {
+      model = chunk.model;
+      usage = chunk.usage;
+    }
+  }
+  return { content, model, usage };
 }

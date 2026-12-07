@@ -5,6 +5,11 @@ const DEFAULT_DB_PATH = "data/june.db";
 const DEFAULT_API_TRACE_FILE = "data/traces.jsonl";
 const DEFAULT_WORKER_TRACE_FILE = "data/worker-traces.jsonl";
 const DEFAULT_LEASE_MS = 30_000;
+const DEFAULT_USER_ID = "local";
+const DEFAULT_HOST = "127.0.0.1";
+const DEFAULT_HISTORY_TOKENS = 8000;
+const DEFAULT_INPUT_MAX_CHARS = 20_000;
+const DEFAULT_PERSONA_FILE = "persona.md";
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PORT),
@@ -14,6 +19,11 @@ const envSchema = z.object({
   JUNE_WORKER_TRACE_FILE: z.string().min(1).default(DEFAULT_WORKER_TRACE_FILE),
   JUNE_JOB_LEASE_MS: z.coerce.number().int().positive().default(DEFAULT_LEASE_MS),
   JUNE_LOCK_LEASE_MS: z.coerce.number().int().positive().default(DEFAULT_LEASE_MS),
+  JUNE_USER_ID: z.string().min(1).default(DEFAULT_USER_ID),
+  HOST: z.string().min(1).default(DEFAULT_HOST),
+  JUNE_HISTORY_TOKENS: z.coerce.number().int().positive().default(DEFAULT_HISTORY_TOKENS),
+  JUNE_INPUT_MAX_CHARS: z.coerce.number().int().positive().default(DEFAULT_INPUT_MAX_CHARS),
+  JUNE_PERSONA_FILE: z.string().min(1).default(DEFAULT_PERSONA_FILE),
 });
 
 export interface Config {
@@ -24,6 +34,11 @@ export interface Config {
   readonly workerTraceFile: string;
   readonly jobLeaseMs: number;
   readonly lockLeaseMs: number;
+  readonly userId: string;
+  readonly host: string;
+  readonly historyTokens: number;
+  readonly inputMaxChars: number;
+  readonly personaFile: string;
 }
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -44,5 +59,10 @@ export function loadConfig(env: Env = process.env): Config {
     workerTraceFile: d.JUNE_WORKER_TRACE_FILE,
     jobLeaseMs: d.JUNE_JOB_LEASE_MS,
     lockLeaseMs: d.JUNE_LOCK_LEASE_MS,
+    userId: d.JUNE_USER_ID,
+    host: d.HOST,
+    historyTokens: d.JUNE_HISTORY_TOKENS,
+    inputMaxChars: d.JUNE_INPUT_MAX_CHARS,
+    personaFile: d.JUNE_PERSONA_FILE,
   };
 }

@@ -11,7 +11,37 @@ test("applies defaults when optional env is absent", () => {
     workerTraceFile: "data/worker-traces.jsonl",
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
+    userId: "local",
+    host: "127.0.0.1",
+    historyTokens: 8000,
+    inputMaxChars: 20_000,
+    personaFile: "persona.md",
   });
+});
+
+test("reads Stage 1 variables from env", () => {
+  const config = loadConfig({
+    JUNE_USER_ID: "sagar",
+    HOST: "0.0.0.0",
+    JUNE_HISTORY_TOKENS: "100",
+    JUNE_INPUT_MAX_CHARS: "50",
+    JUNE_PERSONA_FILE: "p.md",
+  });
+  expect(config).toMatchObject({
+    userId: "sagar",
+    host: "0.0.0.0",
+    historyTokens: 100,
+    inputMaxChars: 50,
+    personaFile: "p.md",
+  });
+});
+
+test.each(["JUNE_HISTORY_TOKENS", "JUNE_INPUT_MAX_CHARS"])("rejects a non-positive %s", (name) => {
+  expect(() => loadConfig({ [name]: "0" })).toThrow(new RegExp(name));
+});
+
+test("rejects an empty user id", () => {
+  expect(() => loadConfig({ JUNE_USER_ID: "" })).toThrow(/JUNE_USER_ID/);
 });
 
 test("reads trace files and lease durations from env", () => {

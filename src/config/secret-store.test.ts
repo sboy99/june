@@ -21,6 +21,17 @@ test("returns the secret to an allowed tool scope", () => {
   expect(store.get("API_KEY", "web")).toBe("sk-test-1");
 });
 
+test("default scope table lets the model scope read the LLM key", () => {
+  const store = new SecretStore({ JUNE_LLM_API_KEY: "sk-test-1" });
+  expect(store.get("JUNE_LLM_API_KEY", "model")).toBe("sk-test-1");
+});
+
+test("default scope table refuses the LLM key to any other scope", () => {
+  const store = new SecretStore({ JUNE_LLM_API_KEY: "sk-test-1" });
+  expect(() => store.get("JUNE_LLM_API_KEY", "web")).toThrow(/JUNE_LLM_API_KEY/);
+  expect(() => store.get("JUNE_LLM_API_KEY", undefined)).toThrow(/JUNE_LLM_API_KEY/);
+});
+
 test("error messages never contain the secret value", () => {
   const store = new SecretStore({ API_KEY: "sk-test-CANARY" });
   let message = "";
