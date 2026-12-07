@@ -37,6 +37,7 @@ Living document. Update it in the same change whenever the folder structure or t
     ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores, user, session and message repositories
     ├── session/         SessionManager (create, get, append messages) and SessionNotFound
     ├── obs/             Tracer, spans, file and in-memory exporters
+    ├── gateway/         ModelGateway (Tier to model, GenAI spans via core `ITracer`), OpenAiCompatProvider (fetch + SSE), ModelProviderError, FakeModelGateway
     ├── config/          Config loading and SecretStore
     ├── jobs/            Job queue, runner, lease lock
     └── events/          In-process event bus
