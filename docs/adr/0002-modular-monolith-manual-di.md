@@ -1,0 +1,3 @@
+# Modular monolith with manual constructor injection
+
+june is one repo and one deployable with two processes (API and worker). Every module is a class behind an interface in `src/core`, wired by hand in one composition root per app (`apps/*/main.ts`); no class creates its own collaborators. We chose this over microservices (nothing needs independent scaling yet) and over a DI container (decorators and reflection hide the object graph). Layer boundaries are enforced with dependency-cruiser, so a later service split is mechanical. Revisit a container only if a `main.ts` grows past a few hundred lines.
