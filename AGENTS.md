@@ -40,6 +40,10 @@ Use `bun check` to type check the project. It reads `tsconfig.json` and reports 
 
 Folder structure and design live in `docs/architecture.md`. Detailed diagram explanations are in `docs/diagram.md`; read it only when working on the agent flow, memory, guardrails or scheduler. Update it whenever the folder structure or architecture changes.
 
+## Review
+
+Reject any `new` of a collaborator (store, tracer, queue, bus, client) outside `apps/*/main.ts` and factories. Take collaborators as constructor or factory parameters.
+
 ## Agent skills
 
 ### Issue tracker
