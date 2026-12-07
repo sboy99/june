@@ -86,7 +86,7 @@ export async function scanForCanaries(leak: Leak = "none"): Promise<CanaryReport
       sessions,
       userId: "local",
       gateway: new FakeModelGateway([]),
-      context: new ContextBuilder(persona),
+      context: new ContextBuilder(persona, 1000),
       onEcho: useSecret,
     });
     const worker = createWorker({

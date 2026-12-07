@@ -45,7 +45,7 @@ const app = createApp({
   sessions,
   userId: config.userId,
   gateway,
-  context: new ContextBuilder(persona),
+  context: new ContextBuilder(persona, config.historyTokens),
   // Gate 4 (reply) stays pass-through until #21.
   gates: { ...passThroughGates, input: inputGate(gate1) },
 });

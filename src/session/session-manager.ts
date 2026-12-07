@@ -1,10 +1,11 @@
-import type {
-  Channel,
-  IMessageRepository,
-  ISessionRepository,
-  Message,
-  Redaction,
-  Session,
+import {
+  selectHistoryWindow,
+  type Channel,
+  type IMessageRepository,
+  type ISessionRepository,
+  type Message,
+  type Redaction,
+  type Session,
 } from "@june/core";
 
 /** Unknown id and another user's id are deliberately indistinguishable. */
@@ -48,10 +49,11 @@ export class SessionManager {
     return session;
   }
 
-  /** The whole conversation, oldest first. The history window (#14) adds a budget here. */
-  async history(userId: string, sessionId: string): Promise<readonly Message[]> {
+  /** The conversation oldest first; with a token budget, only the newest whole Turns that fit. */
+  async history(userId: string, sessionId: string, budgetTokens?: number): Promise<readonly Message[]> {
     await this.get(userId, sessionId);
-    return this.messages.listBySession(userId, sessionId);
+    const all = await this.messages.listBySession(userId, sessionId);
+    return budgetTokens === undefined ? all : selectHistoryWindow(all, budgetTokens);
   }
 
   appendUser(userId: string, sessionId: string, message: NewMessage): Promise<Message> {
