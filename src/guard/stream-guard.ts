@@ -1,4 +1,4 @@
-import type { Chunk, Envelope } from "@june/core";
+import type { Chunk, Envelope, Redaction } from "@june/core";
 import type { GuardPipeline } from "./guard-pipeline.ts";
 import { redactionMarker } from "./pattern-redactor.ts";
 
@@ -28,7 +28,12 @@ interface Settled {
 export class StreamGuard {
   constructor(private readonly gate: GuardPipeline) {}
 
-  async *guard(stream: AsyncIterable<Chunk>, envelope: Envelope): AsyncGenerator<Chunk> {
+  /** `onRedactions` is called with the kinds and counts each time held reply text is redacted. */
+  async *guard(
+    stream: AsyncIterable<Chunk>,
+    envelope: Envelope,
+    onRedactions: (redactions: readonly Redaction[]) => void = () => {},
+  ): AsyncGenerator<Chunk> {
     let released = ""; // recent text already sent
     let held = ""; // text not yet sent
     for await (const chunk of stream) {
@@ -37,7 +42,7 @@ export class StreamGuard {
         continue;
       }
       held += chunk.text;
-      const settled = await this.settle(released, held, envelope, false);
+      const settled = await this.settle(released, held, envelope, false, onRedactions);
       if (settled.deferred) continue;
       held = settled.text;
       const cut = Math.max(0, held.length - HOLDBACK_CHARS);
@@ -47,7 +52,7 @@ export class StreamGuard {
       released = (released + out).slice(-RELEASED_CONTEXT_CHARS);
       yield { type: "delta", text: out };
     }
-    const final = await this.settle(released, held, envelope, true);
+    const final = await this.settle(released, held, envelope, true, onRedactions);
     if (final.text.length > 0) yield { type: "delta", text: final.text };
   }
 
@@ -55,7 +60,13 @@ export class StreamGuard {
    * Redacts `held`. A match that reaches the end of the held text may still be growing, so unless
    * the stream is over it is deferred: nothing is released and the text is left unredacted.
    */
-  private async settle(released: string, held: string, envelope: Envelope, final: boolean): Promise<Settled> {
+  private async settle(
+    released: string,
+    held: string,
+    envelope: Envelope,
+    final: boolean,
+    onRedactions: (redactions: readonly Redaction[]) => void,
+  ): Promise<Settled> {
     const window = released + held;
     const verdict = this.gate.inspect(window);
     if (verdict.action === "allow") return { deferred: false, text: held };
@@ -67,6 +78,7 @@ export class StreamGuard {
     const stillGrowing = verdict.redactions.some((r) => verdict.content.endsWith(redactionMarker(r.kind)));
     if (!final && stillGrowing) return { deferred: true, text: held };
     await this.gate.record(input, verdict);
+    onRedactions(verdict.redactions);
     return { deferred: false, text: verdict.content.slice(released.length) };
   }
 }

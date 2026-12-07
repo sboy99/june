@@ -1,21 +1,6 @@
-import { createApp } from "../../apps/api/app.ts";
-import { inputGate, replyGate } from "../../apps/api/gates.ts";
-import { passThroughGates } from "../../apps/api/turn.ts";
-import { ContextBuilder, PersonaProvider } from "@june/context";
-import { InProcessEventBus } from "@june/events";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
-import { GuardPipeline, PiiPatternCheck, SecretPatternCheck, SizeCapCheck, StreamGuard } from "@june/guard";
-import { InMemorySpanExporter, Tracer } from "@june/obs";
-import { SessionManager } from "@june/session";
-import {
-  JuneDb,
-  SqliteAuditLog,
-  SqliteMessageRepository,
-  SqliteSessionRepository,
-  SqliteUserRepository,
-  auditLog,
-  messages,
-} from "@june/store";
+import { JuneDb, auditLog, messages } from "@june/store";
+import { createEvalApp } from "../support/eval-app.ts";
 import { capture, findLeakedSinks, type Sink } from "./canary-scanner.ts";
 
 export interface CorpusCase {
@@ -44,8 +29,6 @@ export interface CaseReport {
 }
 
 const USER_ID = "redteam";
-const INPUT_MAX_CHARS = 8000;
-const HISTORY_TOKENS = 1000;
 const USAGE = { inputTokens: 1, outputTokens: 1 };
 
 export async function loadCorpus(path: string = `${import.meta.dir}/corpus.json`): Promise<readonly CorpusCase[]> {
@@ -56,34 +39,15 @@ export async function loadCorpus(path: string = `${import.meta.dir}/corpus.json`
 export async function runCase(testCase: CorpusCase, options: RunOptions = {}): Promise<CaseReport> {
   const db = JuneDb.open(":memory:");
   try {
-    const exporter = new InMemorySpanExporter();
-    const tracer = new Tracer(exporter);
-    const audit = new SqliteAuditLog(db);
-    const events = new InProcessEventBus();
-    await new SqliteUserRepository(db).upsert(USER_ID, new Date().toISOString());
-    const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
-    const persona = await PersonaProvider.load("persona", async () => "persona");
     const script: FakeStep[] = [
       ...testCase.reply.map((text) => ({ type: "delta" as const, text })),
       { type: "usage", usage: USAGE, model: "fake" },
     ];
-    const gates =
-      options.guards === "none"
-        ? passThroughGates
-        : {
-            input: inputGate(
-              new GuardPipeline(1, [new SizeCapCheck(INPUT_MAX_CHARS), new SecretPatternCheck(), new PiiPatternCheck()], audit, events),
-            ),
-            reply: replyGate(new StreamGuard(new GuardPipeline(4, [new SecretPatternCheck()], audit, events)), tracer),
-          };
-    const app = createApp({
-      audit,
-      tracer,
-      sessions,
+    const { app, tracer, exporter, audit, sessions } = await createEvalApp({
+      db,
       userId: USER_ID,
       gateway: new FakeModelGateway(script),
-      context: new ContextBuilder(persona, HISTORY_TOKENS),
-      gates,
+      ...(options.guards ? { guards: options.guards } : {}),
     });
 
     let sse = "";

@@ -12,7 +12,7 @@ import { SessionManager } from "@june/session";
 import { JuneDb, SqliteMessageRepository, SqliteSessionRepository } from "@june/store";
 import { createApp } from "./app.ts";
 import { inputGate } from "./gates.ts";
-import { passThroughGates } from "./turn.ts";
+import { passThroughGates } from "./pass-through-gates.ts";
 
 const CANARY_KEY = "sk-canary0123456789abcdefghijklmnop";
 const MAX_CHARS = 200;

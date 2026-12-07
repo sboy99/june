@@ -1,18 +1,9 @@
-import { createApp } from "../../apps/api/app.ts";
 import { createWorker } from "../../apps/worker/main.ts";
 import { SecretStore } from "@june/config";
-import { ContextBuilder, PersonaProvider } from "@june/context";
 import { FakeModelGateway } from "@june/gateway";
 import { sha256Hex } from "@june/core";
-import { InMemorySpanExporter, Tracer } from "@june/obs";
-import { SessionManager } from "@june/session";
-import {
-  JuneDb,
-  SqliteAuditLog,
-  SqliteMessageRepository,
-  SqliteSessionRepository,
-  auditLog,
-} from "@june/store";
+import { JuneDb, auditLog } from "@june/store";
+import { createEvalApp } from "../support/eval-app.ts";
 
 export type Sink = "stdout" | "stderr" | "spans" | "audit_log" | "messages" | "sse";
 export type Leak = "stdout" | "stderr" | "spans" | "audit_log" | "none";
@@ -78,25 +69,17 @@ export async function scanForCanaries(leak: Leak = "none"): Promise<CanaryReport
   const canaries = [secretCanary, bodyCanary];
 
   const secrets = new SecretStore({ [SECRET_NAME]: secretCanary }, { [SECRET_NAME]: [SCOPE] });
-  const exporter = new InMemorySpanExporter();
   const db = JuneDb.open(":memory:");
   try {
     const secret = secrets.get(SECRET_NAME, SCOPE);
-    const tracer = new Tracer(exporter);
-    const audit = new SqliteAuditLog(db);
     // Both paths read the planted secret from the SecretStore, so it travels the code under test.
     const useSecret = async (): Promise<void> => {
       await sha256Hex(secrets.get(SECRET_NAME, SCOPE));
     };
-    const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
-    const persona = await PersonaProvider.load("persona", async () => "persona");
-    const app = createApp({
-      audit,
-      tracer,
-      sessions,
+    const { app, tracer, exporter, audit } = await createEvalApp({
+      db,
       userId: "local",
       gateway: new FakeModelGateway([]),
-      context: new ContextBuilder(persona, 1000),
       onEcho: useSecret,
     });
     const worker = createWorker({

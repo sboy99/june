@@ -111,3 +111,16 @@ test("a short private key block fully inside the holdback is redacted, not cut",
   expect(error).toBeUndefined();
   expect(text).toBe("k [REDACTED:private_key]!");
 });
+
+test("redactions in the reply are reported by kind and count", async () => {
+  const { guard } = setup();
+  const reported: { kind: string; count: number }[] = [];
+
+  const text: string[] = [];
+  for await (const chunk of guard.guard(source(split(`a ${CANARY_KEY} b`, 4)), envelope, (r) => reported.push(...r))) {
+    if (chunk.type === "delta") text.push(chunk.text);
+  }
+
+  expect(text.join("")).toBe(`a ${MARKER} b`);
+  expect(reported).toEqual([{ kind: "openai_key", count: 1 }]);
+});

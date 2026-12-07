@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { createApp } from "../../apps/api/app.ts";
+import { passThroughGates } from "../../apps/api/pass-through-gates.ts";
 import { ContextBuilder, PersonaProvider } from "@june/context";
 import { FakeModelGateway, ModelGateway, ModelProviderError, type ModelStreamProvider } from "@june/gateway";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
@@ -40,7 +41,7 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
       timeoutMs: 1000,
       audit,
     });
-    const app = createApp({ audit, tracer, sessions, userId: USER_ID, gateway, context: new ContextBuilder(persona, 1000) });
+    const app = createApp({ audit, tracer, sessions, userId: USER_ID, gateway, context: new ContextBuilder(persona, 1000), gates: passThroughGates });
 
     // Act
     const created = await app.request("/sessions", { method: "POST" });
