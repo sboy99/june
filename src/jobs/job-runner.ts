@@ -1,3 +1,4 @@
+import { safeErrorText, sha256Hex } from "@june/core";
 import type { Envelope, IAuditLog, IEventBus, JobRecord, JuneEvent } from "@june/core";
 import type { JobQueue } from "./job-queue.ts";
 
@@ -10,13 +11,11 @@ export interface JobRunnerDeps {
   readonly audit: IAuditLog;
   readonly clock?: () => number;
   readonly newTraceId?: () => string;
+  /** Called when reporting an outcome fails; the composition root decides where it goes. */
   readonly onError?: (message: string, error: unknown) => void;
 }
 
 const SYSTEM_USER = "system";
-
-const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : "unexpected error";
 
 /** Claims due jobs and runs their handlers; reports outcomes on the bus and the audit log. */
 export class JobRunner {
@@ -27,7 +26,7 @@ export class JobRunner {
   constructor(private readonly deps: JobRunnerDeps) {
     this.clock = deps.clock ?? Date.now;
     this.newTraceId = deps.newTraceId ?? (() => crypto.randomUUID().replaceAll("-", ""));
-    this.onError = deps.onError ?? ((message, error) => console.error(message, errorMessage(error)));
+    this.onError = deps.onError ?? (() => {});
   }
 
   /** Runs at most one due job. Returns false when nothing was due. */
@@ -45,7 +44,7 @@ export class JobRunner {
       if (!handler) throw new Error(`no handler for job kind: ${job.kind}`);
       await handler(job, envelope);
     } catch (error) {
-      await this.deps.queue.fail(job, errorMessage(error));
+      await this.deps.queue.fail(job, safeErrorText(error));
       await this.report(
         (base) => ({ ...base, type: "job.failed", payload: { jobId: job.id, attempts: job.attempts } }),
         job,
@@ -81,16 +80,11 @@ export class JobRunner {
       await this.deps.audit.append({
         envelope,
         action: event.type,
-        payloadHash: await hashPayload(job.payload),
+        payloadHash: await sha256Hex(job.payload),
         occurredAt,
       });
     } catch (error) {
       this.onError(`failed to report ${event.type} for job ${job.id}`, error);
     }
   }
-}
-
-async function hashPayload(payload: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }

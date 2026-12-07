@@ -1,9 +1,8 @@
 import type { ILockStore } from "@june/core";
 
-export const DEFAULT_LOCK_LEASE_MS = 30_000;
-
 export interface LeaseLockOptions {
-  readonly leaseMs?: number;
+  /** How long an acquire holds the lock; supplied from Config. */
+  readonly leaseMs: number;
   readonly clock?: () => number;
 }
 
@@ -15,9 +14,9 @@ export class LeaseLock {
   constructor(
     private readonly store: ILockStore,
     private readonly owner: string,
-    options: LeaseLockOptions = {},
+    options: LeaseLockOptions,
   ) {
-    this.leaseMs = options.leaseMs ?? DEFAULT_LOCK_LEASE_MS;
+    this.leaseMs = options.leaseMs;
     this.clock = options.clock ?? Date.now;
   }
 

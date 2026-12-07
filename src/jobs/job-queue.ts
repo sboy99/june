@@ -1,11 +1,11 @@
 import type { IJobStore, JobRecord } from "@june/core";
 
-export const DEFAULT_LEASE_MS = 30_000;
 export const DEFAULT_BACKOFF_BASE_MS = 1_000;
 export const DEFAULT_MAX_ATTEMPTS = 3;
 
 export interface JobQueueOptions {
-  readonly leaseMs?: number;
+  /** How long a claim holds a job; supplied from Config. */
+  readonly leaseMs: number;
   readonly backoffBaseMs?: number;
   readonly clock?: () => number;
   readonly newId?: () => string;
@@ -27,9 +27,9 @@ export class JobQueue {
 
   constructor(
     private readonly store: IJobStore,
-    options: JobQueueOptions = {},
+    options: JobQueueOptions,
   ) {
-    this.leaseMs = options.leaseMs ?? DEFAULT_LEASE_MS;
+    this.leaseMs = options.leaseMs;
     this.backoffBaseMs = options.backoffBaseMs ?? DEFAULT_BACKOFF_BASE_MS;
     this.clock = options.clock ?? Date.now;
     this.newId = options.newId ?? (() => crypto.randomUUID());

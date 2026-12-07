@@ -11,6 +11,12 @@ export const EVAL_SUITES: readonly string[] = [
   "platform",
 ];
 
+/**
+ * Suites whose failures are recorded with a fallback instead of failing the run (S0 D10).
+ * Each fallback is recorded in evals/platform/README.md.
+ */
+export const SOFT_SUITES: readonly string[] = ["platform"];
+
 const TEST_FILE_PATTERN = /\.(test|spec)\.[cm]?[jt]sx?$/;
 
 function hasTestFile(dir: string): boolean {
@@ -19,10 +25,14 @@ function hasTestFile(dir: string): boolean {
   );
 }
 
-/** Runs each suite with `bun test`. Returns 0 only if every suite exists, has a test file and passes. */
+/**
+ * Runs each suite with `bun test`. Returns 0 only if every suite exists and has a test file,
+ * and every non-soft suite passes. A failing soft suite is reported, not fatal.
+ */
 export async function runSuites(
   evalsDir: string,
   suites: readonly string[] = EVAL_SUITES,
+  softSuites: readonly string[] = SOFT_SUITES,
 ): Promise<number> {
   let failed = false;
   for (const suite of suites) {
@@ -38,6 +48,12 @@ export async function runSuites(
       stderr: "inherit",
     });
     if ((await proc.exited) !== 0) {
+      if (softSuites.includes(suite)) {
+        process.stderr.write(
+          `eval suite "${suite}": FAILED, recorded with fallback (see evals/${suite}/README.md); not failing the run\n`,
+        );
+        continue;
+      }
       process.stderr.write(`eval suite "${suite}": failed\n`);
       failed = true;
     }

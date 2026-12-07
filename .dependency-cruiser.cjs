@@ -17,9 +17,10 @@ module.exports = {
     },
     {
       name: "only-store-imports-sqlite",
-      comment: "Only src/store may import bun:sqlite or Drizzle.",
+      comment:
+        "Only src/store may import bun:sqlite or Drizzle. The platform smoke tests may load bun:sqlite directly to probe sqlite-vec.",
       severity: "error",
-      from: { pathNot: "^src/store/" },
+      from: { pathNot: ["^src/store/", "^evals/platform/"] },
       to: { path: ["^bun:sqlite$", "drizzle-orm"] },
     },
   ],
