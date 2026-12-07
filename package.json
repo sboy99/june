@@ -16,12 +16,15 @@
   "devDependencies": {
     "@swc/core": "^1.16.30",
     "@types/bun": "latest",
-    "dependency-cruiser": "^18.9.0"
+    "dependency-cruiser": "^18.9.0",
+    "drizzle-kit": "^0.31.11"
   },
   "peerDependencies": {
     "typescript": "^7"
   },
   "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "sqlite-vec": "^0.1.9",
     "zod": "^4.6.7"
   }
 }
