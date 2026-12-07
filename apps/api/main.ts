@@ -3,7 +3,7 @@ import { loadConfig, loadLlmConfig, MODEL_SCOPE, SecretStore } from "@june/confi
 import { ContextBuilder, PersonaProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
 import { ModelGateway, OpenAiCompatProvider } from "@june/gateway";
-import { GuardPipeline, PiiPatternCheck, SecretPatternCheck, SizeCapCheck } from "@june/guard";
+import { GuardPipeline, PiiPatternCheck, SecretPatternCheck, SizeCapCheck, StreamGuard } from "@june/guard";
 import { FileSpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
 import {
@@ -14,8 +14,7 @@ import {
   SqliteUserRepository,
 } from "@june/store";
 import { createApp } from "./app.ts";
-import { inputGate } from "./gates.ts";
-import { passThroughGates } from "./turn.ts";
+import { inputGate, replyGate } from "./gates.ts";
 
 const config = loadConfig();
 const llm = loadLlmConfig();
@@ -33,12 +32,14 @@ const gateway = new ModelGateway(
   tracer,
   { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit },
 );
+const events = new InProcessEventBus();
 const gate1 = new GuardPipeline(
   1,
   [new SizeCapCheck(config.inputMaxChars), new SecretPatternCheck(), new PiiPatternCheck()],
   audit,
-  new InProcessEventBus(),
+  events,
 );
+const gate4 = new GuardPipeline(4, [new SecretPatternCheck()], audit, events);
 const app = createApp({
   audit,
   tracer,
@@ -46,8 +47,7 @@ const app = createApp({
   userId: config.userId,
   gateway,
   context: new ContextBuilder(persona, config.historyTokens),
-  // Gate 4 (reply) stays pass-through until #21.
-  gates: { ...passThroughGates, input: inputGate(gate1) },
+  gates: { input: inputGate(gate1), reply: replyGate(new StreamGuard(gate4), tracer) },
 });
 
 Bun.serve({ hostname: config.host, port: config.port, fetch: app.fetch });
