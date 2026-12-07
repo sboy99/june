@@ -1,4 +1,5 @@
 import type { Envelope } from "./envelope.ts";
+import type { ITraceSpan } from "./trace.ts";
 
 export interface ModelMessage {
   readonly role: "system" | "user" | "assistant" | "tool";
@@ -11,6 +12,8 @@ export interface ModelRequest {
   readonly maxTokens?: number;
   /** Aborts the model request, e.g. when the client disconnects. */
   readonly signal?: AbortSignal;
+  /** Parent for the gateway's `chat` spans, so they nest under the caller's model span. */
+  readonly parentSpan?: ITraceSpan;
 }
 
 export interface ModelUsage {

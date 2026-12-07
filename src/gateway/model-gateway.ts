@@ -4,7 +4,6 @@ import {
   type Chunk,
   type IAuditLog,
   type IModelGateway,
-  type ITraceSpan,
   type ITracer,
   type ModelRequest,
   type Tier,
@@ -17,12 +16,13 @@ export interface ModelStreamProvider {
 
 export type TierModels = Readonly<Record<Tier, string>>;
 
-/** Fallback behaviour: retry once on `fallbackModel` if the first chunk fails or is late. */
-export interface FallbackOptions {
-  readonly fallbackModel: string | undefined;
-  /** How long to wait for the first chunk of an attempt. */
-  readonly timeoutMs: number;
-  readonly audit: IAuditLog;
+/** Gateway behaviour: a time-to-first-chunk limit, and an optional single retry on another model. */
+export interface GatewayOptions {
+  /** How long to wait for the first chunk of an attempt; unset means wait indefinitely. */
+  readonly timeoutMs?: number | undefined;
+  /** Retried once if the first attempt fails or is late; needs `audit` to record the switch. */
+  readonly fallbackModel?: string | undefined;
+  readonly audit?: IAuditLog | undefined;
 }
 
 /** Resolves a Tier to its model, streams from the provider, and traces each call. */
@@ -31,43 +31,37 @@ export class ModelGateway implements IModelGateway {
     private readonly provider: ModelStreamProvider,
     private readonly models: TierModels,
     private readonly tracer: ITracer,
-    private readonly fallback?: FallbackOptions,
+    private readonly options: GatewayOptions = {},
   ) {}
 
   async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
     const primaryModel = this.models[tier];
-    const primary = this.startAttempt(request, primaryModel);
     try {
-      yield* this.attempt(request, primaryModel, primary);
+      yield* this.attempt(request, primaryModel);
       return;
     } catch (error) {
       if (!(error instanceof BeforeFirstChunk)) throw error;
-      const fallbackModel = this.fallback?.fallbackModel;
+      const { fallbackModel } = this.options;
       if (fallbackModel === undefined || fallbackModel === primaryModel || request.signal?.aborted) {
         throw error.cause;
       }
       await this.recordFallback(request, primaryModel, fallbackModel);
-      yield* this.attempt(request, fallbackModel, this.startAttempt(request, fallbackModel, primary.span), true);
+      try {
+        yield* this.attempt(request, fallbackModel);
+      } catch (fallbackError) {
+        throw fallbackError instanceof BeforeFirstChunk ? fallbackError.cause : fallbackError;
+      }
     }
   }
 
-  private startAttempt(request: ModelRequest, model: string, parent?: ITraceSpan) {
+  /** Streams one attempt. A failure before the first chunk is wrapped in `BeforeFirstChunk`, so the caller can retry. */
+  private async *attempt(request: ModelRequest, model: string): AsyncGenerator<Chunk> {
     const span = this.tracer.startSpan("chat", {
       traceId: request.envelope.traceId,
-      ...(parent === undefined ? {} : { parent }),
+      ...(request.parentSpan === undefined ? {} : { parent: request.parentSpan }),
       attributes: { "gen_ai.operation.name": "chat", "gen_ai.request.model": model },
     });
-    return { span };
-  }
-
-  /** Streams one attempt. With `final` unset, a failure before the first chunk is wrapped for fallback. */
-  private async *attempt(
-    request: ModelRequest,
-    model: string,
-    { span }: { span: ITraceSpan },
-    final = false,
-  ): AsyncGenerator<Chunk> {
-    const timeoutMs = this.fallback?.timeoutMs;
+    const { timeoutMs } = this.options;
     const controller = new AbortController();
     const signal = request.signal ? AbortSignal.any([request.signal, controller.signal]) : controller.signal;
     const iterator = this.provider.stream({ ...request, signal }, model)[Symbol.asyncIterator]();
@@ -88,7 +82,7 @@ export class ModelGateway implements IModelGateway {
       }
     } catch (error) {
       span.setError(safeErrorText(error));
-      if (started || final || request.signal?.aborted) throw error;
+      if (started || request.signal?.aborted) throw error;
       throw new BeforeFirstChunk(error);
     } finally {
       span.end();
@@ -97,7 +91,7 @@ export class ModelGateway implements IModelGateway {
   }
 
   private async recordFallback(request: ModelRequest, from: string, to: string): Promise<void> {
-    await this.fallback?.audit.append({
+    await this.options.audit?.append({
       envelope: request.envelope,
       action: "model.fallback",
       payloadHash: await sha256Hex(`${from}->${to}`),

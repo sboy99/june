@@ -133,14 +133,25 @@ test("when the fallback also fails its error surfaces", async () => {
   expect(calls).toHaveLength(2);
 });
 
-test("the fallback attempt is a child span of the primary attempt", async () => {
+test("every attempt is a child span of the request's parent span", async () => {
   const { gateway, spans } = harness({ big: [{ fail: down }], backup: [hello, usage("backup")] });
+  const parentSpan = { setAttribute() {}, setError() {}, end() {} };
 
-  await collect(gateway.stream(request, "main"));
+  await collect(gateway.stream({ ...request, parentSpan }, "main"));
 
   expect(spans.map((s) => s.options.attributes?.["gen_ai.request.model"])).toEqual(["big", "backup"]);
-  expect(spans[0]!.options.parent).toBeUndefined();
-  expect(spans[1]!.options.parent).toBeDefined();
+  expect(spans[0]!.options.parent).toBe(parentSpan);
+  expect(spans[1]!.options.parent).toBe(parentSpan);
+});
+
+test("the timeout applies even when no gateway options besides the timeout are given", async () => {
+  const { provider } = scriptedProvider({ big: [{ delayMs: 500 }, hello] });
+  const tracer: ITracer = { startSpan: () => ({ setAttribute() {}, setError() {}, end() {} }) };
+  const gateway = new ModelGateway(provider, models, tracer, { timeoutMs: TIMEOUT_MS });
+
+  const error = await collect(gateway.stream(request, "main")).catch((e: unknown) => e);
+
+  expect(error).toBeInstanceOf(ModelProviderError);
 });
 
 test("a client abort does not trigger the fallback", async () => {
