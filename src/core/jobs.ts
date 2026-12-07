@@ -1,0 +1,47 @@
+export type JobStatus = "pending" | "running" | "done" | "failed";
+
+export interface JobRecord {
+  readonly id: string;
+  readonly kind: string;
+  /** JSON text. */
+  readonly payload: string;
+  readonly status: JobStatus;
+  readonly attempts: number;
+  readonly maxAttempts: number;
+  /** Epoch ms: not claimable before this. */
+  readonly runAt: number;
+  /** Epoch ms: a running job whose lease has passed can be claimed again. */
+  readonly leaseUntil: number | null;
+  readonly lastError: string | null;
+}
+
+export interface NewJob {
+  readonly id: string;
+  readonly kind: string;
+  readonly payload: string;
+  readonly maxAttempts: number;
+  readonly runAt: number;
+  readonly now: number;
+}
+
+/** Persistence for the job queue. Each method is atomic. */
+export interface IJobStore {
+  insert(job: NewJob): Promise<JobRecord>;
+  /**
+   * Claims one due job (pending, or running with an expired lease and attempts left),
+   * increments its attempts and sets its lease. Returns null when nothing is due.
+   */
+  claimNext(now: number, leaseUntil: number): Promise<JobRecord | null>;
+  /** Only affects a running job. */
+  markDone(id: string, now: number): Promise<void>;
+  /** Only affects a running job. `retryAt` null means attempts are exhausted: terminal failure. */
+  markFailed(id: string, now: number, error: string, retryAt: number | null): Promise<void>;
+  get(id: string): Promise<JobRecord | null>;
+}
+
+/** Persistence for named lease locks. Each method is atomic. */
+export interface ILockStore {
+  /** Acquires a free or expired lock, or renews one already held by `owner`. */
+  tryAcquire(name: string, owner: string, now: number, leaseUntil: number): Promise<boolean>;
+  release(name: string, owner: string): Promise<void>;
+}
