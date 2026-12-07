@@ -38,3 +38,4 @@ data/worker-traces.jsonl
 
 # Hidden
 .hidden
+evals/qa/last-score.json
