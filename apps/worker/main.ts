@@ -1,5 +1,5 @@
 // Worker composition root: the only place the worker's collaborators are built and wired.
-import { loadConfig } from "@june/config/config.ts";
+import { loadConfig } from "@june/config";
 import { InProcessEventBus } from "@june/events";
 import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
 import { FileSpanExporter, Tracer, type ISpanExporter } from "@june/obs";
