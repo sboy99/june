@@ -5,6 +5,7 @@ export type * from "./model.ts";
 export { completeText } from "./model.ts";
 export type * from "./session.ts";
 export type * from "./tool.ts";
+export type * from "./trace.ts";
 export type * from "./memory.ts";
 export type * from "./audit.ts";
 export type * from "./jobs.ts";

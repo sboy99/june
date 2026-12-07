@@ -36,6 +36,7 @@ Living document. Update it in the same change whenever the folder structure or t
     ├── core/            Leaf: types and interfaces (envelope, events, audit, guard, jobs, memory, model, tool) plus import-free helpers `sha256Hex` and `safeErrorText`
     ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores
     ├── obs/             Tracer, spans, file and in-memory exporters
+    ├── gateway/         ModelGateway (Tier to model, GenAI spans via core `ITracer`), OpenAiCompatProvider (fetch + SSE), ModelProviderError, FakeModelGateway
     ├── config/          Config loading and SecretStore
     ├── jobs/            Job queue, runner, lease lock
     └── events/          In-process event bus
