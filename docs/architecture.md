@@ -9,17 +9,46 @@ Living document. Update it in the same change whenever the folder structure or t
 ├── AGENTS.md            Agent instructions (CLAUDE.md points here)
 ├── CLAUDE.md            Pointer to AGENTS.md
 ├── README.md
+├── GLOSSARY.md          Domain terms
 ├── package.json
 ├── tsconfig.json
+├── drizzle.config.ts    Drizzle Kit config (migrations)
+├── .dependency-cruiser.cjs   Module boundary rules
+├── .github/workflows/ci.yml  CI: bun check, bun test, evals, depcruise
 ├── docs/
 │   ├── architecture.md  This file
 │   ├── diagram.md       Detailed diagram explanations
+│   ├── adr/             Architecture decision records
+│   ├── specs/           Stage specs (stage-0-skeleton.md)
 │   ├── agents/          Config for agent skills (issue tracker, triage labels, domain docs)
 │   └── diagrams/
 │       └── architecture-diagram-v1.png   Agent architecture v1.1
-└── src/
-    └── main.ts          Entry point (`bun run shoot`)
+├── apps/                Composition roots: the only places collaborators are constructed
+│   ├── api/             main.ts (`bun run dev:api`), app.ts (Hono app factory)
+│   ├── worker/          main.ts (`bun run dev:worker`), job worker
+│   └── cli/             Empty until S1
+├── test/                Repo-level tests (layout)
+├── evals/               Eval suites run by `evals/run.ts`
+│   ├── qa/ tasks/ injection/ recall/ skills/   Placeholders until their stages
+│   ├── redteam/         Secrets canary scanner (hard suite, exit criterion 3)
+│   └── platform/        Smoke tests (sqlite-vec, MCP, OTel); soft suite, failures recorded with fallback (D10); excluded from root `bun test` via bunfig.toml
+└── src/                 Layers, imported as `@june/*`
+    ├── core/            Leaf: types and interfaces (envelope, events, audit, guard, jobs, memory, model, tool) plus import-free helpers `sha256Hex` and `safeErrorText`
+    ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores
+    ├── obs/             Tracer, spans, file and in-memory exporters
+    ├── config/          Config loading and SecretStore
+    ├── jobs/            Job queue, runner, lease lock
+    └── events/          In-process event bus
 ```
+
+## Module boundaries
+
+Enforced by `bun run depcruise` (`.dependency-cruiser.cjs`) in CI:
+
+- `src/core` imports nothing outside itself.
+- A module in `src/*` imports only `@june/core` and itself, never another module.
+- Only `src/store` imports `bun:sqlite` or Drizzle.
+- Collaborators are constructed only in `apps/*/main.ts` and factories.
 
 ## Diagrams
 

@@ -1,0 +1,62 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { JuneDb, SqliteAuditLog } from "@june/store";
+import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { createApp } from "./app.ts";
+
+let dir: string;
+let db: JuneDb;
+let exporter: InMemorySpanExporter;
+let app: ReturnType<typeof createApp>;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "june-api-"));
+  db = JuneDb.open(join(dir, "june.db"));
+  exporter = new InMemorySpanExporter();
+  app = createApp({ audit: new SqliteAuditLog(db), tracer: new Tracer(exporter) });
+});
+
+afterEach(() => {
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const post = (headers: Record<string, string> = {}) =>
+  app.request("/echo", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify({ hello: "world" }),
+  });
+
+test("echo yields one trace and one audit row with user and session ids", async () => {
+  const res = await post({ "x-user-id": "alice", "x-session-id": "sess-1" });
+
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ hello: "world" });
+  expect(exporter.spans).toHaveLength(1);
+  const rows = db.rows("audit_log");
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    user_id: "alice",
+    session_id: "sess-1",
+    principal: "user",
+    trace_id: exporter.spans[0]!.traceId,
+  });
+});
+
+test("defaults user to local and generates a session id when headers are absent", async () => {
+  await post();
+
+  const [row] = db.rows("audit_log");
+  expect(row).toMatchObject({ user_id: "local", principal: "user" });
+  expect(String(row!.session_id).length).toBeGreaterThan(0);
+});
+
+test("audit row stores a hash, never the raw payload", async () => {
+  await post();
+
+  const [row] = db.rows("audit_log");
+  expect(JSON.stringify(row)).not.toContain("world");
+});

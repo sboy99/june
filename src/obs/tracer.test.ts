@@ -1,0 +1,57 @@
+import { test, expect } from "bun:test";
+import { Tracer } from "./tracer.ts";
+import { InMemorySpanExporter } from "./in-memory-exporter.ts";
+
+test("exports an ended span with name, trace id and attributes", () => {
+  const exporter = new InMemorySpanExporter();
+  const tracer = new Tracer(exporter);
+
+  const span = tracer.startSpan("chat", { traceId: "trace-1", attributes: { "gen_ai.operation.name": "chat" } });
+  span.setAttribute("gen_ai.usage.input_tokens", 12);
+  span.end();
+
+  const [exported] = exporter.spans;
+  expect(exporter.spans).toHaveLength(1);
+  expect(exported?.name).toBe("chat");
+  expect(exported?.traceId).toBe("trace-1");
+  expect(exported?.attributes).toEqual({ "gen_ai.operation.name": "chat", "gen_ai.usage.input_tokens": 12 });
+  expect(exported!.endTimeMs).toBeGreaterThanOrEqual(exported!.startTimeMs);
+});
+
+test("does not export a span until it ends", () => {
+  const exporter = new InMemorySpanExporter();
+  new Tracer(exporter).startSpan("pending");
+  expect(exporter.spans).toHaveLength(0);
+});
+
+test("generates a trace id and links child spans to their parent", () => {
+  const exporter = new InMemorySpanExporter();
+  const tracer = new Tracer(exporter);
+
+  const parent = tracer.startSpan("request");
+  const child = tracer.startSpan("tool", { parent });
+  child.end();
+  parent.end();
+
+  const [childOut, parentOut] = exporter.spans;
+  expect(parentOut?.traceId).toMatch(/^[0-9a-f]{32}$/);
+  expect(childOut?.traceId).toBe(parentOut!.traceId);
+  expect(childOut?.parentSpanId).toBe(parentOut!.spanId);
+  expect(parentOut?.parentSpanId).toBeUndefined();
+});
+
+test("ending a span twice exports it once", () => {
+  const exporter = new InMemorySpanExporter();
+  const span = new Tracer(exporter).startSpan("once");
+  span.end();
+  span.end();
+  expect(exporter.spans).toHaveLength(1);
+});
+
+test("records error status", () => {
+  const exporter = new InMemorySpanExporter();
+  const span = new Tracer(exporter).startSpan("fails");
+  span.setError("boom");
+  span.end();
+  expect(exporter.spans[0]?.status).toEqual({ code: "error", message: "boom" });
+});

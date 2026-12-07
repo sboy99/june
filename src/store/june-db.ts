@@ -1,0 +1,89 @@
+import { Database } from "bun:sqlite";
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { drizzle, type BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { migrate } from "drizzle-orm/bun-sqlite/migrator";
+import * as sqliteVec from "sqlite-vec";
+import * as schema from "./schema.ts";
+
+const MIGRATIONS_FOLDER = `${import.meta.dir}/migrations`;
+/** Homebrew SQLite builds that allow loadable extensions (Apple's does not). */
+const MACOS_SQLITE_PATHS = [
+  "/opt/homebrew/opt/sqlite/lib/libsqlite3.dylib",
+  "/usr/local/opt/sqlite/lib/libsqlite3.dylib",
+];
+const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
+
+let customSqliteConfigured = false;
+
+function useExtensionCapableSqlite(): void {
+  if (customSqliteConfigured || process.platform !== "darwin") return;
+  const path = process.env.SQLITE_LIB_PATH ?? MACOS_SQLITE_PATHS.find(existsSync);
+  if (!path) {
+    throw new Error(
+      "sqlite-vec needs a SQLite that can load extensions on macOS: run `brew install sqlite` or set SQLITE_LIB_PATH",
+    );
+  }
+  Database.setCustomSQLite(path);
+  customSqliteConfigured = true;
+}
+
+/** The single SQLite store (ADR-0001). Only `src/store` touches SQL. */
+export class JuneDb {
+  readonly orm: BunSQLiteDatabase<typeof schema>;
+
+  private constructor(private readonly sqlite: Database) {
+    this.orm = drizzle(sqlite, { schema });
+  }
+
+  static open(path: string): JuneDb {
+    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+    useExtensionCapableSqlite();
+    const sqlite = new Database(path, { create: true, strict: true });
+    try {
+      sqlite.run("PRAGMA journal_mode = WAL");
+      sqlite.run("PRAGMA foreign_keys = ON");
+      sqlite.run("PRAGMA busy_timeout = 5000");
+      sqliteVec.load(sqlite);
+      const db = new JuneDb(sqlite);
+      migrate(db.orm, { migrationsFolder: MIGRATIONS_FOLDER });
+      return db;
+    } catch (error) {
+      sqlite.close();
+      throw error;
+    }
+  }
+
+  close(): void {
+    this.sqlite.close();
+  }
+
+  exec(sql: string): void {
+    this.sqlite.run(sql);
+  }
+
+  pragma(name: string): unknown {
+    if (!IDENTIFIER.test(name)) throw new Error(`invalid pragma name: ${name}`);
+    const row = this.sqlite.query(`PRAGMA ${name}`).get() as Record<string, unknown> | null;
+    return row ? Object.values(row)[0] : undefined;
+  }
+
+  vecVersion(): string {
+    const row = this.sqlite.query("SELECT vec_version() AS v").get() as { v: string };
+    return row.v;
+  }
+
+  columns(table: string): string[] {
+    if (!IDENTIFIER.test(table)) throw new Error(`invalid table name: ${table}`);
+    const rows = this.sqlite.query(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    return rows.map((row) => row.name);
+  }
+
+  rows(table: string): Record<string, unknown>[] {
+    if (!IDENTIFIER.test(table)) throw new Error(`invalid table name: ${table}`);
+    return this.sqlite.query(`SELECT * FROM ${table} ORDER BY rowid`).all() as Record<
+      string,
+      unknown
+    >[];
+  }
+}
