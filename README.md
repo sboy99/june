@@ -4,14 +4,36 @@
 
 ```bash
 bun install         # install dependencies
-bun run dev:api     # run apps/api/main.ts
+bun run dev:api     # run apps/api/main.ts (needs the JUNE_LLM_* variables below)
+bun run cli         # chat REPL against a running API (JUNE_API_URL, default http://127.0.0.1:3000)
 bun run dev:worker  # run apps/worker/main.ts
 bun run typecheck   # type check (bun check)
 bun test            # unit and integration tests
-bun run evals       # run eval suites (fails on missing suite or failing test)
+bun run evals       # hard eval suites (fake model, no network); fails on missing suite or failing test
+JUNE_EVAL_LIVE=1 bun run evals   # also runs the live evals (*.live.test.ts) against the real model
 bun run depcruise   # enforce module boundary rules
 ```
 
 CI runs `bun check`, `bun test`, `bun evals/run.ts` and `bun run depcruise`.
+
+## Environment variables
+
+Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echoed.
+
+| Variable | Meaning | Default |
+| -------- | ------- | ------- |
+| `JUNE_LLM_BASE_URL` | OpenAI-compatible base URL, e.g. `https://api.openai.com/v1` | none, required to run the API |
+| `JUNE_LLM_API_KEY` | API key, read through `SecretStore` under scope `model` | none, required |
+| `JUNE_LLM_MODEL_MAIN` | model name for the `main` Tier | none, required |
+| `JUNE_LLM_MODEL_SMALL` | model name for the `small` Tier | main model |
+| `JUNE_LLM_MODEL_FALLBACK` | Fallback model name, same endpoint | unset: no fallback |
+| `JUNE_LLM_TIMEOUT_MS` | time to first chunk before a Fallback attempt (also the failure limit when no Fallback is set) | 15000 |
+| `JUNE_USER_ID` | the single user's id | `local` |
+| `JUNE_HISTORY_TOKENS` | History window budget | 8000 |
+| `JUNE_INPUT_MAX_CHARS` | Gate 1 size cap | 20000 |
+| `JUNE_PERSONA_FILE` | persona path | `persona.md` |
+| `HOST` | bind address | `127.0.0.1` |
+
+Also read: `PORT`, `LOG_LEVEL`, `JUNE_DB_PATH`, `JUNE_TRACE_FILE`, `JUNE_WORKER_TRACE_FILE`, `JUNE_JOB_LEASE_MS`, `JUNE_LOCK_LEASE_MS`, `SQLITE_LIB_PATH` (see `.env.example`), `JUNE_API_URL` (CLI) and `JUNE_EVAL_LIVE` (live evals).
 
 Agent instructions: `AGENTS.md`. Architecture: `docs/architecture.md`.
