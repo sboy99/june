@@ -11,23 +11,32 @@ export class GuardPipeline implements IGuard {
     private readonly events: IEventBus,
   ) {}
 
+  /** Runs the Checks and records any redaction or denial. */
   async check(input: GuardInput): Promise<GuardVerdict> {
-    let content = input.content;
+    const verdict = this.inspect(input.content);
+    await this.record(input, verdict);
+    return verdict;
+  }
+
+  /** Pure: runs the Checks with no audit and no event, so a stream can probe a window repeatedly. */
+  inspect(text: string): GuardVerdict {
+    let content = text;
     let redactions: readonly Redaction[] = [];
     for (const check of this.checks) {
       const result = check.check(content);
-      if (result.action === "deny") {
-        await this.recordDeny(input, result.reason);
-        return { action: "deny", reason: result.reason };
-      }
+      if (result.action === "deny") return { action: "deny", reason: result.reason };
       if (result.action === "redact") {
         content = result.content;
         redactions = mergeRedactions(redactions, result.redactions);
       }
     }
-    if (redactions.length === 0) return { action: "allow" };
-    await this.audit.append(await this.entry(input, "gate.redacted"));
-    return { action: "redact", content, redactions };
+    return redactions.length === 0 ? { action: "allow" } : { action: "redact", content, redactions };
+  }
+
+  /** Audits a redaction or denial (hash of `input.content` only) and publishes denials. */
+  async record(input: GuardInput, verdict: GuardVerdict): Promise<void> {
+    if (verdict.action === "redact") await this.audit.append(await this.entry(input, "gate.redacted"));
+    if (verdict.action === "deny") await this.recordDeny(input, verdict.reason);
   }
 
   private async recordDeny(input: GuardInput, reason: string): Promise<void> {
