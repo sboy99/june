@@ -1,5 +1,4 @@
-import type { Chunk, ModelRequest, ModelUsage } from "../core/index.ts";
-import { estimateTokens } from "./estimate-tokens.ts";
+import { estimateTokens, type Chunk, type ModelRequest, type ModelUsage } from "../core/index.ts";
 import { errorForStatus, ModelProviderError } from "./model-provider-error.ts";
 import { parseSseData } from "./sse-parser.ts";
 
@@ -61,6 +60,7 @@ export class OpenAiCompatProvider {
     try {
       response = await this.doFetch(`${this.options.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
         method: "POST",
+        ...(request.signal === undefined ? {} : { signal: request.signal }),
         headers: { "content-type": "application/json", authorization: `Bearer ${this.options.apiKey}` },
         body: JSON.stringify({
           model,

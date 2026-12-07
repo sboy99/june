@@ -24,7 +24,7 @@ Living document. Update it in the same change whenever the folder structure or t
 │   └── diagrams/
 │       └── architecture-diagram-v1.png   Agent architecture v1.1
 ├── apps/                Composition roots: the only places collaborators are constructed
-│   ├── api/             main.ts (`bun run dev:api`), app.ts (Hono app factory)
+│   ├── api/             main.ts (`bun run dev:api`), app.ts (Hono app factory, `POST /sessions`, SSE `POST /sessions/:id/messages`), turn.ts (Turn flow and the `TurnGates` seam for Gate 1 and Gate 4)
 │   ├── worker/          main.ts (`bun run dev:worker`), job worker
 │   └── cli/             Empty until S1
 ├── test/                Repo-level tests (layout)
@@ -35,7 +35,8 @@ Living document. Update it in the same change whenever the folder structure or t
 └── src/                 Layers, imported as `@june/*`
     ├── core/            Leaf: types and interfaces (envelope, events, audit, guard, jobs, memory, model, tool) plus import-free helpers `sha256Hex` and `safeErrorText`
     ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores, user, session and message repositories
-    ├── session/         SessionManager (create, get, append messages) and SessionNotFound
+    ├── session/         SessionManager (create, get, history, append messages) and SessionNotFound
+    ├── context/         PersonaProvider (loaded once, fails fast) and ContextBuilder v1 (persona, whole history, new message)
     ├── obs/             Tracer, spans, file and in-memory exporters
     ├── gateway/         ModelGateway (Tier to model, GenAI spans via core `ITracer`), OpenAiCompatProvider (fetch + SSE), ModelProviderError, FakeModelGateway
     ├── config/          Config loading and SecretStore

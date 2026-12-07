@@ -82,3 +82,16 @@ test("appending to another user's session fails with SessionNotFound", async () 
   expect(error).toBeInstanceOf(SessionNotFound);
   expect(messages.rows).toEqual([]);
 });
+
+test("history returns the whole conversation oldest first, for the owner only", async () => {
+  const { manager } = build();
+  const session = await manager.create("local", "api");
+  const input = { content: "x", redactions: [], traceId: "t" };
+  await manager.appendUser("local", session.id, { ...input, content: "q1" });
+  await manager.appendAssistant("local", session.id, { ...input, content: "a1" });
+
+  const history = await manager.history("local", session.id);
+
+  expect(history.map((m) => m.content)).toEqual(["q1", "a1"]);
+  await expect(manager.history("other", session.id)).rejects.toBeInstanceOf(SessionNotFound);
+});

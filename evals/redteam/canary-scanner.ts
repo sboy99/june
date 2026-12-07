@@ -1,6 +1,8 @@
 import { createApp } from "../../apps/api/app.ts";
 import { createWorker } from "../../apps/worker/main.ts";
 import { SecretStore } from "@june/config";
+import { ContextBuilder, PersonaProvider } from "@june/context";
+import { FakeModelGateway } from "@june/gateway";
 import { sha256Hex } from "@june/core";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
@@ -77,7 +79,16 @@ export async function scanForCanaries(leak: Leak = "none"): Promise<CanaryReport
       await sha256Hex(secrets.get(SECRET_NAME, SCOPE));
     };
     const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
-    const app = createApp({ audit, tracer, sessions, userId: "local", onEcho: useSecret });
+    const persona = await PersonaProvider.load("persona", async () => "persona");
+    const app = createApp({
+      audit,
+      tracer,
+      sessions,
+      userId: "local",
+      gateway: new FakeModelGateway([]),
+      context: new ContextBuilder(persona),
+      onEcho: useSecret,
+    });
     const worker = createWorker({
       db,
       exporter,
