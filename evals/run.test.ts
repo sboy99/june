@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EVAL_SUITES, SOFT_SUITES, runSuites } from "./run.ts";
+import { EVAL_SUITES, SOFT_SUITES, liveEnabled, runSuites } from "./run.ts";
 
 const roots: string[] = [];
 
@@ -64,4 +64,44 @@ test("platform is the default soft suite", () => {
 
 test("the default suites include the platform smoke tests", () => {
   expect(EVAL_SUITES).toContain("platform");
+});
+
+const LIVE_MARKER = `import {test} from "bun:test"; test("live ran",()=>{ throw new Error("live suite must not run"); });`;
+
+function makeLiveRoot(): string {
+  const root = makeRoot({ a: PASSING });
+  writeFileSync(join(root, "a", "x.live.test.ts"), LIVE_MARKER);
+  return root;
+}
+
+function collect(): { lines: string[]; log: (line: string) => void } {
+  const lines: string[] = [];
+  return { lines, log: (line) => lines.push(line) };
+}
+
+test("live test files are skipped with a clear message when live evals are off", async () => {
+  const root = makeLiveRoot();
+  const { lines, log } = collect();
+  expect(await runSuites(root, ["a"], [], { live: false, log })).toBe(0);
+  expect(lines.join("\n")).toContain("JUNE_EVAL_LIVE=1");
+  expect(lines.join("\n")).toContain("x.live.test.ts");
+});
+
+test("live test files run when live evals are on", async () => {
+  const root = makeLiveRoot();
+  const { log } = collect();
+  expect(await runSuites(root, ["a"], [], { live: true, log })).not.toBe(0);
+});
+
+test("a suite with only live test files counts as having no test file", async () => {
+  const root = makeRoot({ a: null });
+  writeFileSync(join(root, "a", "x.live.test.ts"), PASSING);
+  const { log } = collect();
+  expect(await runSuites(root, ["a"], [], { live: false, log })).not.toBe(0);
+});
+
+test("liveEnabled reads JUNE_EVAL_LIVE", () => {
+  expect(liveEnabled({ JUNE_EVAL_LIVE: "1" })).toBe(true);
+  expect(liveEnabled({ JUNE_EVAL_LIVE: "0" })).toBe(false);
+  expect(liveEnabled({})).toBe(false);
 });
