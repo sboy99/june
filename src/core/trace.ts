@@ -7,6 +7,8 @@ export interface ITraceSpan {
 
 export interface ITraceSpanOptions {
   readonly traceId?: string;
+  /** Makes the new span a child of this one. */
+  readonly parent?: ITraceSpan;
   readonly attributes?: Readonly<Record<string, string | number | boolean>>;
 }
 
