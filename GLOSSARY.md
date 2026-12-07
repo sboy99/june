@@ -25,5 +25,25 @@ A shippable increment of the build plan (S0 to S6), done only when its exit crit
 _Avoid_: Phase, milestone, sprint
 
 **Eval**:
-An automated suite that measures agent behaviour against a threshold, run in CI. Distinct from a unit test, which checks code.
+An automated suite that measures agent behaviour against a threshold, run in CI. Distinct from a unit test, which checks code. Two kinds: hard (fake model, blocks PRs) and live (real model, non-blocking, score recorded).
 _Avoid_: Benchmark, test suite
+
+**Session**:
+A continuous conversation between one user and june, identified by `session_id`, holding an ordered list of messages.
+_Avoid_: Conversation, Thread, Chat
+
+**Turn**:
+One user message and the assistant reply to it. Identified by the id of the user message.
+_Avoid_: Exchange, round
+
+**Persona**:
+The fixed instructions that give june its voice and tone, prepended to every model request.
+_Avoid_: System prompt (the Persona is one part of it), character
+
+**Tier**:
+A model role, `main` (the agent's own replies) or `small` (guards and background work), mapped to a configured model name.
+_Avoid_: Level, model size
+
+**Fallback**:
+The model used when a Tier's model fails before producing any output.
+_Avoid_: Backup, secondary

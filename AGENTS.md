@@ -44,6 +44,14 @@ Folder structure and design live in `docs/architecture.md`. Detailed diagram exp
 
 Reject any `new` of a collaborator (store, tracer, queue, bus, client) outside `apps/*/main.ts` and factories. Take collaborators as constructor or factory parameters.
 
+## Pull requests
+
+One PR per issue. Never bundle a whole stage or milestone into a single PR.
+
+- Closely related issues may share a PR, but cap it at 2 or 3 issues. A PR that closes more than that must be split.
+- When issues depend on each other, create one PR per issue and stack them: each PR's base is the previous PR's branch, not `main`. Retarget to `main` as the parent merges.
+- Each PR body closes only its own issues (`Closes #n`). Do not list issues it merely builds on.
+
 ## Agent skills
 
 ### Issue tracker
