@@ -42,3 +42,33 @@ export const auditLog = sqliteTable(
   },
   (t) => [index("audit_log_session_idx").on(t.userId, t.sessionId)],
 );
+
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const sessions = sqliteTable("sessions", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  channel: text("channel", { enum: ["api", "cli"] }).notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const messages = sqliteTable(
+  "messages",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id),
+    userId: text("user_id").notNull(),
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    content: text("content").notNull(),
+    redactions: text("redactions", { mode: "json" }).$type<{ kind: string; count: number }[]>().notNull(),
+    partial: integer("partial", { mode: "boolean" }).notNull().default(false),
+    traceId: text("trace_id").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("messages_session_created_idx").on(t.sessionId, t.createdAt)],
+);

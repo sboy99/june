@@ -34,7 +34,8 @@ Living document. Update it in the same change whenever the folder structure or t
 │   └── platform/        Smoke tests (sqlite-vec, MCP, OTel); soft suite, failures recorded with fallback (D10); excluded from root `bun test` via bunfig.toml
 └── src/                 Layers, imported as `@june/*`
     ├── core/            Leaf: types and interfaces (envelope, events, audit, guard, jobs, memory, model, tool) plus import-free helpers `sha256Hex` and `safeErrorText`
-    ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores
+    ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores, user, session and message repositories
+    ├── session/         SessionManager (create, get, append messages) and SessionNotFound
     ├── obs/             Tracer, spans, file and in-memory exporters
     ├── config/          Config loading and SecretStore
     ├── jobs/            Job queue, runner, lease lock

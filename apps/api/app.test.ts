@@ -2,7 +2,13 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { JuneDb, SqliteAuditLog } from "@june/store";
+import {
+  JuneDb,
+  SqliteAuditLog,
+  SqliteMessageRepository,
+  SqliteSessionRepository,
+} from "@june/store";
+import { SessionManager } from "@june/session";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { createApp } from "./app.ts";
 
@@ -15,7 +21,12 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "june-api-"));
   db = JuneDb.open(join(dir, "june.db"));
   exporter = new InMemorySpanExporter();
-  app = createApp({ audit: new SqliteAuditLog(db), tracer: new Tracer(exporter) });
+  app = createApp({
+    audit: new SqliteAuditLog(db),
+    tracer: new Tracer(exporter),
+    sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
+    userId: "local",
+  });
 });
 
 afterEach(() => {
@@ -59,4 +70,13 @@ test("audit row stores a hash, never the raw payload", async () => {
 
   const [row] = db.rows("audit_log");
   expect(JSON.stringify(row)).not.toContain("world");
+});
+
+test("POST /sessions returns 201 with an id and stores the session for the configured user", async () => {
+  const res = await app.request("/sessions", { method: "POST", headers: { "x-user-id": "mallory" } });
+
+  expect(res.status).toBe(201);
+  const { sessionId } = (await res.json()) as { sessionId: string };
+  const [row] = db.rows("sessions");
+  expect(row).toMatchObject({ id: sessionId, user_id: "local", channel: "api" });
 });
