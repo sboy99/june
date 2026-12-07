@@ -46,7 +46,7 @@ const app = createApp({
   sessions,
   userId: config.userId,
   gateway,
-  context: new ContextBuilder(persona),
+  context: new ContextBuilder(persona, config.historyTokens),
   gates: { input: inputGate(gate1), reply: replyGate(new StreamGuard(gate4), tracer) },
 });
 

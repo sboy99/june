@@ -22,11 +22,9 @@ test("layer and app folders exist", () => {
   }
 });
 
-test("apps/cli is empty apart from a placeholder", async () => {
-  const entries = await Array.fromAsync(
-    new Bun.Glob("*").scan({ cwd: join(root, "apps/cli"), dot: true }),
-  );
-  expect(entries.filter((e) => e !== ".gitkeep")).toEqual([]);
+test("apps/cli has an entry point and a cli script", () => {
+  expect(existsSync(join(root, "apps/cli/main.ts"))).toBe(true);
+  expect(pkg.scripts.cli).toBe("bun run apps/cli/main.ts");
 });
 
 test("@june/* resolves to src/* at runtime", async () => {

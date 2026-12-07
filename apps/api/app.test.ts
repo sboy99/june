@@ -29,7 +29,7 @@ beforeEach(async () => {
     sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
     userId: "local",
     gateway: new FakeModelGateway([]),
-    context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "persona")),
+    context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "persona"), 1000),
   });
 });
 

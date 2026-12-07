@@ -95,3 +95,17 @@ test("history returns the whole conversation oldest first, for the owner only", 
   expect(history.map((m) => m.content)).toEqual(["q1", "a1"]);
   await expect(manager.history("other", session.id)).rejects.toBeInstanceOf(SessionNotFound);
 });
+
+test("history with a budget returns only the newest whole Turns that fit", async () => {
+  const { manager } = build();
+  const session = await manager.create("local", "api");
+  const input = { content: "x", redactions: [], traceId: "t" };
+  await manager.appendUser("local", session.id, { ...input, content: "q1q1q1q1" });
+  await manager.appendAssistant("local", session.id, { ...input, content: "a1a1a1a1" });
+  await manager.appendUser("local", session.id, { ...input, content: "q2q2q2q2" });
+  await manager.appendAssistant("local", session.id, { ...input, content: "a2a2a2a2" });
+
+  const history = await manager.history("local", session.id, 4);
+
+  expect(history.map((m) => m.content)).toEqual(["q2q2q2q2", "a2a2a2a2"]);
+});

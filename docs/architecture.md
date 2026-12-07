@@ -26,7 +26,7 @@ Living document. Update it in the same change whenever the folder structure or t
 ├── apps/                Composition roots: the only places collaborators are constructed
 │   ├── api/             main.ts (`bun run dev:api`), app.ts (Hono app factory, `POST /sessions`, SSE `POST /sessions/:id/messages`), turn.ts (Turn flow and the `TurnGates` seam for Gate 1 and Gate 4), gates.ts (`inputGate` adapts a Gate 1 `IGuard` to the seam)
 │   ├── worker/          main.ts (`bun run dev:worker`), job worker
-│   └── cli/             Empty until S1
+│   └── cli/             main.ts (`bun run cli`), repl.ts (REPL loop), client.ts (HTTP and SSE events), sse.ts (SSE parser). Thin client: no collaborators, no composition root; keeps the session id in `data/cli-session`
 ├── test/                Repo-level tests (layout)
 ├── evals/               Eval suites run by `evals/run.ts`
 │   ├── qa/ tasks/ injection/ recall/ skills/   Placeholders until their stages
@@ -36,7 +36,7 @@ Living document. Update it in the same change whenever the folder structure or t
     ├── core/            Leaf: types and interfaces (envelope, events, audit, guard, jobs, memory, model, tool) plus import-free helpers `sha256Hex` and `safeErrorText`
     ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores, user, session and message repositories
     ├── session/         SessionManager (create, get, history, append messages) and SessionNotFound
-    ├── context/         PersonaProvider (loaded once, fails fast) and ContextBuilder v1 (persona, whole history, new message)
+    ├── context/         PersonaProvider (loaded once, fails fast) and ContextBuilder v1 (persona, history window of newest whole Turns within JUNE_HISTORY_TOKENS, new message)
     ├── guard/           Check (abstract), SecretPatternCheck, PiiPatternCheck, SizeCapCheck, GuardPipeline (Gate 1 = size cap, secrets, PII; Gate 4 = secrets over the reply via StreamGuard; audits hash only)
     ├── obs/             Tracer, spans, file and in-memory exporters
     ├── gateway/         ModelGateway (Tier to model, GenAI spans via core `ITracer`), OpenAiCompatProvider (fetch + SSE), ModelProviderError, FakeModelGateway

@@ -4,6 +4,7 @@ export type * from "./guard.ts";
 export type * from "./model.ts";
 export { completeText } from "./model.ts";
 export { estimateTokens } from "./estimate-tokens.ts";
+export { selectHistoryWindow } from "./history-window.ts";
 export type * from "./session.ts";
 export type * from "./tool.ts";
 export type * from "./trace.ts";

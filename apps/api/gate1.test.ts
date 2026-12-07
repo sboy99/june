@@ -51,7 +51,7 @@ async function setup() {
     sessions,
     userId: "local",
     gateway,
-    context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA")),
+    context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
     gates: { ...passThroughGates, input: inputGate(gate1) },
   });
   const { sessionId } = (await (await app.request("/sessions", { method: "POST" })).json()) as {
