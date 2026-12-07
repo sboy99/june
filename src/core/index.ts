@@ -5,3 +5,4 @@ export type * from "./model.ts";
 export type * from "./tool.ts";
 export type * from "./memory.ts";
 export type * from "./audit.ts";
+export type * from "./jobs.ts";
