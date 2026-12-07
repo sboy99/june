@@ -14,6 +14,7 @@ import {
   SqliteSessionRepository,
 } from "@june/store";
 import { createApp } from "./app.ts";
+import { passThroughGates } from "./pass-through-gates.ts";
 import { TurnFailure, type TurnGates } from "./turn.ts";
 
 let dir: string;
@@ -45,7 +46,7 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
     userId: "local",
     gateway,
     context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
-    ...(gates ? { gates } : {}),
+    gates: gates ?? passThroughGates,
   });
   const created = await app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };
@@ -225,6 +226,42 @@ test("client disconnect aborts the model request and stores a partial message", 
   const assistant = db.rows("messages").find((r) => r.role === "assistant");
   expect(assistant).toMatchObject({ partial: 1 });
   expect(String(assistant!.content)).not.toContain("two");
+});
+
+test("gate 4 redactions are stored on the assistant message", async () => {
+  const gates: TurnGates = {
+    input: passInput,
+    reply: async function* (stream, _envelope, turn) {
+      turn.onRedactions([{ kind: "openai_key", count: 1 }]);
+      turn.onRedactions([{ kind: "openai_key", count: 2 }]);
+      yield* stream;
+    },
+  };
+  const { send } = await setup(reply("x"), gates);
+
+  await (await send("hi")).text();
+
+  const assistant = db.rows("messages").find((r) => r.role === "assistant");
+  expect(JSON.parse(String(assistant!.redactions))).toEqual([{ kind: "openai_key", count: 3 }]);
+});
+
+test("the gateway call and gate 4 nest under the turn's spans", async () => {
+  let gateParentId: string | undefined;
+  const gates: TurnGates = {
+    input: passInput,
+    reply: (stream, _envelope, turn) => {
+      gateParentId = (turn.parent as unknown as { spanId: string }).spanId;
+      return stream;
+    },
+  };
+  const { send, gateway } = await setup(reply("x"), gates);
+
+  await (await send("hi")).text();
+
+  const root = exporter.spans.find((s) => s.name === "turn")!;
+  const modelSpan = exporter.spans.find((s) => s.name === "model.stream")!;
+  expect(gateParentId).toBe(root.spanId);
+  expect((gateway.calls[0]!.request.parentSpan as unknown as { spanId: string }).spanId).toBe(modelSpan.spanId);
 });
 
 test("one trace per turn covers the stored rows and the named spans", async () => {

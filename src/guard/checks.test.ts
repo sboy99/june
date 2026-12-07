@@ -35,6 +35,13 @@ test("secret check counts repeated hits of the same kind", () => {
   expect(result.redactions).toEqual([{ kind: "openai_key", count: 2 }]);
 });
 
+test("secret check redacts a key glued to preceding word characters", () => {
+  const result = new SecretPatternCheck().check(`token=xxx${CANARY_KEY} end`);
+  if (result.action !== "redact") throw new Error("expected redact");
+  expect(result.content).not.toContain("canary0123456789");
+  expect(result.redactions).toEqual([{ kind: "openai_key", count: 1 }]);
+});
+
 test("secret check passes clean text", () => {
   expect(new SecretPatternCheck().check("hello, the sky is blue")).toEqual({ action: "pass" });
 });

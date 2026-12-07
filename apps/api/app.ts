@@ -5,7 +5,7 @@ import type { ContextBuilder } from "@june/context";
 import type { Tracer } from "@june/obs";
 import type { SessionManager } from "@june/session";
 import { streamSSE } from "hono/streaming";
-import { passThroughGates, startTurn, type TurnGates } from "./turn.ts";
+import { startTurn, type TurnGates } from "./turn.ts";
 
 const DEFAULT_USER_ID = "local";
 
@@ -17,14 +17,14 @@ export interface AppDeps {
   readonly userId: string;
   readonly gateway: IModelGateway;
   readonly context: ContextBuilder;
-  /** Gate 1 and Gate 4 seams; defaults to pass-through until the guardrail tickets land. */
-  readonly gates?: TurnGates;
+  /** Gate 1 and Gate 4. Required: there is no default, so a missing guard cannot go unnoticed. */
+  readonly gates: TurnGates;
   /** Optional hook run on each echo request, e.g. to exercise a credential. */
   readonly onEcho?: (body: string) => void | Promise<void>;
 }
 
 /** Builds the Hono app from injected collaborators; the composition root supplies them. */
-export function createApp({ audit, tracer, sessions, userId, gateway, context, gates = passThroughGates, onEcho }: AppDeps): Hono {
+export function createApp({ audit, tracer, sessions, userId, gateway, context, gates, onEcho }: AppDeps): Hono {
   const app = new Hono();
 
   app.post("/echo", async (c) => {

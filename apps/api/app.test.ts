@@ -13,6 +13,7 @@ import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { ContextBuilder, PersonaProvider } from "@june/context";
 import { FakeModelGateway } from "@june/gateway";
 import { createApp } from "./app.ts";
+import { passThroughGates } from "./pass-through-gates.ts";
 
 let dir: string;
 let db: JuneDb;
@@ -30,6 +31,7 @@ beforeEach(async () => {
     userId: "local",
     gateway: new FakeModelGateway([]),
     context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "persona"), 1000),
+    gates: passThroughGates,
   });
 });
 

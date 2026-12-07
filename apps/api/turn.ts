@@ -4,7 +4,9 @@ import type {
   Envelope,
   IAuditLog,
   IModelGateway,
+  ITraceSpan,
   Message,
+  ModelMessage,
   ModelUsage,
   Redaction,
 } from "@june/core";
@@ -31,20 +33,20 @@ export type InputGateResult =
   | { readonly action: "allow"; readonly text: string; readonly redactions: readonly Redaction[] }
   | { readonly action: "deny"; readonly message: string };
 
+/** What a reply guard needs from its Turn: the span to nest under and a sink for what it redacted. */
+export interface ReplyTurn {
+  readonly parent: ITraceSpan;
+  onRedactions(redactions: readonly Redaction[]): void;
+}
+
 /**
- * Seams for the guardrail tickets. `input` is Gate 1 (#15): runs before anything is stored.
- * `reply` is Gate 4 (#21): wraps the model stream before text reaches the client.
+ * Seams for the guardrails. `input` is Gate 1: runs before anything is stored.
+ * `reply` is Gate 4: wraps the model stream before text reaches the client.
  */
 export interface TurnGates {
   input(content: string, envelope: Envelope): Promise<InputGateResult>;
-  reply(stream: AsyncIterable<Chunk>, envelope: Envelope): AsyncIterable<Chunk>;
+  reply(stream: AsyncIterable<Chunk>, envelope: Envelope, turn: ReplyTurn): AsyncIterable<Chunk>;
 }
-
-/** No guardrails: content passes through untouched. Replaced by the real Gates. */
-export const passThroughGates: TurnGates = {
-  input: async (content) => ({ action: "allow", text: content, redactions: [] }),
-  reply: (stream) => stream,
-};
 
 export type TurnEvent =
   | { readonly event: "meta"; readonly data: { sessionId: string; turnId: string; traceId: string } }
@@ -83,12 +85,12 @@ export async function startTurn(
   const root = deps.tracer.startSpan("turn");
   const envelope: Envelope = { userId: deps.userId, sessionId, traceId: root.traceId, principal: "user" };
   try {
-    const rejection = await prepare(deps, envelope, root, body);
-    if (!rejection.ok) {
+    const prepared = await prepare(deps, envelope, root, body);
+    if (!prepared.ok) {
       root.end();
-      return rejection;
+      return prepared;
     }
-    return { ok: true, events: stream(deps, envelope, root, rejection, signal) };
+    return { ok: true, events: stream(deps, envelope, root, prepared, signal) };
   } catch (error) {
     root.setError(safeErrorText(error));
     root.end();
@@ -122,6 +124,16 @@ async function prepare(
   return { ok: true, text: verdict.text, redactions: verdict.redactions, history };
 }
 
+/** What the Turn has produced so far; filled in as the model streams so a cut-short reply can still be stored. */
+interface ReplyDraft {
+  content: string;
+  model: string;
+  usage: ModelUsage;
+  completed: boolean;
+  failure: TurnFailure | undefined;
+  readonly redactionBatches: (readonly Redaction[])[];
+}
+
 async function* stream(
   deps: TurnDeps,
   envelope: Envelope,
@@ -129,11 +141,14 @@ async function* stream(
   prepared: Prepared,
   signal: AbortSignal,
 ): AsyncGenerator<TurnEvent> {
-  let content = "";
-  let model = "";
-  let usage: ModelUsage = { inputTokens: 0, outputTokens: 0 };
-  let completed = false;
-  let failure: TurnFailure | undefined;
+  const draft: ReplyDraft = {
+    content: "",
+    model: "",
+    usage: { inputTokens: 0, outputTokens: 0 },
+    completed: false,
+    failure: undefined,
+    redactionBatches: [],
+  };
   let turnId = "";
   try {
     const messages = await traced(deps, root, "context.build", async () =>
@@ -146,39 +161,68 @@ async function* stream(
     });
     turnId = userMessage.id;
     yield { event: "meta", data: { sessionId: envelope.sessionId, turnId, traceId: envelope.traceId } };
-
-    const modelSpan = deps.tracer.startSpan("model.stream", { parent: root });
-    try {
-      const chunks = deps.gates.reply(deps.gateway.stream({ envelope, messages, signal }, "main"), envelope);
-      for await (const chunk of chunks) {
-        if (signal.aborted) break;
-        if (chunk.type === "usage") {
-          model = chunk.model;
-          usage = chunk.usage;
-          continue;
-        }
-        content += chunk.text;
-        yield { event: "delta", data: { text: chunk.text } };
-      }
-      completed = !signal.aborted;
-    } catch (error) {
-      modelSpan.setError(safeErrorText(error));
-      throw error;
-    } finally {
-      modelSpan.end();
-    }
+    yield* streamModel(deps, envelope, root, messages, signal, draft);
   } catch (error) {
-    failure = toFailure(error);
-    root.setError(failure.code);
+    draft.failure = toFailure(error);
+    root.setError(draft.failure.code);
   } finally {
-    if (turnId) await finish(deps, envelope, root, { content, redactions: [], partial: !completed });
-    else root.end();
+    if (turnId) {
+      await finish(deps, envelope, root, {
+        content: draft.content,
+        redactions: mergeRedactions(draft.redactionBatches),
+        partial: !draft.completed,
+      });
+    } else {
+      root.end();
+    }
   }
-  if (failure) {
-    yield { event: "error", data: { code: failure.code, message: SAFE_MESSAGES[failure.code] } };
-  } else if (completed) {
-    yield { event: "done", data: { model, usage, partial: false } };
+  if (draft.failure) {
+    yield { event: "error", data: { code: draft.failure.code, message: SAFE_MESSAGES[draft.failure.code] } };
+  } else if (draft.completed) {
+    yield { event: "done", data: { model: draft.model, usage: draft.usage, partial: false } };
   }
+}
+
+/** Streams the model reply through Gate 4 as `delta` events, recording progress in `draft`. */
+async function* streamModel(
+  deps: TurnDeps,
+  envelope: Envelope,
+  root: ActiveSpan,
+  messages: readonly ModelMessage[],
+  signal: AbortSignal,
+  draft: ReplyDraft,
+): AsyncGenerator<TurnEvent> {
+  const modelSpan = deps.tracer.startSpan("model.stream", { parent: root });
+  try {
+    const modelChunks = deps.gateway.stream({ envelope, messages, signal, parentSpan: modelSpan }, "main");
+    const chunks = deps.gates.reply(modelChunks, envelope, {
+      parent: root,
+      onRedactions: (redactions) => draft.redactionBatches.push(redactions),
+    });
+    for await (const chunk of chunks) {
+      if (signal.aborted) break;
+      if (chunk.type === "usage") {
+        draft.model = chunk.model;
+        draft.usage = chunk.usage;
+        continue;
+      }
+      draft.content += chunk.text;
+      yield { event: "delta", data: { text: chunk.text } };
+    }
+    draft.completed = !signal.aborted;
+  } catch (error) {
+    modelSpan.setError(safeErrorText(error));
+    throw error;
+  } finally {
+    modelSpan.end();
+  }
+}
+
+/** Sums redaction counts per kind across batches. */
+function mergeRedactions(batches: readonly (readonly Redaction[])[]): readonly Redaction[] {
+  const counts = new Map<string, number>();
+  for (const { kind, count } of batches.flat()) counts.set(kind, (counts.get(kind) ?? 0) + count);
+  return [...counts].map(([kind, count]) => ({ kind, count }));
 }
 
 async function finish(

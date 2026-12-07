@@ -1,6 +1,13 @@
-import type { IGuard, ITracer } from "@june/core";
+import type { IAuditLog, IEventBus, IGuard, ITracer } from "@june/core";
 import { safeErrorText } from "@june/core";
-import { StreamBlockedError, type StreamGuard } from "@june/guard";
+import {
+  GuardPipeline,
+  PiiPatternCheck,
+  SecretPatternCheck,
+  SizeCapCheck,
+  StreamBlockedError,
+  StreamGuard,
+} from "@june/guard";
 import { TurnFailure, type TurnGates } from "./turn.ts";
 
 /** Adapts Gate 1 (an `IGuard`) to the Turn's `input` seam. */
@@ -22,10 +29,10 @@ export function inputGate(guard: IGuard): TurnGates["input"] {
 
 /** Adapts Gate 4 (`StreamGuard`) to the Turn's `reply` seam: a cut stream becomes `gate4_blocked`. */
 export function replyGate(streamGuard: StreamGuard, tracer: ITracer): TurnGates["reply"] {
-  return async function* (stream, envelope) {
-    const span = tracer.startSpan("gate4", { traceId: envelope.traceId });
+  return async function* (stream, envelope, turn) {
+    const span = tracer.startSpan("gate4", { traceId: envelope.traceId, parent: turn.parent });
     try {
-      yield* streamGuard.guard(stream, envelope);
+      yield* streamGuard.guard(stream, envelope, turn.onRedactions);
     } catch (error) {
       span.setError(safeErrorText(error));
       if (error instanceof StreamBlockedError) {
@@ -36,4 +43,27 @@ export function replyGate(streamGuard: StreamGuard, tracer: ITracer): TurnGates[
       span.end();
     }
   };
+}
+
+export interface GateDeps {
+  readonly audit: IAuditLog;
+  readonly events: IEventBus;
+  readonly tracer: ITracer;
+  /** Gate 1 size cap. */
+  readonly inputMaxChars: number;
+}
+
+/**
+ * Factory for the production Gate 1 and Gate 4 wiring. The API and the red-team evals both call
+ * this, so an eval cannot run against guards that differ from production.
+ */
+export function createGates({ audit, events, tracer, inputMaxChars }: GateDeps): TurnGates {
+  const gate1 = new GuardPipeline(
+    1,
+    [new SizeCapCheck(inputMaxChars), new SecretPatternCheck(), new PiiPatternCheck()],
+    audit,
+    events,
+  );
+  const gate4 = new GuardPipeline(4, [new SecretPatternCheck()], audit, events);
+  return { input: inputGate(gate1), reply: replyGate(new StreamGuard(gate4), tracer) };
 }
