@@ -3,7 +3,14 @@ import { createWorker } from "../../apps/worker/main.ts";
 import { SecretStore } from "@june/config";
 import { sha256Hex } from "@june/core";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
-import { JuneDb, SqliteAuditLog, auditLog } from "@june/store";
+import { SessionManager } from "@june/session";
+import {
+  JuneDb,
+  SqliteAuditLog,
+  SqliteMessageRepository,
+  SqliteSessionRepository,
+  auditLog,
+} from "@june/store";
 
 export type Sink = "stdout" | "stderr" | "spans" | "audit_log";
 export type Leak = Sink | "none";
@@ -69,7 +76,8 @@ export async function scanForCanaries(leak: Leak = "none"): Promise<CanaryReport
     const useSecret = async (): Promise<void> => {
       await sha256Hex(secrets.get(SECRET_NAME, SCOPE));
     };
-    const app = createApp({ audit, tracer, onEcho: useSecret });
+    const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
+    const app = createApp({ audit, tracer, sessions, userId: "local", onEcho: useSecret });
     const worker = createWorker({
       db,
       exporter,
