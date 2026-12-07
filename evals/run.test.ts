@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EVAL_SUITES, runSuites } from "./run.ts";
+import { EVAL_SUITES, SOFT_SUITES, runSuites } from "./run.ts";
 
 const roots: string[] = [];
 
@@ -41,6 +41,25 @@ test("exits non-zero when a suite has no test file", async () => {
 test("exits non-zero when a test fails", async () => {
   const root = makeRoot({ a: PASSING, b: FAILING });
   expect(await runSuites(root, ["a", "b"])).not.toBe(0);
+});
+
+test("a failing soft suite is reported but does not fail the run", async () => {
+  const root = makeRoot({ a: PASSING, platform: FAILING });
+  expect(await runSuites(root, ["a", "platform"], ["platform"])).toBe(0);
+});
+
+test("a soft suite with no test file still fails the run", async () => {
+  const root = makeRoot({ a: PASSING, platform: null });
+  expect(await runSuites(root, ["a", "platform"], ["platform"])).not.toBe(0);
+});
+
+test("a failing non-soft suite still fails when a soft suite is present", async () => {
+  const root = makeRoot({ a: FAILING, platform: FAILING });
+  expect(await runSuites(root, ["a", "platform"], ["platform"])).not.toBe(0);
+});
+
+test("platform is the default soft suite", () => {
+  expect(SOFT_SUITES).toEqual(["platform"]);
 });
 
 test("the default suites include the platform smoke tests", () => {

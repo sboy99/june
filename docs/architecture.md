@@ -29,10 +29,11 @@ Living document. Update it in the same change whenever the folder structure or t
 │   └── cli/             Empty until S1
 ├── test/                Repo-level tests (layout)
 ├── evals/               Eval suites run by `evals/run.ts`
-│   ├── qa/ redteam/ tasks/ injection/ recall/ skills/   Placeholders until their stages
-│   └── platform/        Smoke tests (sqlite-vec, MCP, OTel) and secrets canary scanner
+│   ├── qa/ tasks/ injection/ recall/ skills/   Placeholders until their stages
+│   ├── redteam/         Secrets canary scanner (hard suite, exit criterion 3)
+│   └── platform/        Smoke tests (sqlite-vec, MCP, OTel); soft suite, failures recorded with fallback (D10); excluded from root `bun test` via bunfig.toml
 └── src/                 Layers, imported as `@june/*`
-    ├── core/            Leaf: types and interfaces (envelope, events, audit, guard, jobs, memory, model, tool)
+    ├── core/            Leaf: types and interfaces (envelope, events, audit, guard, jobs, memory, model, tool) plus import-free helpers `sha256Hex` and `safeErrorText`
     ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores
     ├── obs/             Tracer, spans, file and in-memory exporters
     ├── config/          Config loading and SecretStore
