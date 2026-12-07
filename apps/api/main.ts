@@ -26,10 +26,12 @@ const tracer = new Tracer(new FileSpanExporter(config.traceFile));
 await new SqliteUserRepository(db).upsert(config.userId, new Date().toISOString());
 const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
 // Passing the real Tracer as ITracer is the type-check that it satisfies the core interface.
+const audit = new SqliteAuditLog(db);
 const gateway = new ModelGateway(
   new OpenAiCompatProvider({ baseUrl: llm.baseUrl, apiKey }),
   { main: llm.mainModel, small: llm.smallModel },
   tracer,
+  { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit },
 );
 const audit = new SqliteAuditLog(db);
 const gate1 = new GuardPipeline(
