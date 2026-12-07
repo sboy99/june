@@ -33,7 +33,6 @@ const gateway = new ModelGateway(
   tracer,
   { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit },
 );
-const audit = new SqliteAuditLog(db);
 const gate1 = new GuardPipeline(
   1,
   [new SizeCapCheck(config.inputMaxChars), new SecretPatternCheck(), new PiiPatternCheck()],
