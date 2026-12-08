@@ -17,7 +17,7 @@ One of four guard points placed where untrusted data crosses into something that
 _Avoid_: Filter, middleware, check (a Check is one rule inside a Gate)
 
 **Policy**:
-The budgets, tool grants and ask/deny rules a run operates under, chosen by its Principal.
+The budgets, Grant and ask/deny rules a run operates under, chosen by its Principal.
 _Avoid_: Permissions, profile
 
 **Stage**:
@@ -47,3 +47,31 @@ _Avoid_: Level, model size
 **Fallback**:
 The model used when a Tier's model fails before producing any output.
 _Avoid_: Backup, secondary
+
+**Tool call**:
+A request from the model to run one named tool with arguments. It runs only if Gate 2 allows it, and its result is untrusted data, never an instruction.
+_Avoid_: Function call, action, command
+
+**Approval**:
+A person's decision to allow or deny a Tool call that Gate 2 answered with "ask". An unanswered Approval counts as denied.
+_Avoid_: Confirmation, permission
+
+**Sandbox**:
+The isolated environment where a Session's Tool calls with side effects run, with no network unless the Policy allows it.
+_Avoid_: Container (an implementation), jail
+
+**Loop**:
+One run of the agent that alternates model Steps and Tool calls until the model answers or a budget stops it.
+_Avoid_: Agent run, cycle
+
+**Step**:
+One model round trip inside a Loop.
+_Avoid_: Iteration, turn (a Turn is the whole user message and reply)
+
+**Stop reason**:
+Why a Loop ended: the model finished, or a budget (steps, tokens, cost, time) ran out.
+_Avoid_: Exit code, finish reason
+
+**Grant**:
+The set of tools a Policy lets a Principal use.
+_Avoid_: Allowlist, scope (a scope belongs to a secret)
