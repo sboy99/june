@@ -9,5 +9,7 @@ export { loadEmbedConfig, readEmbedApiKey } from "./embed-config.ts";
 export type { EmbedConfig } from "./embed-config.ts";
 export { loadMemoryWriteConfig } from "./memory-write-config.ts";
 export type { MemoryWriteConfig } from "./memory-write-config.ts";
+export { loadRecallConfig } from "./recall-config.ts";
+export type { RecallConfig } from "./recall-config.ts";
 export type { SecretScopeTable } from "./secret-store.ts";
 export { loadMcpServersFile, mcpSecretScope, parseMcpServers, secretScopesWithMcp } from "./mcp-servers.ts";

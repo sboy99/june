@@ -3,8 +3,22 @@ import { createGates } from "@app/api/shared/gates.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { createTestLoop } from "@app/api/shared/test-loop.ts";
 import type { ApprovalPause } from "@june/approvals";
-import { ContextBuilder, PersonaProvider } from "@june/context";
-import type { Budgets, IAuditLog, IModelGateway, ITool, ModelPriceTable, Policy } from "@june/core";
+import { createContext } from "@app/api/shared/context.ts";
+import { loadRecallConfig, type RecallConfig } from "@june/config";
+import { PersonaProvider } from "@june/context";
+import type {
+  Budgets,
+  EmbeddingVersion,
+  IAuditLog,
+  IEmbedder,
+  IMemoryRepository,
+  IModelGateway,
+  ITool,
+  ModelPriceTable,
+  Policy,
+} from "@june/core";
+import { FakeEmbedder } from "@june/gateway";
+import type { ActiveVersionCache } from "@june/memory";
 import { InProcessEventBus } from "@june/events";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { FakeSandboxFactory, type FakeSandboxOptions } from "@june/sandbox";
@@ -13,6 +27,7 @@ import {
   type JuneDb,
   SqliteApprovalRepository,
   SqliteAuditLog,
+  SqliteMemoryRepository,
   SqliteMessageRepository,
   SqliteSessionRepository,
   SqliteToolCallRepository,
@@ -21,6 +36,19 @@ import {
 
 const INPUT_MAX_CHARS = 8000;
 const HISTORY_TOKENS = 1000;
+
+/** The Embedding version hard Evals seed and recall with (`FakeEmbedder` serves any dimension). */
+export const EVAL_EMBEDDING_VERSION: EmbeddingVersion = { model: "fake-embed", dim: 32 };
+
+/** Memory wiring for an eval app. Memories live in `SqliteMemoryRepository` over the same db. */
+export interface EvalMemoryOptions {
+  /** Defaults to `FakeEmbedder`. Swap in a failing one to test a Turn with the embedder down. */
+  readonly embedder?: IEmbedder;
+  /** Defaults to the production defaults (`loadRecallConfig({})`). */
+  readonly recall?: RecallConfig;
+  /** Active-version cache TTL; defaults to 0 so a test sees a switch at once. */
+  readonly versionTtlMs?: number;
+}
 
 export interface EvalAppOptions {
   readonly db: JuneDb;
@@ -40,6 +68,7 @@ export interface EvalAppOptions {
   readonly warn?: (message: string) => void;
   readonly contextWindowTokens?: number;
   readonly onEcho?: (body: string) => void | Promise<void>;
+  readonly memory?: EvalMemoryOptions;
 }
 
 export interface EvalApp {
@@ -51,6 +80,11 @@ export interface EvalApp {
   readonly sandboxes: FakeSandboxFactory;
   /** The Loop's ApprovalPause, so a test can call `recover()` as a restarted process would. */
   readonly approvals: ApprovalPause;
+  /** Seed Memories here directly (the write path is not part of the app). */
+  readonly memories: IMemoryRepository;
+  readonly embedder: IEmbedder;
+  /** The app's active Embedding version cache. */
+  readonly versions: ActiveVersionCache;
 }
 
 /**
@@ -71,6 +105,7 @@ export async function createEvalApp({
   prices,
   warn,
   contextWindowTokens,
+  memory = {},
 }: EvalAppOptions): Promise<EvalApp> {
   const exporter = new InMemorySpanExporter();
   const tracer = new Tracer(exporter);
@@ -78,6 +113,17 @@ export async function createEvalApp({
   await new SqliteUserRepository(db).upsert(userId, new Date().toISOString());
   const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
   const persona = await PersonaProvider.load("persona", async () => "persona");
+  const memories = new SqliteMemoryRepository(db);
+  const embedder = memory.embedder ?? new FakeEmbedder();
+  const { context, versions } = createContext({
+    persona,
+    historyTokens: HISTORY_TOKENS,
+    recall: memory.recall ?? loadRecallConfig({}),
+    memories,
+    embedder,
+    tracer,
+    versionTtlMs: memory.versionTtlMs ?? 0,
+  });
   const gates =
     guards === "none"
       ? passThroughGates
@@ -103,9 +149,9 @@ export async function createEvalApp({
     sessions,
     userId,
     ...testLoop,
-    context: new ContextBuilder(persona, HISTORY_TOKENS),
+    context,
     gates,
     ...(onEcho ? { onEcho } : {}),
   });
-  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals };
+  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions };
 }

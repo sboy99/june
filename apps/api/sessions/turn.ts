@@ -170,7 +170,7 @@ async function* stream(
   let turnId = "";
   try {
     const messages = await traced(deps, root, "context.build", async () =>
-      deps.context.build(prepared.history, prepared.text),
+      deps.context.build(prepared.history, prepared.text, { envelope, parent: root }),
     );
     const userMessage = await deps.sessions.appendUser(envelope.userId, envelope.sessionId, {
       content: prepared.text,
