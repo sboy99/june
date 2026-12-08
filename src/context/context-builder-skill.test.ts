@@ -98,9 +98,15 @@ test("below the threshold no block is added and nothing is reported", async () =
   expect(matches).toEqual([]);
 });
 
-test("staged and deprecated Skills are never injected, even one that still holds an active Version", async () => {
+test("a staged Skill that still holds an active Version keeps injecting that Version, not the staged one", async () => {
+  const { messages, matches } = await buildWith(skillContext({ skills: [skill({ status: "staged", activeVersion: 1 })] }));
+
+  expect(messages).toHaveLength(3);
+  expect(matches.map((m) => m.version)).toEqual([1]);
+});
+
+test("deprecated, draft and never-active staged Skills are never injected", async () => {
   const skills = [
-    skill({ name: "a", status: "staged", activeVersion: 2 }),
     skill({ name: "b", status: "deprecated", activeVersion: 2 }),
     skill({ name: "c", status: "staged", activeVersion: null }),
     skill({ name: "d", status: "draft", activeVersion: null }),

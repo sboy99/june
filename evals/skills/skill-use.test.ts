@@ -95,7 +95,6 @@ test("criterion 4: a message far from every description adds no block and record
 
 test.each<[string, Seeded]>([
   ["staged", { status: "staged", activeVersion: null }],
-  ["a re-staged Skill that still holds an active Version", { status: "staged", activeVersion: 1 }],
   ["deprecated", { status: "deprecated", activeVersion: 1 }],
   ["another user's active", { userId: "someone-else" }],
 ])("criterion 4 and 7: %s Skill is never injected", async (_label, seeded) => {
@@ -103,6 +102,13 @@ test.each<[string, Seeded]>([
 
   expect(hasSkillBlock(messages)).toBe(false);
   expect(await skillRepository.listByTurn(USER, turnId)).toEqual([]);
+});
+
+test("criterion 4: a re-staged Skill keeps injecting its active Version", async () => {
+  const { messages, skillRepository, turnId } = await turn([REPLY], DESCRIPTION, { status: "staged", activeVersion: 1 });
+
+  expect(hasSkillBlock(messages)).toBe(true);
+  expect(await skillRepository.listByTurn(USER, turnId)).toMatchObject([{ skillName: "weekly", version: 1 }]);
 });
 
 test("criterion 3: with a Skill in context, Gate 2 denies a tool outside its ceiling", async () => {

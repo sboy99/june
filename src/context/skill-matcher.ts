@@ -69,8 +69,9 @@ function skillBlock(name: string, body: string): string {
 
 /**
  * Picks the one active Skill of a user whose description is closest to the message, if it clears the
- * threshold and its block fits the budget. Only an `active` Skill is a candidate, and only its active
- * Version: a staged or deprecated Skill is never injected, even one that still holds an active Version.
+ * threshold and its block fits the budget. A candidate is a Skill that holds an active Version and is
+ * `active`, or `staged` with a newer Version waiting for review (that Version is never injected, only
+ * the active one). A deprecated or never-active Skill is never injected.
  */
 export class SkillMatcher {
   /** Description vectors by commit and Embedding version; a commit's content never changes. */
@@ -97,7 +98,7 @@ export class SkillMatcher {
 
   private async candidates(userId: string): Promise<readonly Candidate[]> {
     const skills = await this.context.skills.listByUser(userId);
-    const active = skills.filter((s) => s.userId === userId && s.status === "active" && s.activeVersion !== null);
+    const active = skills.filter((s) => s.userId === userId && (s.status === "active" || s.status === "staged") && s.activeVersion !== null);
     const found = await Promise.all(
       active.map(async (skill) => {
         const versions = await this.context.skills.listVersions(userId, skill.name);
