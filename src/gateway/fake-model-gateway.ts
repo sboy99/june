@@ -7,15 +7,28 @@ export interface FakeCall {
   readonly tier: Tier;
 }
 
-/** Scripted gateway for tests and evals: emits chunks, waits, or fails, in order. */
+/**
+ * Scripted gateway for tests and evals: emits chunks, waits, or fails, in order.
+ * Built with `steps`, each `stream` call plays the next Step (text and tool calls) of a conversation.
+ */
 export class FakeModelGateway implements IModelGateway {
   readonly calls: FakeCall[] = [];
+  private nextStep = 0;
 
-  constructor(private readonly script: readonly FakeStep[]) {}
+  /** One script, replayed on every `stream` call. Prefer `steps` for multi-Step conversations. */
+  constructor(
+    private readonly script: readonly FakeStep[],
+    private readonly stepScripts?: readonly (readonly FakeStep[])[],
+  ) {}
+
+  /** One script per Step: the first `stream` call plays the first, and so on. */
+  static steps(stepScripts: readonly (readonly FakeStep[])[]): FakeModelGateway {
+    return new FakeModelGateway([], stepScripts);
+  }
 
   async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
     this.calls.push({ request, tier });
-    for (const step of this.script) {
+    for (const step of this.scriptForCall()) {
       if ("fail" in step) throw step.fail;
       if ("delayMs" in step) {
         await Bun.sleep(step.delayMs);
@@ -23,5 +36,13 @@ export class FakeModelGateway implements IModelGateway {
       }
       yield step;
     }
+  }
+
+  private scriptForCall(): readonly FakeStep[] {
+    if (this.stepScripts === undefined) return this.script;
+    const script = this.stepScripts[this.nextStep];
+    if (script === undefined) throw new Error("FakeModelGateway script exhausted");
+    this.nextStep += 1;
+    return script;
   }
 }
