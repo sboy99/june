@@ -4,8 +4,7 @@ import type { EmbeddingVersion, Memory } from "@june/core";
 import { FakeEmbedder } from "@june/gateway";
 import { JobQueue, LeaseLock } from "@june/jobs";
 import { JuneDb, SqliteJobStore, SqliteLockStore, SqliteMemoryRepository } from "@june/store";
-import { Reindexer } from "./reindexer.ts";
-import { scheduleReindex } from "./schedule-reindex.ts";
+import { Reindexer, scheduleReindex } from "@june/memory";
 
 const OLD: EmbeddingVersion = { model: "old", dim: 8 };
 const NEW: EmbeddingVersion = { model: "new", dim: 16 };
