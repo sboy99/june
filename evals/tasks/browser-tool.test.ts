@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Envelope, SandboxProfile } from "@june/core";
 import { FakeSandboxFactory } from "@june/sandbox";
-import { BrowserTool, browseCommand } from "./index.ts";
+import { BrowserTool, browseCommand } from "@june/tools";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
 const page = (text: string, title = "Fixture") => JSON.stringify({ url: "http://fixture.test/", title, text });
