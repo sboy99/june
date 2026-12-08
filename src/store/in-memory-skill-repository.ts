@@ -26,7 +26,7 @@ export class InMemorySkillRepository implements ISkillRepository, ISkillInjectio
       (v) => v.userId === version.userId && v.skillName === version.skillName && v.version === version.version,
     );
     if (taken) throw new Error(`skill ${version.skillName} already has version ${version.version}`);
-    this.versions = [...this.versions, version];
+    this.versions = [...this.versions, { ...version, promotedAt: version.promotedAt ?? null }];
   }
 
   async recordReplay(userId: string, name: string, version: number, evalScore: number, replay: SkillReplayReport): Promise<void> {
@@ -34,6 +34,14 @@ export class InMemorySkillRepository implements ISkillRepository, ISkillInjectio
     if (!known) throw new Error(`skill ${name} has no version ${version}`);
     this.versions = this.versions.map((v) =>
       v.userId === userId && v.skillName === name && v.version === version ? { ...v, evalScore, replay } : v,
+    );
+  }
+
+  async markPromoted(userId: string, name: string, version: number, promotedAt: string): Promise<void> {
+    const known = this.versions.some((v) => v.userId === userId && v.skillName === name && v.version === version);
+    if (!known) throw new Error(`skill ${name} has no version ${version}`);
+    this.versions = this.versions.map((v) =>
+      v.userId === userId && v.skillName === name && v.version === version ? { ...v, promotedAt } : v,
     );
   }
 

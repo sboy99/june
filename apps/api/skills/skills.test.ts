@@ -26,10 +26,10 @@ afterEach(() => db.close());
 async function setup(filesBySha: Readonly<Record<string, SkillFiles>> = {}) {
   const skillFiles = { read: async (_u: string, _n: string, sha?: string) => (sha ? (filesBySha[sha] ?? null) : null) };
   const evalApp = await createEvalApp({ db, userId: USER, gateway: FakeModelGateway.steps([[]]), skillFiles });
-  const seed = async (userId: string, name: string, status: SkillStatus, versions: number, activeVersion: number | null = null) => {
+  const seed = async (userId: string, name: string, status: SkillStatus, versions: number, activeVersion: number | null = null, promoted: readonly number[] = Array.from({ length: versions }, (_, i) => i + 1)) => {
     await evalApp.skillRepository.save({ userId, name, status, activeVersion, createdAt: NOW, updatedAt: NOW });
     for (let v = 1; v <= versions; v += 1) {
-      await evalApp.skillRepository.addVersion({ userId, skillName: name, version: v, gitSha: SHA(v), toolCeiling: ["files.read"], evalScore: v / 10, replay: REPORT, createdAt: NOW });
+      await evalApp.skillRepository.addVersion({ userId, skillName: name, version: v, gitSha: SHA(v), toolCeiling: ["files.read"], evalScore: v / 10, replay: REPORT, promotedAt: promoted.includes(v) ? NOW : null, createdAt: NOW });
     }
   };
   const queued = async () => {
@@ -142,6 +142,17 @@ test("an action the Skill's state does not allow is a 409 and queues nothing", a
 
   expect([promoteDraft.status, rollbackFresh.status]).toEqual([409, 409]);
   expect(await queued()).toEqual([]);
+});
+
+test("a rollback to a Version nobody promoted is a 409 and queues nothing", async () => {
+  const { app, seed, queued } = await setup();
+  await seed(USER, "s", "active", 3, 3, [1, 3]);
+
+  const draftOrRejected = await post(app, "/skills/s/rollback", { version: 2 });
+  const toPromoted = await post(app, "/skills/s/rollback", { version: 1 });
+
+  expect([draftOrRejected.status, toPromoted.status]).toEqual([409, 202]);
+  expect(await queued()).toHaveLength(1);
 });
 
 test("a bad Skill name or version is a 400", async () => {

@@ -19,6 +19,7 @@ export const versionRecord = (overrides: Partial<SkillVersion> = {}): SkillVersi
   toolCeiling: ["files_read", "shell"],
   evalScore: null,
   replay: null,
+  promotedAt: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   ...overrides,
 });
@@ -116,6 +117,20 @@ export function describeSkillRepository(name: string, create: () => Promise<ISki
     await expect(repo.recordReplay("local", "weekly-report", 9, 1, replayReport)).rejects.toThrow();
     await expect(repo.recordReplay("other", "weekly-report", 1, 1, replayReport)).rejects.toThrow();
     expect((await repo.listVersions("local", "weekly-report"))[0]?.replay).toBeNull();
+  });
+
+  test(`${name}: marking a Version promoted stamps only that Version of that user`, async () => {
+    const repo = await create();
+    await repo.addVersion(versionRecord());
+    await repo.addVersion(versionRecord({ version: 2 }));
+
+    await repo.markPromoted("local", "weekly-report", 2, "2026-02-02T00:00:00.000Z");
+
+    const [first, second] = await repo.listVersions("local", "weekly-report");
+    expect(first?.promotedAt).toBeNull();
+    expect(second?.promotedAt).toBe("2026-02-02T00:00:00.000Z");
+    await expect(repo.markPromoted("other", "weekly-report", 1, "t")).rejects.toThrow();
+    await expect(repo.markPromoted("local", "weekly-report", 9, "t")).rejects.toThrow();
   });
 
   test(`${name}: a Version number is used once per Skill`, async () => {

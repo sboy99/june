@@ -53,7 +53,7 @@ async function setup(outcomes: readonly (SkillOutcome & { userId?: string })[], 
   const repo = new FakeSkills();
   for (const s of skills) {
     await repo.save(s);
-    await repo.addVersion({ userId: s.userId, skillName: s.name, version: 1, gitSha: "a".repeat(40), toolCeiling: [], evalScore: null, replay: null, createdAt: "t" });
+    await repo.addVersion({ userId: s.userId, skillName: s.name, version: 1, gitSha: "a".repeat(40), toolCeiling: [], evalScore: null, replay: null, promotedAt: "t", createdAt: "t" });
   }
   const source: ISkillOutcomeRepository = {
     listOutcomes: async (userId) => outcomes.filter((o) => (o.userId ?? "u") === userId),

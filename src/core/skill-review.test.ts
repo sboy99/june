@@ -17,7 +17,8 @@ const skill = (overrides: Partial<Skill> = {}): Skill => ({
   updatedAt: "t",
   ...overrides,
 });
-const versions = (n: number): readonly SkillVersion[] =>
+/** `promoted` lists the Version numbers a person promoted; by default every one. */
+const versions = (n: number, promoted?: readonly number[]): readonly SkillVersion[] =>
   Array.from({ length: n }, (_, i) => ({
     userId: "u",
     skillName: "s",
@@ -26,6 +27,7 @@ const versions = (n: number): readonly SkillVersion[] =>
     toolCeiling: [],
     evalScore: null,
     replay: null,
+    promotedAt: (promoted ?? Array.from({ length: n }, (_, j) => j + 1)).includes(i + 1) ? "t" : null,
     createdAt: "t",
   }));
 
@@ -69,4 +71,20 @@ test("a deprecated Skill can be rolled back to its newest Version, or to the one
   expect(planReview("rollback", deprecated, versions(3))).toEqual({ ok: true, version: 3 });
   expect(planReview("rollback", deprecated, versions(3), 1)).toEqual({ ok: true, version: 1 });
   expect(planReview("rollback", deprecated, versions(3), 9)).toMatchObject({ ok: false });
+});
+
+test("a rollback never restores a Version nobody promoted: not a draft, not a rejected one", () => {
+  const active = skill({ status: "active", activeVersion: 3 });
+  const history = versions(3, [1, 3]);
+  expect(planReview("rollback", active, history)).toEqual({ ok: true, version: 1 });
+  expect(planReview("rollback", active, history, 2)).toMatchObject({ ok: false });
+  expect(planReview("rollback", active, versions(3, [3]))).toMatchObject({ ok: false });
+});
+
+test("a deprecated Skill is restored only to a Version a person promoted before", () => {
+  const deprecated = skill({ status: "deprecated", activeVersion: null });
+  const history = versions(3, [1, 2]);
+  expect(planReview("rollback", deprecated, history)).toEqual({ ok: true, version: 2 });
+  expect(planReview("rollback", deprecated, history, 3)).toMatchObject({ ok: false });
+  expect(planReview("rollback", deprecated, versions(2, []))).toMatchObject({ ok: false });
 });

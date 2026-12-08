@@ -115,6 +115,37 @@ test("a rollback restores the earlier Version's content and eval score as a new,
   expect(await skills.store.read("local", "s", versions[2]!.gitSha)).toEqual(files("good body"));
 });
 
+test("Rule 6: a rollback never activates a rejected Version or one nobody promoted", async () => {
+  const { skills, addVersion, review } = await setup();
+  await addVersion("local", "s", "good body", 0.9, "staged");
+  await review({ userId: "local", name: "s", action: "promote" });
+  await addVersion("local", "s", "rejected body", 0.5, "staged");
+  await review({ userId: "local", name: "s", action: "reject" });
+  await addVersion("local", "s", "draft body", 0, "draft");
+  await addVersion("local", "s", "newer body", 0.8, "staged");
+  await review({ userId: "local", name: "s", action: "promote" });
+
+  await review({ userId: "local", name: "s", action: "rollback", version: 2 });
+  await review({ userId: "local", name: "s", action: "rollback", version: 3 });
+
+  expect(await skills.repository.find("local", "s")).toMatchObject({ status: "active", activeVersion: 4 });
+  expect(await skills.repository.listVersions("local", "s")).toHaveLength(4);
+  expect((await skills.repository.listVersions("local", "s")).map((v) => v.promotedAt !== null)).toEqual([true, false, false, true]);
+});
+
+test("a deactivated Skill can be rolled back to a Version a person promoted, and the copy counts as promoted", async () => {
+  const { skills, addVersion, review } = await setup();
+  await addVersion("local", "s", "good body", 0.9, "staged");
+  await review({ userId: "local", name: "s", action: "promote" });
+  await review({ userId: "local", name: "s", action: "deactivate" });
+
+  await review({ userId: "local", name: "s", action: "rollback" });
+
+  const versions = await skills.repository.listVersions("local", "s");
+  expect(await skills.repository.find("local", "s")).toMatchObject({ status: "active", activeVersion: 2 });
+  expect(versions[1]?.promotedAt).not.toBeNull();
+});
+
 test("Rule 1: a review of another user's Skill finds nothing and changes nothing", async () => {
   const { skills, addVersion, review } = await setup();
   await addVersion("other", "theirs", "v1", 1, "staged");

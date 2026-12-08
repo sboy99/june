@@ -270,6 +270,7 @@ export const skillVersions = sqliteTable(
     toolCeiling: text("tool_ceiling", { mode: "json" }).$type<string[]>().notNull(),
     evalScore: real("eval_score"),
     replay: text("replay", { mode: "json" }).$type<SkillReplayReport>(),
+    promotedAt: text("promoted_at"),
     createdAt: text("created_at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.skillName, t.version] })],

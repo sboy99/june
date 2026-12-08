@@ -54,6 +54,9 @@ class FakeSkills implements ISkillRepository {
   async addVersion(v: SkillVersion) {
     this.versions = [...this.versions, v];
   }
+  async markPromoted() {
+    throw new Error("unused");
+  }
   async recordReplay(userId: string, name: string, version: number, evalScore: number, replay: SkillReplayReport) {
     this.versions = this.versions.map((v) => (v.userId === userId && v.skillName === name && v.version === version ? { ...v, evalScore, replay } : v));
   }

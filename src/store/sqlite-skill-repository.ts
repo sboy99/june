@@ -37,6 +37,16 @@ export class SqliteSkillRepository implements ISkillRepository, ISkillInjectionR
     if (updated.length === 0) throw new Error(`skill ${name} has no version ${version}`);
   }
 
+  async markPromoted(userId: string, name: string, version: number, promotedAt: string): Promise<void> {
+    const updated = this.db.orm
+      .update(skillVersions)
+      .set({ promotedAt })
+      .where(and(eq(skillVersions.userId, userId), eq(skillVersions.skillName, name), eq(skillVersions.version, version)))
+      .returning({ version: skillVersions.version })
+      .all();
+    if (updated.length === 0) throw new Error(`skill ${name} has no version ${version}`);
+  }
+
   async listVersions(userId: string, name: string): Promise<readonly SkillVersion[]> {
     return this.db.orm
       .select()

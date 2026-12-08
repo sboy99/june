@@ -30,18 +30,34 @@ function planDeactivate(skill: Skill): ReviewPlan {
   return { ok: true, version: skill.activeVersion };
 }
 
-/** A deprecated Skill has no active Version, so a person brings back the Version they name, or the newest. */
+/** Only a Version a person promoted before may come back: never a draft, a rejected Version or an arbitrary number. */
+const promotedBefore = (versions: readonly SkillVersion[], below = Infinity): readonly SkillVersion[] =>
+  versions.filter((v) => v.version < below && v.promotedAt != null);
+
+/** A deprecated Skill has no active Version, so a person brings back a promoted Version they name, or the newest promoted one. */
 function planRestore(versions: readonly SkillVersion[], requested: number | undefined): ReviewPlan {
-  const target = requested ?? newestOf(versions);
-  return versions.some((v) => v.version === target) ? { ok: true, version: target } : refuse(`there is no Version ${target}`);
+  const promoted = promotedBefore(versions);
+  if (requested === undefined) {
+    return promoted.length === 0 ? refuse("no Version was ever promoted") : { ok: true, version: newestOf(promoted) };
+  }
+  return restorable(versions, promoted, requested);
+}
+
+function restorable(versions: readonly SkillVersion[], promoted: readonly SkillVersion[], target: number): ReviewPlan {
+  if (!versions.some((v) => v.version === target)) return refuse(`there is no Version ${target}`);
+  if (!promoted.some((v) => v.version === target)) return refuse(`Version ${target} was never promoted, so it cannot be restored`);
+  return { ok: true, version: target };
 }
 
 function planRollback(skill: Skill, versions: readonly SkillVersion[], requested: number | undefined): ReviewPlan {
   const { activeVersion } = skill;
   if (skill.status === "deprecated" && activeVersion === null) return planRestore(versions, requested);
   if (activeVersion === null) return refuse("the Skill has never been active, so there is nothing to roll back");
-  const target = requested ?? newestOf(versions.filter((v) => v.version < activeVersion));
-  if (target === activeVersion) return refuse(`Version ${target} is already the active one`);
-  if (!versions.some((v) => v.version === target)) return refuse(requested === undefined ? "there is no earlier Version" : `there is no Version ${target}`);
-  return { ok: true, version: target };
+  const promoted = promotedBefore(versions);
+  if (requested === undefined) {
+    const earlier = promotedBefore(versions, activeVersion);
+    return earlier.length === 0 ? refuse("there is no earlier promoted Version") : { ok: true, version: newestOf(earlier) };
+  }
+  if (requested === activeVersion) return refuse(`Version ${requested} is already the active one`);
+  return restorable(versions, promoted, requested);
 }

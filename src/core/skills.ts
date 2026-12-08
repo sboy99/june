@@ -47,6 +47,11 @@ export interface SkillVersion {
   readonly evalScore: number | null;
   /** Staging's replay results, or null before the Version was staged. */
   readonly replay: SkillReplayReport | null;
+  /**
+   * When a person promoted this Version, or made it active by a rollback. Null or absent means it
+   * never was active, so a rollback may not restore it (rule 6, ADR-0008).
+   */
+  readonly promotedAt?: string | null;
   readonly createdAt: string;
 }
 
@@ -59,6 +64,8 @@ export interface ISkillRepository {
   listByUser(userId: string): Promise<readonly Skill[]>;
   /** Adds a Version. A second Version with the same number for the Skill is an error. */
   addVersion(version: SkillVersion): Promise<void>;
+  /** Records that a person made the Version active. Unknown Version is an error. */
+  markPromoted(userId: string, name: string, version: number, promotedAt: string): Promise<void>;
   /** Stores the eval score and replay results of an existing Version. Unknown Version is an error. */
   recordReplay(userId: string, name: string, version: number, evalScore: number, replay: SkillReplayReport): Promise<void>;
   /** Oldest first. */

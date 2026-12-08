@@ -51,6 +51,7 @@ export class SkillReviewer {
 
   /** The staged Version becomes the one active Version; the previous one stops being active. */
   private async promote(skill: Skill, version: number): Promise<ReviewOutcome> {
+    await this.deps.skills.markPromoted(skill.userId, skill.name, version, this.now());
     await this.deps.skills.save({ ...skill, status: "active", activeVersion: version, updatedAt: this.now() });
     return { status: "promoted", version };
   }
@@ -68,12 +69,12 @@ export class SkillReviewer {
     return { status: "deactivated", version };
   }
 
-  /** The earlier Version's content comes back as a new commit and a new Version with its eval score. */
+  /** The earlier promoted Version's content comes back as a new commit and a new Version, promoted by this decision, with its eval score. */
   private async rollback(skill: Skill, versions: readonly SkillVersion[], target: number): Promise<ReviewOutcome> {
     const earlier = versions.find((v) => v.version === target)!;
     const gitSha = await this.deps.store.rollback(skill.userId, skill.name, earlier.gitSha);
     const version = Math.max(...versions.map((v) => v.version)) + 1;
-    await this.deps.skills.addVersion({ ...earlier, version, gitSha, createdAt: this.now() });
+    await this.deps.skills.addVersion({ ...earlier, version, gitSha, promotedAt: this.now(), createdAt: this.now() });
     await this.deps.skills.save({ ...skill, status: "active", activeVersion: version, updatedAt: this.now() });
     return { status: "rolled_back", version };
   }

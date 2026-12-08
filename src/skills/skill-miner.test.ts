@@ -93,6 +93,9 @@ class FakeSkills implements ISkillRepository {
   async addVersion(v: SkillVersion) {
     this.versions = [...this.versions, v];
   }
+  async markPromoted() {
+    throw new Error("unused");
+  }
   async recordReplay() {
     throw new Error("unused");
   }

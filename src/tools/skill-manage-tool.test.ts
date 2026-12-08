@@ -15,7 +15,7 @@ const skill = (over: Partial<Skill> = {}): Skill => ({
   updatedAt: "t",
   ...over,
 });
-const version = (v: number, userId = "u", skillName = "deploy"): SkillVersion => ({
+const version = (v: number, userId = "u", skillName = "deploy", promotedAt: string | null = "t"): SkillVersion => ({
   userId,
   skillName,
   version: v,
@@ -23,6 +23,7 @@ const version = (v: number, userId = "u", skillName = "deploy"): SkillVersion =>
   toolCeiling: ["files.read"],
   evalScore: 0.5,
   replay: null,
+  promotedAt,
   createdAt: "t",
 });
 
@@ -77,6 +78,17 @@ test("show reports versions and refuses another user's Skill as not found", asyn
   expect(shown.output).toContain("active");
   expect(shown.output).toContain("files.read");
   expect((await tool.execute({ action: "show", name: "secret" }, envelope)).ok).toBe(false);
+});
+
+test("rollback of a Version nobody promoted is refused and queues nothing", async () => {
+  const { tool, jobs } = build([skill({ activeVersion: 3 })], [version(1), version(2, "u", "deploy", null), version(3)]);
+
+  const refused = await tool.execute({ action: "rollback", name: "deploy", version: 2 }, envelope);
+  const defaulted = await tool.execute({ action: "rollback", name: "deploy" }, envelope);
+
+  expect(refused.ok).toBe(false);
+  expect(defaulted.ok).toBe(true);
+  expect(jobs.map((j) => JSON.parse(j.payload).version)).toEqual([undefined]);
 });
 
 test("rollback queues a skills.review job for the calling user", async () => {
