@@ -1,0 +1,150 @@
+import {
+  embeddingVersionKey,
+  parseEmbeddingVersion,
+  type EmbeddingVersion,
+  type IMemoryRepository,
+  type Memory,
+  type MemoryKind,
+  type MemoryOpRecord,
+  type MemoryVector,
+} from "@june/core";
+import { assertVectorDim, isLive, keywordTokens } from "./memory-text.ts";
+
+interface StoredVector {
+  readonly memoryId: string;
+  readonly versionKey: string;
+  readonly embedding: Float32Array;
+}
+
+function cosineDistance(a: Float32Array, b: Float32Array): number {
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i]! * b[i]!;
+    normA += a[i]! * a[i]!;
+    normB += b[i]! * b[i]!;
+  }
+  const norm = Math.sqrt(normA) * Math.sqrt(normB);
+  return norm === 0 ? 1 : 1 - dot / norm;
+}
+
+/** In-memory fake of the memory repository, for unit tests and hard Evals. Same contract as the SQLite one. */
+export class InMemoryMemoryRepository implements IMemoryRepository {
+  private memories: readonly Memory[] = [];
+  private vectors: readonly StoredVector[] = [];
+  private ops: readonly MemoryOpRecord[] = [];
+  private activeVersion: string | null = null;
+
+  async insertWithVectors(memory: Memory, vectors: readonly MemoryVector[]): Promise<void> {
+    for (const vector of vectors) assertVectorDim(vector.embedding, vector.version.dim);
+    if (!memory.userId) throw new Error("memory needs a user_id");
+    if (this.memories.some((m) => m.id === memory.id)) throw new Error(`memory ${memory.id} already exists`);
+    this.memories = [...this.memories, memory];
+    for (const vector of vectors) this.storeVector(memory.id, vector);
+  }
+
+  async findById(userId: string, memoryId: string): Promise<Memory | null> {
+    return this.owned(userId, memoryId) ?? null;
+  }
+
+  async markSuperseded(userId: string, memoryId: string, supersededBy: string): Promise<boolean> {
+    const target = this.owned(userId, memoryId);
+    if (!target) return false;
+    this.memories = this.memories.map((m) => (m === target ? { ...m, supersededBy } : m));
+    return true;
+  }
+
+  async hardDelete(userId: string, memoryId: string): Promise<boolean> {
+    const target = this.owned(userId, memoryId);
+    if (!target) return false;
+    this.memories = this.memories.filter((m) => m !== target);
+    this.vectors = this.vectors.filter((v) => v.memoryId !== memoryId);
+    return true;
+  }
+
+  async vectorSearch(userId: string, vector: Float32Array, version: EmbeddingVersion, k: number, now: string): Promise<readonly Memory[]> {
+    const key = embeddingVersionKey(version);
+    const live = this.liveOf(userId, now);
+    return this.vectors
+      .filter((v) => v.versionKey === key)
+      .flatMap((v) => {
+        const memory = live.find((m) => m.id === v.memoryId);
+        return memory ? [{ memory, distance: cosineDistance(v.embedding, vector) }] : [];
+      })
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, k)
+      .map((hit) => hit.memory);
+  }
+
+  async keywordSearch(userId: string, text: string, k: number, now: string): Promise<readonly Memory[]> {
+    const wanted = keywordTokens(text);
+    return this.liveOf(userId, now)
+      .map((memory) => {
+        const words = new Set(keywordTokens(memory.content));
+        return { memory, matches: wanted.filter((w) => words.has(w)).length };
+      })
+      .filter((hit) => hit.matches > 0)
+      .sort((a, b) => b.matches - a.matches)
+      .slice(0, k)
+      .map((hit) => hit.memory);
+  }
+
+  async listLive(userId: string, now: string, kind?: MemoryKind): Promise<readonly Memory[]> {
+    return [...this.liveOf(userId, now)]
+      .reverse()
+      .filter((m) => kind === undefined || m.kind === kind)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async listMissingVectors(version: EmbeddingVersion, limit: number): Promise<readonly Memory[]> {
+    const key = embeddingVersionKey(version);
+    return this.memories
+      .filter((m) => m.supersededBy === null)
+      .filter((m) => !this.vectors.some((v) => v.memoryId === m.id && v.versionKey === key))
+      .slice(0, limit);
+  }
+
+  async putVector(userId: string, memoryId: string, vector: MemoryVector): Promise<boolean> {
+    assertVectorDim(vector.embedding, vector.version.dim);
+    if (!this.owned(userId, memoryId)) return false;
+    this.storeVector(memoryId, vector);
+    return true;
+  }
+
+  async deleteVectors(version: EmbeddingVersion): Promise<void> {
+    const key = embeddingVersionKey(version);
+    this.vectors = this.vectors.filter((v) => v.versionKey !== key);
+  }
+
+  async getActiveVersion(): Promise<EmbeddingVersion | null> {
+    return this.activeVersion === null ? null : parseEmbeddingVersion(this.activeVersion);
+  }
+
+  async setActiveVersion(version: EmbeddingVersion): Promise<void> {
+    this.activeVersion = embeddingVersionKey(version);
+  }
+
+  async appendOp(record: MemoryOpRecord): Promise<void> {
+    if (!record.userId) throw new Error("memory op needs a user_id");
+    this.ops = [...this.ops, record];
+  }
+
+  async listOpsByTrace(userId: string, traceId: string): Promise<readonly MemoryOpRecord[]> {
+    return this.ops.filter((op) => op.userId === userId && op.traceId === traceId);
+  }
+
+  private owned(userId: string, memoryId: string): Memory | undefined {
+    return this.memories.find((m) => m.id === memoryId && m.userId === userId);
+  }
+
+  private liveOf(userId: string, now: string): readonly Memory[] {
+    return this.memories.filter((m) => m.userId === userId && isLive(m, now));
+  }
+
+  private storeVector(memoryId: string, vector: MemoryVector): void {
+    const versionKey = embeddingVersionKey(vector.version);
+    const others = this.vectors.filter((v) => !(v.memoryId === memoryId && v.versionKey === versionKey));
+    this.vectors = [...others, { memoryId, versionKey, embedding: new Float32Array(vector.embedding) }];
+  }
+}

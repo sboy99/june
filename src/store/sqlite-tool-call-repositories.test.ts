@@ -78,9 +78,9 @@ test("the migration applies on an existing june.db that already holds Stage 1 da
   const path = join(dir, "june.db");
   const first = JuneDb.open(path);
   await new SqliteSessionRepository(first).insert({ id: "s1", userId: "local", channel: "api", createdAt: "now" });
-  first.exec("DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)");
-  first.exec("DROP TABLE approvals");
-  first.exec("DROP TABLE tool_calls");
+  // Roll back to Stage 1: forget migration 0003 and every later one, and drop their tables.
+  first.exec("DELETE FROM __drizzle_migrations WHERE created_at NOT IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at LIMIT 3)");
+  for (const table of ["approvals", "tool_calls", "memory_fts", "memory_ops", "kv", "memories"]) first.exec(`DROP TABLE ${table}`);
   first.close();
 
   const reopened = JuneDb.open(path);
