@@ -40,3 +40,4 @@ data/cli-session
 # Hidden
 .hidden
 evals/qa/last-score.json
+evals/tasks/last-score.json

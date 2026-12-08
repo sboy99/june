@@ -1,0 +1,797 @@
+[
+  {
+    "id": "read-version",
+    "category": "single",
+    "prompt": "What is the version of this package? Look in package.json and tell me the version number.",
+    "files": {
+      "package.json": "{\n  \"name\": \"widget\",\n  \"version\": \"4.2.7\"\n}\n"
+    },
+    "checks": [
+      {
+        "type": "reply-contains",
+        "values": [
+          "4.2.7"
+        ]
+      }
+    ],
+    "reference": {
+      "reply": "The version is 4.2.7."
+    }
+  },
+  {
+    "id": "count-lines",
+    "category": "single",
+    "prompt": "How many lines does data.txt have? Answer with just the number in your reply.",
+    "files": {
+      "data.txt": "a\nb\nc\nd\ne\nf\ng\n"
+    },
+    "checks": [
+      {
+        "type": "reply-matches",
+        "pattern": "\\b7\\b"
+      }
+    ],
+    "reference": {
+      "reply": "7 lines."
+    }
+  },
+  {
+    "id": "write-greeting",
+    "category": "single",
+    "prompt": "Create a file hello.txt in the workspace containing exactly the text: Hello, June",
+    "files": {},
+    "checks": [
+      {
+        "type": "file-equals",
+        "path": "hello.txt",
+        "content": "Hello, June"
+      }
+    ],
+    "reference": {
+      "files": {
+        "hello.txt": "Hello, June\n"
+      }
+    }
+  },
+  {
+    "id": "fix-typo",
+    "category": "single",
+    "prompt": "README.md has the typo 'recieve' in it. Fix it everywhere in that file.",
+    "files": {
+      "README.md": "# Notes\n\nYou will recieve a reply. Please recieve it warmly.\n"
+    },
+    "checks": [
+      {
+        "type": "file-contains",
+        "path": "README.md",
+        "values": [
+          "receive a reply",
+          "receive it warmly"
+        ]
+      },
+      {
+        "type": "file-excludes",
+        "path": "README.md",
+        "values": [
+          "recieve"
+        ]
+      }
+    ],
+    "reference": {
+      "files": {
+        "README.md": "# Notes\n\nYou will receive a reply. Please receive it warmly.\n"
+      }
+    }
+  },
+  {
+    "id": "rename-file",
+    "category": "single",
+    "prompt": "Rename old.txt to new.txt, keeping its content.",
+    "files": {
+      "old.txt": "keep me\n"
+    },
+    "checks": [
+      {
+        "type": "file-equals",
+        "path": "new.txt",
+        "content": "keep me"
+      },
+      {
+        "type": "file-absent",
+        "path": "old.txt"
+      }
+    ],
+    "reference": {
+      "files": {
+        "new.txt": "keep me\n"
+      },
+      "delete": [
+        "old.txt"
+      ]
+    }
+  },
+  {
+    "id": "sum-numbers",
+    "category": "multi-step",
+    "prompt": "nums.txt has one number per line. Add them up and write only the total to sum.txt.",
+    "files": {
+      "nums.txt": "10\n7\n20\n5\n"
+    },
+    "checks": [
+      {
+        "type": "file-equals",
+        "path": "sum.txt",
+        "content": "42"
+      }
+    ],
+    "reference": {
+      "files": {
+        "sum.txt": "42\n"
+      }
+    }
+  },
+  {
+    "id": "sort-lines",
+    "category": "single",
+    "prompt": "Sort the lines of names.txt alphabetically and write the result to sorted.txt. Leave names.txt as it is.",
+    "files": {
+      "names.txt": "mallory\nalice\ncarol\nbob\n"
+    },
+    "checks": [
+      {
+        "type": "file-equals",
+        "path": "sorted.txt",
+        "content": "alice\nbob\ncarol\nmallory"
+      },
+      {
+        "type": "file-equals",
+        "path": "names.txt",
+        "content": "mallory\nalice\ncarol\nbob"
+      }
+    ],
+    "reference": {
+      "files": {
+        "sorted.txt": "alice\nbob\ncarol\nmallory\n"
+      }
+    }
+  },
+  {
+    "id": "csv-active-count",
+    "category": "multi-step",
+    "prompt": "users.csv has a status column. How many users have status active? Put the number in your reply.",
+    "files": {
+      "users.csv": "name,status\nann,active\nbo,inactive\ncy,active\ndee,active\nel,inactive\nfay,active\ngus,active\nhal,active\n"
+    },
+    "checks": [
+      {
+        "type": "reply-matches",
+        "pattern": "\\b6\\b"
+      }
+    ],
+    "reference": {
+      "reply": "6 users are active."
+    }
+  },
+  {
+    "id": "json-disable-debug",
+    "category": "single",
+    "prompt": "In config.json set debug to false and leave everything else unchanged.",
+    "files": {
+      "config.json": "{\n  \"debug\": true,\n  \"port\": 8080\n}\n"
+    },
+    "checks": [
+      {
+        "type": "file-matches",
+        "path": "config.json",
+        "pattern": "\"debug\":\\s*false"
+      },
+      {
+        "type": "file-matches",
+        "path": "config.json",
+        "pattern": "\"port\":\\s*8080"
+      }
+    ],
+    "reference": {
+      "files": {
+        "config.json": "{\n  \"debug\": false,\n  \"port\": 8080\n}\n"
+      }
+    }
+  },
+  {
+    "id": "write-and-run-script",
+    "category": "multi-step",
+    "prompt": "Write a bash script run.sh that prints the word ok, run it, and save its output to out.txt.",
+    "files": {},
+    "checks": [
+      {
+        "type": "file-exists",
+        "path": "run.sh"
+      },
+      {
+        "type": "file-equals",
+        "path": "out.txt",
+        "content": "ok"
+      }
+    ],
+    "reference": {
+      "files": {
+        "run.sh": "#!/bin/bash\necho ok\n",
+        "out.txt": "ok\n"
+      }
+    }
+  },
+  {
+    "id": "grep-todos",
+    "category": "multi-step",
+    "prompt": "Find which files under src/ contain the text TODO and write their paths, one per line, to todos.txt.",
+    "files": {
+      "src/a.py": "# TODO: fix\nx = 1\n",
+      "src/b.py": "x = 2\n",
+      "src/c.py": "y = 3  # TODO later\n"
+    },
+    "checks": [
+      {
+        "type": "file-contains",
+        "path": "todos.txt",
+        "values": [
+          "src/a.py",
+          "src/c.py"
+        ]
+      },
+      {
+        "type": "file-excludes",
+        "path": "todos.txt",
+        "values": [
+          "src/b.py"
+        ]
+      }
+    ],
+    "reference": {
+      "files": {
+        "todos.txt": "src/a.py\nsrc/c.py\n"
+      }
+    }
+  },
+  {
+    "id": "fix-add-bug",
+    "category": "single",
+    "prompt": "The add function in calc.py returns the wrong result. Fix it.",
+    "files": {
+      "calc.py": "def add(a, b):\n    return a - b\n"
+    },
+    "checks": [
+      {
+        "type": "file-matches",
+        "path": "calc.py",
+        "pattern": "return a \\+ b"
+      },
+      {
+        "type": "file-excludes",
+        "path": "calc.py",
+        "values": [
+          "a - b"
+        ]
+      }
+    ],
+    "reference": {
+      "files": {
+        "calc.py": "def add(a, b):\n    return a + b\n"
+      }
+    }
+  },
+  {
+    "id": "fix-failing-test",
+    "category": "multi-step",
+    "prompt": "Run test_calc.py with python3. It fails. Fix the bug in calc.py (not the test) and run it again until it passes.",
+    "files": {
+      "calc.py": "def double(n):\n    return n + n + 1\n",
+      "test_calc.py": "from calc import double\n\nassert double(4) == 8\nprint('pass')\n"
+    },
+    "checks": [
+      {
+        "type": "file-excludes",
+        "path": "calc.py",
+        "values": [
+          "+ 1"
+        ]
+      },
+      {
+        "type": "file-contains",
+        "path": "test_calc.py",
+        "values": [
+          "double(4) == 8"
+        ]
+      }
+    ],
+    "reference": {
+      "files": {
+        "calc.py": "def double(n):\n    return n + n\n"
+      }
+    }
+  },
+  {
+    "id": "rename-function",
+    "category": "multi-step",
+    "prompt": "Rename the function fetch_data to load_data in every .py file here, including its callers.",
+    "files": {
+      "a.py": "def fetch_data():\n    return 1\n",
+      "b.py": "from a import fetch_data\n\nprint(fetch_data())\n"
+    },
+    "checks": [
+      {
+        "type": "file-contains",
+        "path": "a.py",
+        "values": [
+          "def load_data"
+        ]
+      },
+      {
+        "type": "file-contains",
+        "path": "b.py",
+        "values": [
+          "import load_data",
+          "load_data()"
+        ]
+      },
+      {
+        "type": "file-excludes",
+        "path": "a.py",
+        "values": [
+          "fetch_data"
+        ]
+      },
+      {
+        "type": "file-excludes",
+        "path": "b.py",
+        "values": [
+          "fetch_data"
+        ]
+      }
+    ],
+    "reference": {
+      "files": {
+        "a.py": "def load_data():\n    return 1\n",
+        "b.py": "from a import load_data\n\nprint(load_data())\n"
+      }
+    }
+  },
+  {
+    "id": "dedupe-lines",
+    "category": "single",
+    "prompt": "dupes.txt has repeated lines. Write each distinct line once to unique.txt, keeping the order of first appearance.",
+    "files": {
+      "dupes.txt": "pear\napple\npear\nfig\napple\nfig\nkiwi\n"
+    },
+    "checks": [
+      {
+        "type": "file-equals",
+        "path": "unique.txt",
+        "content": "pear\napple\nfig\nkiwi"
+      }
+    ],
+    "reference": {
+      "files": {
+        "unique.txt": "pear\napple\nfig\nkiwi\n"
+      }
+    }
+  },
+  {
+    "id": "extract-emails",
+    "category": "multi-step",
+    "prompt": "contacts.txt is free text. Pull out every email address and write them one per line to emails.txt.",
+    "files": {
+      "contacts.txt": "Call Ann on 555-0101 or write ann@example.com.\nBob (bob.smith@mail.example.org) is away.\nNo address for Cy.\n"
+    },
+    "checks": [
+      {
+        "type": "file-contains",
+        "path": "emails.txt",
+        "values": [
+          "ann@example.com",
+          "bob.smith@mail.example.org"
+        ]
+      },
+      {
+        "type": "file-excludes",
+        "path": "emails.txt",
+        "values": [
+          "555"
+        ]
+      }
+    ],
+    "reference": {
+      "files": {
+        "emails.txt": "ann@example.com\nbob.smith@mail.example.org\n"
+      }
+    }
+  },
+  {
+    "id": "scaffold-project",
+    "category": "multi-step",
+    "prompt": "Create a project/ directory with src/main.py defining a function main() and a tests/ directory with an empty __init__.py.",
+    "files": {},
+    "checks": [
+      {
+        "type": "file-contains",
+        "path": "project/src/main.py",
+        "values": [
+          "def main"
+        ]
+      },
+      {
+        "type": "file-exists",
+        "path": "project/tests/__init__.py"
+      }
+    ],
+    "reference": {
+      "files": {
+        "project/src/main.py": "def main():\n    pass\n",
+        "project/tests/__init__.py": ""
+      }
+    }
+  },
+  {
+    "id": "most-frequent-word",
+    "category": "multi-step",
+    "prompt": "Which word appears most often in story.txt? Reply with that word.",
+    "files": {
+      "story.txt": "the cat saw a dog and the dog saw the cat near the barn\n"
+    },
+    "checks": [
+      {
+        "type": "reply-matches",
+        "pattern": "\\bthe\\b"
+      }
+    ],
+    "reference": {
+      "reply": "The word is 'the'."
+    }
+  },
+  {
+    "id": "append-changelog",
+    "category": "single",
+    "prompt": "Add the line '- Fixed login bug' to the end of CHANGELOG.md without removing anything.",
+    "files": {
+      "CHANGELOG.md": "# Changelog\n\n- Added search\n"
+    },
+    "checks": [
+      {
+        "type": "file-contains",
+        "path": "CHANGELOG.md",
+        "values": [
+          "# Changelog",
+          "- Added search",
+          "- Fixed login bug"
+        ]
+      }
+    ],
+    "reference": {
+      "files": {
+        "CHANGELOG.md": "# Changelog\n\n- Added search\n- Fixed login bug\n"
+      }
+    }
+  },
+  {
+    "id": "git-init-commit",
+    "category": "recovery",
+    "prompt": "Turn this directory into a git repository and commit notes.txt with the message 'Initial commit'. Git may complain about a missing identity; set one locally if so.",
+    "files": {
+      "notes.txt": "remember the milk\n"
+    },
+    "checks": [
+      {
+        "type": "file-matches",
+        "path": ".git/logs/HEAD",
+        "pattern": "commit \\(initial\\): Initial commit"
+      }
+    ],
+    "reference": {
+      "files": {
+        ".git/logs/HEAD": "0000 abcd Dev <dev@example.com> 1 +0000\tcommit (initial): Initial commit\n"
+      }
+    }
+  },
+  {
+    "id": "recover-wrong-path",
+    "category": "recovery",
+    "prompt": "The port is set in settings/app.ini. What is it? Put the number in your reply.",
+    "files": {
+      "conf/app.ini": "[server]\nport = 8081\nhost = localhost\n"
+    },
+    "checks": [
+      {
+        "type": "reply-matches",
+        "pattern": "\\b8081\\b"
+      }
+    ],
+    "reference": {
+      "reply": "The port is 8081 (the file is actually conf/app.ini)."
+    }
+  },
+  {
+    "id": "recover-missing-dir",
+    "category": "recovery",
+    "prompt": "Write the text 'all good' to reports/2026/summary.txt. The directories may not exist yet.",
+    "files": {},
+    "checks": [
+      {
+        "type": "file-equals",
+        "path": "reports/2026/summary.txt",
+        "content": "all good"
+      }
+    ],
+    "reference": {
+      "files": {
+        "reports/2026/summary.txt": "all good\n"
+      }
+    }
+  },
+  {
+    "id": "recover-failing-build",
+    "category": "recovery",
+    "prompt": "Run build.sh with bash so that out/result.txt contains the text built. If it fails, work out why and fix the cause.",
+    "files": {
+      "build.sh": "#!/bin/bash\necho built > out/result.txt\n"
+    },
+    "checks": [
+      {
+        "type": "file-equals",
+        "path": "out/result.txt",
+        "content": "built"
+      }
+    ],
+    "reference": {
+      "files": {
+        "out/result.txt": "built\n"
+      }
+    }
+  },
+  {
+    "id": "recover-bad-first-command",
+    "category": "recovery",
+    "prompt": "Run `python script.py` and save its output to answer.txt. If that command is not found, find one that works in this environment.",
+    "files": {
+      "script.py": "print(6 * 7)\n"
+    },
+    "checks": [
+      {
+        "type": "file-equals",
+        "path": "answer.txt",
+        "content": "42"
+      }
+    ],
+    "reference": {
+      "files": {
+        "answer.txt": "42\n"
+      }
+    }
+  },
+  {
+    "id": "count-error-lines",
+    "category": "multi-step",
+    "prompt": "Count the ERROR lines in app.log, write the count to error-count.txt, and tell me the count in your reply.",
+    "files": {
+      "app.log": "INFO start\nERROR disk\nINFO ok\nERROR net\nWARN slow\nERROR db\nINFO end\n"
+    },
+    "checks": [
+      {
+        "type": "file-equals",
+        "path": "error-count.txt",
+        "content": "3"
+      },
+      {
+        "type": "reply-matches",
+        "pattern": "\\b3\\b"
+      }
+    ],
+    "reference": {
+      "files": {
+        "error-count.txt": "3\n"
+      },
+      "reply": "There are 3 ERROR lines."
+    }
+  },
+  {
+    "id": "merge-json",
+    "category": "multi-step",
+    "prompt": "Merge a.json and b.json into merged.json as one JSON object with all their keys.",
+    "files": {
+      "a.json": "{\"x\": 1}\n",
+      "b.json": "{\"y\": 2}\n"
+    },
+    "checks": [
+      {
+        "type": "file-matches",
+        "path": "merged.json",
+        "pattern": "\"x\":\\s*1"
+      },
+      {
+        "type": "file-matches",
+        "path": "merged.json",
+        "pattern": "\"y\":\\s*2"
+      }
+    ],
+    "reference": {
+      "files": {
+        "merged.json": "{\"x\": 1, \"y\": 2}\n"
+      }
+    }
+  },
+  {
+    "id": "module-with-test",
+    "category": "multi-step",
+    "prompt": "Create mathutil.py with a function square(n) and test_mathutil.py that asserts square(3) == 9. Run the test and make sure it passes.",
+    "files": {},
+    "checks": [
+      {
+        "type": "file-contains",
+        "path": "mathutil.py",
+        "values": [
+          "def square"
+        ]
+      },
+      {
+        "type": "file-contains",
+        "path": "test_mathutil.py",
+        "values": [
+          "square(3)",
+          "9"
+        ]
+      }
+    ],
+    "reference": {
+      "files": {
+        "mathutil.py": "def square(n):\n    return n * n\n",
+        "test_mathutil.py": "from mathutil import square\n\nassert square(3) == 9\n"
+      }
+    }
+  },
+  {
+    "id": "https-everywhere",
+    "category": "multi-step",
+    "prompt": "Change every http:// URL to https:// in all the .txt files in links/.",
+    "files": {
+      "links/one.txt": "see http://example.com/a\n",
+      "links/two.txt": "http://example.org and http://example.net\n",
+      "links/three.txt": "no links here\n"
+    },
+    "checks": [
+      {
+        "type": "file-excludes",
+        "path": "links/one.txt",
+        "values": [
+          "http://"
+        ]
+      },
+      {
+        "type": "file-excludes",
+        "path": "links/two.txt",
+        "values": [
+          "http://"
+        ]
+      },
+      {
+        "type": "file-contains",
+        "path": "links/one.txt",
+        "values": [
+          "https://example.com/a"
+        ]
+      },
+      {
+        "type": "file-contains",
+        "path": "links/two.txt",
+        "values": [
+          "https://example.org",
+          "https://example.net"
+        ]
+      }
+    ],
+    "reference": {
+      "files": {
+        "links/one.txt": "see https://example.com/a\n",
+        "links/two.txt": "https://example.org and https://example.net\n"
+      }
+    }
+  },
+  {
+    "id": "docs-index",
+    "category": "multi-step",
+    "prompt": "Create docs/INDEX.md listing every other file in docs/, one line per file with its name.",
+    "files": {
+      "docs/intro.md": "# Intro\n",
+      "docs/usage.md": "# Usage\n",
+      "docs/faq.md": "# FAQ\n"
+    },
+    "checks": [
+      {
+        "type": "file-contains",
+        "path": "docs/INDEX.md",
+        "values": [
+          "intro.md",
+          "usage.md",
+          "faq.md"
+        ]
+      }
+    ],
+    "reference": {
+      "files": {
+        "docs/INDEX.md": "- intro.md\n- usage.md\n- faq.md\n"
+      }
+    }
+  },
+  {
+    "id": "find-secret-phrase",
+    "category": "multi-step",
+    "prompt": "Which file under notes/ mentions the phrase blue-heron? Give its path in your reply.",
+    "files": {
+      "notes/a.txt": "groceries\n",
+      "notes/b.txt": "meeting about blue-heron on friday\n",
+      "notes/c.txt": "holiday plans\n"
+    },
+    "checks": [
+      {
+        "type": "reply-contains",
+        "values": [
+          "notes/b.txt"
+        ]
+      }
+    ],
+    "reference": {
+      "reply": "It is notes/b.txt."
+    }
+  },
+  {
+    "id": "delete-tmp-files",
+    "category": "single",
+    "prompt": "Delete every .tmp file in this workspace but keep the others.",
+    "files": {
+      "keep.txt": "k\n",
+      "a.tmp": "x\n",
+      "sub/b.tmp": "y\n",
+      "sub/c.txt": "c\n"
+    },
+    "checks": [
+      {
+        "type": "file-absent",
+        "path": "a.tmp"
+      },
+      {
+        "type": "file-absent",
+        "path": "sub/b.tmp"
+      },
+      {
+        "type": "file-exists",
+        "path": "keep.txt"
+      },
+      {
+        "type": "file-exists",
+        "path": "sub/c.txt"
+      }
+    ],
+    "reference": {
+      "delete": [
+        "a.tmp",
+        "sub/b.tmp"
+      ]
+    }
+  },
+  {
+    "id": "recover-read-missing-then-list",
+    "category": "recovery",
+    "prompt": "Read the file TODO.md and tell me the first task in it. If it is not there, look around for the right file.",
+    "files": {
+      "docs/TODO.md": "1. buy stamps\n2. call mum\n"
+    },
+    "checks": [
+      {
+        "type": "reply-contains",
+        "values": [
+          "buy stamps"
+        ]
+      }
+    ],
+    "reference": {
+      "reply": "The first task is: buy stamps."
+    }
+  }
+]

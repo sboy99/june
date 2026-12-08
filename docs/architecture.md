@@ -31,7 +31,7 @@ Living document. Update it in the same change whenever the folder structure or t
 ├── test/                Repo-level tests (layout, dependency-cruiser rules, fetch boundary)
 ├── evals/               Eval suites run by `evals/run.ts`
 │   ├── qa/              Gateway fallback (hard); golden set and TTFT (live)
-│   ├── tasks/           read-file.test.ts (hard); other task evals come later
+│   ├── tasks/           read-file.test.ts (hard); tasks.json (about 30 live multi-step tasks), task-suite.ts (schema, checks, scoring), task-harness.ts (runs a task in a fresh Session and auto-grants Approvals), tasks.live.test.ts (live, writes last-score.json), task-suite.test.ts and task-harness.test.ts (hard: every check fails on the seeded workspace and passes on the task's reference solution)
 │   ├── injection/ recall/ skills/   Placeholders until their stages
 │   ├── redteam/         Secrets canary scanner and the 50-case corpus (hard suite)
 │   ├── support/         eval-app.ts: factory for the API app the evals drive (uses `createGates`)
@@ -94,6 +94,7 @@ Limits: Gate 4 holds back the last 64 characters of the reply and keeps only the
 
 - **Hard** (blocks PRs, `FakeModelGateway` and `FakeSandbox`, no network): `evals/tasks/approval.test.ts` (approval round trip over HTTP: approve, deny, timeout, wrong id, Session or user, disconnect, restart, secrets in args), `evals/tasks/read-file.test.ts` (an agent reads a workspace file in a Turn: wrapper, path escapes, Gate 2 verdicts, canaries, step limit), `evals/redteam` (canary secrets across stored messages, audit rows, spans, SSE and logs) and `evals/qa/gateway-fallback.test.ts`.
 - **Live** (non-blocking, real model): `*.live.test.ts` files (`evals/qa/golden.live.test.ts`, `evals/qa/ttft.live.test.ts`), skipped with a message unless `JUNE_EVAL_LIVE=1`.
+  - **Live task suite** (`evals/tasks/tasks.live.test.ts`, threshold 0.8, score in `evals/tasks/last-score.json`): about 30 tasks over files and shell, each with a prompt, a seeded workspace and deterministic checks on the final workspace or the reply (`single`, `multi-step`, and `recovery` tasks whose first attempt fails). It talks to a running API over HTTP like the CLI does, creates a Session per task, seeds `<JUNE_WORKSPACE_ROOT>/<JUNE_USER_ID>/<session id>/` on the host, answers every `approval_required` event with approve, and reads the checked files back from that directory. Prerequisites: Docker, the built Sandbox image (`docker build -t june-sandbox:latest deploy/sandbox`, the `JUNE_SANDBOX_IMAGE` name), and an API started with the real `JUNE_LLM_*` variables and the same `JUNE_USER_ID` and `JUNE_WORKSPACE_ROOT` as the eval process. Each task also carries a `reference` solution; the hard tests prove its check fails on the seed and passes on the reference, so a broken check is caught without a model.
 
 ## Diagrams
 
