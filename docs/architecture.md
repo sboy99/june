@@ -39,10 +39,10 @@ Living document. Update it in the same change whenever the folder structure or t
     ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores, user, session and message repositories, tool call and approval repositories (SQLite and in-memory fakes; migration 0003 adds `tool_calls` and `approvals`)
     ├── session/         SessionManager (create, get, history, append messages) and SessionNotFound
     ├── context/         PersonaProvider (loaded once, fails fast) and ContextBuilder v1 (persona, history window of newest whole Turns within JUNE_HISTORY_TOKENS, new message)
-    ├── guard/           Check (abstract), SecretPatternCheck, PiiPatternCheck, SizeCapCheck, GuardPipeline (Gate 1 = size cap, secrets, PII; Gate 4 = secrets over the reply via StreamGuard; audits hash only)
+    ├── guard/           Check (abstract), SecretPatternCheck, PiiPatternCheck, SizeCapCheck, GuardPipeline (Gate 1 = size cap, secrets, PII; Gate 4 = secrets over the reply via StreamGuard; Gate 2 = `ArgsRedactionCheck` then `ToolPolicyCheck` over a canonicalised Tool call: hard-deny patterns, first matching rule, unknown tool is deny; verdict carries redacted args; one `tool.allowed`/`tool.asked`/`tool.denied` audit row per verdict; audits hash only)
     ├── obs/             Tracer, spans, file and in-memory exporters
     ├── gateway/         ModelGateway (Tier to model, GenAI spans via core `ITracer`), OpenAiCompatProvider (fetch + SSE, native tool calls via ToolCallAssembler), ModelProviderError, FakeModelGateway (scripted per Step via `steps`)
-    ├── config/          Config loading and SecretStore
+    ├── config/          Config loading (including Loop budgets), SecretStore, and `policy.ts`: the checked-in default user Policy, `parsePolicy`/`loadPolicyFile` validation and `loadPolicies` (env tunes budgets only, never rules)
     ├── jobs/            Job queue, runner, lease lock
     └── events/          In-process event bus
 ```

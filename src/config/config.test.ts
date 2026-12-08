@@ -16,6 +16,13 @@ test("applies defaults when optional env is absent", () => {
     historyTokens: 8000,
     inputMaxChars: 20_000,
     personaFile: "persona.md",
+    budgets: {
+      maxSteps: 12,
+      maxTokens: 60_000,
+      maxCostUsd: 0.5,
+      maxWallMs: 120_000,
+      approvalTimeoutMs: 300_000,
+    },
   });
 });
 
