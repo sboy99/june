@@ -1,4 +1,13 @@
-import { answerApproval, ApiError, ApiUnreachable, createSession, sendMessage } from "./client.ts";
+import {
+  answerApproval,
+  ApiError,
+  ApiUnreachable,
+  createSession,
+  deleteMemory,
+  listMemories,
+  sendMessage,
+} from "./client.ts";
+import { formatMemories, resolveMemoryId } from "./memories.ts";
 
 export interface ReplOptions {
   readonly apiUrl: string;
@@ -18,6 +27,8 @@ const ALLOW_ANSWER = "y";
 
 const EXIT_COMMAND = "/exit";
 const NEW_COMMAND = "/new";
+const MEMORIES_COMMAND = "/memories";
+const FORGET_COMMAND = "/forget";
 const NOT_FOUND = 404;
 
 async function readSessionId(path: string): Promise<string | undefined> {
@@ -85,6 +96,20 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
     }
   };
 
+  const forget = async (typedId: string): Promise<void> => {
+    if (!typedId) {
+      print("Usage: /forget <id>\n");
+      return;
+    }
+    const memoryId = resolveMemoryId(await listMemories(apiUrl), typedId);
+    if (typeof memoryId !== "string") {
+      print(`${memoryId.error}\n`);
+      return;
+    }
+    await deleteMemory(apiUrl, memoryId);
+    print(`Forgot ${typedId}.\n`);
+  };
+
   for await (const raw of lines) {
     const line = raw.trim();
     if (!line) continue;
@@ -93,6 +118,10 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
       if (line === NEW_COMMAND) {
         sessionId = await startSession();
         print("Started a new session.\n");
+      } else if (line === MEMORIES_COMMAND) {
+        print(formatMemories(await listMemories(apiUrl)));
+      } else if (line === FORGET_COMMAND || line.startsWith(`${FORGET_COMMAND} `)) {
+        await forget(line.slice(FORGET_COMMAND.length).trim());
       } else {
         await speak(line);
       }

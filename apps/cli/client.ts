@@ -50,6 +50,42 @@ async function post(apiUrl: string, path: string, body: unknown): Promise<Respon
   throw new ApiError(response.status, message);
 }
 
+export interface MemoryItem {
+  readonly id: string;
+  readonly kind: "semantic" | "episodic";
+  readonly content: string;
+  readonly importance: number;
+  readonly createdAt: string;
+  readonly expiresAt: string | null;
+}
+
+async function memoriesRequest(apiUrl: string, path: string, method: "GET" | "DELETE"): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}${path}`, { method });
+  } catch {
+    throw new ApiUnreachable(apiUrl);
+  }
+  if (response.ok) return response;
+  const payload: unknown = await response.json().catch(() => undefined);
+  const message =
+    payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
+      ? payload.error
+      : `The API returned status ${response.status}.`;
+  throw new ApiError(response.status, message);
+}
+
+/** Lists the live Memories the API holds for the configured user. */
+export async function listMemories(apiUrl: string): Promise<readonly MemoryItem[]> {
+  const response = await memoriesRequest(apiUrl, "/memories", "GET");
+  return (await response.json()) as MemoryItem[];
+}
+
+/** Forgets one Memory by its full id. */
+export async function deleteMemory(apiUrl: string, memoryId: string): Promise<void> {
+  await memoriesRequest(apiUrl, `/memories/${encodeURIComponent(memoryId)}`, "DELETE");
+}
+
 /** Posts the person's answer to a pending Approval. Any failure surfaces as an ApiError or ApiUnreachable. */
 export async function answerApproval(
   apiUrl: string,

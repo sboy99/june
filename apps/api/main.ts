@@ -7,6 +7,7 @@ import {
   loadEmbedConfig,
   loadLlmConfig,
   loadMcpServersFile,
+  loadMemoryWriteConfig,
   mcpSecretScope,
   DEFAULT_SECRET_SCOPES,
   secretScopesWithMcp,
@@ -38,6 +39,7 @@ import { createApp } from "./app.ts";
 import { createContext } from "./shared/context.ts";
 import { createGates } from "./shared/gates.ts";
 import { createLoop } from "./shared/loop.ts";
+import { createMemoryWrite } from "./shared/memory.ts";
 
 const config = loadConfig();
 const llm = loadLlmConfig();
@@ -67,16 +69,26 @@ const embedder = new OpenAiCompatEmbedder({
   timeoutMs: embed.timeoutMs,
   tracer,
 });
+const memoryRepository = new SqliteMemoryRepository(db);
 // ContextBuilder v2: recalls once per Turn with the active Embedding version (read from kv, cached briefly).
 const { context } = createContext({
   persona,
   historyTokens: config.historyTokens,
   recall,
-  memories: new SqliteMemoryRepository(db),
+  memories: memoryRepository,
   embedder,
   tracer,
 });
 const events = new InProcessEventBus();
+// Forget goes through the same Gate 3 and writer the worker uses, so the viewer is audited like any write.
+const { admin } = createMemoryWrite({
+  repo: memoryRepository,
+  embedder,
+  wantedVersion: embed.version,
+  audit,
+  events,
+  config: loadMemoryWriteConfig(),
+});
 // Gate 2 policies are validated here, at startup. Env tunes budgets only; rules are checked in.
 const policies = loadPolicies(config);
 const userPolicy = policies.user;
@@ -126,6 +138,7 @@ const loop = createLoop({
   compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
 });
 const app = createApp({
+  admin,
   audit,
   tracer,
   sessions,
