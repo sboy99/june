@@ -14,6 +14,8 @@ export { loadReflectionConfig } from "./reflection-config.ts";
 export type { ReflectionConfig } from "./reflection-config.ts";
 export { loadFeedbackConfig } from "./feedback-config.ts";
 export type { FeedbackConfig } from "./feedback-config.ts";
+export { loadSkillMinerConfig } from "./skill-miner-config.ts";
+export type { SkillMinerConfig } from "./skill-miner-config.ts";
 export { loadRecallConfig } from "./recall-config.ts";
 export type { RecallConfig } from "./recall-config.ts";
 export type { SecretScopeTable } from "./secret-store.ts";

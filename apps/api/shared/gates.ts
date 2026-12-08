@@ -89,3 +89,19 @@ export function createGate3({ audit, events, maxChars }: Gate3Deps): IGuard {
     events,
   );
 }
+
+/** Gate 3 size cap per Skill file (`SKILL.md` or one test). */
+export const SKILL_FILE_MAX_CHARS = 8_000;
+
+/**
+ * Gate 3 for Skill drafts: size cap, secrets and PII over `SKILL.md` and each test. It returns
+ * verdicts only; the miner writes nothing unless every file is `allow`.
+ */
+export function createSkillGate3({ audit, events }: Pick<Gate3Deps, "audit" | "events">): IGuard {
+  return new GuardPipeline(
+    3,
+    [new SizeCapCheck(SKILL_FILE_MAX_CHARS), new SecretPatternCheck(), new PiiPatternCheck(), new EmptyMemoryCheck()],
+    audit,
+    events,
+  );
+}

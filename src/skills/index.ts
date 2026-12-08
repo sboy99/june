@@ -1,2 +1,10 @@
 export { GitSkillStore } from "./git-skill-store.ts";
 export { forgetSkills, type ForgetSkillsDeps } from "./forget-skills.ts";
+export { SkillDrafter } from "./skill-drafter.ts";
+export type { CandidateLoop } from "./skill-drafter.ts";
+export { MIN_SKILL_TESTS, parseSkillDraft, SkillDraftInvalid } from "./skill-draft.ts";
+export type { SkillDraft } from "./skill-draft.ts";
+export { SkillMiner } from "./skill-miner.ts";
+export type { MineOutcome, SkillMinerDeps } from "./skill-miner.ts";
+export { enqueueSkillMine } from "./skill-mine-trigger.ts";
+export type { SkillMineJobs, SkillMineTriggerOutcome } from "./skill-mine-trigger.ts";

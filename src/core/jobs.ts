@@ -83,6 +83,20 @@ export interface ReindexPayload {
   readonly version: string;
 }
 
+/** Job kind for mining Skills from one finished Reflection's Window. Job id: `skills.mine:<reflection job id>`. */
+export const SKILL_MINE_JOB = "skills.mine";
+
+/** The deterministic job id that makes enqueueing the miner exactly-once per Reflection job. */
+export const skillMineJobId = (reflectionJobId: string): string => `${SKILL_MINE_JOB}:${reflectionJobId}`;
+
+/** The Window a finished Reflection read; the miner re-reads the same Turns, never Reflection's output. */
+export interface SkillMinePayload {
+  readonly userId: string;
+  /** Finished Turn ids (user message ids), oldest first. */
+  readonly turnIds: readonly string[];
+  readonly since: string | null;
+}
+
 /** Job kind for one Reflection over one Window. Job id: `reflection.run:<userId>:<window hash>`. */
 export const REFLECTION_JOB = "reflection.run";
 

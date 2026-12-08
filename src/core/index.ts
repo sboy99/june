@@ -12,7 +12,17 @@ export type * from "./memory.ts";
 export { provenanceOf } from "./memory.ts";
 export type * from "./audit.ts";
 export type * from "./jobs.ts";
-export { FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, REFLECTION_JOB, REINDEX_JOB, reindexJobId, TURN_EXTRACT_JOB, turnExtractJobId } from "./jobs.ts";
+export {
+  FEEDBACK_CLASSIFY_JOB,
+  feedbackClassifyJobId,
+  REFLECTION_JOB,
+  REINDEX_JOB,
+  reindexJobId,
+  SKILL_MINE_JOB,
+  skillMineJobId,
+  TURN_EXTRACT_JOB,
+  turnExtractJobId,
+} from "./jobs.ts";
 export type * from "./embedding.ts";
 export { embeddingVersionKey, parseEmbeddingVersion } from "./embedding.ts";
 export type * from "./sandbox.ts";

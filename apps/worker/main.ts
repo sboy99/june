@@ -1,5 +1,5 @@
 // Worker composition root: the only place the worker's collaborators are built and wired.
-import { FEEDBACK_CLASSIFY_JOB, REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
+import { FEEDBACK_CLASSIFY_JOB, REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, SKILL_MINE_JOB, TURN_EXTRACT_JOB } from "@june/core";
 import type { EmbeddingVersion, Envelope, ISandboxFactory, IEventBus, ITraceSpan, JobRecord } from "@june/core";
 import { createDockerSandboxes } from "@app/api/shared/sandboxes.ts";
 import {
@@ -16,6 +16,7 @@ import {
   loadMemoryWriteConfig,
   loadRecallConfig,
   loadReflectionConfig,
+  loadSkillMinerConfig,
   MODEL_SCOPE,
   readEmbedApiKey,
   SecretStore,
@@ -24,6 +25,7 @@ import { SoulProvider } from "@june/context";
 import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { InProcessEventBus } from "@june/events";
 import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
+import { enqueueSkillMine } from "@june/skills";
 import { FileSpanExporter, Tracer, type ISpanExporter } from "@june/obs";
 import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
 import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore } from "@june/store";
@@ -34,8 +36,8 @@ import { createLifecycle, LIFECYCLE_INTERVAL_MS } from "./lifecycle.ts";
 import { createReflection, type Reflection, type ReflectionDeps } from "./reflection.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
 import { createRuns, type Runs, type RunsDeps } from "./runs.ts";
-import type { Skills } from "./skills.ts";
-import { createSkills } from "./skills.ts";
+import type { Skills, SkillMiningDeps } from "./skills.ts";
+import { createSkillMiner, createSkills } from "./skills.ts";
 
 const RUNNER_LOCK = "job-runner";
 
@@ -55,6 +57,8 @@ export interface WorkerDeps {
   readonly feedback?: FeedbackDeps;
   /** The Skill index and git store. Present only in the worker: the api never holds a writable Skill store. */
   readonly skills?: Skills;
+  /** Turns on the Skill miner: a `skills.mine` job after each Reflection. Needs `skills` and `reflection`. */
+  readonly skillMining?: SkillMiningDeps;
   readonly extraHandlers?: Readonly<Record<string, SpannedJobHandler>>;
   readonly onError?: (message: string, error: unknown) => void;
 }
@@ -138,7 +142,17 @@ function buildHandlers(
   const reflection = deps.reflection
     ? createReflection(deps.reflection, { db: deps.db, audit, events: bus, tracer, queue, lock, clock })
     : undefined;
-  if (reflection) raw[REFLECTION_JOB] = async (job, envelope, span) => void (await reflection.reflector.handle(job, envelope, span));
+  const mining = deps.skillMining && deps.skills && reflection;
+  if (reflection) {
+    raw[REFLECTION_JOB] = async (job, envelope, span) => {
+      await reflection.reflector.handle(job, envelope, span);
+      if (mining) await enqueueSkillMine(queue, job);
+    };
+  }
+  if (deps.skillMining && deps.skills) {
+    const miner = createSkillMiner(deps.skillMining, deps.skills, { db: deps.db, audit, events: bus, clock });
+    raw[SKILL_MINE_JOB] = async (job, envelope) => void (await miner.handle(job, envelope));
+  }
   const feedback = deps.feedback ? createFeedback(deps.feedback, { db: deps.db, clock }) : undefined;
   if (feedback) raw[FEEDBACK_CLASSIFY_JOB] = (job, envelope, span) => feedback.classifier.handle(job, envelope, span);
   const handlers = Object.fromEntries(Object.entries(raw).map(([kind, handler]) => [kind, traced(tracer, kind, handler)]));
@@ -305,6 +319,7 @@ function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExpor
     extraction: extractionFromEnv(models),
     runs,
     skills: createSkills(db, config.skillsDir),
+    skillMining: { gateway: models.gateway, config: loadSkillMinerConfig() },
     reflection: reflectionFromEnv(models),
     feedback: feedbackFromEnv(models),
     onError: (message, error) => log(`${message}: ${safeErrorText(error)}`),
