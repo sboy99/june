@@ -1,6 +1,6 @@
 import { safeErrorText } from "@june/core";
 import type { IMcpClient, ITool, JsonSchema, McpServerConfig, McpToolDefinition, ToolArgs, ToolResult, ToolRisk } from "@june/core";
-import { capOutput } from "./shell-tool.ts";
+import { capOutput } from "./output-cap.ts";
 
 const MAX_DESCRIPTION_CHARS = 500;
 

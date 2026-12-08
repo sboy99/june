@@ -1,6 +1,7 @@
+import { WORK_DIR, sandboxFailure } from "@june/core";
 import type { DirEntry, ExecOptions, ExecResult, ISandbox } from "@june/core";
 import type { DockerCli } from "./docker-cli.ts";
-import { WORK_DIR, resolveSandboxPath } from "./fake-sandbox.ts";
+import { resolveSandboxPath } from "./sandbox-paths.ts";
 
 export interface DockerSandboxOptions {
   readonly containerName: string;
@@ -17,6 +18,8 @@ export interface DockerSandboxOptions {
   readonly user?: string;
   /** Default off (`--network=none`). Only the browser profile turns it on. */
   readonly network?: boolean;
+  /** Told when a background cleanup fails. Receives a message with the error class only, never its text. */
+  readonly warn?: (message: string) => void;
 }
 
 const DEFAULT_EXEC_TIMEOUT_MS = 60_000;
@@ -101,10 +104,12 @@ export class DockerSandbox implements ISandbox {
     await this.ensureRunning();
     try {
       const flags = stdin === undefined ? [] : ["-i"];
-      return await this.docker.run(["exec", ...flags, "-w", WORK_DIR, this.options.containerName, ...args], {
+      const result = await this.docker.run(["exec", ...flags, "-w", WORK_DIR, this.options.containerName, ...args], {
         stdin,
         timeoutMs: DEFAULT_EXEC_TIMEOUT_MS,
       });
+      if (result.timedOut) throw sandboxFailure("timeout", "Sandbox call timed out");
+      return result;
     } finally {
       this.armIdleTimer();
     }
@@ -126,7 +131,7 @@ export class DockerSandbox implements ISandbox {
     const { containerName: name } = this.options;
     await this.docker.run(["rm", "-f", name]); // leftover from a crashed process
     const result = await this.docker.run(this.runArgs());
-    if (result.exitCode !== 0) throw new Error(`Cannot start sandbox: ${result.stderr.trim()}`);
+    if (result.exitCode !== 0) throw sandboxFailure("sandbox", `Cannot start sandbox: ${result.stderr.trim()}`);
   }
 
   private runArgs(): readonly string[] {
@@ -148,14 +153,24 @@ export class DockerSandbox implements ISandbox {
     if (this.started === undefined) return;
     const pending = this.started;
     this.started = undefined;
-    await pending.catch(() => {});
+    // A failed start was already reported to the call that triggered it; here we only need to
+    // know whether to clean up. `rm -f` runs either way: a failed `docker run` can leave a stub.
+    await pending.then(
+      () => undefined,
+      () => undefined,
+    );
     await this.docker.run(["rm", "-f", this.options.containerName]);
   }
 
   private armIdleTimer(): void {
     this.clearIdleTimer();
     if (this.started === undefined) return;
-    this.idleTimer = setTimeout(() => void this.removeContainer(), this.options.idleMs);
+    this.idleTimer = setTimeout(() => {
+      this.removeContainer().catch((error: unknown) => {
+        const kind = error instanceof Error ? error.name : "UnknownError";
+        this.options.warn?.(`Sandbox idle cleanup failed (${kind}); the container may still be running`);
+      });
+    }, this.options.idleMs);
     this.idleTimer.unref();
   }
 

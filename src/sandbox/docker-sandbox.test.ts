@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { sandboxFailure } from "@june/core";
 import type { DockerCli, DockerRunOptions, DockerRunResult } from "./docker-cli.ts";
 import { DockerSandbox, type DockerSandboxOptions } from "./docker-sandbox.ts";
 
@@ -115,6 +116,48 @@ test("a failed start surfaces an error and is retried on the next use", async ()
   fail = false;
   expect((await sb.exec("a")).exitCode).toBe(0);
   await sb.dispose();
+});
+
+test("a failed start is a SandboxFailure, so the tool runtime may retry it", async () => {
+  const docker: DockerCli = {
+    async run(args) {
+      const bad = args[0] === "run";
+      return { exitCode: bad ? 125 : 0, stdout: "", stderr: bad ? "no such image" : "", timedOut: false };
+    },
+  };
+  const sb = new DockerSandbox(options(), docker);
+
+  await expect(sb.exec("a")).rejects.toMatchObject({ name: "SandboxFailure" });
+});
+
+test("a timed-out file operation is a timeout SandboxFailure", async () => {
+  const docker: DockerCli = {
+    async run(args) {
+      return { exitCode: args[0] === "exec" ? 124 : 0, stdout: "", stderr: "", timedOut: args[0] === "exec" };
+    },
+  };
+  const sb = new DockerSandbox(options(), docker);
+
+  await expect(sb.readFile("a.txt")).rejects.toMatchObject({ name: "SandboxFailure", kind: "timeout" });
+  await sb.dispose();
+});
+
+test("an idle-removal failure is reported through warn with a safe description, not swallowed", async () => {
+  const warnings: string[] = [];
+  let removing = false;
+  const docker: DockerCli = {
+    async run(args) {
+      if (args[0] === "rm" && removing) throw new Error("docker daemon gone sk-test-SECRET");
+      return { exitCode: 0, stdout: "", stderr: "", timedOut: false };
+    },
+  };
+  const sb = new DockerSandbox(options({ idleMs: 5, warn: (m) => warnings.push(m) }), docker);
+  await sb.exec("a");
+  removing = true;
+  await sleep(40);
+
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toContain("Error");
 });
 
 test("a timed-out exec removes the container and reports exit 124", async () => {

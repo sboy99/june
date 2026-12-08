@@ -1,5 +1,8 @@
 import type { Envelope } from "./envelope.ts";
 
+/** The only directory a Session's tools may read or write: its workspace inside the Sandbox. */
+export const WORK_DIR = "/work";
+
 export interface ExecOptions {
   readonly timeoutMs?: number;
   /** Working directory inside the sandbox; defaults to `/work`. */

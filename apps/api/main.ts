@@ -66,6 +66,7 @@ const sandboxes = new DockerSandboxFactory(
     idleMs: config.sandboxIdleMs,
     cpus: config.sandboxCpus,
     memory: config.sandboxMemory,
+    warn: (message) => console.warn(message),
     ...(config.sandboxRuntime ? { runtime: config.sandboxRuntime } : {}),
     ...(process.getuid && process.getgid ? { user: `${process.getuid()}:${process.getgid()}` } : {}),
   },

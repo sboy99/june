@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isSandboxFailure, safeErrorText } from "@june/core";
 import type { Envelope, ISandboxFactory, ToolRisk } from "@june/core";
 import { BaseTool } from "./base-tool.ts";
 import { ToolError } from "./tool-error.ts";
@@ -26,8 +27,11 @@ export class FilesWriteTool extends BaseTool<Args> {
     const target = await resolveWorkPath(sandbox, path);
     try {
       await sandbox.writeFile(target, content);
-    } catch {
-      throw new ToolError(`Cannot write ${target}`);
+    } catch (error) {
+      // A Sandbox failure is the registry's to retry. Any other failure goes back to the model as
+      // class and message; the result is redacted before it is stored, streamed or traced.
+      if (isSandboxFailure(error)) throw error;
+      throw new ToolError(`Cannot write ${target}: ${safeErrorText(error)}`);
     }
     return `Wrote ${content.length} characters to ${target}`;
   }

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Envelope, ExecResult, ISandbox, ISandboxFactory } from "@june/core";
+import { sandboxFailure, type Envelope, type ExecResult, type ISandbox, type ISandboxFactory } from "@june/core";
 import { ShellTool, ToolRegistry } from "./index.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
@@ -52,7 +52,7 @@ test("a thrown Sandbox failure is retried once", async () => {
   const tool = new ShellTool(
     sandboxWithExec(async () => {
       attempts += 1;
-      if (attempts === 1) throw new Error("container gone");
+      if (attempts === 1) throw sandboxFailure("sandbox", "container gone");
       return result(0, "ok");
     }),
   );

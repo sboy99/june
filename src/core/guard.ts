@@ -21,6 +21,8 @@ export interface GuardInput {
   readonly content: string;
   /** Present when the Gate checks a Tool call (Gate 2). */
   readonly toolCall?: ToolCall;
+  /** Set when the call's arguments did not parse: the Gate denies it and audits it like any other denial. */
+  readonly invalidReason?: string;
 }
 
 /** One Gate: checks data where it crosses a trust boundary. */
