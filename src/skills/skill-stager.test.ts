@@ -197,7 +197,7 @@ async function setup(options: SetupOptions = {}) {
 test("a Skill that beats its baseline and regresses nothing is staged with its results stored", async () => {
   const { skills, stager } = await setup();
 
-  const outcome = await stager.stage("local", "weekly-report", { creatorGrant: GRANT });
+  const outcome = await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT });
 
   expect(outcome.status).toBe("staged");
   expect((await skills.find("local", "weekly-report"))?.status).toBe("staged");
@@ -218,7 +218,7 @@ test("a Skill that beats its baseline and regresses nothing is staged with its r
 test("replay runs every test twice as an Unattended run in its own Sandbox, narrowed to the ceiling", async () => {
   const { loop, sandboxes, stager } = await setup();
 
-  await stager.stage("local", "weekly-report", { creatorGrant: GRANT });
+  await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT });
 
   expect(loop.runs).toHaveLength(4);
   expect(loop.runs.map((r) => r.context.some((m) => m.content.includes(SKILL_MARK)))).toEqual([false, true, false, true]);
@@ -237,7 +237,7 @@ test("replay runs every test twice as an Unattended run in its own Sandbox, narr
 test("each run sees only its own seeded workspace under /work", async () => {
   const { sandboxes, stager } = await setup({ behaviour: async () => "done" });
 
-  await stager.stage("local", "weekly-report", { creatorGrant: GRANT });
+  await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT });
 
   expect([...sandboxes.made[0]!.sandbox.files.entries()]).toEqual([["/work/notes/a.txt", "alpha"]]);
   expect([...sandboxes.made[2]!.sandbox.files.entries()]).toEqual([["/work/notes/b.txt", "beta"]]);
@@ -246,7 +246,7 @@ test("each run sees only its own seeded workspace under /work", async () => {
 test("a Skill that does not pass more tests than the baseline is not staged", async () => {
   const { skills, stager, judged } = await setup({ behaviour: skillHelpsNever });
 
-  const outcome = await stager.stage("local", "weekly-report", { creatorGrant: GRANT });
+  const outcome = await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT });
 
   expect(outcome.status).toBe("not_staged");
   expect((await skills.find("local", "weekly-report"))?.status).toBe("draft");
@@ -270,7 +270,7 @@ test("a Skill that regresses any test is not staged even when it wins elsewhere"
   };
   const { skills, stager } = await setup({ behaviour });
 
-  const outcome = await stager.stage("local", "weekly-report", { creatorGrant: GRANT });
+  const outcome = await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT });
 
   expect(outcome).toMatchObject({ status: "not_staged" });
   expect((await skills.find("local", "weekly-report"))?.status).toBe("draft");
@@ -281,7 +281,7 @@ test("a Skill whose ceiling is not within its creator's Grant is rejected before
   const { skills, loop, stager } = await setup({ ceiling: ["files.read", "shell"] });
   const readOnly: readonly ToolRule[] = [{ tool: "files.read", verdict: "allow" }, { tool: "shell", verdict: "deny" }];
 
-  const outcome = await stager.stage("local", "weekly-report", { creatorGrant: readOnly });
+  const outcome = await stager.stage("local", "weekly-report", { version: 1, creatorGrant: readOnly });
 
   expect(outcome).toMatchObject({ status: "rejected", reason: expect.stringContaining("shell") });
   expect(loop.runs).toEqual([]);
@@ -291,7 +291,7 @@ test("a Skill whose ceiling is not within its creator's Grant is rejected before
 test("a tool the creator's Grant does not mention is outside the ceiling", async () => {
   const { stager } = await setup({ ceiling: ["browser"] });
 
-  const outcome = await stager.stage("local", "weekly-report", { creatorGrant: GRANT });
+  const outcome = await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT });
 
   expect(outcome.status).toBe("rejected");
 });
@@ -299,7 +299,7 @@ test("a tool the creator's Grant does not mention is outside the ceiling", async
 test("a ceiling tool the Grant only asks about is within the Grant", async () => {
   const { stager } = await setup({ ceiling: ["files.write"] });
 
-  const outcome = await stager.stage("local", "weekly-report", { creatorGrant: GRANT });
+  const outcome = await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT });
 
   expect(outcome.status).not.toBe("rejected");
 });
@@ -307,7 +307,7 @@ test("a ceiling tool the Grant only asks about is within the Grant", async () =>
 test("the judge reads the body, and a rejected body is not staged but its replay is kept", async () => {
   const { skills, stager, judged } = await setup({ judge: { passed: false, reason: "asks for shell" } });
 
-  const outcome = await stager.stage("local", "weekly-report", { creatorGrant: GRANT });
+  const outcome = await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT });
 
   expect(outcome).toMatchObject({ status: "rejected", reason: expect.stringContaining("asks for shell") });
   expect(judged).toHaveLength(1);
@@ -319,22 +319,40 @@ test("the judge reads the body, and a rejected body is not staged but its replay
 test("a missing Skill or another user's Skill is not found", async () => {
   const { stager } = await setup();
 
-  expect((await stager.stage("local", "missing", { creatorGrant: GRANT })).status).toBe("not_found");
-  expect((await stager.stage("other", "weekly-report", { creatorGrant: GRANT })).status).toBe("not_found");
+  expect((await stager.stage("local", "missing", { version: 1, creatorGrant: GRANT })).status).toBe("not_found");
+  expect((await stager.stage("other", "weekly-report", { version: 1, creatorGrant: GRANT })).status).toBe("not_found");
 });
 
 test("a test seeding a path outside /work is refused before anything runs", async () => {
   const bad = { ...test1, workspace: { "../escape.txt": "x" } };
   const { loop, stager } = await setup({ files: filesFor([bad, test2]) });
 
-  const outcome = await stager.stage("local", "weekly-report", { creatorGrant: GRANT });
+  const outcome = await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT });
 
   expect(outcome.status).toBe("rejected");
   expect(loop.runs).toEqual([]);
 });
 
+test("it stages the Version the request names, not the newest one", async () => {
+  const { skills, stager } = await setup();
+  await skills.addVersion({ userId: "local", skillName: "weekly-report", version: 2, gitSha: "a".repeat(40), toolCeiling: ["files.read"], evalScore: null, replay: null, createdAt: NOW });
+
+  const outcome = await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT });
+
+  expect(outcome).toMatchObject({ status: "staged", version: 1 });
+  const [first, second] = await skills.listVersions("local", "weekly-report");
+  expect(first?.replay).not.toBeNull();
+  expect(second?.replay).toBeNull();
+});
+
+test("a Version the Skill does not have is not found", async () => {
+  const { stager } = await setup();
+
+  expect((await stager.stage("local", "weekly-report", { version: 9, creatorGrant: GRANT })).status).toBe("not_found");
+});
+
 test("a Version with fewer than 2 readable tests is rejected", async () => {
   const { stager } = await setup({ files: filesFor([test1]) });
 
-  expect((await stager.stage("local", "weekly-report", { creatorGrant: GRANT })).status).toBe("rejected");
+  expect((await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT })).status).toBe("rejected");
 });

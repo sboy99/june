@@ -48,8 +48,8 @@ export function createSkillHandlers({ skills, mining, staging }: SkillJobsDeps, 
   if (staging) {
     const stager = createSkillStager(staging, skills, clock);
     handlers[SKILL_STAGE_JOB] = async (job) => {
-      const { userId, name, creatorGrant } = JSON.parse(job.payload) as SkillStagePayload;
-      await stager.stage(userId, name, { creatorGrant });
+      const { userId, name, version, creatorGrant } = JSON.parse(job.payload) as SkillStagePayload;
+      await stager.stage(userId, name, { version, creatorGrant });
     };
   }
   return handlers;

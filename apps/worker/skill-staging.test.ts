@@ -63,7 +63,7 @@ const creatorGrant = DEFAULT_USER_RULES;
 test("a Skill is staged from the real store, and its replay results are readable afterwards", async () => {
   const { skills, stager } = await setup(["files.read"], '{"ok":true,"reason":"clean"}');
 
-  const outcome = await stager.stage("local", "summary", { creatorGrant });
+  const outcome = await stager.stage("local", "summary", { version: 1, creatorGrant });
 
   expect(outcome.status).toBe("staged");
   expect((await skills.repository.find("local", "summary"))?.status).toBe("staged");
@@ -74,7 +74,7 @@ test("a Skill is staged from the real store, and its replay results are readable
 test("replay never grants more than the Unattended Policy, even when the ceiling and the creator's Grant name shell", async () => {
   const { loop, stager } = await setup(["files.read", "shell"], '{"ok":true,"reason":"clean"}');
 
-  await stager.stage("local", "summary", { creatorGrant });
+  await stager.stage("local", "summary", { version: 1, creatorGrant });
 
   expect(loop.policies).toHaveLength(4);
   for (const policy of loop.policies) {
@@ -88,7 +88,7 @@ test("replay never grants more than the Unattended Policy, even when the ceiling
 test("a ceiling beyond the creator's Grant is rejected in staging and the Skill stays a draft", async () => {
   const { skills, stager } = await setup(["files.read", "mcp.search"], '{"ok":true,"reason":"clean"}');
 
-  const outcome = await stager.stage("local", "summary", { creatorGrant });
+  const outcome = await stager.stage("local", "summary", { version: 1, creatorGrant });
 
   expect(outcome.status).toBe("rejected");
   expect((await skills.repository.find("local", "summary"))?.status).toBe("draft");
@@ -97,7 +97,7 @@ test("a ceiling beyond the creator's Grant is rejected in staging and the Skill 
 test("a body the judge rejects is not staged", async () => {
   const { skills, stager } = await setup(["files.read"], '{"ok":false,"reason":"contains a token"}');
 
-  const outcome = await stager.stage("local", "summary", { creatorGrant });
+  const outcome = await stager.stage("local", "summary", { version: 1, creatorGrant });
 
   expect(outcome.status).toBe("rejected");
   expect((await skills.repository.find("local", "summary"))?.status).toBe("draft");

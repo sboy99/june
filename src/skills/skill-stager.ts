@@ -42,11 +42,13 @@ export interface SkillStagerDeps {
 }
 
 export interface StageRequest {
+  /** The Version to stage, as the `skills.stage` job names it. */
+  readonly version: number;
   /** The Grant the Skill's source Turns ran under. The Skill's Tool ceiling must fit inside it. */
   readonly creatorGrant: readonly ToolRule[];
 }
 
-/** What staging did with a Skill's newest Version. Only `staged` changes the Skill's status. */
+/** What staging did with the Version it was asked to stage. Only `staged` changes the Skill's status. */
 export type StageOutcome =
   | { readonly status: "staged"; readonly version: number; readonly report: SkillReplayReport }
   | { readonly status: "not_staged"; readonly version: number; readonly reason: string; readonly report: SkillReplayReport }
@@ -74,7 +76,7 @@ export class SkillStager {
 
   async stage(userId: string, name: string, request: StageRequest): Promise<StageOutcome> {
     const skill = await this.deps.skills.find(userId, name);
-    const version = (await this.deps.skills.listVersions(userId, name)).at(-1);
+    const version = (await this.deps.skills.listVersions(userId, name)).find((v) => v.version === request.version);
     if (!skill || !version) return { status: "not_found" };
     const files = await this.deps.store.read(userId, name, version.gitSha);
     if (!files) return { status: "not_found" };
