@@ -43,7 +43,7 @@ The **Affect / relationship** store holds a fixed personality core, slow-moving 
 
 ### 4. Memory (write side)
 
-- After each reply, an async **Memory Extractor** scores importance and appraisal and proposes ADD / UPDATE / SUPERSEDE operations. **Feedback signals** (thumbs, corrections, re-asks, abandons) feed it.
+- After each reply, an async **Memory Extractor** scores importance and appraisal and proposes ADD / UPDATE / SUPERSEDE operations. **Feedback signals** (thumbs, corrections, re-asks, abandons) feed it. In the code, the trigger is a `memory.extract` job written in the same transaction as the reply, not a bus event (ADR-0005), and the operations are ADD, SUPERSEDE and FORGET: Memories are immutable, so there is no UPDATE.
 - **Gate 3 (memory write)** redacts secrets and PII and applies filtering, provenance and TTL before anything is stored. Key facts take a fast path to semantic memory, and events go to episodic memory.
 - A **reflection cycle** runs after n chats or when idle, and is locked and idempotent. A small-model **reflection agent** distills facts, lessons and a user model back into semantic memory, and proposes **candidate skills**.
 - **Skill staging** drafts `SKILL.md` plus tests from episodes, replays them in the sandbox, and passes them through a judge or human review. Approved skills are **promoted (versioned)** into procedural memory.
