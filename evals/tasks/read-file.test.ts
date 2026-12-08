@@ -86,7 +86,7 @@ test("only tools inside the Grant are offered to the model", async () => {
   const { gateway } = await turn([[{ type: "delta", text: "hi" }, USAGE]], {});
 
   const offered = gateway.calls[0]!.request.tools!.map((t) => t.name).sort();
-  expect(offered).toEqual(["browser", "cronjob", "delegate_task", "files.list", "files.read", "files.write", "shell"]);
+  expect(offered).toEqual(["browser", "cronjob", "delegate_task", "files.list", "files.read", "files.write", "shell", "skill_manage"]);
 });
 
 test("a closing tag inside a result is escaped so it cannot end the wrapper", async () => {

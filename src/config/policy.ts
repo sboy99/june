@@ -27,6 +27,8 @@ export const DEFAULT_USER_RULES: readonly ToolRule[] = [
   { tool: "browser", verdict: "ask" },
   // High risk: a Schedule outlives the Session, so the user approves each create or delete.
   { tool: "cronjob", verdict: "ask" },
+  // High risk: a rollback or deactivation changes what june does; it cannot promote.
+  { tool: "skill_manage", verdict: "ask" },
 ];
 
 /** The default user Policy: fixed rules, budgets from config. */
@@ -42,6 +44,7 @@ export const UNATTENDED_RULES: readonly ToolRule[] = [
   { tool: "shell", verdict: "deny" },
   { tool: "browser", verdict: "deny" },
   { tool: "cronjob", verdict: "deny" },
+  { tool: "skill_manage", verdict: "deny" },
   // MCP tools are not listed, so the Grant denies them.
 ];
 

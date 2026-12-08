@@ -131,8 +131,10 @@ const mcpTools = await loadMcpTools(
 );
 const toolCalls = new SqliteToolCallRepository(db);
 const schedules = new SqliteScheduleRepository(db);
+const jobStore = new SqliteJobStore(db);
 const loop = createLoop({
   schedules,
+  skillManage: { skills: skillRepository, jobs: jobStore },
   extraTools: mcpTools,
   delegation: { toolCalls },
   gateway,
@@ -156,7 +158,7 @@ const app = createApp({
   }),
   affect,
   admin,
-  jobs: new SqliteJobStore(db),
+  jobs: jobStore,
   skills: skillRepository,
   skillInjections: skillRepository,
   skillFiles: skillReader,

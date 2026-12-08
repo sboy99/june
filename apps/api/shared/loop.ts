@@ -3,7 +3,9 @@ import type {
   IAuditLog,
   IEventBus,
   IGuard,
+  IJobStore,
   IScheduleRepository,
+  ISkillRepository,
   IToolCallRepository,
   ILoopRunner,
   IModelGateway,
@@ -17,7 +19,7 @@ import type {
 import { GuardPipeline, ArgsRedactionCheck, ToolPolicyCheck, intersectGrants, redactSecretsAndPii } from "@june/guard";
 import { ContextCompactor, LoopRunner, PriceTable, createStoredForm, type ContextCompactorOptions } from "@june/loop";
 import { nextFireAfter } from "@june/scheduler";
-import { BrowserTool, CronjobTool, DelegateTaskTool, FilesListTool, FilesReadTool, FilesWriteTool, ShellTool, ToolRegistry } from "@june/tools";
+import { BrowserTool, CronjobTool, DelegateTaskTool, FilesListTool, FilesReadTool, FilesWriteTool, ShellTool, SkillManageTool, ToolRegistry } from "@june/tools";
 
 export interface ToolGateDeps {
   readonly audit: IAuditLog;
@@ -50,6 +52,8 @@ export interface LoopDeps extends ToolGateDeps {
   readonly delegation?: { readonly toolCalls: IToolCallRepository };
   /** Turns on `cronjob`: the user's Schedules are created, listed and deleted through it. */
   readonly schedules?: IScheduleRepository;
+  /** Turns on `skill_manage`: reads the user's Skills and queues rollback and deactivation as worker jobs. Never writes the skills repo. */
+  readonly skillManage?: { readonly skills: Pick<ISkillRepository, "find" | "listByUser" | "listVersions">; readonly jobs: Pick<IJobStore, "insert"> };
   /** Clock for the wall-clock budget. Tests only. */
   readonly now?: () => number;
 }
@@ -92,6 +96,9 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
         }),
       ]
     : [];
+  const skillManage = deps.skillManage
+    ? [new SkillManageTool({ ...deps.skillManage, now: deps.now ?? Date.now, newId: () => crypto.randomUUID() })]
+    : [];
   loop = new LoopRunner(
     deps.gateway,
     new ToolRegistry([
@@ -102,6 +109,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
       new BrowserTool(deps.sandboxes, browserGranted, deps.outputMaxChars),
       ...delegateTask,
       ...cronjob,
+      ...skillManage,
       ...(deps.extraTools ?? []),
     ]),
     createToolGate(deps),

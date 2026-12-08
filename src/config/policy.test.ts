@@ -62,6 +62,11 @@ test("the user Policy asks before cronjob", () => {
   expect(rule?.verdict).toBe("ask");
 });
 
+test("the user Policy asks before skill_manage", () => {
+  const rule = loadPolicies(loadConfig({})).user?.grant.find((r) => r.tool === "skill_manage");
+  expect(rule?.verdict).toBe("ask");
+});
+
 test("loadPolicies returns the scheduler and subagent Policies", () => {
   const policies = loadPolicies(loadConfig({}));
   for (const principal of ["scheduler", "subagent"] as const) {
@@ -70,7 +75,7 @@ test("loadPolicies returns the scheduler and subagent Policies", () => {
     const verdict = (tool: string) => policy?.grant.find((r) => r.tool === tool)?.verdict;
     expect(verdict("files.read")).toBe("allow");
     expect(verdict("files.list")).toBe("allow");
-    for (const denied of ["shell", "files.write", "browser", "cronjob"]) expect(verdict(denied)).toBe("deny");
+    for (const denied of ["shell", "files.write", "browser", "cronjob", "skill_manage"]) expect(verdict(denied)).toBe("deny");
     expect(policy?.grant.some((r) => r.verdict === "ask")).toBe(false);
   }
 });

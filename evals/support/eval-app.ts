@@ -179,6 +179,7 @@ export async function createEvalApp({
   const runs = new SqliteRunRepository(db);
   const testLoop = createTestLoop({
     schedules,
+    skillManage: { skills: skillRepository, jobs: new SqliteJobStore(db) },
     gateway,
     audit,
     tracer,
