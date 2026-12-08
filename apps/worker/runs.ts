@@ -17,7 +17,7 @@ import type {
   Principal,
 } from "@june/core";
 import type { ContextCompactorOptions } from "@june/loop";
-import { RunJobHandler, Scheduler, type TickLock } from "@june/scheduler";
+import { AuditSessionAlerter, RunJobHandler, Scheduler, type TickLock } from "@june/scheduler";
 import { SessionManager } from "@june/session";
 import {
   SqliteMessageRepository,
@@ -104,10 +104,12 @@ export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
     embedder: deps.embedder,
     tracer,
   });
+  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
   const handler = new RunJobHandler({
     schedules,
     runs: new SqliteRunRepository(db),
-    sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
+    sessions,
+    alerter: new AuditSessionAlerter({ audit, sessions, clock }),
     toolCalls: new SqliteToolCallRepository(db),
     audit,
     tracer,

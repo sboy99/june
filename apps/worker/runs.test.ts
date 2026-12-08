@@ -300,3 +300,77 @@ test("a Run whose attempts are exhausted is marked failed", async () => {
   expect(rowsOf(env.db, "runs")[0]).toMatchObject({ status: "failed" });
   expect(rowsOf(env.db, "jobs")[0]).toMatchObject({ status: "failed", attempts: 3 });
 });
+
+const alertsOf = (db: JuneDb) => rowsOf(db, "audit_log").filter((r) => r.action === "run.alerted");
+
+test("a budget stop alerts once in the origin Session and is not retried", async () => {
+  const loopForever = Array.from({ length: 40 }, (_, i) => [
+    { type: "tool_call", callId: `c${i}`, toolName: "files.list", args: { path: "secret-dir" } } as const,
+    USAGE,
+  ]);
+  const env = await setup({ gateway: FakeModelGateway.steps(loopForever) });
+  const schedule = await addSchedule(env);
+
+  await env.worker.scheduler!.tick(NOW);
+  await env.worker.runner.drain();
+
+  expect(alertsOf(env.db)).toHaveLength(1);
+  const history = await env.sessions.history(USER, schedule.originSessionId);
+  expect(history).toHaveLength(1);
+  expect(history[0]!.content).toContain("budget_steps");
+  expect(history[0]!.content).not.toContain("secret-dir");
+  expect(rowsOf(env.db, "jobs")[0]).toMatchObject({ status: "done", attempts: 1 });
+});
+
+test("a denied risky Tool call alerts once with tool names and counts, and the Run still succeeds", async () => {
+  const gateway = FakeModelGateway.steps([
+    [
+      { type: "tool_call", callId: "c1", toolName: "shell", args: { command: "ls hidden-arg" } },
+      { type: "tool_call", callId: "c2", toolName: "shell", args: { command: "pwd" } },
+      USAGE,
+    ],
+    [{ type: "delta", text: "could not list" }, USAGE],
+  ]);
+  const env = await setup({ gateway });
+  const schedule = await addSchedule(env);
+
+  await env.worker.scheduler!.tick(NOW);
+  await env.worker.runner.drain();
+
+  expect(rowsOf(env.db, "runs")[0]).toMatchObject({ status: "succeeded" });
+  expect(alertsOf(env.db)).toHaveLength(1);
+  const messages = (await env.sessions.history(USER, schedule.originSessionId)).map((m) => m.content);
+  expect(messages).toHaveLength(2);
+  const alert = messages.find((content) => content.includes("shell"))!;
+  expect(alert).toContain("shell x2");
+  expect(alert).not.toContain("hidden-arg");
+});
+
+test("a Run that fails on every attempt alerts once, not once per retry", async () => {
+  const fail = [{ fail: new Error("model down sk-secret") }] as const;
+  const env = await setup({ gateway: FakeModelGateway.steps([fail, fail, fail]) });
+  const schedule = await addSchedule(env);
+  await env.worker.scheduler!.tick(NOW);
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await env.worker.runner.drain();
+    clock.now += 10_000;
+  }
+
+  expect(alertsOf(env.db)).toHaveLength(1);
+  const history = await env.sessions.history(USER, schedule.originSessionId);
+  expect(history).toHaveLength(1);
+  expect(history[0]!.content).not.toContain("sk-secret");
+});
+
+test("a Loop failure that a retry recovers from raises no alert", async () => {
+  const gateway = FakeModelGateway.steps([[{ fail: new Error("model down") }], [{ type: "delta", text: "back" }, USAGE]]);
+  const env = await setup({ gateway });
+  await addSchedule(env);
+  await env.worker.scheduler!.tick(NOW);
+  await env.worker.runner.drain();
+  clock.now += 5_000;
+  await env.worker.runner.drain();
+
+  expect(alertsOf(env.db)).toHaveLength(0);
+});

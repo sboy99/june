@@ -2,6 +2,7 @@ import { safeErrorText, sha256Hex } from "@june/core";
 import type {
   Channel,
   Envelope,
+  IAlerter,
   IAuditLog,
   ILoopRunner,
   IRunRepository,
@@ -67,6 +68,8 @@ export interface RunJobHandlerDeps {
   readonly sessions: RunSessions;
   readonly toolCalls: IToolCallRepository;
   readonly audit: IAuditLog;
+  /** Tells the user once when a Run fails or a risky Tool call was denied. */
+  readonly alerter: IAlerter;
   readonly tracer: ITracer;
   /** The worker's own Loop (ADR-0006): the `scheduler` Policy applies and no Approval is ever opened. */
   readonly loop: ILoopRunner;
@@ -98,6 +101,18 @@ interface Outcome {
   readonly content: string;
   readonly redactions: readonly Redaction[];
   readonly stopReason: StopReason | "no_result";
+  /** Gate 2 denials in the Loop, by Tool name. Names and counts only. */
+  readonly denied: ReadonlyMap<string, number>;
+}
+
+const describeDenied = (denied: ReadonlyMap<string, number>): string =>
+  [...denied].map(([tool, count]) => `${tool} x${count}`).join(", ");
+
+/** One sentence for the user: what failed and which Tool calls were denied. Never args or output. */
+function alertSummary(failure: string | null, denied: ReadonlyMap<string, number>): string {
+  const parts = [failure ? `Scheduled run failed: ${failure}.` : "Scheduled run finished, but some tool calls were denied."];
+  if (denied.size > 0) parts.push(`Denied tool calls: ${describeDenied(denied)}.`);
+  return parts.join(" ");
 }
 
 /**
@@ -127,14 +142,32 @@ export class RunJobHandler {
       principal: "scheduler",
     };
     span.setAttribute("run.id", run.id);
+    let summary: string | null;
     try {
       const outcome = await this.execute(schedule, runEnvelope, span);
-      await this.settle(schedule, run, runEnvelope, outcome);
+      summary = await this.settle(schedule, run, runEnvelope, outcome);
     } catch (error) {
-      // A retry reuses this Run; only the last attempt marks it failed.
-      if (job.attempts >= job.maxAttempts) await this.finish(run, "failed", safeErrorText(error));
+      // A retry reuses this Run; only the last attempt marks it failed and alerts.
+      if (job.attempts >= job.maxAttempts) {
+        await this.finish(run, "failed", safeErrorText(error));
+        // Error class name only: the message may hold args or output.
+        await this.alert(schedule, run, runEnvelope, alertSummary(`${errorName(error)} after ${job.attempts} attempts`, new Map()));
+      }
       throw error;
     }
+    // Once the Run is finished a retry returns early, so this is the only alert of the Run.
+    if (summary) await this.alert(schedule, run, runEnvelope, summary);
+  }
+
+  private async alert(schedule: Schedule, run: Run, envelope: Envelope, summary: string): Promise<void> {
+    await this.deps.alerter.alert({
+      userId: schedule.userId,
+      scheduleId: schedule.id,
+      runId: run.id,
+      originSessionId: schedule.originSessionId,
+      traceId: envelope.traceId,
+      summary,
+    });
   }
 
   /** The Run of this fire time: the earlier attempt's, or a new one in a fresh Session. */
@@ -160,7 +193,7 @@ export class RunJobHandler {
 
   private async execute(schedule: Schedule, envelope: Envelope, parent: ITraceSpan): Promise<Outcome> {
     const verdict = await this.deps.gates.input(schedule.prompt, envelope);
-    if (verdict.action === "deny") return { content: "", redactions: [], stopReason: "no_result" };
+    if (verdict.action === "deny") return { content: "", redactions: [], stopReason: "no_result", denied: new Map() };
     const messages = await this.deps.context.build([], verdict.text, { envelope, parent });
     const turn = await this.deps.sessions.appendUser(envelope.userId, envelope.sessionId, {
       content: verdict.text,
@@ -176,12 +209,16 @@ export class RunJobHandler {
     let content = "";
     let stopReason: StopReason = "end";
     const rowIds = new Map<string, string>();
+    const denied = new Map<string, number>();
     for await (const event of events) {
       if (event.type === "delta") content += event.text;
       else if (event.type === "done") stopReason = event.stopReason;
-      else await this.recordToolEvent(envelope, turn.id, rowIds, event);
+      else {
+        if (event.type === "tool_call" && event.verdict === "deny") denied.set(event.call.toolName, (denied.get(event.call.toolName) ?? 0) + 1);
+        await this.recordToolEvent(envelope, turn.id, rowIds, event);
+      }
     }
-    return { content, redactions: mergeRedactions(batches), stopReason };
+    return { content, redactions: mergeRedactions(batches), stopReason, denied };
   }
 
   private async recordToolEvent(
@@ -214,15 +251,18 @@ export class RunJobHandler {
     }
   }
 
-  /** A Loop that stopped on a budget, or produced nothing, fails the Run without a retry. */
-  private async settle(schedule: Schedule, run: Run, envelope: Envelope, outcome: Outcome): Promise<void> {
+  /**
+   * A Loop that stopped on a budget, or produced nothing, fails the Run without a retry. Returns the
+   * alert to raise, or null when the Run succeeded without a Gate 2 denial.
+   */
+  private async settle(schedule: Schedule, run: Run, envelope: Envelope, outcome: Outcome): Promise<string | null> {
     if (outcome.stopReason !== "end") {
       await this.finish(run, "failed", `run stopped: ${outcome.stopReason}`);
-      return;
+      return alertSummary(`stopped on ${outcome.stopReason}`, outcome.denied);
     }
     if (outcome.content.trim() === "") {
       await this.finish(run, "failed", "run produced no result");
-      return;
+      return alertSummary("no result", outcome.denied);
     }
     const reply = { content: outcome.content, redactions: outcome.redactions, traceId: envelope.traceId };
     // No Extraction Job rides on these messages: a Run's Turn is never learned from.
@@ -232,6 +272,7 @@ export class RunJobHandler {
       kind: "scheduled_result",
     });
     await this.finish(run, "succeeded", null);
+    return outcome.denied.size > 0 ? alertSummary(null, outcome.denied) : null;
   }
 
   private async finish(run: Run, status: "succeeded" | "failed", error: string | null): Promise<void> {
@@ -247,6 +288,8 @@ export class RunJobHandler {
     });
   }
 }
+
+const errorName = (error: unknown): string => (error instanceof Error ? error.name : "UnknownError");
 
 /** Sums redaction counts per kind across batches. */
 function mergeRedactions(batches: readonly (readonly Redaction[])[]): readonly Redaction[] {
