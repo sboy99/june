@@ -287,6 +287,7 @@ async function storeToolCall(
     userId: envelope.userId,
     sessionId: envelope.sessionId,
     messageId: turnId,
+    parentToolCallId: null,
     callId: call.callId,
     tool: call.toolName,
     args: call.args,

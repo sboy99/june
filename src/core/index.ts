@@ -27,3 +27,5 @@ export type * from "./mcp.ts";
 export { WORK_DIR } from "./sandbox.ts";
 export { isSandboxFailure, sandboxFailure, type SandboxFailure, type SandboxFailureKind } from "./sandbox-failure.ts";
 export { withSpan, withSpanStream } from "./with-span.ts";
+export type * from "./schedules.ts";
+export { RUN_JOB, runJobId } from "./schedules.ts";
