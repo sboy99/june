@@ -1,6 +1,6 @@
-import type { RecallConfig } from "@june/config";
+import type { RecallConfig, SkillUseConfig } from "@june/config";
 import { ContextBuilder, type SoulProvider } from "@june/context";
-import type { IEmbedder, IMemoryRepository, IToneSource, ITracer } from "@june/core";
+import type { IEmbedder, IMemoryRepository, ISkillRepository, ISkillStore, IToneSource, ITracer } from "@june/core";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 
 export interface ContextDeps {
@@ -12,6 +12,13 @@ export interface ContextDeps {
   readonly tracer: ITracer;
   /** Source of the one tone hint after the Soul (Affect). Omit for no hint. */
   readonly tone?: IToneSource;
+  /** Active Skills guide a Turn (Context builder v3). Omit for a builder that never injects one. */
+  readonly skills?: {
+    readonly repository: Pick<ISkillRepository, "listByUser" | "listVersions">;
+    /** Read-only access to the skills git repo. */
+    readonly files: Pick<ISkillStore, "read">;
+    readonly config: SkillUseConfig;
+  };
   /** Overrides the active-version cache TTL (tests). */
   readonly versionTtlMs?: number;
 }
@@ -23,7 +30,7 @@ export interface MemoryContextParts {
   readonly versions: ActiveVersionCache;
 }
 
-/** ContextBuilder v2 over `MemoryRecall`. Shared by `main.ts` and the evals so both use production wiring. */
+/** ContextBuilder v3 (Soul, tone, active Skill, Memories) over `MemoryRecall`. Shared by `main.ts` and the evals so both use production wiring. */
 export function createContext({
   soul,
   historyTokens,
@@ -32,10 +39,19 @@ export function createContext({
   embedder,
   tracer,
   tone,
+  skills,
   versionTtlMs,
 }: ContextDeps): MemoryContextParts {
   const versions = new ActiveVersionCache(memories, versionTtlMs === undefined ? {} : { ttlMs: versionTtlMs });
   const reader = new MemoryRecall({ repo: memories, embedder, versions, ranking: recall.ranking, tracer });
-  const context = new ContextBuilder(soul, historyTokens, { reader, tokens: recall.memoryTokens }, tone);
+  const skillContext = skills && {
+    skills: skills.repository,
+    files: skills.files,
+    embedder,
+    versions,
+    tokens: skills.config.tokens,
+    threshold: skills.config.threshold,
+  };
+  const context = new ContextBuilder(soul, historyTokens, { reader, tokens: recall.memoryTokens }, tone, skillContext);
   return { context, reader, versions };
 }

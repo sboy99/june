@@ -5,7 +5,7 @@ import { createTestLoop } from "@app/api/shared/test-loop.ts";
 import type { ApprovalPause } from "@june/approvals";
 import { createContext } from "@app/api/shared/context.ts";
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
-import { loadAffectConfig, loadMemoryWriteConfig, loadRecallConfig, type RecallConfig } from "@june/config";
+import { loadAffectConfig, loadMemoryWriteConfig, loadRecallConfig, loadSkillUseConfig, type RecallConfig } from "@june/config";
 import { SoulProvider } from "@june/context";
 import type {
   Budgets,
@@ -20,6 +20,7 @@ import type {
   ModelPriceTable,
   IRunRepository,
   IScheduleRepository,
+  ISkillInjectionRepository,
   ISkillRepository,
   ISkillStore,
   Policy,
@@ -114,7 +115,7 @@ export interface EvalApp {
   /** The app's active Embedding version cache. */
   readonly versions: ActiveVersionCache;
   /** The Skill index the `/skills` routes read; seed Skills here directly. */
-  readonly skillRepository: ISkillRepository;
+  readonly skillRepository: ISkillRepository & ISkillInjectionRepository;
 }
 
 /**
@@ -158,7 +159,9 @@ export async function createEvalApp({
   });
   const affectRepository = new SqliteAffectRepository(db);
   const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig({}), clock });
+  const skillRepository = new SqliteSkillRepository(db);
   const { context, versions } = createContext({
+    skills: { repository: skillRepository, files: skillFiles, config: loadSkillUseConfig({}) },
     ...(affectMode === "on" ? { tone: affect } : {}),
     soul,
     historyTokens: HISTORY_TOKENS,
@@ -191,10 +194,10 @@ export async function createEvalApp({
     ...(contextWindowTokens ? { contextWindowTokens } : {}),
   });
   const feedback = new SqliteFeedbackRepository(db);
-  const skillRepository = new SqliteSkillRepository(db);
   const app = createApp({
     jobs: new SqliteJobStore(db),
     skills: skillRepository,
+    skillInjections: skillRepository,
     skillFiles,
     feedback: new FeedbackRecorder({
       sessions: new SqliteSessionRepository(db),

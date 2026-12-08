@@ -15,6 +15,7 @@ import {
   secretScopesWithMcp,
   loadPolicies,
   loadRecallConfig,
+  loadSkillUseConfig,
   MODEL_SCOPE,
   readEmbedApiKey,
   SecretStore,
@@ -56,6 +57,7 @@ const llm = loadLlmConfig();
 const embed = loadEmbedConfig();
 // Weights that do not sum to 1 fail startup here.
 const recall = loadRecallConfig();
+const skillUse = loadSkillUseConfig();
 const mcpServers = config.mcpServersFile ? await loadMcpServersFile(config.mcpServersFile) : [];
 const secrets = new SecretStore(process.env, secretScopesWithMcp(mcpServers, DEFAULT_SECRET_SCOPES));
 const apiKey = secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE);
@@ -80,6 +82,8 @@ const embedder = new OpenAiCompatEmbedder({
   tracer,
 });
 const memoryRepository = new SqliteMemoryRepository(db);
+const skillRepository = new SqliteSkillRepository(db);
+const skillReader = new GitSkillReader(config.skillsDir);
 // Affect changes tone only: the Context builder reads it for one hint; Gate 2 and the Policy never do.
 const affectRepository = new SqliteAffectRepository(db);
 const feedbackRepository = new SqliteFeedbackRepository(db);
@@ -93,6 +97,7 @@ const { context } = createContext({
   embedder,
   tracer,
   tone: affect,
+  skills: { repository: skillRepository, files: skillReader, config: skillUse },
 });
 const events = new InProcessEventBus();
 // Forget goes through the same Gate 3 and writer the worker uses, so the viewer is audited like any write.
@@ -152,8 +157,9 @@ const app = createApp({
   affect,
   admin,
   jobs: new SqliteJobStore(db),
-  skills: new SqliteSkillRepository(db),
-  skillFiles: new GitSkillReader(config.skillsDir),
+  skills: skillRepository,
+  skillInjections: skillRepository,
+  skillFiles: skillReader,
   learning: { feedback: feedbackRepository, affect: affectRepository },
   schedules,
   runs: new SqliteRunRepository(db),
