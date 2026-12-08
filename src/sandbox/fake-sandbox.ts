@@ -1,7 +1,6 @@
-import { posix } from "node:path";
-import type { DirEntry, ExecOptions, ExecResult, ISandbox } from "@june/core";
+import { WORK_DIR, type DirEntry, type ExecOptions, type ExecResult, type ISandbox } from "@june/core";
+import { resolveSandboxPath } from "./sandbox-paths.ts";
 
-export const WORK_DIR = "/work";
 const TMP_DIR = "/tmp";
 const WRITABLE_ROOTS: readonly string[] = [WORK_DIR, TMP_DIR];
 const COMMAND_NOT_FOUND = 127;
@@ -15,11 +14,6 @@ export interface FakeSandboxOptions {
   readonly files?: Readonly<Record<string, string>>;
   /** Symlink path to its target, so tests can prove a link out of /work is refused. */
   readonly symlinks?: Readonly<Record<string, string>>;
-}
-
-/** Resolves a sandbox path the way the container would: relative paths start at /work. */
-export function resolveSandboxPath(path: string): string {
-  return posix.resolve(WORK_DIR, path);
 }
 
 function isWritable(path: string): boolean {

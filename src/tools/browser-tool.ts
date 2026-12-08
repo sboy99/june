@@ -1,8 +1,9 @@
 import { z } from "zod";
-import type { Envelope, ISandboxFactory, Principal, ToolRisk } from "@june/core";
+import type { Envelope, ISandboxFactory, Principal, ToolContext, ToolRisk } from "@june/core";
 import { BaseTool } from "./base-tool.ts";
+import { execTraced } from "./exec-traced.ts";
 import { ToolError } from "./tool-error.ts";
-import { DEFAULT_SHELL_OUTPUT_MAX_CHARS, capOutput } from "./shell-tool.ts";
+import { DEFAULT_SHELL_OUTPUT_MAX_CHARS, capOutput } from "./output-cap.ts";
 
 /** Where the browser image keeps its page script (see `deploy/sandbox/browser/`). */
 export const BROWSER_SCRIPT_PATH = "/opt/june-browser/browse.mjs";
@@ -60,14 +61,13 @@ export class BrowserTool extends BaseTool<Args> {
     super();
   }
 
-  protected async run({ url, click }: Args, envelope: Envelope): Promise<string> {
+  protected async run({ url, click }: Args, envelope: Envelope, ctx?: ToolContext): Promise<string> {
     if (!this.hasNetworkGrant(envelope.principal)) {
       throw new ToolError("The browser tool needs a network Grant in the Policy, and none is set. The Sandbox has no network.");
     }
     const sandbox = this.sandboxes.forSession(envelope, "browser");
-    const result = await sandbox.exec(browseCommand({ url, ...(click === undefined ? {} : { click }) }), {
-      timeoutMs: BROWSE_TIMEOUT_MS,
-    });
+    const command = browseCommand({ url, ...(click === undefined ? {} : { click }) });
+    const result = await execTraced(sandbox, command, { timeoutMs: BROWSE_TIMEOUT_MS }, ctx);
     if (result.exitCode !== 0) {
       throw new ToolError(`Browser failed (exit code ${result.exitCode}): ${(result.stderr || result.stdout).trim()}`);
     }

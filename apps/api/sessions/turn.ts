@@ -1,4 +1,4 @@
-import { safeErrorText, sha256Hex } from "@june/core";
+import { safeErrorText, sha256Hex, withSpan } from "@june/core";
 import type {
   Envelope,
   IAuditLog,
@@ -15,10 +15,11 @@ import type {
 } from "@june/core";
 import type { ContextBuilder } from "@june/context";
 import { ModelProviderError } from "@june/gateway";
+import { LoopFailure } from "@june/loop";
 import type { ActiveSpan, Tracer } from "@june/obs";
 import { SessionNotFound, type SessionManager } from "@june/session";
 
-export type TurnErrorCode = "model_unavailable" | "gate4_blocked" | "internal";
+export type TurnErrorCode = "model_unavailable" | "gate4_blocked" | "tool_failed" | "internal";
 
 /** Thrown by a reply guard (Gate 4) or any step to end the Turn with a chosen safe error. */
 export class TurnFailure extends Error {
@@ -87,6 +88,7 @@ export type StartedTurn =
 const SAFE_MESSAGES: Record<TurnErrorCode, string> = {
   model_unavailable: "The model is unavailable right now.",
   gate4_blocked: "The reply was blocked by a safety check.",
+  tool_failed: "A tool call failed unexpectedly.",
   internal: "Something went wrong.",
 };
 
@@ -330,17 +332,9 @@ async function finish(
 function toFailure(error: unknown): TurnFailure {
   if (error instanceof TurnFailure) return error;
   if (error instanceof ModelProviderError) return new TurnFailure("model_unavailable", error.message);
+  if (error instanceof LoopFailure) return new TurnFailure("tool_failed", error.message);
   return new TurnFailure("internal", "internal error");
 }
 
-async function traced<T>(deps: TurnDeps, root: ActiveSpan, name: string, run: () => Promise<T>): Promise<T> {
-  const span = deps.tracer.startSpan(name, { parent: root });
-  try {
-    return await run();
-  } catch (error) {
-    span.setError(safeErrorText(error));
-    throw error;
-  } finally {
-    span.end();
-  }
-}
+const traced = <T>(deps: TurnDeps, root: ActiveSpan, name: string, run: () => Promise<T>): Promise<T> =>
+  withSpan(deps.tracer, name, { parent: root }, run);

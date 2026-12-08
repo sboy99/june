@@ -19,3 +19,6 @@ export { sha256Hex } from "./hash.ts";
 export { canonicalJson, canonicalToolCall } from "./canonical-json.ts";
 export { safeErrorText, MAX_ERROR_TEXT_LENGTH } from "./safe-error.ts";
 export type * from "./mcp.ts";
+export { WORK_DIR } from "./sandbox.ts";
+export { isSandboxFailure, sandboxFailure, type SandboxFailure, type SandboxFailureKind } from "./sandbox-failure.ts";
+export { withSpan, withSpanStream } from "./with-span.ts";

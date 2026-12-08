@@ -1,8 +1,8 @@
 import { posix } from "node:path";
-import type { ISandbox } from "@june/core";
+import { WORK_DIR, type ISandbox } from "@june/core";
 import { ToolError } from "./tool-error.ts";
 
-export const WORK_DIR = "/work";
+export { WORK_DIR };
 
 const isInsideWork = (path: string): boolean => path === WORK_DIR || path.startsWith(`${WORK_DIR}/`);
 

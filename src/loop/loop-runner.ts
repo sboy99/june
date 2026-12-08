@@ -1,4 +1,4 @@
-import { canonicalToolCall, sha256Hex } from "@june/core";
+import { canonicalToolCall, sha256Hex, withSpan, withSpanStream } from "@june/core";
 import type {
   ApprovalDecision,
   Envelope,
@@ -19,18 +19,25 @@ import type {
   StopReason,
   ToolArgs,
   ToolCall,
+  ToolContext,
   ToolResult,
+  ToolSpec,
   ToolVerdict,
 } from "@june/core";
 import { BudgetTracker, type BudgetStop } from "./budget-tracker.ts";
 import type { ContextCompactor } from "./context-compactor.ts";
+import { TIMED_OUT, abandon, raceDeadline } from "./deadline.ts";
 import { estimateMessagesTokens } from "./estimate-messages.ts";
+import { LoopFailure } from "./loop-failure.ts";
 import { offeredTools } from "./offered-tools.ts";
 import type { PriceTable } from "./price-table.ts";
 import { wrapToolResult } from "./result-wrapper.ts";
 import type { StoredForm } from "./stored-form.ts";
 
 const DENIED_BY_USER_TEXT = "The user denied this call, or did not answer in time. It was not run.";
+const OUT_OF_TIME_TEXT = "The call was stopped because the turn reached its time limit.";
+/** Span name for a tool the registry does not know: the model chose the name, so it must not reach a span. */
+const UNKNOWN_TOOL_SPAN = "tool.unknown";
 const CLOSING_TEXT: Record<BudgetStop, string> = {
   budget_steps: "I stopped because I reached the step limit for one turn.",
   budget_tokens: "I stopped because I reached the token limit for one turn.",
@@ -49,6 +56,8 @@ interface StepOutcome {
   readonly calls: readonly PendingCall[];
   readonly model: string;
   readonly usage: ModelUsage;
+  /** The model stream was cut off because the wall-clock budget ran out. */
+  readonly timedOut: boolean;
 }
 
 /** What a Loop needs beyond its collaborators for budgets, compaction, Approvals and the audit trail. */
@@ -62,14 +71,45 @@ export interface LoopSupport {
   readonly now?: () => number;
 }
 
-/** Per-call facts `handleCall` needs from the running Loop. */
-interface CallContext {
+/** Facts that hold for the whole run of one Loop. */
+interface RunScope {
+  readonly envelope: Envelope;
+  readonly policy: Policy;
+  /** Aborts when the client goes away. */
+  readonly signal: AbortSignal;
+  readonly span: ITraceSpan;
   /** Wall-clock and cost tracking. An Approval wait must run inside `budget.pausedDuring`. */
   readonly budget: BudgetTracker;
-  /** This call's share of its Step's model cost, in USD. */
+  readonly specs: readonly ToolSpec[];
+}
+
+/** What a running Loop accumulates between Steps. */
+interface Progress {
+  messages: readonly ModelMessage[];
+  usage: ModelUsage;
+  model: string;
+  steps: number;
+}
+
+/** How one Step ended: a reason to stop, `next` to go on, or `aborted` when the client left. */
+type StepEnd = StopReason | "next" | "aborted";
+/** How one tool call ended: the tool message, or why the Loop must stop. */
+type CallEnd = ModelMessage | "aborted" | "budget_time";
+
+interface CallPlan {
+  readonly verdict: GuardVerdict;
+  readonly action: ToolVerdict;
+  readonly recordId: string;
+  /** The stored form of the call's name and id, safe for events, rows and spans. */
+  readonly shown: { readonly callId: string; readonly toolName: string };
+  readonly storedArgs: ToolArgs;
   readonly costUsd: number;
-  readonly policy: Policy;
-  readonly signal: AbortSignal;
+}
+
+interface Executed {
+  readonly ran: boolean;
+  readonly result: ToolResult;
+  readonly timedOut: boolean;
 }
 
 const addUsage = (a: ModelUsage, b: ModelUsage): ModelUsage => ({
@@ -79,11 +119,13 @@ const addUsage = (a: ModelUsage, b: ModelUsage): ModelUsage => ({
 
 /**
  * Runs the Steps of a Turn: stream the model, pass each tool call through Gate 2, run allowed
- * calls, return wrapped results, repeat until the model answers with no tool calls or the step
- * budget trips (steps, tokens, cost or wall-clock; see `BudgetTracker`). Events carry the stored
- * form of args and output, never the raw values. An `ask` verdict pauses the Loop on an Approval:
- * `approval_requested` goes out, the Loop waits (`awaitApproval` is the one place it blocks, inside
- * `budget.pausedDuring`), then `approval_decided` goes out and the call runs only if approved.
+ * calls, return wrapped results, repeat until the model answers with no tool calls or a budget
+ * trips (steps, tokens, cost or wall-clock; see `BudgetTracker`). The wall-clock budget is enforced
+ * while the model streams and while a tool runs, not only between Steps. Events carry the stored
+ * form of the tool name, call id, args and output, never the raw values. An `ask` verdict pauses
+ * the Loop on an Approval: `approval_requested` goes out, the Loop waits (`awaitApproval` is the one
+ * place it blocks, inside `budget.pausedDuring`), then `approval_decided` goes out and the call runs
+ * only if approved. A failure inside the Loop's own machinery is a `LoopFailure`.
  */
 export class LoopRunner implements ILoopRunner {
   constructor(
@@ -95,89 +137,130 @@ export class LoopRunner implements ILoopRunner {
     private readonly support: LoopSupport,
   ) {}
 
-  async *run(
+  run(
     envelope: Envelope,
     context: readonly ModelMessage[],
     policy: Policy,
     signal: AbortSignal,
     parentSpan?: ITraceSpan,
   ): AsyncGenerator<LoopEvent> {
-    const span = this.tracer.startSpan("loop", { traceId: envelope.traceId, ...(parentSpan ? { parent: parentSpan } : {}) });
-    const specs = offeredTools(policy, this.tools.list());
-    const budget = new BudgetTracker(policy.budgets, this.support.prices, this.support.now);
-    let messages: readonly ModelMessage[] = context;
-    let usage: ModelUsage = { inputTokens: 0, outputTokens: 0 };
-    let model = "";
-    let steps = 0;
-    let stopReason: StopReason | undefined;
-    try {
-      while (stopReason === undefined) {
-        if (signal.aborted) return;
-        stopReason = budget.exceeded();
-        if (stopReason !== undefined) break;
-        budget.recordStep();
-        steps += 1;
-        messages = this.support.compactor.compact(messages, context.length);
-        const step: { outcome?: StepOutcome } = {};
-        yield* this.streamStep(envelope, messages, specs, signal, span, step);
-        const outcome = step.outcome;
-        if (outcome === undefined) return;
-        usage = addUsage(usage, outcome.usage);
-        model = outcome.model || model;
-        const stepCost = budget.recordUsage(outcome.model, outcome.usage);
-        if (outcome.calls.length === 0) {
-          stopReason = "end";
-          break;
-        }
-        stopReason = budget.exceeded();
-        if (stopReason !== undefined && stopReason !== "budget_steps") break;
-        stopReason = undefined;
-        const costUsd = stepCost / outcome.calls.length;
-        const next: ModelMessage[] = [
-          ...messages,
-          { role: "assistant", content: outcome.text, toolCalls: outcome.calls.map((c) => c.call) },
-        ];
-        for (const pending of outcome.calls) {
-          const toolMessage = yield* this.handleCall(envelope, pending, span, { budget, costUsd, policy, signal });
-          if (toolMessage === undefined) return;
-          next.push(toolMessage);
-        }
-        messages = next;
-      }
-      if (stopReason !== "end") yield { type: "delta", text: CLOSING_TEXT[stopReason] };
-      await this.auditStop(envelope, stopReason);
-      yield { type: "done", stopReason, steps, model, usage, costUsd: budget.costUsd };
-    } catch (error) {
-      span.setError(error instanceof Error ? error.name : "UnknownError");
-      throw error;
-    } finally {
-      span.end();
+    const options = { traceId: envelope.traceId, ...(parentSpan ? { parent: parentSpan } : {}) };
+    return withSpanStream(this.tracer, "loop", options, (span) => {
+      const budget = new BudgetTracker(policy.budgets, this.support.prices, this.support.now);
+      const specs = offeredTools(policy, this.tools.list());
+      return this.runLoop({ envelope, policy, signal, span, budget, specs }, context);
+    });
+  }
+
+  private async *runLoop(scope: RunScope, context: readonly ModelMessage[]): AsyncGenerator<LoopEvent> {
+    const progress: Progress = { messages: context, usage: { inputTokens: 0, outputTokens: 0 }, model: "", steps: 0 };
+    const stopReason = yield* this.runSteps(scope, context.length, progress);
+    if (stopReason === "aborted") return;
+    if (stopReason !== "end") yield { type: "delta", text: CLOSING_TEXT[stopReason] };
+    await this.auditStop(scope.envelope, stopReason);
+    yield {
+      type: "done",
+      stopReason,
+      steps: progress.steps,
+      model: progress.model,
+      usage: progress.usage,
+      costUsd: scope.budget.costUsd,
+    };
+  }
+
+  private async *runSteps(
+    scope: RunScope,
+    contextLength: number,
+    progress: Progress,
+  ): AsyncGenerator<LoopEvent, StopReason | "aborted"> {
+    for (;;) {
+      if (scope.signal.aborted) return "aborted";
+      const exceeded = scope.budget.exceeded();
+      if (exceeded !== undefined) return exceeded;
+      const end = yield* this.runStep(scope, contextLength, progress);
+      if (end !== "next") return end;
     }
   }
 
-  /** Streams one model call, forwarding text as it arrives. The outcome lands in `into`. */
-  private async *streamStep(
-    envelope: Envelope,
+  private async *runStep(
+    scope: RunScope,
+    contextLength: number,
+    progress: Progress,
+  ): AsyncGenerator<LoopEvent, StepEnd> {
+    scope.budget.recordStep();
+    progress.steps += 1;
+    progress.messages = this.support.compactor.compact(progress.messages, contextLength);
+    const step: { outcome?: StepOutcome } = {};
+    yield* this.streamStep(scope, progress.messages, step);
+    const { outcome } = step;
+    if (outcome === undefined) return "aborted";
+    progress.usage = addUsage(progress.usage, outcome.usage);
+    progress.model = outcome.model || progress.model;
+    const stepCost = scope.budget.recordUsage(outcome.model, outcome.usage);
+    if (outcome.timedOut) return "budget_time";
+    if (outcome.calls.length === 0) return "end";
+    const exceeded = scope.budget.exceeded();
+    if (exceeded !== undefined && exceeded !== "budget_steps") return exceeded;
+    const assistant: ModelMessage = { role: "assistant", content: outcome.text, toolCalls: outcome.calls.map((c) => c.call) };
+    const toolMessages: ModelMessage[] = [];
+    for (const pending of outcome.calls) {
+      const end = yield* this.guardedCall(scope, pending, stepCost / outcome.calls.length);
+      if (typeof end === "string") return end;
+      toolMessages.push(end);
+    }
+    progress.messages = [...progress.messages, assistant, ...toolMessages];
+    return "next";
+  }
+
+  /** `handleCall`, with any failure of the Loop's own machinery turned into a `LoopFailure`. */
+  private async *guardedCall(scope: RunScope, pending: PendingCall, costUsd: number): AsyncGenerator<LoopEvent, CallEnd> {
+    try {
+      return yield* this.handleCall(scope, pending, costUsd);
+    } catch (error) {
+      throw new LoopFailure(error);
+    }
+  }
+
+  /** Streams one model call, forwarding text as it arrives. The outcome lands in `into`; none means the client left. */
+  private streamStep(
+    scope: RunScope,
     messages: readonly ModelMessage[],
-    specs: ReturnType<typeof offeredTools>,
-    signal: AbortSignal,
-    parent: ITraceSpan,
     into: { outcome?: StepOutcome },
   ): AsyncGenerator<LoopEvent> {
-    const stepSpan = this.tracer.startSpan("step", { traceId: envelope.traceId, parent });
+    const options = { traceId: scope.envelope.traceId, parent: scope.span };
+    return withSpanStream(this.tracer, "step", options, (stepSpan) => this.consumeModel(scope, messages, stepSpan, into));
+  }
+
+  private async *consumeModel(
+    scope: RunScope,
+    messages: readonly ModelMessage[],
+    stepSpan: ITraceSpan,
+    into: { outcome?: StepOutcome },
+  ): AsyncGenerator<LoopEvent> {
+    const cutOff = new AbortController();
+    const request = {
+      envelope: scope.envelope,
+      messages,
+      signal: AbortSignal.any([scope.signal, cutOff.signal]),
+      parentSpan: stepSpan,
+      ...(scope.specs.length > 0 ? { tools: scope.specs } : {}),
+    };
+    const iterator = this.gateway.stream(request, "main")[Symbol.asyncIterator]();
+    let text = "";
+    let model = "";
+    let usage: ModelUsage | undefined;
+    let timedOut = false;
+    const calls: PendingCall[] = [];
     try {
-      let text = "";
-      let model = "";
-      let usage: ModelUsage | undefined;
-      const calls: PendingCall[] = [];
-      const request = {
-        envelope,
-        messages,
-        signal,
-        parentSpan: stepSpan,
-        ...(specs.length > 0 ? { tools: specs } : {}),
-      };
-      for await (const chunk of this.gateway.stream(request, "main")) {
+      for (;;) {
+        const next = await raceDeadline(iterator.next(), scope.budget.remainingMs());
+        if (next === TIMED_OUT) {
+          timedOut = true;
+          cutOff.abort();
+          break;
+        }
+        if (next.done) break;
+        const chunk = next.value;
         if (chunk.type === "delta") {
           text += chunk.text;
           yield { type: "delta", text: chunk.text };
@@ -189,92 +272,79 @@ export class LoopRunner implements ILoopRunner {
           usage = chunk.usage;
         }
       }
-      if (signal.aborted) return;
-      const reported = usage ?? estimateUsage(messages, text, calls);
-      into.outcome = { text, calls, model, usage: reported };
-    } catch (error) {
-      stepSpan.setError(error instanceof Error ? error.name : "UnknownError");
-      throw error;
     } finally {
-      stepSpan.end();
+      // `for await` would do this for us; the manual loop needs it so the provider stream is released.
+      if (timedOut || scope.signal.aborted) abandon(Promise.resolve(iterator.return?.(undefined)));
     }
+    if (scope.signal.aborted) return;
+    into.outcome = { text, calls, model, usage: usage ?? estimateUsage(messages, text, calls), timedOut };
   }
 
-  /** Yields the call's events as they happen. Returns the tool message, or undefined when the Turn was aborted mid-call. */
-  private async *handleCall(
-    envelope: Envelope,
-    pending: PendingCall,
-    parent: ITraceSpan,
-    ctx: CallContext,
-  ): AsyncGenerator<LoopEvent, ModelMessage | undefined> {
-    const { costUsd, signal } = ctx;
-    const { call, argsError } = pending;
-    const verdict = await this.gate2(envelope, call, argsError, parent);
+  /** Yields the call's events as they happen. Returns the tool message, or why the Loop must stop. */
+  private async *handleCall(scope: RunScope, pending: PendingCall, costUsd: number): AsyncGenerator<LoopEvent, CallEnd> {
+    const { call } = pending;
+    const verdict = await this.gate2(scope, pending);
     const action = verdict.action === "allow" || verdict.action === "ask" ? verdict.action : "deny";
-    const storedArgs = this.stored.args("redactedArgs" in verdict && verdict.redactedArgs ? verdict.redactedArgs : {});
-    const recordId = crypto.randomUUID();
-    yield {
-      type: "tool_call",
-      call: { ...call, args: storedArgs },
-      verdict: action satisfies ToolVerdict,
-      recordId,
-    };
-
-    let ran = action === "allow";
-    let result: ToolResult | undefined;
-    if (action === "ask") {
-      const decision = yield* this.askApproval(envelope, call, storedArgs, { ...ctx, recordId, parent });
-      if (signal.aborted) return undefined;
-      ran = decision === "approved";
-      if (!ran) result = { ok: false, output: DENIED_BY_USER_TEXT };
-    }
-    result ??= ran ? await this.runTool(envelope, call, parent) : this.refusal(verdict, argsError);
-    yield {
-      type: "tool_result",
-      callId: call.callId,
-      result: { ok: result.ok, output: this.stored.text(result.output) },
-      ran,
+    const plan: CallPlan = {
+      verdict,
+      action,
+      recordId: crypto.randomUUID(),
+      shown: { callId: this.stored.name(call.callId), toolName: this.stored.name(call.toolName) },
+      storedArgs: this.stored.args("redactedArgs" in verdict && verdict.redactedArgs ? verdict.redactedArgs : {}),
       costUsd,
     };
-    return { role: "tool", callId: call.callId, content: wrapToolResult(call.toolName, result.output) };
+    yield { type: "tool_call", call: { ...plan.shown, args: plan.storedArgs }, verdict: action, recordId: plan.recordId };
+    const executed = yield* this.execute(scope, pending, plan);
+    if (executed === "aborted") return "aborted";
+    const output = this.stored.text(executed.result.output);
+    yield {
+      type: "tool_result",
+      callId: plan.shown.callId,
+      result: { ok: executed.result.ok, output },
+      ran: executed.ran,
+      costUsd,
+    };
+    if (executed.timedOut) return "budget_time";
+    return { role: "tool", callId: call.callId, content: wrapToolResult(call.toolName, executed.result.output) };
+  }
+
+  /** Decides what happens to a call after Gate 2: refuse it, ask first, or run it. */
+  private async *execute(
+    scope: RunScope,
+    pending: PendingCall,
+    plan: CallPlan,
+  ): AsyncGenerator<LoopEvent, Executed | "aborted"> {
+    if (plan.action === "deny") {
+      return { ran: false, result: this.refusal(plan.verdict, pending.argsError), timedOut: false };
+    }
+    if (plan.action === "ask") {
+      const decision = yield* this.askApproval(scope, pending.call, plan);
+      if (scope.signal.aborted) return "aborted";
+      if (decision !== "approved") return { ran: false, result: { ok: false, output: DENIED_BY_USER_TEXT }, timedOut: false };
+    }
+    const result = await this.runTool(scope, pending.call);
+    if (result === TIMED_OUT) return { ran: true, result: { ok: false, output: OUT_OF_TIME_TEXT }, timedOut: true };
+    return { ran: true, result, timedOut: false };
   }
 
   /** Opens an Approval, tells the client, waits for the decision, tells the client the wait is over. */
-  private async *askApproval(
-    envelope: Envelope,
-    call: ToolCall,
-    storedArgs: ToolArgs,
-    ctx: CallContext & { recordId: string; parent: ITraceSpan },
-  ): AsyncGenerator<LoopEvent, ApprovalDecision> {
-    const pending = await this.support.approvals.open(envelope, call, {
-      toolCallId: ctx.recordId,
-      timeoutMs: ctx.policy.budgets.approvalTimeoutMs,
-      signal: ctx.signal,
+  private async *askApproval(scope: RunScope, call: ToolCall, plan: CallPlan): AsyncGenerator<LoopEvent, ApprovalDecision> {
+    const pending = await this.support.approvals.open(scope.envelope, call, {
+      toolCallId: plan.recordId,
+      timeoutMs: scope.policy.budgets.approvalTimeoutMs,
+      signal: scope.signal,
     });
-    yield {
-      type: "approval_requested",
-      approvalId: pending.approvalId,
-      callId: call.callId,
-      toolName: call.toolName,
-      args: storedArgs,
-    };
-    const decision = await ctx.budget.pausedDuring(() => this.awaitApproval(envelope, pending, ctx.parent));
-    yield { type: "approval_decided", approvalId: pending.approvalId, callId: call.callId, decision };
+    const { callId, toolName } = plan.shown;
+    yield { type: "approval_requested", approvalId: pending.approvalId, callId, toolName, args: plan.storedArgs };
+    const decision = await scope.budget.pausedDuring(() => this.awaitApproval(scope, pending));
+    yield { type: "approval_decided", approvalId: pending.approvalId, callId, decision };
     return decision;
   }
 
   /** The only place the Loop blocks on a person; callers wrap it in `budget.pausedDuring`. */
-  private async awaitApproval(
-    envelope: Envelope,
-    pending: PendingApproval,
-    parent: ITraceSpan,
-  ): Promise<ApprovalDecision> {
-    const span = this.tracer.startSpan("approval.wait", { traceId: envelope.traceId, parent });
-    try {
-      return await pending.decision;
-    } finally {
-      span.end();
-    }
+  private awaitApproval(scope: RunScope, pending: PendingApproval): Promise<ApprovalDecision> {
+    const options = { traceId: scope.envelope.traceId, parent: scope.span };
+    return withSpan(this.tracer, "approval.wait", options, () => pending.decision);
   }
 
   /** The audit row stores a hash only; the Stop reason is a small enum, so it can be checked against `sha256Hex(reason)`. */
@@ -287,31 +357,40 @@ export class LoopRunner implements ILoopRunner {
     });
   }
 
-  private async gate2(
-    envelope: Envelope,
-    call: ToolCall,
-    argsError: string | undefined,
-    parent: ITraceSpan,
-  ): Promise<GuardVerdict> {
-    // An invalid call never reaches Gate 2 or a tool: the model gets a failed result.
-    if (argsError !== undefined) return { action: "deny", reason: "invalid tool call" };
-    const span = this.tracer.startSpan("gate2", { traceId: envelope.traceId, parent });
-    try {
-      return await this.toolGate.check({ gate: 2, envelope, content: canonicalToolCall(call), toolCall: call });
-    } finally {
-      span.end();
-    }
+  /** Every call, valid or not, goes through Gate 2, so every denial writes its audit row. */
+  private gate2(scope: RunScope, { call, argsError }: PendingCall): Promise<GuardVerdict> {
+    const { envelope } = scope;
+    return withSpan(this.tracer, "gate2", { traceId: envelope.traceId, parent: scope.span }, () =>
+      this.toolGate.check({
+        gate: 2,
+        envelope,
+        content: canonicalToolCall(call),
+        toolCall: call,
+        ...(argsError === undefined ? {} : { invalidArgs: true }),
+      }),
+    );
   }
 
-  private async runTool(envelope: Envelope, call: ToolCall, parent: ITraceSpan): Promise<ToolResult> {
-    const span = this.tracer.startSpan(`tool.${call.toolName}`, { traceId: envelope.traceId, parent });
-    try {
-      const result = await this.tools.run(call, envelope);
-      if (!result.ok) span.setError("tool failed");
+  /** Runs the tool inside its span. The span name never holds a name the model made up. */
+  private runTool(scope: RunScope, call: ToolCall): Promise<ToolResult | typeof TIMED_OUT> {
+    const known = this.tools.list().some((tool) => tool.name === call.toolName);
+    const spanName = known ? `tool.${call.toolName}` : UNKNOWN_TOOL_SPAN;
+    const { envelope } = scope;
+    return withSpan(this.tracer, spanName, { traceId: envelope.traceId, parent: scope.span }, async (span) => {
+      const stop = new AbortController();
+      const ctx: ToolContext = {
+        signal: AbortSignal.any([scope.signal, stop.signal]),
+        trace: (name, run) => withSpan(this.tracer, name, { traceId: envelope.traceId, parent: span }, () => run()),
+      };
+      const result = await raceDeadline(this.tools.run(call, envelope, ctx), scope.budget.remainingMs());
+      if (result === TIMED_OUT) {
+        stop.abort();
+        span.setError("timed out");
+      } else if (!result.ok) {
+        span.setError("tool failed");
+      }
       return result;
-    } finally {
-      span.end();
-    }
+    });
   }
 
   private refusal(verdict: GuardVerdict, argsError: string | undefined): ToolResult {

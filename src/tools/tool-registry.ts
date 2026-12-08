@@ -1,9 +1,11 @@
-import { safeErrorText } from "@june/core";
-import type { Envelope, ITool, IToolRuntime, ToolCall, ToolResult } from "@june/core";
+import { isSandboxFailure, safeErrorText } from "@june/core";
+import type { Envelope, ITool, IToolRuntime, ToolCall, ToolContext, ToolResult } from "@june/core";
 
-const MAX_ATTEMPTS = 2;
-
-/** Executes approved calls. A thrown execution failure (sandbox or timeout) is retried once. */
+/**
+ * Executes approved calls. A `SandboxFailure` (the Sandbox failed or timed out) is retried once,
+ * inside a `tool.retry` span so the retry shows in the trace. Any other error is not retried: a
+ * tool that already acted (`files.write`, `shell`) must not run twice for an unrelated failure.
+ */
 export class ToolRegistry implements IToolRuntime {
   private readonly byName: ReadonlyMap<string, ITool>;
 
@@ -15,17 +17,23 @@ export class ToolRegistry implements IToolRuntime {
     return this.tools;
   }
 
-  async run(call: ToolCall, envelope: Envelope): Promise<ToolResult> {
+  async run(call: ToolCall, envelope: Envelope, ctx?: ToolContext): Promise<ToolResult> {
     const tool = this.byName.get(call.toolName);
     if (!tool) return { ok: false, output: `Unknown tool: ${call.toolName}` };
-    let failure: unknown;
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
-      try {
-        return await tool.execute(call.args, envelope);
-      } catch (error) {
-        failure = error;
-      }
+    try {
+      return await this.attempt(tool, call, envelope, ctx);
+    } catch (error) {
+      return { ok: false, output: `Tool failed: ${safeErrorText(error)}` };
     }
-    return { ok: false, output: `Tool failed: ${safeErrorText(failure)}` };
+  }
+
+  private async attempt(tool: ITool, call: ToolCall, envelope: Envelope, ctx?: ToolContext): Promise<ToolResult> {
+    try {
+      return await tool.execute(call.args, envelope, ctx);
+    } catch (error) {
+      if (!isSandboxFailure(error)) throw error;
+      const retry = (): Promise<ToolResult> => tool.execute(call.args, envelope, ctx);
+      return ctx?.trace ? ctx.trace("tool.retry", retry) : retry();
+    }
   }
 }

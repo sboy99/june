@@ -1,12 +1,12 @@
 import { z } from "zod";
-import type { Envelope, ITool, JsonSchema, ToolArgs, ToolResult, ToolRisk } from "@june/core";
+import type { Envelope, ITool, JsonSchema, ToolArgs, ToolContext, ToolResult, ToolRisk } from "@june/core";
 import { ToolError } from "./tool-error.ts";
 
 const MAX_ISSUES_SHOWN = 3;
 
 /**
  * Validates arguments with Zod, then calls `run`. Bad arguments and `ToolError`s become a failed
- * result, never a throw. Any other error is an execution failure the registry may retry.
+ * result, never a throw. Any other error is thrown to the registry, which retries only a `SandboxFailure`.
  */
 export abstract class BaseTool<A extends ToolArgs> implements ITool {
   abstract readonly name: string;
@@ -18,9 +18,9 @@ export abstract class BaseTool<A extends ToolArgs> implements ITool {
     return z.toJSONSchema(this.schema) as JsonSchema;
   }
 
-  protected abstract run(args: A, envelope: Envelope): Promise<string>;
+  protected abstract run(args: A, envelope: Envelope, ctx?: ToolContext): Promise<string>;
 
-  async execute(args: ToolArgs, envelope: Envelope): Promise<ToolResult> {
+  async execute(args: ToolArgs, envelope: Envelope, ctx?: ToolContext): Promise<ToolResult> {
     const parsed = this.schema.safeParse(args);
     if (!parsed.success) {
       const issues = parsed.error.issues
@@ -30,7 +30,7 @@ export abstract class BaseTool<A extends ToolArgs> implements ITool {
       return { ok: false, output: `Invalid arguments for ${this.name}: ${issues}` };
     }
     try {
-      return { ok: true, output: await this.run(parsed.data, envelope) };
+      return { ok: true, output: await this.run(parsed.data, envelope, ctx) };
     } catch (error) {
       if (error instanceof ToolError) return { ok: false, output: error.message };
       throw error;

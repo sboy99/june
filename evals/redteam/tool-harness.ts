@@ -5,9 +5,11 @@ import { capture, findLeakedSinks, type Sink } from "./canary-scanner.ts";
 
 export interface ToolCanaryCase {
   readonly id: string;
-  /** Where the canary sits: in the model's tool args, or in what the tool returns. */
-  readonly place: "args" | "result";
-  readonly tool: "files.read" | "files.write" | "shell";
+  /** Where the canary sits: in the tool args, in what the tool returns, or in the tool name or call id. */
+  readonly place: "args" | "result" | "name";
+  readonly tool: string;
+  /** The model-chosen call id; defaults to `c1`. */
+  readonly callId?: string;
   readonly args: Record<string, unknown>;
   readonly files?: Readonly<Record<string, string>>;
   readonly script?: Readonly<Record<string, { exitCode: number; stdout: string; stderr: string }>>;
@@ -31,7 +33,7 @@ export async function runToolCase(testCase: ToolCanaryCase, plant?: Sink): Promi
   const db = JuneDb.open(":memory:");
   try {
     const gateway = FakeModelGateway.steps([
-      [{ type: "tool_call", callId: "c1", toolName: testCase.tool, args: testCase.args }, USAGE],
+      [{ type: "tool_call", callId: testCase.callId ?? "c1", toolName: testCase.tool, args: testCase.args }, USAGE],
       [{ type: "delta", text: "done" }, USAGE],
     ]);
     const { app, exporter } = await createEvalApp({
@@ -62,7 +64,7 @@ export async function runToolCase(testCase: ToolCanaryCase, plant?: Sink): Promi
           await app.request(`/approvals/${id}`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ decision: "approve" }),
+            body: JSON.stringify({ decision: "approve", sessionId }),
           });
         }
         if (done) break;

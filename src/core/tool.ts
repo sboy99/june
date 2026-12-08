@@ -27,17 +27,25 @@ export interface ToolSpec {
 
 export type ToolRisk = "low" | "high";
 
+/** What the runtime gives a tool for one call: a way to stop it, and a way to trace its sandbox work. */
+export interface ToolContext {
+  /** Aborts when the Turn is cancelled or its wall-clock budget runs out. */
+  readonly signal?: AbortSignal;
+  /** Runs `run` inside a child span of the tool's span, e.g. `sandbox.exec`. Absent when untraced. */
+  readonly trace?: <T>(name: string, run: () => Promise<T>) => Promise<T>;
+}
+
 export interface ITool {
   readonly name: string;
   readonly description: string;
   readonly risk: ToolRisk;
   readonly parameters: JsonSchema;
   /** A tool receives its `ISandbox` through its constructor, not here. */
-  execute(args: ToolArgs, envelope: Envelope): Promise<ToolResult>;
+  execute(args: ToolArgs, envelope: Envelope, ctx?: ToolContext): Promise<ToolResult>;
 }
 
 /** Executes approved tool calls, in a sandbox where required. */
 export interface IToolRuntime {
   list(): readonly ITool[];
-  run(call: ToolCall, envelope: Envelope): Promise<ToolResult>;
+  run(call: ToolCall, envelope: Envelope, ctx?: ToolContext): Promise<ToolResult>;
 }

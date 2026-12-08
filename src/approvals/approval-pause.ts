@@ -67,7 +67,7 @@ export class ApprovalPause implements IApprovalPause {
 
   async answer(scope: ApprovalScope, approvalId: string, decision: ApprovalDecision): Promise<AnswerOutcome> {
     const record = await this.approvals.findById(scope.userId, approvalId);
-    if (record === null || (scope.sessionId !== undefined && record.sessionId !== scope.sessionId)) {
+    if (record === null || record.sessionId !== scope.sessionId) {
       return "not_found";
     }
     const decided = await this.finish(approvalId, decision, scope.userId);

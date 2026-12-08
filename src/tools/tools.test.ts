@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Envelope, ISandbox, ISandboxFactory, ITool } from "@june/core";
+import { sandboxFailure, type Envelope, type ISandbox, type ISandboxFactory, type ITool } from "@june/core";
 import { FilesListTool, FilesReadTool, FilesWriteTool, MAX_READ_CHARS, ToolRegistry } from "./index.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
@@ -81,7 +81,11 @@ test("files.list defaults to /work and marks directories", async () => {
   expect(result.output).toBe("a/\nb.txt");
 });
 
-const flaky = (failures: number, risk: ITool["risk"]): ITool & { calls: number } => {
+const flaky = (
+  failures: number,
+  risk: ITool["risk"],
+  failure: () => Error = () => sandboxFailure("sandbox", "sandbox unavailable"),
+): ITool & { calls: number } => {
   const tool = {
     name: "flaky",
     description: "",
@@ -90,14 +94,35 @@ const flaky = (failures: number, risk: ITool["risk"]): ITool & { calls: number }
     calls: 0,
     execute: async () => {
       tool.calls += 1;
-      if (tool.calls <= failures) throw new Error("sandbox unavailable");
+      if (tool.calls <= failures) throw failure();
       return { ok: true, output: "fine" };
     },
   };
   return tool;
 };
 
-test("the registry retries a failed execution once, whatever the tool risk", async () => {
+test("the registry does not retry an unrelated error, so a tool cannot run twice for it", async () => {
+  const tool = flaky(5, "high", () => new Error("disk exploded"));
+
+  const result = await new ToolRegistry([tool]).run({ callId: "1", toolName: "flaky", args: {} }, envelope);
+
+  expect(result.ok).toBe(false);
+  expect(result.output).toStartWith("Tool failed:");
+  expect(tool.calls).toBe(1);
+});
+
+test("a timeout failure is retried once, and the retry is traced as tool.retry", async () => {
+  const tool = flaky(1, "low", () => sandboxFailure("timeout", "timed out"));
+  const traced: string[] = [];
+  const trace = async <T,>(name: string, run: () => Promise<T>): Promise<T> => (traced.push(name), run());
+
+  const result = await new ToolRegistry([tool]).run({ callId: "1", toolName: "flaky", args: {} }, envelope, { trace });
+
+  expect(result).toEqual({ ok: true, output: "fine" });
+  expect(traced).toEqual(["tool.retry"]);
+});
+
+test("the registry retries a sandbox failure once, whatever the tool risk", async () => {
   for (const risk of ["low", "high"] as const) {
     const tool = flaky(1, risk);
 
@@ -122,6 +147,18 @@ test("the registry reports an unknown tool as a failed result", async () => {
   const result = await new ToolRegistry([]).run({ callId: "1", toolName: "nope", args: {} }, envelope);
 
   expect(result).toEqual({ ok: false, output: "Unknown tool: nope" });
+});
+
+test("files.write says why a write failed, and lets a Sandbox failure through for the registry to retry", async () => {
+  const readOnly = stubSandbox({ writeFile: async () => void (await Promise.reject(new Error("Read-only file system"))) });
+  const down = stubSandbox({ writeFile: async () => void (await Promise.reject(sandboxFailure("sandbox", "gone"))) });
+
+  const refused = await new FilesWriteTool(factory(readOnly)).execute({ path: "a.txt", content: "x" }, envelope);
+
+  expect(refused).toEqual({ ok: false, output: "Cannot write /work/a.txt: Error: Read-only file system" });
+  await expect(new FilesWriteTool(factory(down)).execute({ path: "a.txt", content: "x" }, envelope)).rejects.toMatchObject({
+    name: "SandboxFailure",
+  });
 });
 
 test("files.write writes inside /work and reports the size", async () => {

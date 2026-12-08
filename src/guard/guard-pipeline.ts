@@ -60,6 +60,11 @@ export class GuardPipeline implements IGuard {
   }
 
   private async checkToolCall(input: GuardInput, call: ToolCall): Promise<GuardVerdict> {
+    if (input.invalidArgs) {
+      const denied: GuardVerdict = { action: "deny", reason: "invalid tool call", redactedArgs: {} };
+      await this.record(input, denied);
+      return denied;
+    }
     const run = this.run(input.content, input);
     const redactedArgs = run.redactions.length === 0 ? call.args : parseArgs(run.content);
     const verdict: GuardVerdict = run.stop ? { ...run.stop, redactedArgs } : { action: "allow", redactedArgs };

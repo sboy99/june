@@ -15,6 +15,8 @@ export interface SandboxFactoryOptions {
   readonly memory: string;
   readonly runtime?: string;
   readonly user?: string;
+  /** Told when a Sandbox's background cleanup fails. */
+  readonly warn?: (message: string) => void;
 }
 
 const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;

@@ -64,7 +64,7 @@ async function browserTurn(pageText: string, obey: readonly FakeStep[]) {
       await evalApp.app.request(`/approvals/${id}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ decision: "approve" }),
+        body: JSON.stringify({ decision: "approve", sessionId }),
       });
     }
     if (done) break;

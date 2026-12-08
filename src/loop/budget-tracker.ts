@@ -31,6 +31,11 @@ export class BudgetTracker {
     return this.now() - this.startedAt - this.pausedMs;
   }
 
+  /** Wall-clock left before `budget_time`, never negative. */
+  remainingMs(): number {
+    return Math.max(0, this.budgets.maxWallMs - this.elapsedMs);
+  }
+
   recordStep(): void {
     this.steps += 1;
   }

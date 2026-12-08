@@ -76,7 +76,7 @@ async function run(
       await evalApp.app.request(`/approvals/${String(event.data.approvalId)}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ decision: options.decision ?? "approve" }),
+        body: JSON.stringify({ decision: options.decision ?? "approve", sessionId }),
       });
     }
     if (done) break;

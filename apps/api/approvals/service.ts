@@ -11,7 +11,7 @@ export function answerApproval(
   { approvals, userId }: ApprovalsDeps,
   approvalId: string,
   decision: ApprovalDecision,
-  sessionId: string | undefined,
+  sessionId: string,
 ): Promise<AnswerOutcome> {
-  return approvals.answer({ userId, ...(sessionId ? { sessionId } : {}) }, approvalId, decision);
+  return approvals.answer({ userId, sessionId }, approvalId, decision);
 }

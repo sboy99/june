@@ -84,8 +84,8 @@ export type AnswerOutcome = "decided" | "not_found" | "already_decided";
 
 export interface ApprovalScope {
   readonly userId: string;
-  /** When given, the Approval must belong to this Session. */
-  readonly sessionId?: string;
+  /** The Approval must belong to this Session. */
+  readonly sessionId: string;
 }
 
 /** Awaits a human decision in-process. A timeout is a denial, and a restart is a denial. */

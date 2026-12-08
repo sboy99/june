@@ -114,7 +114,7 @@ async function start(
     app.request(`/approvals/${approvalId}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ decision, ...body }),
+      body: JSON.stringify({ decision, sessionId, ...body }),
     });
   const fileWritten = () => evalApp.sandboxes.sandbox(USER_ID, sessionId).readFile(WROTE).then(() => true, () => false);
   return { gateway, evalApp, sessionId, stream, answer, fileWritten };
@@ -179,19 +179,20 @@ test("an unknown id is 404, a wrong Session is 404, and an answered id is 409", 
   expect(await fileWritten()).toBe(false);
   expect((await answer(id, "approve", { sessionId })).status).toBe(200);
   expect((await answer(id, "deny")).status).toBe(409);
+  expect((await answer(id, "approve", { sessionId: undefined })).status).toBe(400);
   expect((await answer(id, "bogus")).status).toBe(400);
   await stream.rest();
 });
 
 test("another user's approval is 404", async () => {
-  const { stream, evalApp } = await start(WRITE_THEN_ANSWER());
+  const { stream, evalApp, sessionId } = await start(WRITE_THEN_ANSWER());
   const id = String((await stream.until("approval_required")).data.approvalId);
   const stranger = await createEvalApp({ db, userId: "stranger", gateway: FakeModelGateway.steps([]) });
 
   const response = await stranger.app.request(`/approvals/${id}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ decision: "approve" }),
+    body: JSON.stringify({ decision: "approve", sessionId }),
   });
 
   expect(response.status).toBe(404);
