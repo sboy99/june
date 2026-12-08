@@ -162,6 +162,33 @@ export function describeMemoryRepository(name: string, create: () => Promise<IMe
     expect(ids(await repo.listLive("local", NOW, "semantic"))).toEqual(["c"]);
   });
 
+  test(`${name}: listExpired returns the user's not-superseded Memories whose expiry has passed, oldest expiry first`, async () => {
+    const repo = await create();
+    await repo.insertWithVectors(memoryRecord({ id: "late", expiresAt: "2026-05-02T00:00:00.000Z" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "early", expiresAt: "2026-05-01T00:00:00.000Z" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "future", expiresAt: "2026-07-01T00:00:00.000Z" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "forever" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "replaced", expiresAt: "2026-05-01T00:00:00.000Z" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "theirs", userId: "other", expiresAt: "2026-05-01T00:00:00.000Z" }), []);
+    await repo.markSuperseded("local", "replaced", "forever");
+
+    expect(ids(await repo.listExpired("local", NOW))).toEqual(["early", "late"]);
+  });
+
+  test(`${name}: listLiveWithVectors pairs the user's live Memories with their vector of that version`, async () => {
+    const repo = await create();
+    await repo.insertWithVectors(memoryRecord({ id: "a", createdAt: "2026-01-01T00:00:00.000Z" }), [at(V3, 1, 0, 0)]);
+    await repo.insertWithVectors(memoryRecord({ id: "b", createdAt: "2026-01-02T00:00:00.000Z" }), [at(V3, 0, 1, 0)]);
+    await repo.insertWithVectors(memoryRecord({ id: "no-vector" }), [at(V3_NEXT, 0, 0, 1)]);
+    await repo.insertWithVectors(memoryRecord({ id: "expired", expiresAt: "2026-05-01T00:00:00.000Z" }), [at(V3, 1, 0, 0)]);
+    await repo.insertWithVectors(memoryRecord({ id: "theirs", userId: "other" }), [at(V3, 1, 0, 0)]);
+
+    const rows = await repo.listLiveWithVectors("local", NOW, V3);
+
+    expect(rows.map((r) => r.memory.id).sort()).toEqual(["a", "b"]);
+    expect(Array.from(rows.find((r) => r.memory.id === "b")!.embedding)).toEqual([0, 1, 0]);
+  });
+
   test(`${name}: listMissingVectors finds not-superseded memories of any user lacking that version`, async () => {
     const repo = await create();
     await repo.insertWithVectors(memoryRecord({ id: "has" }), [at(V3_NEXT, 1, 0, 0)]);
