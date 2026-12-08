@@ -8,6 +8,7 @@ import {
 } from "../core/index.ts";
 import { errorForStatus, ModelProviderError } from "./model-provider-error.ts";
 import { parseSseData } from "./sse-parser.ts";
+import { fromWireToolName, toWireToolName } from "./wire-tool-name.ts";
 import { ToolCallAssembler, type ToolCallDelta } from "./tool-call-assembler.ts";
 
 export interface OpenAiCompatOptions {
@@ -60,7 +61,7 @@ export class OpenAiCompatProvider {
       if (error instanceof ModelProviderError) throw error;
       throw new ModelProviderError("Model provider stream was interrupted");
     }
-    yield* toolCalls.finish();
+    for (const call of toolCalls.finish()) yield { ...call, toolName: fromWireToolName(call.toolName) };
     const inputText = request.messages.map((m) => m.content).join("");
     yield {
       type: "usage",
@@ -107,7 +108,7 @@ function parsePayload(data: string): StreamPayload {
 function toWireTool(tool: ToolSpec) {
   return {
     type: "function",
-    function: { name: tool.name, description: tool.description, parameters: tool.parameters },
+    function: { name: toWireToolName(tool.name), description: tool.description, parameters: tool.parameters },
   };
 }
 
@@ -122,7 +123,7 @@ function toWireMessage(message: ModelMessage) {
       tool_calls: message.toolCalls.map((call) => ({
         id: call.callId,
         type: "function",
-        function: { name: call.toolName, arguments: JSON.stringify(call.args) },
+        function: { name: toWireToolName(call.toolName), arguments: JSON.stringify(call.args) },
       })),
     };
   }
