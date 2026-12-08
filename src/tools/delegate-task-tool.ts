@@ -1,12 +1,13 @@
 import { z } from "zod";
-import { isUnattended } from "@june/core";
+import { createToolCallRecorder, isUnattended } from "@june/core";
 import type {
+  ChildSpend,
   Envelope,
   ILoopRunner,
   IToolCallRepository,
-  LoopEvent,
   ModelMessage,
   Policy,
+  StopReason,
   ToolContext,
   ToolRisk,
   ToolRule,
@@ -16,6 +17,9 @@ import { ToolError } from "./tool-error.ts";
 
 const SUBAGENT_INSTRUCTIONS =
   "You are a sub-agent given one task. Do it with the tools you have, then reply with the final answer only.";
+const NO_DELEGATION_TEXT = "delegate_task has no delegation context in this Loop.";
+const NO_PARENT_CALL_TEXT = "delegate_task cannot find its own stored call.";
+const STOPPED_PREFIX = "sub-agent stopped: ";
 const NO_ANSWER_TEXT = "The sub-agent finished without an answer.";
 
 const schema = z.object({ task: z.string().min(1).describe("The whole task for the sub-agent. It sees nothing else.") });
@@ -29,6 +33,8 @@ export interface DelegateTaskDeps {
   /** Child Tool calls are stored here, linked to the parent's call. */
   readonly toolCalls: IToolCallRepository;
   /** `intersectGrants` from `src/guard`; injected because a module imports only core. */
+  /** Epoch ms; stamps the child's stored Tool calls. */
+  readonly now: () => number;
   readonly intersectGrants: (a: readonly ToolRule[], b: readonly ToolRule[]) => readonly ToolRule[];
 }
 
@@ -53,9 +59,9 @@ export class DelegateTaskTool extends BaseTool<DelegateTaskArgs> {
   protected async run({ task }: DelegateTaskArgs, envelope: Envelope, ctx?: ToolContext): Promise<string> {
     if (isUnattended(envelope.principal)) throw new ToolError("delegate_task is not available to a sub-agent.");
     const delegation = ctx?.delegation;
-    if (!delegation) throw new ToolError("delegate_task cannot run here.");
+    if (!delegation) throw new ToolError(NO_DELEGATION_TEXT);
     const parentRow = await this.deps.toolCalls.findById(envelope.userId, delegation.toolCallId);
-    if (!parentRow) throw new ToolError("delegate_task cannot run here.");
+    if (!parentRow) throw new ToolError(NO_PARENT_CALL_TEXT);
 
     const { subagentPolicy } = this.deps;
     const policy: Policy = {
@@ -71,59 +77,30 @@ export class DelegateTaskTool extends BaseTool<DelegateTaskArgs> {
     const signal = ctx.signal ?? new AbortController().signal;
     const events = this.deps.loop().run(child, context, policy, signal, delegation.span);
 
-    const rowIds = new Map<string, string>();
+    const recorder = createToolCallRecorder(this.deps.toolCalls, this.deps.now, {
+      envelope: child,
+      messageId: parentRow.messageId,
+      parentToolCallId: delegation.toolCallId,
+    });
     let answer = "";
-    let spend = { tokens: 0, costUsd: 0 };
+    let stopReason: StopReason = "end";
+    // `done` is the full spend; a Loop cut off before it leaves only the cost of the Tool calls it finished.
+    let spend: ChildSpend = { tokens: 0, costUsd: 0 };
     try {
       for await (const event of events) {
         if (event.type === "delta") answer += event.text;
-        else if (event.type === "tool_call") {
-          answer = "";
-          await this.storeCall(child, parentRow.messageId, delegation.toolCallId, event, rowIds);
-        } else if (event.type === "tool_result") await this.storeOutcome(child, event, rowIds);
+        else if (event.type === "tool_call") answer = "";
+        else if (event.type === "tool_result") spend = { ...spend, costUsd: spend.costUsd + (event.costUsd ?? 0) };
         else if (event.type === "done") {
+          stopReason = event.stopReason;
           spend = { tokens: event.usage.inputTokens + event.usage.outputTokens, costUsd: event.costUsd };
         }
+        await recorder.record(event);
       }
     } finally {
       delegation.charge(spend);
     }
-    return answer.trim() === "" ? NO_ANSWER_TEXT : answer;
-  }
-
-  private async storeCall(
-    envelope: Envelope,
-    messageId: string,
-    parentToolCallId: string,
-    { call, verdict, recordId }: Extract<LoopEvent, { type: "tool_call" }>,
-    rowIds: Map<string, string>,
-  ): Promise<void> {
-    rowIds.set(call.callId, recordId);
-    await this.deps.toolCalls.insert({
-      id: recordId,
-      userId: envelope.userId,
-      sessionId: envelope.sessionId,
-      messageId,
-      parentToolCallId,
-      callId: call.callId,
-      tool: call.toolName,
-      args: call.args,
-      verdict,
-      ok: null,
-      output: null,
-      costUsd: 0,
-      traceId: envelope.traceId,
-      createdAt: new Date().toISOString(),
-    });
-  }
-
-  private async storeOutcome(
-    envelope: Envelope,
-    event: Extract<LoopEvent, { type: "tool_result" }>,
-    rowIds: ReadonlyMap<string, string>,
-  ): Promise<void> {
-    const rowId = rowIds.get(event.callId);
-    if (!event.ran || rowId === undefined) return;
-    await this.deps.toolCalls.recordOutcome(envelope.userId, rowId, { ...event.result, costUsd: event.costUsd ?? 0 });
+    const text = answer.trim() === "" ? NO_ANSWER_TEXT : answer;
+    return stopReason === "end" ? text : `${STOPPED_PREFIX}${stopReason}\n${text}`;
   }
 }

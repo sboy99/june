@@ -74,7 +74,7 @@ test("a paused or deleted Schedule is not fired", async () => {
 test("a Job with an existing id is ignored but the Schedule still advances", async () => {
   const { db, schedules, firer } = await setup();
   await new SqliteScheduleFirer(db).fire("sch1", schedule.nextRunAt, "2026-03-01T10:15:00.000Z", job());
-  await schedules.advance("sch1", schedule.nextRunAt);
+  await schedules.setStatus("local", "sch1", "active", schedule.nextRunAt);
 
   const fired = await firer.fire("sch1", schedule.nextRunAt, "2026-03-01T10:15:00.000Z", job());
 

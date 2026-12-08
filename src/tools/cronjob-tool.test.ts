@@ -11,9 +11,13 @@ function memoryRepo(): IScheduleRepository & { rows: Schedule[] } {
   return {
     rows,
     insert: async (s) => void rows.push(s),
+    insertIfUnderLimit: async (s, max) => {
+      if (rows.filter((r) => r.userId === s.userId && r.status === "active").length >= max) return false;
+      rows.push(s);
+      return true;
+    },
     findById: async (userId, id) => rows.find((s) => s.userId === userId && s.id === id) ?? null,
     listByUser: async (userId) => rows.filter((s) => s.userId === userId),
-    countActive: async (userId) => rows.filter((s) => s.userId === userId && s.status === "active").length,
     delete: async (userId, id) => {
       const index = rows.findIndex((s) => s.userId === userId && s.id === id);
       if (index >= 0) rows.splice(index, 1);
@@ -21,7 +25,6 @@ function memoryRepo(): IScheduleRepository & { rows: Schedule[] } {
     },
     setStatus: async () => true,
     listDue: async () => [],
-    advance: async () => true,
   };
 }
 

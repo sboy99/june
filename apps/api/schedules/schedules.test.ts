@@ -122,6 +122,19 @@ test("PATCH pauses a Schedule so it is no longer due, and resume brings it back"
   expect((await schedules.listDue(FAR_FUTURE)).map((s) => s.id).toSorted()).toEqual(["a", "b", "x"]);
 });
 
+test("resuming a long-paused Schedule moves its next fire time to the future instead of firing at once", async () => {
+  const { app, schedules } = await setup();
+  await schedules.insert(
+    schedule("stale", { status: "paused", nextRunAt: "2020-01-01T08:00:00.000Z", createdAt: "2029-12-03T00:00:00.000Z" }),
+  );
+
+  const resumed = await patch(app, "stale", { status: "active" });
+
+  const view = (await resumed.json()) as { nextRunAt: string };
+  expect(Date.parse(view.nextRunAt)).toBeGreaterThan(Date.now());
+  expect((await schedules.listDue(new Date().toISOString())).map((s) => s.id)).not.toContain("stale");
+});
+
 test("PATCH another user's Schedule id is 404 and changes nothing", async () => {
   const { app, schedules } = await setup();
 

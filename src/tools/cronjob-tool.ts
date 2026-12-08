@@ -70,9 +70,6 @@ export class CronjobTool extends BaseTool<CronjobArgs> {
     const next = this.deps.nextFireAfter(cron, timezone, now);
     if (next === null) throw new ToolError(`Invalid cron expression "${cron}": use 5 fields, minute hour day month weekday.`);
     this.checkInterval(next, cron, timezone);
-    if ((await this.deps.schedules.countActive(envelope.userId)) >= MAX_ACTIVE_SCHEDULES) {
-      throw new ToolError(`Schedule limit reached: ${MAX_ACTIVE_SCHEDULES} active Schedules. Delete one first.`);
-    }
     const schedule: Schedule = {
       id: this.deps.newId(),
       userId: envelope.userId,
@@ -84,7 +81,9 @@ export class CronjobTool extends BaseTool<CronjobArgs> {
       nextRunAt: new Date(next).toISOString(),
       createdAt: new Date(now).toISOString(),
     };
-    await this.deps.schedules.insert(schedule);
+    if (!(await this.deps.schedules.insertIfUnderLimit(schedule, MAX_ACTIVE_SCHEDULES))) {
+      throw new ToolError(`Schedule limit reached: ${MAX_ACTIVE_SCHEDULES} active Schedules. Delete one first.`);
+    }
     return `Created Schedule ${schedule.id} (${cron} ${timezone}); next run ${schedule.nextRunAt}.`;
   }
 

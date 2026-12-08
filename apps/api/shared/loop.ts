@@ -77,6 +77,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
             subagentPolicy,
             toolCalls: deps.delegation.toolCalls,
             intersectGrants,
+            now: deps.now ?? Date.now,
           }),
         ]
       : [];

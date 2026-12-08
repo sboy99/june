@@ -40,21 +40,23 @@ export interface RunOutcome {
   readonly finishedAt: string;
 }
 
-/** Data access for Schedules, scoped by `userId` except the scheduler's cross-user `listDue` and `advance`. */
+/** Data access for Schedules, scoped by `userId` except the scheduler's cross-user `listDue`. */
 export interface IScheduleRepository {
   insert(schedule: Schedule): Promise<void>;
   findById(userId: string, id: string): Promise<Schedule | null>;
   /** Oldest first. */
   listByUser(userId: string): Promise<readonly Schedule[]>;
-  countActive(userId: string): Promise<number>;
+  /** Inserts only while the user has fewer than `maxActive` active Schedules; the check and insert are one step. Returns false when at the cap. */
+  insertIfUnderLimit(schedule: Schedule, maxActive: number): Promise<boolean>;
   /** Hard delete. Returns false when it is unknown or belongs to another user. Its Runs stay. */
   delete(userId: string, id: string): Promise<boolean>;
-  /** Pause or resume. Returns false when it is unknown or belongs to another user. */
-  setStatus(userId: string, id: string, status: ScheduleStatus): Promise<boolean>;
+  /**
+   * Pause or resume, optionally moving `nextRunAt` in the same write (resume recomputes it from now).
+   * Returns false when it is unknown or belongs to another user.
+   */
+  setStatus(userId: string, id: string, status: ScheduleStatus, nextRunAt?: string): Promise<boolean>;
   /** Scheduler, across users: active Schedules with `nextRunAt <= now` (ISO UTC). */
   listDue(now: string): Promise<readonly Schedule[]>;
-  /** Scheduler, across users: moves a Schedule's next fire time. Returns false when it is gone. */
-  advance(id: string, nextRunAt: string): Promise<boolean>;
 }
 
 /** Data access for Runs, scoped by `userId`. */

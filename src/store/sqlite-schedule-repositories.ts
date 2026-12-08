@@ -35,13 +35,16 @@ export class SqliteScheduleRepository implements IScheduleRepository {
       .all();
   }
 
-  async countActive(userId: string): Promise<number> {
+  async insertIfUnderLimit(schedule: Schedule, maxActive: number): Promise<boolean> {
+    // No await between the count and the insert: the synchronous driver makes the pair atomic.
     const row = this.db.orm
       .select({ count: sql<number>`count(*)` })
       .from(schedules)
-      .where(and(eq(schedules.userId, userId), eq(schedules.status, "active")))
+      .where(and(eq(schedules.userId, schedule.userId), eq(schedules.status, "active")))
       .get();
-    return row?.count ?? 0;
+    if ((row?.count ?? 0) >= maxActive) return false;
+    this.db.orm.insert(schedules).values(schedule).run();
+    return true;
   }
 
   async delete(userId: string, id: string): Promise<boolean> {
@@ -53,10 +56,10 @@ export class SqliteScheduleRepository implements IScheduleRepository {
     return result.length > 0;
   }
 
-  async setStatus(userId: string, id: string, status: ScheduleStatus): Promise<boolean> {
+  async setStatus(userId: string, id: string, status: ScheduleStatus, nextRunAt?: string): Promise<boolean> {
     const result = this.db.orm
       .update(schedules)
-      .set({ status })
+      .set(nextRunAt === undefined ? { status } : { status, nextRunAt })
       .where(and(eq(schedules.id, id), eq(schedules.userId, userId)))
       .returning({ id: schedules.id })
       .all();
@@ -72,15 +75,6 @@ export class SqliteScheduleRepository implements IScheduleRepository {
       .all();
   }
 
-  async advance(id: string, nextRunAt: string): Promise<boolean> {
-    const result = this.db.orm
-      .update(schedules)
-      .set({ nextRunAt })
-      .where(eq(schedules.id, id))
-      .returning({ id: schedules.id })
-      .all();
-    return result.length > 0;
-  }
 }
 
 export class SqliteRunRepository implements IRunRepository {

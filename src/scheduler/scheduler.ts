@@ -1,4 +1,4 @@
-import { RUN_JOB, runJobId, sha256Hex } from "@june/core";
+import { RUN_JOB, isoAt, runJobId, sha256Hex } from "@june/core";
 import type { IAuditLog, IScheduleFirer, IScheduleRepository, RunPayload, Schedule } from "@june/core";
 import { nextFireAfter } from "./next-fire.ts";
 
@@ -60,7 +60,7 @@ export class Scheduler {
   /** Fires every Schedule due at `now` (epoch ms). Returns how many Run Jobs it queued. */
   async tick(now: number = this.clock()): Promise<number> {
     if (this.deps.lock && !(await this.deps.lock.tryAcquire())) return 0;
-    const due = await this.deps.schedules.listDue(new Date(now).toISOString());
+    const due = await this.deps.schedules.listDue(isoAt(now));
     let queued = 0;
     for (const schedule of due) {
       if (await this.fireOne(schedule, now)) queued += 1;
@@ -82,7 +82,7 @@ export class Scheduler {
     const payload: RunPayload = {
       userId: schedule.userId,
       scheduleId: schedule.id,
-      fireTime: new Date(latest).toISOString(),
+      fireTime: isoAt(latest),
     };
     // Past the grace window the Schedule still advances, with no Job.
     const job = runLatest
@@ -95,7 +95,7 @@ export class Scheduler {
           now,
         }
       : null;
-    const fired = await this.deps.firer.fire(schedule.id, schedule.nextRunAt, new Date(next).toISOString(), job);
+    const fired = await this.deps.firer.fire(schedule.id, schedule.nextRunAt, isoAt(next), job);
     if (!fired) return false;
     if (skipped.length > 0) await this.auditMissed(schedule, skipped);
     return runLatest;
@@ -105,8 +105,8 @@ export class Scheduler {
     return this.audit(schedule, "schedule.missed", {
       scheduleId: schedule.id,
       skipped: skipped.length,
-      first: new Date(skipped[0] ?? 0).toISOString(),
-      last: new Date(skipped.at(-1) ?? 0).toISOString(),
+      first: isoAt(skipped[0] ?? 0),
+      last: isoAt(skipped.at(-1) ?? 0),
     });
   }
 
@@ -120,7 +120,7 @@ export class Scheduler {
       },
       action,
       payloadHash: await sha256Hex(JSON.stringify(detail)),
-      occurredAt: new Date(this.clock()).toISOString(),
+      occurredAt: isoAt(this.clock()),
     });
   }
 }

@@ -81,7 +81,7 @@ test("a Schedule whose Job was queued just before a crash is not fired twice", a
   const { db, schedules, scheduler } = await setup();
   await scheduler().tick(at("2026-03-01T10:00:20Z"));
   // The crash rolled the Schedule back; the Job survived. The re-fire reuses the Job id.
-  await schedules.advance("sch1", "2026-03-01T10:00:00.000Z");
+  await schedules.setStatus("local", "sch1", "active", "2026-03-01T10:00:00.000Z");
 
   await scheduler().tick(at("2026-03-01T10:00:40Z"));
 

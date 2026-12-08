@@ -1,9 +1,12 @@
+import { nextFireAfter } from "@june/scheduler";
 import type { IScheduleRepository, Schedule, ScheduleStatus } from "@june/core";
 
 export interface SchedulesDeps {
   readonly schedules: IScheduleRepository;
   /** The single configured user (`JUNE_USER_ID`). */
   readonly userId: string;
+  /** Epoch ms; resume reads the cron from here. Defaults to `Date.now`. */
+  readonly now?: () => number;
 }
 
 /** What the viewer shows for one Schedule. */
@@ -37,13 +40,23 @@ export async function deleteSchedule(deps: SchedulesDeps, id: string): Promise<"
   return (await deps.schedules.delete(deps.userId, id)) ? "deleted" : "not_found";
 }
 
-/** Pauses or resumes one Schedule and returns it as it is now. */
+/**
+ * Pauses or resumes one Schedule and returns it as it is now. Resume moves the next fire time to
+ * the first one after now, so a long pause neither fires at once nor logs a missed run.
+ */
 export async function setScheduleStatus(
   deps: SchedulesDeps,
   id: string,
   status: ScheduleStatus,
 ): Promise<ScheduleView | "not_found"> {
-  if (!(await deps.schedules.setStatus(deps.userId, id, status))) return "not_found";
+  let nextRunAt: string | undefined;
+  if (status === "active") {
+    const current = await deps.schedules.findById(deps.userId, id);
+    if (!current) return "not_found";
+    const next = nextFireAfter(current.cron, current.timezone, (deps.now ?? Date.now)());
+    if (next !== null) nextRunAt = new Date(next).toISOString();
+  }
+  if (!(await deps.schedules.setStatus(deps.userId, id, status, nextRunAt))) return "not_found";
   const updated = await deps.schedules.findById(deps.userId, id);
   return updated ? toView(updated) : "not_found";
 }
