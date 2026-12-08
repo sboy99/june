@@ -21,6 +21,8 @@ export const DEFAULT_USER_RULES: readonly ToolRule[] = [
   { tool: "files.list", verdict: "allow" },
   { tool: "files.write", verdict: "ask" },
   { tool: "shell", verdict: "ask" },
+  // The explicit network Grant for the browser tool: without a non-deny rule here it gets no networked Sandbox.
+  { tool: "browser", verdict: "ask" },
 ];
 
 /** The default user Policy: fixed rules, budgets from config. */

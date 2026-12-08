@@ -1,4 +1,4 @@
-import type { Envelope, ISandbox, ISandboxFactory } from "@june/core";
+import type { Envelope, ISandbox, ISandboxFactory, SandboxProfile } from "@june/core";
 import { FakeSandbox, type FakeSandboxOptions } from "./fake-sandbox.ts";
 
 /** One FakeSandbox per Session, so files written in one Turn are there in the next. For tests and hard Evals. */
@@ -7,13 +7,17 @@ export class FakeSandboxFactory implements ISandboxFactory {
 
   constructor(private readonly options: FakeSandboxOptions = {}) {}
 
-  forSession(envelope: Envelope): ISandbox {
-    return this.sandbox(envelope.userId, envelope.sessionId);
+  /** Profiles requested so far, in order. Tests use it to prove a networked Sandbox was (not) asked for. */
+  readonly requestedProfiles: SandboxProfile[] = [];
+
+  forSession(envelope: Envelope, profile: SandboxProfile = "default"): ISandbox {
+    this.requestedProfiles.push(profile);
+    return this.sandbox(envelope.userId, envelope.sessionId, profile);
   }
 
   /** The Session's sandbox, for assertions. */
-  sandbox(userId: string, sessionId: string): FakeSandbox {
-    const key = `${userId}/${sessionId}`;
+  sandbox(userId: string, sessionId: string, profile: SandboxProfile = "default"): FakeSandbox {
+    const key = `${userId}/${sessionId}/${profile}`;
     const existing = this.sandboxes.get(key);
     if (existing) return existing;
     const created = new FakeSandbox(this.options);

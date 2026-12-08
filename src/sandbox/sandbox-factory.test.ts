@@ -65,6 +65,48 @@ test("mounts each Session's own workspace", async () => {
   await factory.disposeAll();
 });
 
+function browserSetup() {
+  const root = mkdtempSync(join(tmpdir(), "june-ws-"));
+  roots.push(root);
+  const calls: (readonly string[])[] = [];
+  const docker: DockerCli = {
+    async run(args): Promise<DockerRunResult> {
+      calls.push(args);
+      return { exitCode: 0, stdout: "", stderr: "", timedOut: false };
+    },
+  };
+  const factory = new DockerSandboxFactory(
+    { workspaceRoot: root, image: "img", browserImage: "browser-img", idleMs: 60_000, cpus: "1", memory: "256m" },
+    docker,
+  );
+  return { calls, factory };
+}
+
+test("the default profile has no network and uses the base image", async () => {
+  const { calls, factory } = browserSetup();
+  await factory.forSession(envelope("u", "s")).exec("true");
+  const run = calls.find((a) => a[0] === "run")!;
+  expect(run).toContain("--network=none");
+  expect(run).toContain("img");
+  await factory.disposeAll();
+});
+
+test("the browser profile is a separate container with network and the browser image", async () => {
+  const { calls, factory } = browserSetup();
+  await factory.forSession(envelope("u", "s"), "browser").exec("true");
+  const run = calls.find((a) => a[0] === "run")!;
+  expect(run).not.toContain("--network=none");
+  expect(run).toContain("browser-img");
+  expect(run).toContain("june-sbx-u-s-browser");
+  expect(factory.forSession(envelope("u", "s"), "browser")).not.toBe(factory.forSession(envelope("u", "s")));
+  await factory.disposeAll();
+});
+
+test("the browser profile fails when no browser image is configured", () => {
+  const { factory } = setup();
+  expect(() => factory.forSession(envelope("u", "s"), "browser")).toThrow(/browser image/i);
+});
+
 test("disposeAll removes containers and keeps workspaces", async () => {
   const { root, calls, factory } = setup();
   await factory.forSession(envelope("u", "s")).exec("true");
