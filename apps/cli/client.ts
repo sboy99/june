@@ -150,6 +150,16 @@ export async function answerApproval(
   await post(apiUrl, `/approvals/${encodeURIComponent(approvalId)}`, { decision, sessionId });
 }
 
+/** Gives thumbs up or down to one Turn of a Session. */
+export async function sendFeedback(
+  apiUrl: string,
+  sessionId: string,
+  turnId: string,
+  kind: "thumbs_up" | "thumbs_down",
+): Promise<void> {
+  await post(apiUrl, "/feedback", { sessionId, turnId, kind });
+}
+
 export async function createSession(apiUrl: string): Promise<string> {
   const response = await post(apiUrl, "/sessions", {});
   const payload = (await response.json()) as { sessionId: string };

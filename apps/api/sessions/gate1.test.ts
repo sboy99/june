@@ -17,6 +17,7 @@ import {
   SqliteSessionRepository,
 } from "@june/store";
 import { createApp } from "../app.ts";
+import { noFeedback } from "../shared/empty-feedback.ts";
 import { emptyMemoryAdmin } from "../shared/empty-memory-admin.ts";
 import { inputGate } from "../shared/gates.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
@@ -60,6 +61,7 @@ async function setup() {
     sessions,
     userId: "local",
     admin: emptyMemoryAdmin,
+    feedback: noFeedback,
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway, audit, tracer }),

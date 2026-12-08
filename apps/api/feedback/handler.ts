@@ -1,0 +1,18 @@
+import { Hono } from "hono";
+import { parseFeedback } from "./parser.ts";
+import { giveThumbs, type FeedbackDeps } from "./service.ts";
+
+/** Routes mounted at `/feedback`. */
+export function feedbackRoutes(deps: FeedbackDeps): Hono {
+  const routes = new Hono();
+
+  routes.post("/", async (c) => {
+    const input = parseFeedback(await c.req.json().catch(() => undefined));
+    if (!input.ok) return c.json({ error: input.error }, 400);
+    const outcome = await giveThumbs(deps, input.sessionId, input.turnId, input.kind);
+    if (!outcome.ok) return c.json({ error: "turn not found" }, 404);
+    return c.json({ id: outcome.feedbackId }, 201);
+  });
+
+  return routes;
+}

@@ -15,6 +15,7 @@ import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { ContextBuilder, PersonaProvider } from "@june/context";
 import { FakeModelGateway } from "@june/gateway";
 import { createApp } from "../app.ts";
+import { noFeedback } from "../shared/empty-feedback.ts";
 import { emptyMemoryAdmin } from "../shared/empty-memory-admin.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { createTestLoop } from "../shared/test-loop.ts";
@@ -34,6 +35,7 @@ beforeEach(async () => {
     sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
     userId: "local",
     admin: emptyMemoryAdmin,
+    feedback: noFeedback,
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway: new FakeModelGateway([]), audit: new SqliteAuditLog(db), tracer: new Tracer(exporter) }),
