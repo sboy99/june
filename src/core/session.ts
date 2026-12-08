@@ -48,3 +48,11 @@ export interface IMessageRepository {
   insert(message: Message, job?: NewJob): Promise<void>;
   listBySession(userId: string, sessionId: string): Promise<readonly Message[]>;
 }
+
+/** Read side over a user's chat history across Sessions, for Reflection. Scoped by `userId`. */
+export interface IMessageLog {
+  /** `chat` messages created after `since` (ISO UTC; null for all), oldest first, at most `limit`. */
+  listChatSince(userId: string, since: string | null, limit: number): Promise<readonly Message[]>;
+  /** Users with at least one `chat` message. */
+  listUserIds(): Promise<readonly string[]>;
+}

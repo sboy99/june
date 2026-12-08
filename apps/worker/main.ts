@@ -1,5 +1,5 @@
 // Worker composition root: the only place the worker's collaborators are built and wired.
-import { REINDEX_JOB, RUN_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
+import { REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
 import type { EmbeddingVersion, Envelope, ISandboxFactory, IEventBus, ITraceSpan, JobRecord } from "@june/core";
 import { createDockerSandboxes } from "@app/api/shared/sandboxes.ts";
 import {
@@ -13,6 +13,7 @@ import {
   loadLlmConfig,
   loadMemoryWriteConfig,
   loadRecallConfig,
+  loadReflectionConfig,
   MODEL_SCOPE,
   readEmbedApiKey,
   SecretStore,
@@ -25,6 +26,7 @@ import { FileSpanExporter, Tracer, type ISpanExporter } from "@june/obs";
 import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
 import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore } from "@june/store";
 import { createExtractor, type ExtractionDeps } from "./extraction.ts";
+import { createReflection, type Reflection, type ReflectionDeps } from "./reflection.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
 import { createRuns, type Runs, type RunsDeps } from "./runs.ts";
 
@@ -40,6 +42,8 @@ export interface WorkerDeps {
   readonly extraction?: ExtractionDeps;
   /** Turns on Schedules: `schedule.run` jobs and the Scheduler. Without it the worker never fires a Schedule. */
   readonly runs?: RunsDeps;
+  /** Turns on Reflection: `reflection.run` jobs and the trigger. Without it the worker never reflects. */
+  readonly reflection?: ReflectionDeps;
   readonly extraHandlers?: Readonly<Record<string, SpannedJobHandler>>;
   readonly onError?: (message: string, error: unknown) => void;
 }
@@ -53,6 +57,8 @@ export interface Worker {
   readonly reindex?: Reindex;
   /** Present with `runs`: call `tick()` every `TICK_INTERVAL_MS`. */
   readonly scheduler?: Scheduler;
+  /** Present with `reflection`: call `trigger.sweep()` every `TICK_INTERVAL_MS`. */
+  readonly reflection?: Reflection;
 }
 
 /** A job handler that also gets the `job.<kind>` span, to nest its own spans under. */
@@ -91,7 +97,7 @@ const traced =
 function buildHandlers(
   deps: WorkerDeps,
   parts: WorkerParts,
-): { handlers: Record<string, JobHandler>; reindex?: Reindex; runs?: Runs } {
+): { handlers: Record<string, JobHandler>; reindex?: Reindex; runs?: Runs; reflection?: Reflection } {
   const { tracer, bus, audit, queue, lock, clock } = parts;
   const raw: Record<string, SpannedJobHandler> = { noop, ...deps.extraHandlers };
   const reindex = deps.extraction ? createReindex(deps.extraction, { db: deps.db, audit, queue, lock, clock }) : undefined;
@@ -108,8 +114,12 @@ function buildHandlers(
     ? createRuns(deps.runs, { db: deps.db, audit, events: bus, tracer, clock, tickLock: { tryAcquire: () => lock.tryAcquire(TICK_LOCK) } })
     : undefined;
   if (runs) raw[RUN_JOB] = (job, envelope, span) => runs.handler.handle(job, envelope, span);
+  const reflection = deps.reflection
+    ? createReflection(deps.reflection, { db: deps.db, audit, events: bus, tracer, queue, lock, clock })
+    : undefined;
+  if (reflection) raw[REFLECTION_JOB] = (job, envelope, span) => reflection.reflector.handle(job, envelope, span);
   const handlers = Object.fromEntries(Object.entries(raw).map(([kind, handler]) => [kind, traced(tracer, kind, handler)]));
-  return { handlers, ...(reindex ? { reindex } : {}), ...(runs ? { runs } : {}) };
+  return { handlers, ...(reindex ? { reindex } : {}), ...(runs ? { runs } : {}), ...(reflection ? { reflection } : {}) };
 }
 
 export function createWorker(deps: WorkerDeps): Worker {
@@ -119,7 +129,7 @@ export function createWorker(deps: WorkerDeps): Worker {
   const audit = new SqliteAuditLog(deps.db);
   const queue = new JobQueue(new SqliteJobStore(deps.db), { clock, leaseMs: deps.jobLeaseMs });
   const lock = new LeaseLock(new SqliteLockStore(deps.db), crypto.randomUUID(), { clock, leaseMs: deps.lockLeaseMs });
-  const { handlers, reindex, runs } = buildHandlers(deps, { tracer, bus, audit, queue, lock, clock });
+  const { handlers, reindex, runs, reflection } = buildHandlers(deps, { tracer, bus, audit, queue, lock, clock });
   const runner = new JobRunner({
     queue,
     handlers,
@@ -128,7 +138,7 @@ export function createWorker(deps: WorkerDeps): Worker {
     clock,
     ...(deps.onError ? { onError: deps.onError } : {}),
   });
-  return { queue, runner, bus, lock, ...(reindex ? { reindex } : {}), ...(runs ? { scheduler: runs.scheduler } : {}) };
+  return { queue, runner, bus, lock, ...(reindex ? { reindex } : {}), ...(runs ? { scheduler: runs.scheduler } : {}), ...(reflection ? { reflection } : {}) };
 }
 
 const log = (line: string): void => void process.stderr.write(`${line}\n`);
@@ -159,6 +169,11 @@ function modelsFromEnv(db: JuneDb, tracer: Tracer): Models {
     tracer,
   });
   return { gateway, embedder, embedVersion: embed.version };
+}
+
+/** Builds what Extraction needs from the environment: the small-Tier gateway and the embedder. */
+function reflectionFromEnv({ gateway, embedder, embedVersion }: Models): ReflectionDeps {
+  return { gateway, embedder, wantedVersion: embedVersion, writeConfig: loadMemoryWriteConfig(), config: loadReflectionConfig() };
 }
 
 /** Builds what Extraction needs from the environment: the small-Tier gateway and the embedder. */
@@ -209,13 +224,14 @@ async function main(): Promise<void> {
     const models = modelsFromEnv(db, new Tracer(exporter));
     const sandboxes = createDockerSandboxes(config);
     const runs = await runsFromEnv(config, models, sandboxes);
-    const { queue, runner, bus, lock, reindex, scheduler } = createWorker({
+    const { queue, runner, bus, lock, reindex, scheduler, reflection } = createWorker({
       db,
       exporter,
       jobLeaseMs: config.jobLeaseMs,
       lockLeaseMs: config.lockLeaseMs,
       extraction: extractionFromEnv(models),
       runs,
+      reflection: reflectionFromEnv(models),
       onError: (message, error) => log(`${message}: ${safeErrorText(error)}`),
     });
     if (!(await lock.tryAcquire(RUNNER_LOCK))) {
@@ -231,11 +247,17 @@ async function main(): Promise<void> {
       await reindex?.schedule(startupEnvelope());
       // Extraction catches up on whatever the API queued while the worker was down, then keeps polling.
       let nextTickAt = 0;
+      let nextReflectionAt = 0;
       while (!stopping) {
         if (scheduler && Date.now() >= nextTickAt) {
           nextTickAt = Date.now() + TICK_INTERVAL_MS;
           const fired = await scheduler.tick();
           if (fired > 0) log(`scheduler queued ${fired} run(s)`);
+        }
+        if (reflection && Date.now() >= nextReflectionAt) {
+          nextReflectionAt = Date.now() + TICK_INTERVAL_MS;
+          const queued = await reflection.trigger.sweep();
+          if (queued > 0) log(`reflection queued ${queued} run(s)`);
         }
         const ran = await runner.drain();
         if (ran > 0) log(`worker ran ${ran} job(s)`);

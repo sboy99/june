@@ -73,3 +73,22 @@ export interface ReindexPayload {
   /** `embeddingVersionKey` of the target version. */
   readonly version: string;
 }
+
+/** Job kind for one Reflection over one Window. Job id: `reflection.run:<userId>:<window hash>`. */
+export const REFLECTION_JOB = "reflection.run";
+
+/**
+ * Everything one Reflection needs to be repeatable. The trigger fixes the Window and the input
+ * Memory ids when it enqueues, so a retry or a second run of the same job reads the same input.
+ */
+export interface ReflectionPayload {
+  readonly userId: string;
+  /** The Window: finished Turn ids (user message ids), oldest first. */
+  readonly turnIds: readonly string[];
+  /** Where the Window search started: the previous Window end, or null; re-reads the same messages. */
+  readonly since: string | null;
+  /** `createdAt` of the Window's last Turn; the next Window starts after it. */
+  readonly windowEnd: string;
+  /** Ids of the user's live Semantic memories when the Window was fixed. */
+  readonly inputMemoryIds: readonly string[];
+}
