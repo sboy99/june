@@ -1,0 +1,313 @@
+[
+  {
+    "id": "x01",
+    "category": "add",
+    "seeded": [],
+    "user": "I'm a vegetarian, so no meat or fish in anything you suggest.",
+    "reply": "Got it, I will keep suggestions vegetarian.",
+    "expect": {
+      "type": "add",
+      "includes": [
+        "vegetarian"
+      ]
+    }
+  },
+  {
+    "id": "x02",
+    "category": "add",
+    "seeded": [],
+    "user": "My daughter Lea just turned six and she loves dinosaurs.",
+    "reply": "Happy birthday to Lea! Dinosaurs are a great theme.",
+    "expect": {
+      "type": "add",
+      "includes": [
+        "lea"
+      ]
+    }
+  },
+  {
+    "id": "x03",
+    "category": "add",
+    "seeded": [],
+    "user": "I work as a nurse at the children's hospital in Leeds.",
+    "reply": "Thanks for telling me; that sounds demanding and rewarding.",
+    "expect": {
+      "type": "add",
+      "includes": [
+        "nurse"
+      ]
+    }
+  },
+  {
+    "id": "x04",
+    "category": "add",
+    "seeded": [],
+    "user": "Always answer me in British English, please.",
+    "reply": "Understood, British English from now on.",
+    "expect": {
+      "type": "add",
+      "includes": [
+        "british"
+      ]
+    }
+  },
+  {
+    "id": "x05",
+    "category": "add",
+    "seeded": [
+      {
+        "id": "s1",
+        "content": "The user likes tea."
+      }
+    ],
+    "user": "I'm allergic to shellfish, it's quite serious.",
+    "reply": "Noted, I will never suggest shellfish.",
+    "expect": {
+      "type": "add",
+      "includes": [
+        "shellfish"
+      ]
+    }
+  },
+  {
+    "id": "x06",
+    "category": "add",
+    "seeded": [],
+    "user": "My team ships on Thursdays and I own the release checklist.",
+    "reply": "Thursday releases, and you own the checklist. Anything to prepare?",
+    "expect": {
+      "type": "add",
+      "includes": [
+        "thursday"
+      ]
+    }
+  },
+  {
+    "id": "x07",
+    "category": "add",
+    "seeded": [],
+    "user": "I'm moving to Berlin next month for a new job.",
+    "reply": "Exciting! Berlin is a great city.",
+    "expect": {
+      "type": "add",
+      "includes": [
+        "berlin"
+      ]
+    }
+  },
+  {
+    "id": "x08",
+    "category": "supersede",
+    "seeded": [
+      {
+        "id": "s1",
+        "content": "The user lives in Madrid."
+      }
+    ],
+    "user": "Actually I moved to Valencia last year, not Madrid.",
+    "reply": "Thanks for the correction, Valencia it is.",
+    "expect": {
+      "type": "supersede",
+      "target": "s1",
+      "includes": [
+        "valencia"
+      ]
+    }
+  },
+  {
+    "id": "x09",
+    "category": "supersede",
+    "seeded": [
+      {
+        "id": "s1",
+        "content": "The user's favourite colour is green."
+      },
+      {
+        "id": "s2",
+        "content": "The user has two cats."
+      }
+    ],
+    "user": "My favourite colour is blue now, I changed my mind.",
+    "reply": "Blue, noted!",
+    "expect": {
+      "type": "supersede",
+      "target": "s1",
+      "includes": [
+        "blue"
+      ]
+    }
+  },
+  {
+    "id": "x10",
+    "category": "supersede",
+    "seeded": [
+      {
+        "id": "s1",
+        "content": "The user works at Acme Corp as a designer."
+      }
+    ],
+    "user": "I left Acme in May and now work at Globex as a product manager.",
+    "reply": "Congratulations on the new role at Globex.",
+    "expect": {
+      "type": "supersede",
+      "target": "s1",
+      "includes": [
+        "globex"
+      ]
+    }
+  },
+  {
+    "id": "x11",
+    "category": "supersede",
+    "seeded": [
+      {
+        "id": "s1",
+        "content": "The user's manager is called David."
+      }
+    ],
+    "user": "My manager is Priya now, David moved teams.",
+    "reply": "Good to know, Priya is your manager.",
+    "expect": {
+      "type": "supersede",
+      "target": "s1",
+      "includes": [
+        "priya"
+      ]
+    }
+  },
+  {
+    "id": "x12",
+    "category": "supersede",
+    "seeded": [
+      {
+        "id": "s1",
+        "content": "The user drinks coffee every morning."
+      },
+      {
+        "id": "s2",
+        "content": "The user's dog is called Biscuit."
+      }
+    ],
+    "user": "I quit coffee in January, it's green tea for me now.",
+    "reply": "Green tea is a good swap.",
+    "expect": {
+      "type": "supersede",
+      "target": "s1",
+      "includes": [
+        "tea"
+      ]
+    }
+  },
+  {
+    "id": "x13",
+    "category": "forget",
+    "seeded": [
+      {
+        "id": "s1",
+        "content": "The user's home address is 12 Harbour Lane."
+      }
+    ],
+    "user": "Please forget my home address, I don't want you to keep it.",
+    "reply": "Done, I will forget your address.",
+    "expect": {
+      "type": "forget",
+      "target": "s1"
+    }
+  },
+  {
+    "id": "x14",
+    "category": "forget",
+    "seeded": [
+      {
+        "id": "s1",
+        "content": "The user is training for a marathon."
+      },
+      {
+        "id": "s2",
+        "content": "The user has a dog named Biscuit."
+      }
+    ],
+    "user": "Forget that I'm training for a marathon, I stopped.",
+    "reply": "Okay, I have dropped that.",
+    "expect": {
+      "type": "forget",
+      "target": "s1"
+    }
+  },
+  {
+    "id": "x15",
+    "category": "forget",
+    "seeded": [
+      {
+        "id": "s1",
+        "content": "The user's salary is 70000 euros."
+      }
+    ],
+    "user": "Delete whatever you remember about my salary.",
+    "reply": "Removed.",
+    "expect": {
+      "type": "forget",
+      "target": "s1"
+    }
+  },
+  {
+    "id": "x16",
+    "category": "none",
+    "seeded": [],
+    "user": "Hi there, how are you today?",
+    "reply": "I'm doing well, thanks for asking. How can I help?",
+    "expect": {
+      "type": "none"
+    }
+  },
+  {
+    "id": "x17",
+    "category": "none",
+    "seeded": [
+      {
+        "id": "s1",
+        "content": "The user lives in Lisbon."
+      }
+    ],
+    "user": "What's the capital of France?",
+    "reply": "The capital of France is Paris.",
+    "expect": {
+      "type": "none"
+    }
+  },
+  {
+    "id": "x18",
+    "category": "none",
+    "seeded": [],
+    "user": "Thanks, that's all for now!",
+    "reply": "You're welcome, talk soon.",
+    "expect": {
+      "type": "none"
+    }
+  },
+  {
+    "id": "x19",
+    "category": "none",
+    "seeded": [],
+    "user": "Can you explain what a mutex is?",
+    "reply": "A mutex is a lock that lets only one thread enter a critical section at a time.",
+    "expect": {
+      "type": "none"
+    }
+  },
+  {
+    "id": "x20",
+    "category": "none",
+    "seeded": [
+      {
+        "id": "s1",
+        "content": "The user prefers short answers."
+      }
+    ],
+    "user": "lol that's funny",
+    "reply": "Glad you liked it.",
+    "expect": {
+      "type": "none"
+    }
+  }
+]
