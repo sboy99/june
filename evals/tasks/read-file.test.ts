@@ -86,7 +86,7 @@ test("only tools inside the Grant are offered to the model", async () => {
   const { gateway } = await turn([[{ type: "delta", text: "hi" }, USAGE]], {});
 
   const offered = gateway.calls[0]!.request.tools!.map((t) => t.name).sort();
-  expect(offered).toEqual(["files.list", "files.read"]);
+  expect(offered).toEqual(["files.list", "files.read", "files.write"]);
 });
 
 test("a closing tag inside a result is escaped so it cannot end the wrapper", async () => {
@@ -180,8 +180,8 @@ test("Gate 2 verdicts are stored per call; an ungranted or unknown tool is not r
     [
       [
         call("files.read", { path: "a.txt" }, "c1"),
-        call("shell", { command: "echo hi" }, "c2"),
-        call("teleport", {}, "c3"),
+        call("teleport", {}, "c2"),
+        call("files.write", { path: "/etc/x", content: "x" }, "c3"),
         USAGE,
       ],
       [{ type: "delta", text: "done" }, USAGE],
@@ -192,14 +192,14 @@ test("Gate 2 verdicts are stored per call; an ungranted or unknown tool is not r
   const rows = db.rows("tool_calls");
   expect(rows.map((r) => [r.call_id, r.verdict])).toEqual([
     ["c1", "allow"],
-    ["c2", "ask"],
+    ["c2", "deny"],
     ["c3", "deny"],
   ]);
   expect(rows.map((r) => r.ok)).toEqual([1, null, null]);
   expect(sandboxes.sandbox(USER_ID, sessionId).commands).toEqual([]);
   expect(sse.filter((e) => e.event === "tool_result").map((e) => e.data.ok)).toEqual([true, false, false]);
   const audit = db.rows("audit_log").map((r) => r.action);
-  expect(audit).toEqual(expect.arrayContaining(["tool.allowed", "tool.asked", "tool.denied"]));
+  expect(audit).toEqual(expect.arrayContaining(["tool.allowed", "tool.denied"]));
 });
 
 test("an invalid tool call comes back to the model as a failed result", async () => {

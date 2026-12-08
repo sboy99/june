@@ -83,4 +83,13 @@ export class SqliteApprovalRepository implements IApprovalRepository {
       .orderBy(approvals.createdAt, sql`rowid`)
       .all();
   }
+
+  async denyAllPending(decidedAt: string): Promise<readonly ApprovalRecord[]> {
+    return this.db.orm
+      .update(approvals)
+      .set({ status: "denied", decidedBy: null, decidedAt })
+      .where(eq(approvals.status, "pending"))
+      .returning()
+      .all();
+  }
 }

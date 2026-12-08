@@ -165,4 +165,21 @@ export function describeToolCallRepositories(
     expect((await approvals.listBySession("local", "s1")).map((r) => r.id)).toEqual(["a1"]);
     expect(await approvals.listBySession("other", "s1")).toEqual([]);
   });
+
+  test(`${name}: denyAllPending denies only pending approvals, across users, and returns them`, async () => {
+    const { toolCalls, approvals } = await setup();
+    await toolCalls.insert(toolCallRecord({ id: "tc1" }));
+    await toolCalls.insert(toolCallRecord({ id: "tc2", sessionId: "s2" }));
+    await toolCalls.insert(toolCallRecord({ id: "tc3", userId: "other", sessionId: "s3" }));
+    await approvals.insert(approvalRecord({ id: "a1", toolCallId: "tc1" }));
+    await approvals.insert(approvalRecord({ id: "a2", toolCallId: "tc2", sessionId: "s2" }));
+    await approvals.insert(approvalRecord({ id: "a3", toolCallId: "tc3", userId: "other", sessionId: "s3" }));
+    await approvals.decide("local", "a2", { status: "approved", decidedBy: "local", decidedAt: "2026-01-01T00:00:03.000Z" });
+
+    const denied = await approvals.denyAllPending("2026-01-02T00:00:00.000Z");
+
+    expect(denied.map((r) => r.id).sort()).toEqual(["a1", "a3"]);
+    expect(await approvals.findById("local", "a1")).toMatchObject({ status: "denied", decidedBy: null, decidedAt: "2026-01-02T00:00:00.000Z" });
+    expect((await approvals.findById("local", "a2"))?.status).toBe("approved");
+  });
 }

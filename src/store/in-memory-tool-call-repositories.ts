@@ -52,4 +52,11 @@ export class InMemoryApprovalRepository implements IApprovalRepository {
   async listBySession(userId: string, sessionId: string): Promise<readonly ApprovalRecord[]> {
     return this.records.filter((r) => r.sessionId === sessionId && r.userId === userId);
   }
+
+  async denyAllPending(decidedAt: string): Promise<readonly ApprovalRecord[]> {
+    const pending = this.records.filter((r) => r.status === "pending");
+    const update = { status: "denied", decidedBy: null, decidedAt } as const;
+    this.records = this.records.map((r) => (r.status === "pending" ? { ...r, ...update } : r));
+    return pending.map((r) => ({ ...r, ...update }));
+  }
 }

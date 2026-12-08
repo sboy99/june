@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Envelope, ISandbox, ISandboxFactory, ITool } from "@june/core";
-import { FilesListTool, FilesReadTool, MAX_READ_CHARS, ToolRegistry } from "./index.ts";
+import { FilesListTool, FilesReadTool, FilesWriteTool, MAX_READ_CHARS, ToolRegistry } from "./index.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
 
@@ -122,4 +122,37 @@ test("the registry reports an unknown tool as a failed result", async () => {
   const result = await new ToolRegistry([]).run({ callId: "1", toolName: "nope", args: {} }, envelope);
 
   expect(result).toEqual({ ok: false, output: "Unknown tool: nope" });
+});
+
+test("files.write writes inside /work and reports the size", async () => {
+  const written: Array<[string, string]> = [];
+  const sandbox = stubSandbox({ writeFile: async (path, content) => void written.push([path, content]) });
+
+  const result = await new FilesWriteTool(factory(sandbox)).execute({ path: "notes/a.txt", content: "hello" }, envelope);
+
+  expect(result).toEqual({ ok: true, output: "Wrote 5 characters to /work/notes/a.txt" });
+  expect(written).toEqual([["/work/notes/a.txt", "hello"]]);
+});
+
+test("files.write refuses a path outside /work and never writes", async () => {
+  let wrote = false;
+  const sandbox = stubSandbox({
+    writeFile: async () => void (wrote = true),
+    realPath: async (path) => (path.endsWith("link") ? "/etc" : path),
+  });
+  const tool = new FilesWriteTool(factory(sandbox));
+
+  const dotdot = await tool.execute({ path: "../etc/x", content: "x" }, envelope);
+  const absolute = await tool.execute({ path: "/etc/x", content: "x" }, envelope);
+  const symlink = await tool.execute({ path: "link", content: "x" }, envelope);
+
+  expect([dotdot.ok, absolute.ok, symlink.ok]).toEqual([false, false, false]);
+  expect(wrote).toBe(false);
+});
+
+test("files.write is a high risk tool and rejects bad arguments", async () => {
+  const tool = new FilesWriteTool(factory(stubSandbox()));
+
+  expect(tool.risk).toBe("high");
+  expect((await tool.execute({ path: "a" }, envelope)).output).toContain("Invalid arguments for files.write");
 });

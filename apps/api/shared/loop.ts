@@ -1,7 +1,7 @@
-import type { IAuditLog, IEventBus, IGuard, ILoopRunner, IModelGateway, ISandboxFactory, ITracer, Policy, Principal } from "@june/core";
+import type { IApprovalPause, IAuditLog, IEventBus, IGuard, ILoopRunner, IModelGateway, ISandboxFactory, ITracer, Policy, Principal } from "@june/core";
 import { GuardPipeline, ArgsRedactionCheck, ToolPolicyCheck, redactSecretsAndPii } from "@june/guard";
 import { LoopRunner, createStoredForm } from "@june/loop";
-import { FilesListTool, FilesReadTool, ToolRegistry } from "@june/tools";
+import { FilesListTool, FilesReadTool, FilesWriteTool, ToolRegistry } from "@june/tools";
 
 export interface ToolGateDeps {
   readonly audit: IAuditLog;
@@ -18,6 +18,7 @@ export interface LoopDeps extends ToolGateDeps {
   readonly gateway: IModelGateway;
   readonly sandboxes: ISandboxFactory;
   readonly tracer: ITracer;
+  readonly approvals: IApprovalPause;
   /** Cap for stored tool args and results (`JUNE_TOOL_OUTPUT_MAX_BYTES`). */
   readonly outputMaxChars: number;
 }
@@ -29,9 +30,14 @@ export interface LoopDeps extends ToolGateDeps {
 export function createLoop(deps: LoopDeps): ILoopRunner {
   return new LoopRunner(
     deps.gateway,
-    new ToolRegistry([new FilesReadTool(deps.sandboxes), new FilesListTool(deps.sandboxes)]),
+    new ToolRegistry([
+      new FilesReadTool(deps.sandboxes),
+      new FilesListTool(deps.sandboxes),
+      new FilesWriteTool(deps.sandboxes),
+    ]),
     createToolGate(deps),
     deps.tracer,
     createStoredForm(redactSecretsAndPii, deps.outputMaxChars),
+    deps.approvals,
   );
 }
