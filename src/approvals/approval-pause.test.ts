@@ -1,7 +1,45 @@
 import { describe, expect, test } from "bun:test";
-import type { AuditEntry, Envelope, JuneEvent, ToolCall } from "@june/core";
-import { InMemoryApprovalRepository } from "@june/store";
+import type {
+  ApprovalDecisionUpdate,
+  ApprovalRecord,
+  AuditEntry,
+  Envelope,
+  IApprovalRepository,
+  JuneEvent,
+  ToolCall,
+} from "@june/core";
 import { ApprovalPause } from "./approval-pause.ts";
+
+/** A module may import only core, so the test carries its own repository fake. */
+class InMemoryApprovalRepository implements IApprovalRepository {
+  private rows: ApprovalRecord[] = [];
+
+  async insert(record: ApprovalRecord): Promise<void> {
+    this.rows = [...this.rows, record];
+  }
+
+  async decide(userId: string, id: string, update: ApprovalDecisionUpdate): Promise<boolean> {
+    const target = this.rows.find((r) => r.id === id && r.userId === userId && r.status === "pending");
+    if (!target) return false;
+    this.rows = this.rows.map((r) => (r === target ? { ...r, ...update } : r));
+    return true;
+  }
+
+  async findById(userId: string, id: string): Promise<ApprovalRecord | null> {
+    return this.rows.find((r) => r.id === id && r.userId === userId) ?? null;
+  }
+
+  async listBySession(userId: string, sessionId: string): Promise<readonly ApprovalRecord[]> {
+    return this.rows.filter((r) => r.userId === userId && r.sessionId === sessionId);
+  }
+
+  async denyAllPending(decidedAt: string): Promise<readonly ApprovalRecord[]> {
+    const update = { status: "denied", decidedBy: null, decidedAt } as const;
+    const pending = this.rows.filter((r) => r.status === "pending");
+    this.rows = this.rows.map((r) => (r.status === "pending" ? { ...r, ...update } : r));
+    return pending.map((r) => ({ ...r, ...update }));
+  }
+}
 
 const envelope: Envelope = { userId: "u1", sessionId: "s1", traceId: "t1", principal: "user" };
 const call: ToolCall = { callId: "c1", toolName: "files.write", args: { path: "a.txt" } };
