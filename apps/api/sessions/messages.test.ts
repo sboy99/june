@@ -16,6 +16,7 @@ import {
   InMemoryScheduleRepository,
 } from "@june/store";
 import { createApp } from "../app.ts";
+import { noFeedback } from "../shared/empty-feedback.ts";
 import { emptyMemoryAdmin } from "../shared/empty-memory-admin.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { createTestLoop } from "../shared/test-loop.ts";
@@ -51,6 +52,7 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
     sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
     userId: "local",
     admin: emptyMemoryAdmin,
+    feedback: noFeedback,
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway, audit, tracer }),

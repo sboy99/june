@@ -247,6 +247,35 @@ describe("cli repl", () => {
     expect(output).toContain("2. [ffee9988] episodic 0.3 had soup (2026-01-03, expires 2026-07-01)");
   });
 
+  test("/up and /down send thumbs for the last Turn of the session", async () => {
+    handler = (path) => (path === "/feedback" ? Response.json({ id: "f" }, { status: 201 }) : sse(replyEvents("Hi")));
+
+    await run("hello", "/up", "/down", "/exit");
+
+    const posts = requests.filter((r) => r.path === "/feedback");
+    expect(posts.map((r) => r.body)).toEqual([
+      { sessionId: "sess-1", turnId: "t", kind: "thumbs_up" },
+      { sessionId: "sess-1", turnId: "t", kind: "thumbs_down" },
+    ]);
+    expect(output).toContain("Thanks for the feedback.");
+  });
+
+  test("/up with no Turn yet sends nothing", async () => {
+    await run("/up", "/exit");
+
+    expect(requests).toEqual([]);
+    expect(output).toContain("No reply to rate yet.");
+  });
+
+  test("/up shows the API's message when the Turn is rejected", async () => {
+    handler = (path) =>
+      path === "/feedback" ? Response.json({ error: "turn not found" }, { status: 404 }) : sse(replyEvents("Hi"));
+
+    await run("hello", "/up", "/exit");
+
+    expect(output).toContain("turn not found");
+  });
+
   test("/memories says so when there is nothing to show", async () => {
     handler = () => Response.json([]);
 
