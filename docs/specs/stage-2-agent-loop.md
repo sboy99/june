@@ -178,7 +178,7 @@ Live (non-blocking, score recorded):
 
 | Item | Stage |
 | ---- | ----- |
-| MCP client tools, headless browser | S2 follow-up issues, after the slices below |
+| MCP client tools, headless browser | S2 follow-up issues, after the slices below (MCP client: `docs/mcp.md`) |
 | Sub-agents, `delegate_task`, `cronjob`, unattended Policy | S4 |
 | Memory in context, Gate 3, model-written compaction | S3 |
 | `skill_manage`, permission ceiling | S6 |

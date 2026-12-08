@@ -5,6 +5,7 @@ import type {
   IGuard,
   ILoopRunner,
   IModelGateway,
+  ITool,
   ISandboxFactory,
   ITracer,
   ModelPriceTable,
@@ -37,6 +38,8 @@ export interface LoopDeps extends ToolGateDeps {
   readonly prices: ModelPriceTable;
   readonly warn: (message: string) => void;
   readonly compaction: ContextCompactorOptions;
+  /** Tools registered after the built-ins, e.g. MCP tools. The Policy still decides whether the model sees or may call them. */
+  readonly extraTools?: readonly ITool[];
   /** Clock for the wall-clock budget. Tests only. */
   readonly now?: () => number;
 }
@@ -53,6 +56,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
       new FilesListTool(deps.sandboxes),
       new FilesWriteTool(deps.sandboxes),
       new ShellTool(deps.sandboxes, deps.outputMaxChars),
+      ...(deps.extraTools ?? []),
     ]),
     createToolGate(deps),
     deps.tracer,

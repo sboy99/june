@@ -4,7 +4,7 @@ import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { createTestLoop } from "@app/api/shared/test-loop.ts";
 import type { ApprovalPause } from "@june/approvals";
 import { ContextBuilder, PersonaProvider } from "@june/context";
-import type { Budgets, IAuditLog, IModelGateway, ModelPriceTable } from "@june/core";
+import type { Budgets, IAuditLog, IModelGateway, ITool, ModelPriceTable, Policy } from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { FakeSandboxFactory, type FakeSandboxOptions } from "@june/sandbox";
@@ -33,6 +33,9 @@ export interface EvalAppOptions {
   readonly outputMaxChars?: number;
   /** Overrides the default Policy budgets, to drive a Loop into a cap. */
   readonly budgets?: Budgets;
+  /** Extra tools (e.g. MCP) registered in the production Loop, and the Policy that governs them. */
+  readonly extraTools?: readonly ITool[];
+  readonly policy?: Policy;
   readonly prices?: ModelPriceTable;
   readonly warn?: (message: string) => void;
   readonly contextWindowTokens?: number;
@@ -63,6 +66,8 @@ export async function createEvalApp({
   sandbox,
   outputMaxChars,
   budgets,
+  extraTools,
+  policy,
   prices,
   warn,
   contextWindowTokens,
@@ -86,6 +91,8 @@ export async function createEvalApp({
     ...(outputMaxChars ? { outputMaxChars } : {}),
     approvalRepository: new SqliteApprovalRepository(db),
     ...(budgets ? { budgets } : {}),
+    ...(extraTools ? { extraTools } : {}),
+    ...(policy ? { policy } : {}),
     ...(prices ? { prices } : {}),
     ...(warn ? { warn } : {}),
     ...(contextWindowTokens ? { contextWindowTokens } : {}),

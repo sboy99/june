@@ -5,16 +5,22 @@ import {
   CONTEXT_WINDOW_TOKENS,
   loadConfig,
   loadLlmConfig,
+  loadMcpServersFile,
+  mcpSecretScope,
+  DEFAULT_SECRET_SCOPES,
+  secretScopesWithMcp,
   loadPolicies,
   MODEL_SCOPE,
   SecretStore,
 } from "@june/config";
 import { ContextBuilder, PersonaProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
+import { connectMcpClient, createHttpTransport } from "@june/mcp";
 import { ModelGateway, OpenAiCompatProvider } from "@june/gateway";
 import { FileSpanExporter, Tracer } from "@june/obs";
 import { BunDockerCli, DockerSandboxFactory } from "@june/sandbox";
 import { SessionManager } from "@june/session";
+import { loadMcpTools } from "@june/tools";
 import {
   JuneDb,
   SqliteApprovalRepository,
@@ -30,7 +36,9 @@ import { createLoop } from "./shared/loop.ts";
 
 const config = loadConfig();
 const llm = loadLlmConfig();
-const apiKey = new SecretStore().get("JUNE_LLM_API_KEY", MODEL_SCOPE);
+const mcpServers = config.mcpServersFile ? await loadMcpServersFile(config.mcpServersFile) : [];
+const secrets = new SecretStore(process.env, secretScopesWithMcp(mcpServers, DEFAULT_SECRET_SCOPES));
+const apiKey = secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE);
 const persona = await PersonaProvider.load(config.personaFile, (path) => Bun.file(path).text());
 const db = JuneDb.open(config.dbPath);
 const tracer = new Tracer(new FileSpanExporter(config.traceFile));
@@ -65,7 +73,20 @@ const sandboxes = new DockerSandboxFactory(
 const approvals = new ApprovalPause(new SqliteApprovalRepository(db), audit, events);
 // A restart loses every waiting Loop, so whatever the last process left pending is denied (ADR-0004).
 await approvals.recover();
+// Each server's token is read under its own scope and goes only into that server's transport.
+const mcpTools = await loadMcpTools(
+  mcpServers.map((server) => ({
+    server,
+    connect: () =>
+      connectMcpClient(
+        createHttpTransport(server.url, server.secret ? secrets.get(server.secret, mcpSecretScope(server.name)) : undefined),
+      ),
+  })),
+  config.toolOutputMaxBytes,
+  (message) => console.warn(message),
+);
 const loop = createLoop({
+  extraTools: mcpTools,
   gateway,
   sandboxes,
   audit,
