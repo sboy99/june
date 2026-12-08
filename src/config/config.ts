@@ -50,6 +50,7 @@ const envSchema = z.object({
   JUNE_LOOP_MAX_COST_USD: z.coerce.number().positive().default(DEFAULT_MAX_COST_USD),
   JUNE_LOOP_MAX_WALL_MS: z.coerce.number().int().positive().default(DEFAULT_MAX_WALL_MS),
   JUNE_APPROVAL_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_APPROVAL_TIMEOUT_MS),
+  JUNE_MCP_SERVERS_FILE: z.string().min(1).optional(),
   JUNE_TOOL_OUTPUT_MAX_BYTES: z.coerce.number().int().positive().default(DEFAULT_TOOL_OUTPUT_MAX_BYTES),
 });
 
@@ -74,6 +75,8 @@ export interface Config {
   readonly workspaceRoot: string;
   readonly sandboxCpus: string;
   readonly sandboxMemory: string;
+  /** JSON file listing MCP servers. Unset: no MCP tools. */
+  readonly mcpServersFile: string | undefined;
   /** Cap for stored tool args and results; applied as a character count. */
   readonly toolOutputMaxBytes: number;
   /** Loop budgets for the user Principal. Env may set these; it can never set rules. */
@@ -112,6 +115,7 @@ export function loadConfig(env: Env = process.env): Config {
     workspaceRoot: d.JUNE_WORKSPACE_ROOT,
     sandboxCpus: d.JUNE_SANDBOX_CPUS,
     sandboxMemory: d.JUNE_SANDBOX_MEMORY,
+    mcpServersFile: d.JUNE_MCP_SERVERS_FILE,
     toolOutputMaxBytes: d.JUNE_TOOL_OUTPUT_MAX_BYTES,
     budgets: {
       maxSteps: d.JUNE_LOOP_MAX_STEPS,

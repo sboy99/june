@@ -36,6 +36,7 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_BROWSER_IMAGE` | headless-browser Sandbox image for the `browser` tool (build separately: `docker build -t june-sandbox-browser:latest deploy/sandbox/browser`; Playwright and Chromium, much larger than the base image) | `june-sandbox-browser:latest` |
 | `JUNE_SANDBOX_IDLE_MS` | idle time before a Session's container is removed | 600000 |
 | `JUNE_WORKSPACE_ROOT` | host dir for `<user_id>/<session_id>/` workspaces mounted at `/work` | `data/workspaces` |
+| `JUNE_MCP_SERVERS_FILE` | JSON file of MCP servers (see `docs/mcp.md`); unset: no MCP tools | unset |
 | `JUNE_TOOL_OUTPUT_MAX_BYTES` | cap for stored tool args and results (applied as a character count) | 8192 |
 | `JUNE_SANDBOX_RUNTIME` | Docker `--runtime`, e.g. `runsc` (gVisor) | unset: Docker default |
 | `JUNE_SANDBOX_CPUS` / `JUNE_SANDBOX_MEMORY` | container limits | `1` / `512m` |

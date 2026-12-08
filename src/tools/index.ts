@@ -7,3 +7,4 @@ export { DEFAULT_SHELL_OUTPUT_MAX_CHARS, ShellTool, capOutput } from "./shell-to
 export { ToolError } from "./tool-error.ts";
 export { ToolRegistry } from "./tool-registry.ts";
 export { WORK_DIR, resolveWorkPath } from "./work-path.ts";
+export { McpTool, loadMcpTools, mcpToolName, type McpServerConnection } from "./mcp-tool.ts";
