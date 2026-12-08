@@ -1,4 +1,5 @@
 import {
+  type AtomicOp,
   embeddingVersionKey,
   parseEmbeddingVersion,
   type EmbeddingVersion,
@@ -26,12 +27,20 @@ function liveAt(now: string): SQL | undefined {
 export class SqliteMemoryRepository implements IMemoryRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async insertWithVectors(memory: Memory, vectors: readonly MemoryVector[]): Promise<void> {
+  async insertWithVectors(memory: Memory, vectors: readonly MemoryVector[], atomic: AtomicOp = {}): Promise<void> {
     prepareVectors(this.db, vectors);
     this.db.transaction(() => {
       this.db.orm.insert(memories).values(memory).run();
       this.db.run("INSERT INTO memory_fts(rowid, content) VALUES (?, ?)", this.rowidOf(memory.id), memory.content);
       for (const vector of vectors) writeVector(this.db, memory.id, vector);
+      if (atomic.supersedes) {
+        this.db.orm
+          .update(memories)
+          .set({ supersededBy: memory.id })
+          .where(and(eq(memories.id, atomic.supersedes), eq(memories.userId, memory.userId)))
+          .run();
+      }
+      if (atomic.op) this.db.orm.insert(memoryOps).values(atomic.op).run();
     });
   }
 
@@ -54,13 +63,16 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     return updated.length > 0;
   }
 
-  async hardDelete(userId: string, memoryId: string): Promise<boolean> {
+  async hardDelete(userId: string, memoryId: string, op?: MemoryOpRecord): Promise<boolean> {
     if (!(await this.findById(userId, memoryId))) return false;
     const tables = allVecTables(this.db);
     this.db.transaction(() => {
-      this.db.run("DELETE FROM memory_fts WHERE rowid = ?", this.rowidOf(memoryId));
-      for (const table of tables) this.db.run(`DELETE FROM ${table} WHERE memory_id = ?`, memoryId);
-      this.db.orm.delete(memories).where(and(eq(memories.id, memoryId), eq(memories.userId, userId))).run();
+      for (const id of this.chainOf(userId, memoryId)) {
+        this.db.run("DELETE FROM memory_fts WHERE rowid = ?", this.rowidOf(id));
+        for (const table of tables) this.db.run(`DELETE FROM ${table} WHERE memory_id = ?`, id);
+        this.db.orm.delete(memories).where(and(eq(memories.id, id), eq(memories.userId, userId))).run();
+      }
+      if (op) this.db.orm.insert(memoryOps).values(op).run();
     });
     return true;
   }
@@ -115,9 +127,9 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     return true;
   }
 
-  async deleteVectors(version: EmbeddingVersion): Promise<void> {
-    if (!vecTableExists(this.db, version.dim)) return;
-    this.db.run(`DELETE FROM ${vecTableName(version.dim)} WHERE version = ?`, embeddingVersionKey(version));
+  async deleteVectorsExcept(keep: EmbeddingVersion): Promise<void> {
+    const keepKey = embeddingVersionKey(keep);
+    for (const table of allVecTables(this.db)) this.db.run(`DELETE FROM ${table} WHERE version != ?`, keepKey);
   }
 
   async getActiveVersion(): Promise<EmbeddingVersion | null> {
@@ -141,6 +153,17 @@ export class SqliteMemoryRepository implements IMemoryRepository {
       .where(and(eq(memoryOps.userId, userId), eq(memoryOps.traceId, traceId)))
       .orderBy(sql`rowid`)
       .all();
+  }
+
+  /** The Memory and everything it superseded, transitively (rows whose `superseded_by` leads to it). */
+  private chainOf(userId: string, memoryId: string): readonly string[] {
+    return this.db
+      .all<{ id: string }>(
+        "WITH RECURSIVE chain(id) AS (SELECT id FROM memories WHERE id = ? AND user_id = ? " +
+          "UNION SELECT m.id FROM memories m JOIN chain c ON m.superseded_by = c.id WHERE m.user_id = ?) SELECT id FROM chain",
+        memoryId, userId, userId,
+      )
+      .map((row) => row.id);
   }
 
   private rowidOf(memoryId: string): number {

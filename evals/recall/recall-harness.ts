@@ -1,12 +1,11 @@
 import { loadRecallConfig } from "@june/config";
-import type { Envelope, IEmbedder, EmbeddingVersion } from "@june/core";
+import { DAY_MS, type Envelope, type IEmbedder, type EmbeddingVersion } from "@june/core";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { JuneDb, SqliteMemoryRepository, SqliteUserRepository } from "@june/store";
 import { RECALL_K, type RecallFn, type RecallSuite } from "./recall-suite.ts";
 
 const USER_ID = "recall-eval";
-const DAY_MS = 86_400_000;
 
 export interface SeededRecall {
   readonly recall: RecallFn;

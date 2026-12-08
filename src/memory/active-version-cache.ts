@@ -39,6 +39,12 @@ export class ActiveVersionCache {
     return version;
   }
 
+  /** Drops the cached entry and reads the version again (a reader found no vectors under the cached one). */
+  async refresh(): Promise<EmbeddingVersion | null> {
+    this.invalidate();
+    return this.get();
+  }
+
   invalidate(): void {
     this.entry = null;
   }

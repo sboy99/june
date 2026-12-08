@@ -4,7 +4,7 @@ import { loadMemoryWriteConfig, loadRecallConfig } from "@june/config";
 import type { EmbeddingVersion, Envelope, Memory } from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { FakeEmbedder, FakeModelGateway } from "@june/gateway";
-import { MemoryRecall } from "@june/memory";
+import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { JuneDb, SqliteAuditLog, SqliteMemoryRepository } from "@june/store";
 import { EVAL_EMBEDDING_VERSION } from "../support/eval-app.ts";
@@ -160,4 +160,42 @@ test("a re-index that is only partly done leaves Recall on the old version, unch
   expect(db.rows("memory_vec_48")).toHaveLength(FACTS.length - 1);
   expect(await repo.getActiveVersion()).toEqual(OLD);
   expect(await recalled.all()).toEqual(before);
+});
+
+test("a cached old active version still finds vector-only matches right after the switch", async () => {
+  await seed();
+  const cache = new ActiveVersionCache(repo, { ttlMs: 5_000, nowMs: () => 0 });
+  const recall = new MemoryRecall({
+    repo,
+    embedder: new FakeEmbedder(),
+    versions: cache,
+    ranking: loadRecallConfig({}).ranking,
+    tracer: new Tracer(new InMemorySpanExporter()),
+    now: () => "2026-01-02T00:00:00.000Z",
+  });
+  const noKeywordOverlap = { text: "zzqx", limit: 5 };
+  expect(await cache.get()).toEqual(OLD);
+  expect((await recall.recall(noKeywordOverlap, ENVELOPE)).length).toBeGreaterThan(0);
+  const worker = createExtractionWorker({ db, gateway: FakeModelGateway.steps([]), wantedVersion: NEW });
+  await worker.reindex!.schedule(ENVELOPE);
+
+  await worker.runner.drain();
+
+  expect(await repo.getActiveVersion()).toEqual(NEW);
+  expect((await recall.recall(noKeywordOverlap, ENVELOPE)).length).toBeGreaterThan(0);
+});
+
+test("switching deletes the vectors of every version except the active one", async () => {
+  await seed();
+  const THIRD: EmbeddingVersion = { model: "fake-embed-v3", dim: 40 };
+  const [embedding] = await new FakeEmbedder().embed([FACTS[0]], THIRD);
+  await repo.putVector(USER, "m0", { version: THIRD, embedding: embedding! });
+  const worker = createExtractionWorker({ db, gateway: FakeModelGateway.steps([]), wantedVersion: NEW });
+  await worker.reindex!.schedule(ENVELOPE);
+
+  await worker.runner.drain();
+
+  expect(db.rows("memory_vec_32")).toHaveLength(0);
+  expect(db.rows("memory_vec_40")).toHaveLength(0);
+  expect(db.rows("memory_vec_48")).toHaveLength(FACTS.length);
 });

@@ -48,21 +48,19 @@ export type SpannedJobHandler = (job: JobRecord, envelope: Envelope, span: ITrac
 
 const noop: JobHandler = async () => {};
 
-export function createWorker(deps: WorkerDeps): Worker {
-  const clock = deps.clock ?? Date.now;
-  const tracer = new Tracer(deps.exporter);
-  const bus = new InProcessEventBus();
-  const audit = new SqliteAuditLog(deps.db);
-  const queue = new JobQueue(new SqliteJobStore(deps.db), {
-    clock,
-    leaseMs: deps.jobLeaseMs,
-  });
-  const lock = new LeaseLock(new SqliteLockStore(deps.db), crypto.randomUUID(), {
-    clock,
-    leaseMs: deps.lockLeaseMs,
-  });
+interface WorkerParts {
+  readonly tracer: Tracer;
+  readonly bus: IEventBus;
+  readonly audit: SqliteAuditLog;
+  readonly queue: JobQueue;
+  readonly lock: LeaseLock;
+  readonly clock: () => number;
+}
 
-  const traced = (kind: string, handler: SpannedJobHandler): JobHandler => async (job, envelope) => {
+/** Wraps a handler in its `job.<kind>` span, which ends (and carries any error) with the job. */
+const traced =
+  (tracer: Tracer, kind: string, handler: SpannedJobHandler): JobHandler =>
+  async (job, envelope) => {
     const span = tracer.startSpan(`job.${kind}`, {
       traceId: envelope.traceId,
       attributes: { "job.id": job.id, "job.attempt": job.attempts },
@@ -77,22 +75,32 @@ export function createWorker(deps: WorkerDeps): Worker {
     }
   };
 
+/** The handlers of every job kind this worker runs; Extraction and re-index only with `deps.extraction`. */
+function buildHandlers(deps: WorkerDeps, parts: WorkerParts): { handlers: Record<string, JobHandler>; reindex?: Reindex } {
+  const { tracer, bus, audit, queue, lock, clock } = parts;
   const raw: Record<string, SpannedJobHandler> = { noop, ...deps.extraHandlers };
+  const reindex = deps.extraction ? createReindex(deps.extraction, { db: deps.db, audit, queue, lock, clock }) : undefined;
   if (deps.extraction) {
     const extractor = createExtractor(deps.extraction, { db: deps.db, audit, events: bus, tracer, clock });
     raw[TURN_EXTRACT_JOB] = (job, envelope, span) => extractor.handle(job, envelope, span);
   }
-  const reindex = deps.extraction
-    ? createReindex(deps.extraction, { db: deps.db, audit, queue, lock, clock })
-    : undefined;
   if (reindex) {
     raw[REINDEX_JOB] = async (job, envelope) => {
       await reindex.reindexer.handle(job.payload, envelope);
     };
   }
-  const handlers = Object.fromEntries(
-    Object.entries(raw).map(([kind, handler]) => [kind, traced(kind, handler)]),
-  );
+  const handlers = Object.fromEntries(Object.entries(raw).map(([kind, handler]) => [kind, traced(tracer, kind, handler)]));
+  return { handlers, ...(reindex ? { reindex } : {}) };
+}
+
+export function createWorker(deps: WorkerDeps): Worker {
+  const clock = deps.clock ?? Date.now;
+  const tracer = new Tracer(deps.exporter);
+  const bus = new InProcessEventBus();
+  const audit = new SqliteAuditLog(deps.db);
+  const queue = new JobQueue(new SqliteJobStore(deps.db), { clock, leaseMs: deps.jobLeaseMs });
+  const lock = new LeaseLock(new SqliteLockStore(deps.db), crypto.randomUUID(), { clock, leaseMs: deps.lockLeaseMs });
+  const { handlers, reindex } = buildHandlers(deps, { tracer, bus, audit, queue, lock, clock });
   const runner = new JobRunner({
     queue,
     handlers,
@@ -101,7 +109,6 @@ export function createWorker(deps: WorkerDeps): Worker {
     clock,
     ...(deps.onError ? { onError: deps.onError } : {}),
   });
-
   return { queue, runner, bus, lock, ...(reindex ? { reindex } : {}) };
 }
 

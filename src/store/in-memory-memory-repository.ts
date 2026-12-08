@@ -1,6 +1,7 @@
 import {
   embeddingVersionKey,
   parseEmbeddingVersion,
+  type AtomicOp,
   type EmbeddingVersion,
   type IMemoryRepository,
   type Memory,
@@ -36,12 +37,15 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
   private ops: readonly MemoryOpRecord[] = [];
   private activeVersion: string | null = null;
 
-  async insertWithVectors(memory: Memory, vectors: readonly MemoryVector[]): Promise<void> {
+  async insertWithVectors(memory: Memory, vectors: readonly MemoryVector[], atomic: AtomicOp = {}): Promise<void> {
     for (const vector of vectors) assertVectorDim(vector.embedding, vector.version.dim);
     if (!memory.userId) throw new Error("memory needs a user_id");
     if (this.memories.some((m) => m.id === memory.id)) throw new Error(`memory ${memory.id} already exists`);
+    if (atomic.op) this.assertOpFree(atomic.op);
     this.memories = [...this.memories, memory];
     for (const vector of vectors) this.storeVector(memory.id, vector);
+    if (atomic.supersedes) await this.markSuperseded(memory.userId, atomic.supersedes, memory.id);
+    if (atomic.op) await this.appendOp(atomic.op);
   }
 
   async findById(userId: string, memoryId: string): Promise<Memory | null> {
@@ -55,11 +59,14 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
     return true;
   }
 
-  async hardDelete(userId: string, memoryId: string): Promise<boolean> {
+  async hardDelete(userId: string, memoryId: string, op?: MemoryOpRecord): Promise<boolean> {
     const target = this.owned(userId, memoryId);
     if (!target) return false;
-    this.memories = this.memories.filter((m) => m !== target);
-    this.vectors = this.vectors.filter((v) => v.memoryId !== memoryId);
+    if (op) this.assertOpFree(op);
+    const doomed = this.chainOf(userId, memoryId);
+    this.memories = this.memories.filter((m) => !doomed.has(m.id));
+    this.vectors = this.vectors.filter((v) => !doomed.has(v.memoryId));
+    if (op) await this.appendOp(op);
     return true;
   }
 
@@ -112,9 +119,9 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
     return true;
   }
 
-  async deleteVectors(version: EmbeddingVersion): Promise<void> {
-    const key = embeddingVersionKey(version);
-    this.vectors = this.vectors.filter((v) => v.versionKey !== key);
+  async deleteVectorsExcept(keep: EmbeddingVersion): Promise<void> {
+    const key = embeddingVersionKey(keep);
+    this.vectors = this.vectors.filter((v) => v.versionKey === key);
   }
 
   async getActiveVersion(): Promise<EmbeddingVersion | null> {
@@ -127,11 +134,28 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
 
   async appendOp(record: MemoryOpRecord): Promise<void> {
     if (!record.userId) throw new Error("memory op needs a user_id");
+    this.assertOpFree(record);
     this.ops = [...this.ops, record];
   }
 
   async listOpsByTrace(userId: string, traceId: string): Promise<readonly MemoryOpRecord[]> {
     return this.ops.filter((op) => op.userId === userId && op.traceId === traceId);
+  }
+
+  private assertOpFree(record: MemoryOpRecord): void {
+    const taken = this.ops.some((o) => o.id === record.id || (record.opKey !== null && o.userId === record.userId && o.opKey === record.opKey));
+    if (taken) throw new Error(`memory op ${record.id} already recorded`);
+  }
+
+  /** The Memory and everything that superseded-by leads to it, transitively. */
+  private chainOf(userId: string, memoryId: string): ReadonlySet<string> {
+    const chain = new Set([memoryId]);
+    for (let grew = true; grew; ) {
+      const before = chain.size;
+      for (const m of this.memories) if (m.userId === userId && m.supersededBy !== null && chain.has(m.supersededBy)) chain.add(m.id);
+      grew = chain.size > before;
+    }
+    return chain;
   }
 
   private owned(userId: string, memoryId: string): Memory | undefined {

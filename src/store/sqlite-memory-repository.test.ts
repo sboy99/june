@@ -36,7 +36,7 @@ test("migration 0004 creates memories, memory_fts, memory_ops and kv", () => {
     "id", "user_id", "kind", "content", "importance", "confidence", "provenance", "superseded_by", "expires_at", "created_at",
   ]);
   expect(db.columns("memory_ops")).toEqual([
-    "id", "user_id", "memory_id", "op", "verdict", "reason", "source", "content_hash", "trace_id", "created_at",
+    "id", "user_id", "memory_id", "op", "verdict", "reason", "source", "content_hash", "trace_id", "created_at", "op_key",
   ]);
   expect(db.columns("memory_ops")).not.toContain("content");
   expect(db.columns("kv")).toEqual(["key", "value"]);
@@ -94,7 +94,7 @@ test("the migration applies on an existing june.db that already holds Stage 2 da
   const path = join(tempDir(), "june.db");
   const first = JuneDb.open(path);
   await new SqliteSessionRepository(first).insert({ id: "s1", userId: "local", channel: "api", createdAt: "now" });
-  first.exec("DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)");
+  first.exec("DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 2)");
   for (const table of ["memory_fts", "memory_ops", "kv", "memories"]) first.exec(`DROP TABLE ${table}`);
   first.close();
 

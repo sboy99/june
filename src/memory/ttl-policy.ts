@@ -1,6 +1,5 @@
-import type { NewMemory } from "@june/core";
+import { DAY_MS, type NewMemory } from "@june/core";
 
-const DAY_MS = 86_400_000;
 /** The longest a Semantic memory may be marked temporary for. */
 export const SEMANTIC_MAX_TTL_DAYS = 365;
 

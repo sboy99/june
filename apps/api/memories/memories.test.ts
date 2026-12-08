@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { DAY_MS } from "@june/core";
 import type { Memory } from "@june/core";
 import { FakeEmbedder, FakeModelGateway } from "@june/gateway";
 import { JuneDb } from "@june/store";
@@ -26,7 +27,7 @@ const memory = (id: string, content: string, overrides: Partial<Memory> = {}): M
   confidence: 0.9,
   provenance: { source: "extraction", turnId: "turn0", traceId: "trace0" },
   supersededBy: null,
-  createdAt: new Date(NOW - 86_400_000).toISOString(),
+  createdAt: new Date(NOW - DAY_MS).toISOString(),
   expiresAt: null,
   ...overrides,
 });

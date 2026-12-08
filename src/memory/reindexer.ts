@@ -94,13 +94,15 @@ export class Reindexer {
     return batch.length;
   }
 
-  /** Makes `target` active in one write, then deletes the previous version's vectors and audits. */
+  /**
+   * Makes `target` active in one write, then deletes the vectors of every other version and audits.
+   * A reader still holding the old version in its cache falls back to a fresh read when its vector
+   * search comes back empty (`MemoryRecall`), so the deletion needs no grace period.
+   */
   async switchTo(target: EmbeddingVersion, envelope: Envelope, embedded = 0): Promise<void> {
     const previous = await this.deps.repo.getActiveVersion();
     await this.deps.repo.setActiveVersion(target);
-    if (previous && embeddingVersionKey(previous) !== embeddingVersionKey(target)) {
-      await this.deps.repo.deleteVectors(previous);
-    }
+    await this.deps.repo.deleteVectorsExcept(target);
     const payload = { from: previous ? embeddingVersionKey(previous) : null, to: embeddingVersionKey(target), embedded };
     await this.deps.audit.append({
       envelope,

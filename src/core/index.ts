@@ -20,6 +20,7 @@ export type * from "./policy.ts";
 export type * from "./loop.ts";
 export type * from "./tool-calls.ts";
 export { sha256Hex } from "./hash.ts";
+export { DAY_MS } from "./time.ts";
 export { canonicalJson, canonicalToolCall } from "./canonical-json.ts";
 export { safeErrorText, MAX_ERROR_TEXT_LENGTH } from "./safe-error.ts";
 export type * from "./mcp.ts";

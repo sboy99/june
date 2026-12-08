@@ -1,8 +1,9 @@
+import { DAY_MS } from "@june/core";
 import { expect, test } from "bun:test";
 import { rankRecall, type RecallCandidate, type RecallRanking } from "./recall-ranker.ts";
 
 const NOW = "2026-06-01T00:00:00.000Z";
-const DAY_MS = 86_400_000;
+
 const daysAgo = (days: number): string => new Date(Date.parse(NOW) - days * DAY_MS).toISOString();
 
 const candidate = (overrides: Partial<RecallCandidate> = {}): RecallCandidate => ({

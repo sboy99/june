@@ -29,6 +29,7 @@ export const memoryOpRecord = (overrides: Partial<MemoryOpRecord> = {}): MemoryO
   source: "extraction",
   contentHash: "abc123",
   traceId: "t1",
+  opKey: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   ...overrides,
 });
@@ -163,15 +164,58 @@ export function describeMemoryRepository(name: string, create: () => Promise<IMe
     expect(await repo.listMissingVectors(V3, 10)).toEqual([]);
   });
 
-  test(`${name}: deleteVectors removes only the vectors of that version`, async () => {
+  test(`${name}: deleteVectorsExcept keeps only the vectors of the kept version`, async () => {
     const repo = await create();
-    await repo.insertWithVectors(memoryRecord({ id: "m1" }), [at(V3, 1, 0, 0), at(V3_NEXT, 1, 0, 0)]);
+    const V4: EmbeddingVersion = { model: "fake-other", dim: 4 };
+    await repo.insertWithVectors(memoryRecord({ id: "m1" }), [at(V3, 1, 0, 0), at(V3_NEXT, 1, 0, 0), at(V4, 1, 0, 0, 0)]);
 
-    await repo.deleteVectors(V3);
+    await repo.deleteVectorsExcept(V3_NEXT);
 
     expect(await repo.vectorSearch("local", vec(1, 0, 0), V3, 10, NOW)).toEqual([]);
+    expect(await repo.vectorSearch("local", vec(1, 0, 0, 0), V4, 10, NOW)).toEqual([]);
     expect(ids(await repo.vectorSearch("local", vec(1, 0, 0), V3_NEXT, 10, NOW))).toEqual(["m1"]);
     expect(await repo.findById("local", "m1")).not.toBeNull();
+  });
+
+  test(`${name}: a hard delete also removes every Memory the target superseded, transitively, for its owner only`, async () => {
+    const repo = await create();
+    await repo.insertWithVectors(memoryRecord({ id: "v1", content: "green tea" }), [at(V3, 1, 0, 0)]);
+    await repo.insertWithVectors(memoryRecord({ id: "v2", content: "black tea" }), [at(V3, 1, 0, 0)], { supersedes: "v1" });
+    await repo.insertWithVectors(memoryRecord({ id: "v3", content: "oolong tea" }), [at(V3, 1, 0, 0)], { supersedes: "v2" });
+    await repo.insertWithVectors(memoryRecord({ id: "theirs", userId: "other", content: "green tea" }), [at(V3, 1, 0, 0)]);
+
+    expect(await repo.hardDelete("local", "v3")).toBe(true);
+
+    for (const id of ["v1", "v2", "v3"]) expect(await repo.findById("local", id)).toBeNull();
+    expect(await repo.findById("other", "theirs")).not.toBeNull();
+    expect(await repo.keywordSearch("local", "tea", 10, NOW)).toEqual([]);
+    expect(await repo.vectorSearch("local", vec(1, 0, 0), V3, 10, "2000-01-01T00:00:00.000Z")).toEqual([]);
+    expect(await repo.listMissingVectors(V3_NEXT, 10)).toHaveLength(1);
+  });
+
+  test(`${name}: an insert with an op links the old row and records the op in one step, or does neither`, async () => {
+    const repo = await create();
+    await repo.insertWithVectors(memoryRecord({ id: "old" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "new" }), [], { supersedes: "old", op: memoryOpRecord({ id: "opA", memoryId: "new", opKey: "k1" }) });
+    expect((await repo.findById("local", "old"))?.supersededBy).toBe("new");
+
+    await expect(
+      repo.insertWithVectors(memoryRecord({ id: "dup" }), [], { op: memoryOpRecord({ id: "opB", opKey: "k1" }) }),
+    ).rejects.toThrow();
+
+    expect(await repo.findById("local", "dup")).toBeNull();
+    expect((await repo.listOpsByTrace("local", "t1")).map((o) => o.id)).toEqual(["opA"]);
+  });
+
+  test(`${name}: a hard delete with an op records it in the same step, or deletes nothing`, async () => {
+    const repo = await create();
+    await repo.insertWithVectors(memoryRecord({ id: "m1" }), [], { op: memoryOpRecord({ id: "opA", opKey: "k1" }) });
+
+    await expect(repo.hardDelete("local", "m1", memoryOpRecord({ id: "opB", opKey: "k1" }))).rejects.toThrow();
+    expect(await repo.findById("local", "m1")).not.toBeNull();
+
+    expect(await repo.hardDelete("local", "m1", memoryOpRecord({ id: "opC", opKey: "k2", op: "forget", verdict: "forgotten" }))).toBe(true);
+    expect((await repo.listOpsByTrace("local", "t1")).map((o) => o.id)).toEqual(["opA", "opC"]);
   });
 
   test(`${name}: the active Embedding version starts empty and can be switched`, async () => {

@@ -58,9 +58,10 @@ interface Setup {
   keyword?: readonly Memory[];
   active?: EmbeddingVersion | null;
   embedder?: IEmbedder;
+  ranking?: typeof ranking;
 }
 
-function setup({ vector = [], keyword = [], active = V, embedder }: Setup = {}) {
+function setup({ vector = [], keyword = [], active = V, embedder, ranking: rank = ranking }: Setup = {}) {
   const calls: { method: string; args: unknown[] }[] = [];
   const repo = {
     vectorSearch: async (...args: unknown[]) => (calls.push({ method: "vectorSearch", args }), vector),
@@ -77,7 +78,7 @@ function setup({ vector = [], keyword = [], active = V, embedder }: Setup = {}) 
       },
     },
     versions: { get: async () => active },
-    ranking,
+    ranking: rank,
     tracer,
     now: () => NOW,
   });
@@ -107,6 +108,18 @@ test("fuses both searches: a Memory found by both outranks one found by one", as
 
   expect(hits.map((h) => h.memory.id)).toEqual(["b", "a", "c"]);
   expect(hits[0]!.score).toBeGreaterThan(hits[1]!.score);
+});
+
+test("order `relevance` ignores importance and recency, unlike the configured ranking", async () => {
+  const important = memory("important", { importance: 1 });
+  const plain = memory("plain", { importance: 0 });
+  const s = setup({ vector: [plain, important], ranking: { weights: { relevance: 1, recency: 0, importance: 5 }, halfLifeDays: 30 } });
+
+  const ranked = await s.recall.recall({ text: "q", limit: 5 }, envelope);
+  const byRelevance = await s.recall.recall({ text: "q", limit: 5 }, envelope, { order: "relevance" });
+
+  expect(ranked.map((h) => h.memory.id)).toEqual(["important", "plain"]);
+  expect(byRelevance.map((h) => h.memory.id)).toEqual(["plain", "important"]);
 });
 
 test("returns at most `limit` hits", async () => {

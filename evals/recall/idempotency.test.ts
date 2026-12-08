@@ -44,13 +44,49 @@ test("running the same memory.extract job twice writes one set of Memories", asy
   const extractor = FakeModelGateway.steps([extractorReply(ADD_FACT), extractorReply(ADD_FACT)]);
   const worker = createExtractionWorker({ db, gateway: extractor });
   await worker.runner.drain();
-  db.run("UPDATE jobs SET status = 'pending', attempts = 0 WHERE kind = 'memory.extract'");
+  db.run("UPDATE jobs SET status = 'pending', attempts = 0, run_at = 0, lease_until = NULL WHERE kind = 'memory.extract'");
 
   await worker.runner.drain();
 
   expect(db.rows("memories")).toHaveLength(1);
   expect(db.rows("memory_ops")).toHaveLength(1);
-  expect(extractor.calls).toHaveLength(1);
+  expect(extractor.calls).toHaveLength(2);
+});
+
+const retryJob = (): void => db.run("UPDATE jobs SET status = 'pending', attempts = 0, run_at = 0, lease_until = NULL WHERE kind = 'memory.extract'");
+
+test("a crash after the first of two operations: the retry applies the second and duplicates nothing", async () => {
+  await finishedTurn();
+  const reply = extractorReply(ADD_FACT, ADD_EPISODE);
+  const worker = createExtractionWorker({ db, gateway: FakeModelGateway.steps([reply, reply]) });
+  db.exec("CREATE TRIGGER crash_on_second BEFORE INSERT ON memories WHEN (SELECT count(*) FROM memories) >= 1 BEGIN SELECT RAISE(ABORT, 'crash'); END");
+  await worker.runner.drain();
+  expect(db.rows("memories")).toHaveLength(1);
+  expect(db.rows("memory_ops")).toHaveLength(1);
+  db.exec("DROP TRIGGER crash_on_second");
+  retryJob();
+
+  await worker.runner.drain();
+
+  expect(db.rows("memories").map((m) => m.content)).toEqual([ADD_FACT.content, ADD_EPISODE.content]);
+  expect(db.rows("memory_ops")).toHaveLength(2);
+  expect(db.rows("jobs").find((j) => j.kind === "memory.extract")).toMatchObject({ status: "done" });
+});
+
+test("a crash while recording the op leaves no Memory behind, so the retry writes it exactly once", async () => {
+  await finishedTurn();
+  const worker = createExtractionWorker({ db, gateway: FakeModelGateway.steps([extractorReply(ADD_FACT), extractorReply(ADD_FACT)]) });
+  db.exec("CREATE TRIGGER crash_on_op BEFORE INSERT ON memory_ops BEGIN SELECT RAISE(ABORT, 'crash'); END");
+  await worker.runner.drain();
+  expect(db.rows("memories")).toHaveLength(0);
+  expect(db.rows("memory_fts")).toHaveLength(0);
+  db.exec("DROP TRIGGER crash_on_op");
+  retryJob();
+
+  await worker.runner.drain();
+
+  expect(db.rows("memories")).toHaveLength(1);
+  expect(db.rows("memory_ops")).toHaveLength(1);
 });
 
 test("storing the same Turn's reply again never queues a second job, even after the first finished", async () => {

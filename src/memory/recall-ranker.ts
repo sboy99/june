@@ -1,10 +1,11 @@
-import type { MemoryKind } from "@june/core";
+import { DAY_MS, type MemoryKind } from "@june/core";
 
 /** Reciprocal rank fusion constant. */
 export const RRF_K = 60;
 const SEARCH_LISTS = 2;
 const MAX_RRF = SEARCH_LISTS / (RRF_K + 1);
-const DAY_MS = 86_400_000;
+/** Recency halves every half-life: `score = HALF_LIFE_BASE ^ (age / half-life)`. */
+const HALF_LIFE_BASE = 0.5;
 
 export interface RecallWeights {
   readonly relevance: number;
@@ -45,7 +46,7 @@ function relevance(c: RecallCandidate): number {
 function recency(c: RecallCandidate, nowMs: number, halfLifeDays: number): number {
   if (c.kind === "semantic") return 1;
   const ageDays = Math.max(0, nowMs - Date.parse(c.createdAt)) / DAY_MS;
-  return Math.pow(0.5, ageDays / halfLifeDays);
+  return Math.pow(HALF_LIFE_BASE, ageDays / halfLifeDays);
 }
 
 /**

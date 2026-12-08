@@ -16,6 +16,7 @@ import type {
   MemoryQuery,
   Message,
   ModelRequest,
+  RecallOptions,
   Tier,
   TurnExtractPayload,
 } from "@june/core";
@@ -79,9 +80,11 @@ class ScriptedGateway implements IModelGateway {
 
 class FakeReader implements IMemoryReader {
   readonly queries: { query: MemoryQuery; envelope: Envelope }[] = [];
+  readonly options: (RecallOptions | undefined)[] = [];
   constructor(private readonly memories: readonly Memory[]) {}
-  async recall(query: MemoryQuery, envelope: Envelope) {
+  async recall(query: MemoryQuery, envelope: Envelope, options?: RecallOptions) {
     this.queries.push({ query, envelope });
+    this.options.push(options);
     return this.memories.map((m) => ({ memory: m, score: 1 }));
   }
 }
@@ -153,6 +156,7 @@ test("an add operation reaches the writer with extraction provenance of the Turn
   expect(writer.applied[0]!.envelope).toMatchObject({ userId: "local", sessionId: "s1" });
   expect(writer.applied[0]!.ops).toEqual([
     {
+      key: expect.stringMatching(/^turn-trace:[0-9a-f]{64}$/),
       op: "add",
       memory: {
         kind: "semantic",
@@ -175,6 +179,7 @@ test("a supersede and a forget name the candidate ids behind their refs", async 
   const [supersede, forget] = writer.applied[0]!.ops;
   expect(supersede).toMatchObject({ op: "supersede", targetId: "mem-a" });
   expect(forget).toEqual({
+    key: expect.stringMatching(/^turn-trace:/),
     op: "forget",
     targetId: "mem-b",
     provenance: { source: "extraction", turnId: "u1", traceId: "turn-trace" },
@@ -238,14 +243,45 @@ test("a Turn whose Principal is not user is skipped without a model call", async
   expect(writer.applied).toHaveLength(0);
 });
 
-test("a Turn that already has recorded operations is not extracted again", async () => {
-  const existing = { id: "o1" } as MemoryOpRecord;
-  const { extractor, gateway, writer } = setup({ reply: reply(add("x")), existingOps: [existing] });
+test("a retry applies only the operations whose key has no memory_ops row yet", async () => {
+  const first = setup({ reply: reply(add("Lives in Berlin"), add("Likes coffee")) });
+  await run(first.extractor);
+  const [done, remaining] = first.writer.applied[0]!.ops;
+  const existing = { id: "o1", opKey: done!.key } as MemoryOpRecord;
+  const retry = setup({ reply: reply(add("Lives in Berlin"), add("Likes coffee")), existingOps: [existing] });
+
+  await run(retry.extractor);
+
+  expect(retry.writer.applied).toHaveLength(1);
+  expect(retry.writer.applied[0]!.ops).toEqual([remaining!]);
+});
+
+test("a retry whose operations all have rows applies nothing", async () => {
+  const first = setup({ reply: reply(add("Lives in Berlin")) });
+  await run(first.extractor);
+  const existing = { id: "o1", opKey: first.writer.applied[0]!.ops[0]!.key } as MemoryOpRecord;
+  const retry = setup({ reply: reply(add("Lives in Berlin")), existingOps: [existing] });
+
+  await run(retry.extractor);
+
+  expect(retry.writer.applied).toHaveLength(0);
+});
+
+test("two identical operations in one reply share a key and are applied once", async () => {
+  const { extractor, writer } = setup({ reply: reply(add("Lives in Berlin"), add("Lives in Berlin")) });
 
   await run(extractor);
 
-  expect(gateway.calls).toHaveLength(0);
-  expect(writer.applied).toHaveLength(0);
+  expect(writer.applied[0]!.ops).toHaveLength(1);
+});
+
+test("candidates are the closest Semantic memories by relevance alone", async () => {
+  const { extractor, reader } = setup({ reply: reply() });
+
+  await run(extractor);
+
+  expect(reader.queries[0]!.query).toMatchObject({ kinds: ["semantic"], limit: 10 });
+  expect(reader.options[0]).toMatchObject({ order: "relevance" });
 });
 
 test("a Turn without a reply is skipped", async () => {

@@ -16,10 +16,17 @@ import { rankRecall, type RecallCandidate, type RecallRanking } from "./recall-r
 /** Each search returns its top this many; the two lists are fused (D7). */
 export const RECALL_SEARCH_K = 20;
 const NO_VERSION = "none";
+/** Orders by the fused search ranks alone (`RecallOptions.order: "relevance"`). */
+const RELEVANCE_ONLY: RecallRanking = { weights: { relevance: 1, recency: 0, importance: 0 }, halfLifeDays: 1 };
 
 /** Where the active Embedding version comes from; `ActiveVersionCache` in production. */
 export interface ActiveVersionSource {
   get(): Promise<EmbeddingVersion | null>;
+  /**
+   * Re-reads the version, bypassing any cache. Recall calls it when the cached version finds no
+   * vectors: a re-index may have switched and deleted that version's vectors since the last read.
+   */
+  refresh?(): Promise<EmbeddingVersion | null>;
 }
 
 export interface MemoryRecallDeps {
@@ -53,16 +60,16 @@ export class MemoryRecall implements IMemoryReader {
     return withSpan(this.deps.tracer, "recall", spanOptions, async (span) => {
       const version = await this.deps.versions.get();
       span.setAttribute("recall.version", version ? embeddingVersionKey(version) : NO_VERSION);
-      const hits = await this.search(query, envelope.userId, version);
+      const hits = await this.search(query, envelope.userId, version, options.order);
       span.setAttribute("recall.hits", hits.length);
       return hits;
     });
   }
 
-  private async search(query: MemoryQuery, userId: string, version: EmbeddingVersion | null): Promise<readonly MemoryHit[]> {
+  private async search(query: MemoryQuery, userId: string, version: EmbeddingVersion | null, order: RecallOptions["order"]): Promise<readonly MemoryHit[]> {
     const now = this.now();
     const [vector, keyword] = await Promise.all([
-      version ? this.vectorSearch(query.text, userId, version, now) : [],
+      version ? this.vectorHits(query.text, userId, version, now) : [],
       this.deps.repo.keywordSearch(userId, query.text, RECALL_SEARCH_K, now),
     ]);
     const byId = new Map<string, Memory>();
@@ -71,9 +78,21 @@ export class MemoryRecall implements IMemoryReader {
       if (wanted && isRecallable(m, userId, now)) byId.set(m.id, m);
     }
     const candidates = [...byId.values()].map((m) => toCandidate(m, vector, keyword));
-    return rankRecall(candidates, now, this.deps.ranking)
+    return rankRecall(candidates, now, order === "relevance" ? RELEVANCE_ONLY : this.deps.ranking)
       .slice(0, query.limit)
       .map(({ id, score }) => ({ memory: byId.get(id)!, score }));
+  }
+
+  /**
+   * Vector search under the cached version. Empty means the cache may be stale (a re-index switched
+   * and deleted that version's vectors), so it re-reads the version and retries if it changed.
+   */
+  private async vectorHits(text: string, userId: string, version: EmbeddingVersion, now: string): Promise<readonly Memory[]> {
+    const hits = await this.vectorSearch(text, userId, version, now);
+    if (hits.length > 0 || !this.deps.versions.refresh) return hits;
+    const fresh = await this.deps.versions.refresh();
+    if (!fresh || embeddingVersionKey(fresh) === embeddingVersionKey(version)) return hits;
+    return this.vectorSearch(text, userId, fresh, now);
   }
 
   private async vectorSearch(text: string, userId: string, version: EmbeddingVersion, now: string): Promise<readonly Memory[]> {

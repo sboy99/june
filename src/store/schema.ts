@@ -1,4 +1,4 @@
-import { index, integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const jobs = sqliteTable(
   "jobs",
@@ -149,9 +149,10 @@ export const memoryOps = sqliteTable(
     source: text("source", { enum: ["extraction", "user", "reflection"] }).notNull(),
     contentHash: text("content_hash"),
     traceId: text("trace_id").notNull(),
+    opKey: text("op_key"),
     createdAt: text("created_at").notNull(),
   },
-  (t) => [index("memory_ops_user_trace_idx").on(t.userId, t.traceId)],
+  (t) => [index("memory_ops_user_trace_idx").on(t.userId, t.traceId), uniqueIndex("memory_ops_user_key_idx").on(t.userId, t.opKey)],
 );
 
 export const kv = sqliteTable("kv", {

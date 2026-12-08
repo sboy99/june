@@ -1,4 +1,4 @@
-import { completeText, withSpan } from "@june/core";
+import { canonicalJson, completeText, DAY_MS, sha256Hex, withSpan } from "@june/core";
 import type {
   Envelope,
   IMemoryReader,
@@ -20,7 +20,6 @@ import type { ExtractedOperation } from "./extraction-output.ts";
 
 /** How many of the closest live Semantic memories the model is shown. */
 export const EXTRACT_CANDIDATES = 10;
-const DAY_MS = 86_400_000;
 const TAG_CLOSE = /<\/(turn|memories)/gi;
 
 export interface MemoryExtractorDeps {
@@ -29,11 +28,13 @@ export interface MemoryExtractorDeps {
   readonly reader: IMemoryReader;
   readonly writer: IMemoryWriter;
   readonly messages: Pick<IMessageRepository, "listBySession">;
-  /** Idempotency: a Turn whose trace already has `memory_ops` rows was extracted. */
+  /** Idempotency: an operation whose key already has a `memory_ops` row under the Turn's trace was applied. */
   readonly ops: Pick<IMemoryRepository, "listOpsByTrace">;
   readonly tracer: ITracer;
   readonly clock?: () => number;
 }
+
+type KeyedOp = MemoryOp & { readonly key: string };
 
 interface TurnText {
   readonly user: string;
@@ -59,7 +60,6 @@ export class MemoryExtractor {
     const payload = JSON.parse(job.payload) as TurnExtractPayload;
     if (payload.principal !== "user") return;
     const { userId, sessionId, turnId, traceId } = payload;
-    if ((await this.deps.ops.listOpsByTrace(userId, traceId)).length > 0) return;
 
     const turn = await this.loadTurn(userId, sessionId, turnId);
     if (turn.reply.trim() === "") return;
@@ -70,16 +70,30 @@ export class MemoryExtractor {
       const hits = await this.deps.reader.recall(
         { text: turn.user, kinds: ["semantic"], limit: EXTRACT_CANDIDATES },
         envelope,
-        span ? { parent: span } : undefined,
+        { order: "relevance", ...(span ? { parent: span } : {}) },
       );
       return hits.map((h) => h.memory).slice(0, EXTRACT_CANDIDATES);
     });
     const output = await this.span(trace("extract.model"), (span) => this.ask(turn, candidates, envelope, span));
     const operations = parseExtraction(output);
     const provenance: Provenance = { source: "extraction", turnId, traceId };
-    const ops = operations.map((o) => this.toOp(o, candidates, provenance));
+    const keyed = await Promise.all(operations.map((o) => this.keyed(this.toOp(o, candidates, provenance), traceId)));
+    const ops = await this.unapplied(keyed, userId, traceId);
     if (ops.length === 0) return;
     await this.span(trace("extract.apply"), () => this.deps.writer.apply(ops, envelope));
+  }
+
+  /** Ops without a `memory_ops` row for their key, once each; a retry after a crash completes the remainder. */
+  private async unapplied(ops: readonly KeyedOp[], userId: string, traceId: string): Promise<readonly MemoryOp[]> {
+    const done = new Set((await this.deps.ops.listOpsByTrace(userId, traceId)).map((row) => row.opKey));
+    return [...new Map(ops.map((op) => [op.key, op] as const)).values()].filter((op) => !done.has(op.key));
+  }
+
+  /** The key is the trace plus a hash of the op, so the same op of the same Turn always has the same key. */
+  private async keyed(op: MemoryOp, traceId: string): Promise<KeyedOp> {
+    const content = op.op === "forget" ? null : op.memory.content;
+    const targetId = op.op === "add" ? null : op.targetId;
+    return { ...op, key: `${traceId}:${await sha256Hex(canonicalJson({ op: op.op, targetId, content }))}` };
   }
 
   private async loadTurn(userId: string, sessionId: string, turnId: string): Promise<TurnText> {

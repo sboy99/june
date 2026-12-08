@@ -46,10 +46,14 @@ export interface NewMemory {
  * ADD, SUPERSEDE and FORGET. There is no UPDATE. A Forget carries its own Provenance (it has no
  * Memory to carry it), so Gate 3 checks it and `memory_ops.source` records who asked.
  */
-export type MemoryOp =
+export type MemoryOp = (
   | { readonly op: "add"; readonly memory: NewMemory }
   | { readonly op: "supersede"; readonly targetId: string; readonly memory: NewMemory }
-  | { readonly op: "forget"; readonly targetId: string; readonly provenance: Provenance };
+  | { readonly op: "forget"; readonly targetId: string; readonly provenance: Provenance }
+) & {
+  /** Deterministic idempotency key, recorded in `memory_ops.op_key`; a caller that retries skips ops whose key has a row. */
+  readonly key?: string;
+};
 
 /** The Provenance an op claims: its Memory's, or the Forget's own. */
 export function provenanceOf(op: MemoryOp): Provenance {
@@ -78,6 +82,8 @@ export interface MemoryOpRecord {
   readonly source: ProvenanceSource;
   readonly contentHash: string | null;
   readonly traceId: string;
+  /** The op's idempotency key, unique per user when set. */
+  readonly opKey: string | null;
   readonly createdAt: string;
 }
 
@@ -95,6 +101,8 @@ export interface MemoryHit {
 export interface RecallOptions {
   /** The span the `recall` span nests under (the Turn's root). */
   readonly parent?: ITraceSpan;
+  /** `relevance`: order by the fused search ranks alone, ignoring recency and importance (Extraction candidates). */
+  readonly order?: "ranked" | "relevance";
 }
 
 /** Read side: used by the Context Builder. */
@@ -120,18 +128,31 @@ export interface MemoryVector {
   readonly embedding: Float32Array;
 }
 
+/** What `insertWithVectors` writes in its transaction besides the row itself. */
+export interface AtomicOp {
+  readonly supersedes?: string;
+  readonly op?: MemoryOpRecord;
+}
+
 /**
  * Storage behind memory. Rows are per user, so every per-row method takes `userId`.
  * "Live" means not superseded and not expired at `now` (ISO time).
  */
 export interface IMemoryRepository {
-  /** Writes the row, its vectors and its keyword entry in one transaction. */
-  insertWithVectors(memory: Memory, vectors: readonly MemoryVector[]): Promise<void>;
+  /**
+   * Writes the row, its vectors and its keyword entry in one transaction. With `supersedes` the old
+   * row is linked in the same transaction; with `op` its `memory_ops` row is appended in it too.
+   */
+  insertWithVectors(memory: Memory, vectors: readonly MemoryVector[], atomic?: AtomicOp): Promise<void>;
   findById(userId: string, memoryId: string): Promise<Memory | null>;
   /** Links the old row to its replacement. False when the row is not the user's. */
   markSuperseded(userId: string, memoryId: string, supersededBy: string): Promise<boolean>;
-  /** Removes the row, every vector and the keyword entry in one transaction. False when not found. */
-  hardDelete(userId: string, memoryId: string): Promise<boolean>;
+  /**
+   * Removes the row, every vector and the keyword entry in one transaction, together with every
+   * Memory it superseded (transitively), so no predecessor text survives. With `op` its
+   * `memory_ops` row is appended in the same transaction. False when not found.
+   */
+  hardDelete(userId: string, memoryId: string, op?: MemoryOpRecord): Promise<boolean>;
   /** Live Memories with a vector of `version`, nearest first. */
   vectorSearch(userId: string, vector: Float32Array, version: EmbeddingVersion, k: number, now: string): Promise<readonly Memory[]>;
   /** Live Memories matching any word of `text`, best match first. */
@@ -142,8 +163,8 @@ export interface IMemoryRepository {
   listMissingVectors(version: EmbeddingVersion, limit: number): Promise<readonly Memory[]>;
   /** Adds or replaces the vector of one Memory under one version. False when the row is not the user's. */
   putVector(userId: string, memoryId: string, vector: MemoryVector): Promise<boolean>;
-  /** Removes every vector of `version`. */
-  deleteVectors(version: EmbeddingVersion): Promise<void>;
+  /** Removes the vectors of every version except `keep`. */
+  deleteVectorsExcept(keep: EmbeddingVersion): Promise<void>;
   getActiveVersion(): Promise<EmbeddingVersion | null>;
   setActiveVersion(version: EmbeddingVersion): Promise<void>;
   /** Appends a `memory_ops` row. */
