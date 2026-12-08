@@ -42,7 +42,14 @@ export type Tier = "main" | "small";
 export type Chunk =
   | { readonly type: "delta"; readonly text: string }
   /** A whole tool call, emitted after the provider has accumulated its argument deltas. */
-  | { readonly type: "tool_call"; readonly callId: string; readonly toolName: string; readonly args: ToolArgs }
+  | {
+      readonly type: "tool_call";
+      readonly callId: string;
+      readonly toolName: string;
+      readonly args: ToolArgs;
+      /** Set when the model's argument JSON was invalid; `args` is then empty and the Loop returns this as a failed result. */
+      readonly argsError?: string;
+    }
   | { readonly type: "usage"; readonly usage: ModelUsage; readonly model: string };
 
 /** Router with fallback in front of the language models. */
