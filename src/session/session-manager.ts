@@ -4,6 +4,7 @@ import {
   type IMessageRepository,
   type ISessionRepository,
   type Message,
+  type NewJob,
   type Redaction,
   type Session,
 } from "@june/core";
@@ -60,8 +61,9 @@ export class SessionManager {
     return this.append(userId, sessionId, "user", message);
   }
 
-  appendAssistant(userId: string, sessionId: string, message: NewMessage): Promise<Message> {
-    return this.append(userId, sessionId, "assistant", message);
+  /** With `job`, the reply and the job commit in one transaction (ADR-0005). */
+  appendAssistant(userId: string, sessionId: string, message: NewMessage, job?: NewJob): Promise<Message> {
+    return this.append(userId, sessionId, "assistant", message, job);
   }
 
   private async append(
@@ -69,6 +71,7 @@ export class SessionManager {
     sessionId: string,
     role: Message["role"],
     input: NewMessage,
+    job?: NewJob,
   ): Promise<Message> {
     await this.get(userId, sessionId);
     const message: Message = {
@@ -82,7 +85,7 @@ export class SessionManager {
       traceId: input.traceId,
       createdAt: this.now().toISOString(),
     };
-    await this.messages.insert(message);
+    await this.messages.insert(message, job);
     return message;
   }
 }

@@ -1,4 +1,4 @@
-import { safeErrorText, sha256Hex, withSpan } from "@june/core";
+import { safeErrorText, sha256Hex, TURN_EXTRACT_JOB, turnExtractJobId, withSpan } from "@june/core";
 import type {
   Envelope,
   IAuditLog,
@@ -9,9 +9,11 @@ import type {
   Message,
   ModelMessage,
   ModelUsage,
+  NewJob,
   Policy,
   Redaction,
   StopReason,
+  TurnExtractPayload,
 } from "@june/core";
 import type { ContextBuilder } from "@june/context";
 import { ModelProviderError } from "@june/gateway";
@@ -185,7 +187,7 @@ async function* stream(
     root.setError(draft.failure.code);
   } finally {
     if (turnId) {
-      await finish(deps, envelope, root, {
+      await finish(deps, envelope, root, turnId, {
         content: draft.content,
         redactions: mergeRedactions(draft.redactionBatches),
         partial: !draft.completed,
@@ -309,13 +311,17 @@ async function finish(
   deps: TurnDeps,
   envelope: Envelope,
   root: ActiveSpan,
+  turnId: string,
   reply: { content: string; redactions: readonly Redaction[]; partial: boolean },
 ): Promise<void> {
   try {
-    await deps.sessions.appendAssistant(envelope.userId, envelope.sessionId, {
-      ...reply,
-      traceId: envelope.traceId,
-    });
+    // The reply and its Extraction job commit together, so a crash cannot lose a Turn (ADR-0005).
+    await deps.sessions.appendAssistant(
+      envelope.userId,
+      envelope.sessionId,
+      { ...reply, traceId: envelope.traceId },
+      extractionJob(envelope, turnId),
+    );
     if (reply.partial) {
       await deps.audit.append({
         envelope,
@@ -327,6 +333,27 @@ async function finish(
   } finally {
     root.end();
   }
+}
+
+const EXTRACT_MAX_ATTEMPTS = 3;
+
+function extractionJob(envelope: Envelope, turnId: string): NewJob {
+  const payload: TurnExtractPayload = {
+    userId: envelope.userId,
+    sessionId: envelope.sessionId,
+    turnId,
+    traceId: envelope.traceId,
+    principal: envelope.principal,
+  };
+  const now = Date.now();
+  return {
+    id: turnExtractJobId(turnId),
+    kind: TURN_EXTRACT_JOB,
+    payload: JSON.stringify(payload),
+    maxAttempts: EXTRACT_MAX_ATTEMPTS,
+    runAt: now,
+    now,
+  };
 }
 
 function toFailure(error: unknown): TurnFailure {

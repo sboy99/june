@@ -1,3 +1,5 @@
+import type { Principal } from "./envelope.ts";
+
 export type JobStatus = "pending" | "running" | "done" | "failed";
 
 export interface JobRecord {
@@ -49,7 +51,12 @@ export interface ILockStore {
 /** Job kind for Extraction of one finished Turn (ADR-0005). Job id: `memory.extract:<turnId>`. */
 export const TURN_EXTRACT_JOB = "memory.extract";
 
+/** The deterministic job id that makes enqueueing Extraction exactly-once per Turn. */
+export const turnExtractJobId = (turnId: string): string => `${TURN_EXTRACT_JOB}:${turnId}`;
+
 export interface TurnExtractPayload {
+  /** The Principal that ran the Turn; Extraction only learns from `user` Turns. */
+  readonly principal: Principal;
   readonly userId: string;
   readonly sessionId: string;
   readonly turnId: string;
