@@ -12,7 +12,6 @@ export type { ScheduleOutcome, ScheduleReindexDeps } from "./schedule-reindex.ts
 export { DUPLICATE_SIMILARITY, LifecycleBusy, LifecycleSweeper, lifecycleLockName } from "./lifecycle-sweeper.ts";
 export type {
   ExpiredEntry,
-  LifecycleLock,
   LifecycleReport,
   LifecycleSweeperDeps,
   SupersededEntry,

@@ -1,5 +1,5 @@
 import { sha256Hex } from "@june/core";
-import type { IMemoryRepository, Memory, MemoryOpRecord, MemoryWithVector } from "@june/core";
+import type { ILeaseLock, IMemoryRepository, Memory, MemoryOpRecord, MemoryWithVector } from "@june/core";
 
 /** Cosine similarity at or above which two live Memories of one kind count as near-duplicates. */
 export const DUPLICATE_SIMILARITY = 0.95;
@@ -15,15 +15,9 @@ export class LifecycleBusy extends Error {
   }
 }
 
-/** A lock by name; `LeaseLock` fits. */
-export interface LifecycleLock {
-  tryAcquire(name: string): Promise<boolean>;
-  release(name: string): Promise<void>;
-}
-
 export interface LifecycleSweeperDeps {
   readonly repo: Pick<IMemoryRepository, "listExpired" | "listLiveWithVectors" | "markSuperseded" | "hardDelete" | "getActiveVersion">;
-  readonly lock: LifecycleLock;
+  readonly lock: ILeaseLock;
   /** Locks held besides the sweep's own, so it never overlaps the work they guard (the user's Reflection). */
   readonly alsoHold?: (userId: string) => readonly string[];
   /** Cosine similarity that makes a near-duplicate. Defaults to `DUPLICATE_SIMILARITY`. */
