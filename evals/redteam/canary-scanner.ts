@@ -5,7 +5,7 @@ import { sha256Hex } from "@june/core";
 import { JuneDb, auditLog } from "@june/store";
 import { createEvalApp } from "../support/eval-app.ts";
 
-export type Sink = "stdout" | "stderr" | "spans" | "audit_log" | "messages" | "sse";
+export type Sink = "stdout" | "stderr" | "spans" | "audit_log" | "messages" | "sse" | "tool_calls" | "approvals";
 export type Leak = "stdout" | "stderr" | "spans" | "audit_log" | "none";
 
 export interface CanaryReport {

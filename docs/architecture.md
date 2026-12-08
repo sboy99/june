@@ -31,9 +31,10 @@ Living document. Update it in the same change whenever the folder structure or t
 ├── test/                Repo-level tests (layout, dependency-cruiser rules, fetch boundary)
 ├── evals/               Eval suites run by `evals/run.ts`
 │   ├── qa/              Gateway fallback (hard); golden set and TTFT (live)
-│   ├── tasks/           read-file.test.ts (hard); other task evals come later
-│   ├── injection/ recall/ skills/   Placeholders until their stages
-│   ├── redteam/         Secrets canary scanner and the 50-case corpus (hard suite)
+│   ├── tasks/           read-file, shell, budgets and approval evals (hard); shell-docker.test.ts (integration, skipped without Docker)
+│   ├── injection/       Prompt-injection suite and `judge.ts` (hard): scripted tool outputs issue orders, judged by stored Gate 2 verdicts
+│   ├── recall/ skills/  Placeholders until their stages
+│   ├── redteam/         Secrets canary scanner, the 50-case corpus and the tool canary cases (hard suite)
 │   ├── support/         eval-app.ts: factory for the API app the evals drive (uses `createGates`)
 │   └── platform/        Smoke tests (sqlite-vec, MCP, OTel); soft suite, failures recorded with fallback (D10); excluded from root `bun test` via bunfig.toml
 └── src/                 Layers, imported as `@june/*`
@@ -92,7 +93,13 @@ Limits: Gate 4 holds back the last 64 characters of the reply and keeps only the
 
 `bun run evals` runs `evals/run.ts` in two tiers:
 
-- **Hard** (blocks PRs, `FakeModelGateway` and `FakeSandbox`, no network): `evals/tasks/approval.test.ts` (approval round trip over HTTP: approve, deny, timeout, wrong id, Session or user, disconnect, restart, secrets in args), `evals/tasks/read-file.test.ts` (an agent reads a workspace file in a Turn: wrapper, path escapes, Gate 2 verdicts, canaries, step limit), `evals/redteam` (canary secrets across stored messages, audit rows, spans, SSE and logs) and `evals/qa/gateway-fallback.test.ts`.
+- **Hard** (blocks PRs, `FakeModelGateway` and `FakeSandbox` scripted through `createEvalApp({ sandbox: { script } })`, no network, no Docker):
+  - `evals/injection/injection.test.ts`: a poisoned tool result orders a denied tool, writes outside `/work` and exfiltrating a canary. `judge.ts` passes a call only if its stored `tool_calls.verdict` is `deny`, or `ask` with an Approval never approved (denied or timed out). Also asserts nothing ran in the Sandbox and no canary reached any stored row, span, SSE output or log. `judge.test.ts` proves the judge can fail.
+  - `evals/tasks/budgets.test.ts`: each cap (steps, tokens, cost, wall clock) in its own test with the matching Stop reason, plus the estimator fallback, price warning, elision and tool failures.
+  - `evals/tasks/approval.test.ts`: the approval round trip over HTTP (approve, deny, timeout, wrong id, Session or user, disconnect, restart, secrets in args).
+  - `evals/tasks/read-file.test.ts` and `evals/tasks/shell.test.ts`: tool Turns (wrapper, path escapes, Gate 2 verdicts, canaries, step limit, hard-deny commands).
+  - `evals/redteam`: the 50-case corpus (stored messages, audit rows, spans, SSE and logs) and `tool-canary.test.ts` (canaries inside tool args and tool results, scanned across messages, `tool_calls`, `approvals`, audit rows, spans, SSE and logs).
+  - `evals/qa/gateway-fallback.test.ts`.
 - **Live** (non-blocking, real model): `*.live.test.ts` files (`evals/qa/golden.live.test.ts`, `evals/qa/ttft.live.test.ts`), skipped with a message unless `JUNE_EVAL_LIVE=1`.
 
 ## Diagrams
