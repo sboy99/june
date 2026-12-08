@@ -27,6 +27,7 @@ import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
 import { FileSpanExporter, Tracer, type ISpanExporter } from "@june/obs";
 import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
 import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore } from "@june/store";
+import { every } from "./every.ts";
 import { createExtractor, type ExtractionDeps } from "./extraction.ts";
 import { createFeedback, type FeedbackDeps, type InferredFeedback } from "./feedback.ts";
 import { createLifecycle, LIFECYCLE_INTERVAL_MS } from "./lifecycle.ts";
@@ -131,7 +132,7 @@ function buildHandlers(
   const reflection = deps.reflection
     ? createReflection(deps.reflection, { db: deps.db, audit, events: bus, tracer, queue, lock, clock })
     : undefined;
-  if (reflection) raw[REFLECTION_JOB] = (job, envelope, span) => reflection.reflector.handle(job, envelope, span);
+  if (reflection) raw[REFLECTION_JOB] = async (job, envelope, span) => void (await reflection.reflector.handle(job, envelope, span));
   const feedback = deps.feedback ? createFeedback(deps.feedback, { db: deps.db, clock }) : undefined;
   if (feedback) raw[FEEDBACK_CLASSIFY_JOB] = (job, envelope, span) => feedback.classifier.handle(job, envelope, span);
   const handlers = Object.fromEntries(Object.entries(raw).map(([kind, handler]) => [kind, traced(tracer, kind, handler)]));
@@ -200,7 +201,14 @@ function feedbackFromEnv({ gateway }: Models): FeedbackDeps {
 
 /** Builds what Reflection needs from the environment: the small-Tier gateway and the embedder. */
 function reflectionFromEnv({ gateway, embedder, embedVersion }: Models): ReflectionDeps {
-  return { gateway, embedder, wantedVersion: embedVersion, writeConfig: loadMemoryWriteConfig(), config: loadReflectionConfig() };
+  return {
+    gateway,
+    embedder,
+    wantedVersion: embedVersion,
+    writeConfig: loadMemoryWriteConfig(),
+    config: loadReflectionConfig(),
+    rapportDelta: loadAffectConfig().rapportDelta,
+  };
 }
 
 /** Builds what Extraction needs from the environment: the small-Tier gateway and the embedder. */
@@ -243,6 +251,59 @@ const startupEnvelope = (): Envelope => ({
   principal: "scheduler",
 });
 
+type Sweep = () => Promise<void>;
+
+/** Logs `label` with the count when a sweep did something. */
+const logCount = (label: string, count: number): void => {
+  if (count > 0) log(`${label} ${count}`);
+};
+
+/** The periodic sweeps this worker runs, each at most once per its interval; features that are off have none. */
+function buildSweeps(worker: Pick<Worker, "scheduler" | "reflection" | "feedback">, db: JuneDb, lock: LeaseLock): readonly Sweep[] {
+  const { scheduler, reflection, feedback } = worker;
+  const lifecycle = createLifecycle({ db, lock, clock: Date.now });
+  const sweeps: Sweep[] = [
+    every(
+      LIFECYCLE_INTERVAL_MS,
+      async () => log(`lifecycle swept ${(await lifecycle.sweepAll({ dryRun: false })).length} user(s)`),
+      { firstAfterMs: LIFECYCLE_INTERVAL_MS },
+    ),
+  ];
+  if (scheduler) sweeps.push(every(TICK_INTERVAL_MS, async () => logCount("scheduler queued runs:", await scheduler.tick())));
+  if (reflection) {
+    sweeps.push(every(TICK_INTERVAL_MS, async () => logCount("reflection queued runs:", await reflection.trigger.sweep())));
+  }
+  if (feedback) {
+    sweeps.push(every(TICK_INTERVAL_MS, async () => logCount("feedback recorded abandons:", await feedback.abandon.sweep())));
+  }
+  return sweeps;
+}
+
+/** Polls until `isStopping`: runs the due sweeps, drains the job queue and renews the runner lock. */
+async function pollLoop(worker: Worker, sweeps: readonly Sweep[], isStopping: () => boolean): Promise<void> {
+  const { runner, lock } = worker;
+  while (!isStopping()) {
+    for (const sweep of sweeps) await sweep();
+    logCount("worker ran jobs:", await runner.drain());
+    await lock.tryAcquire(RUNNER_LOCK);
+    await Bun.sleep(POLL_MS);
+  }
+}
+
+function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExporter, models: Models, runs: RunsDeps): Worker {
+  return createWorker({
+    db,
+    exporter,
+    jobLeaseMs: config.jobLeaseMs,
+    lockLeaseMs: config.lockLeaseMs,
+    extraction: extractionFromEnv(models),
+    runs,
+    reflection: reflectionFromEnv(models),
+    feedback: feedbackFromEnv(models),
+    onError: (message, error) => log(`${message}: ${safeErrorText(error)}`),
+  });
+}
+
 async function main(): Promise<void> {
   const config = loadConfig();
   const db = JuneDb.open(config.dbPath);
@@ -250,18 +311,8 @@ async function main(): Promise<void> {
     const exporter = new FileSpanExporter(config.workerTraceFile);
     const models = modelsFromEnv(db, new Tracer(exporter));
     const sandboxes = createDockerSandboxes(config);
-    const runs = await runsFromEnv(config, models, sandboxes);
-    const { queue, runner, bus, lock, reindex, scheduler, reflection, feedback } = createWorker({
-      db,
-      exporter,
-      jobLeaseMs: config.jobLeaseMs,
-      lockLeaseMs: config.lockLeaseMs,
-      extraction: extractionFromEnv(models),
-      runs,
-      reflection: reflectionFromEnv(models),
-      feedback: feedbackFromEnv(models),
-      onError: (message, error) => log(`${message}: ${safeErrorText(error)}`),
-    });
+    const worker = createWorkerFromEnv(config, db, exporter, models, await runsFromEnv(config, models, sandboxes));
+    const { queue, bus, lock, reindex } = worker;
     if (!(await lock.tryAcquire(RUNNER_LOCK))) {
       log("another worker holds the job-runner lock; exiting");
       process.exitCode = 1;
@@ -274,37 +325,7 @@ async function main(): Promise<void> {
       await queue.enqueue("noop");
       await reindex?.schedule(startupEnvelope());
       // Extraction catches up on whatever the API queued while the worker was down, then keeps polling.
-      let nextTickAt = 0;
-      let nextReflectionAt = 0;
-      let nextAbandonAt = 0;
-      const lifecycle = createLifecycle({ db, lock, clock: Date.now });
-      let nextLifecycleAt = Date.now() + LIFECYCLE_INTERVAL_MS;
-      while (!stopping) {
-        if (Date.now() >= nextLifecycleAt) {
-          nextLifecycleAt = Date.now() + LIFECYCLE_INTERVAL_MS;
-          const reports = await lifecycle.sweepAll({ dryRun: false });
-          log(`lifecycle swept ${reports.length} user(s)`);
-        }
-        if (scheduler && Date.now() >= nextTickAt) {
-          nextTickAt = Date.now() + TICK_INTERVAL_MS;
-          const fired = await scheduler.tick();
-          if (fired > 0) log(`scheduler queued ${fired} run(s)`);
-        }
-        if (reflection && Date.now() >= nextReflectionAt) {
-          nextReflectionAt = Date.now() + TICK_INTERVAL_MS;
-          const queued = await reflection.trigger.sweep();
-          if (queued > 0) log(`reflection queued ${queued} run(s)`);
-        }
-        if (feedback && Date.now() >= nextAbandonAt) {
-          nextAbandonAt = Date.now() + TICK_INTERVAL_MS;
-          const abandoned = await feedback.abandon.sweep();
-          if (abandoned > 0) log(`feedback recorded ${abandoned} abandon(s)`);
-        }
-        const ran = await runner.drain();
-        if (ran > 0) log(`worker ran ${ran} job(s)`);
-        await lock.tryAcquire(RUNNER_LOCK);
-        await Bun.sleep(POLL_MS);
-      }
+      await pollLoop(worker, buildSweeps(worker, db, lock), () => stopping);
     } finally {
       // Containers are removed on shutdown; workspaces stay on disk.
       await sandboxes.disposeAll();

@@ -1,11 +1,9 @@
-import { isoAt } from "@june/core";
+import { HALF_LIFE_BASE, isoAt, NEUTRAL_MOOD, NEUTRAL_RAPPORT, NEUTRAL_TRUST } from "@june/core";
 import type { Affect, FeedbackKind, IAffectRepository, IToneSource } from "@june/core";
 import type { AffectConfig } from "@june/config";
 import { toneHintFor } from "./tone-hint.ts";
 
 const HOUR_MS = 3_600_000;
-const NEUTRAL_RAPPORT = 0.5;
-const NEUTRAL_TRUST = 0.5;
 
 export interface AffectTrackerDeps {
   readonly affect: IAffectRepository;
@@ -61,12 +59,12 @@ export class AffectTracker implements IToneSource {
 
   private neutral(userId: string): Affect {
     const now = isoAt(this.clock());
-    return { userId, rapport: NEUTRAL_RAPPORT, trust: NEUTRAL_TRUST, mood: 0, moodAt: now, causeTurnIds: [], updatedAt: now };
+    return { userId, rapport: NEUTRAL_RAPPORT, trust: NEUTRAL_TRUST, mood: NEUTRAL_MOOD, moodAt: now, causeTurnIds: [], updatedAt: now };
   }
 
   private decayedMood(affect: Affect): number {
     const elapsedMs = Math.max(0, this.clock() - Date.parse(affect.moodAt));
     const halfLivesElapsed = elapsedMs / (this.deps.config.moodHalfLifeHours * HOUR_MS);
-    return affect.mood * 0.5 ** halfLivesElapsed;
+    return affect.mood * HALF_LIFE_BASE ** halfLivesElapsed;
   }
 }

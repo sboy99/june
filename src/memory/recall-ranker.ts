@@ -1,11 +1,9 @@
-import { DAY_MS, type MemoryKind } from "@june/core";
+import { DAY_MS, HALF_LIFE_BASE, type MemoryKind } from "@june/core";
 
 /** Reciprocal rank fusion constant. */
 export const RRF_K = 60;
 const SEARCH_LISTS = 2;
 const MAX_RRF = SEARCH_LISTS / (RRF_K + 1);
-/** Recency halves every half-life: `score = HALF_LIFE_BASE ^ (age / half-life)`. */
-const HALF_LIFE_BASE = 0.5;
 
 export interface RecallWeights {
   readonly relevance: number;
