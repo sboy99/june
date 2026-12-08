@@ -68,8 +68,8 @@ test("the score is 0.6 relevance + 0.2 recency + 0.2 importance with the default
   const ranking: RecallRanking = { weights: { relevance: 0.6, recency: 0.2, importance: 0.2 }, halfLifeDays: 30 };
   const c = candidate({ kind: "episodic", createdAt: daysAgo(30), importance: 0.5, vectorRank: 1 });
 
-  // 0.6 * 0.5 + 0.2 * 0.5 + 0.2 * 0.5
-  expect(scoreOf(c, ranking)).toBeCloseTo(0.5, 6);
+  // 0.6 * 0.5 + 0.2 * 0.5 + 0.2 * 0.25 (importance halved by 30 days of age)
+  expect(scoreOf(c, ranking)).toBeCloseTo(0.45, 6);
 });
 
 test("returns candidates best first, keeping their ids", () => {
@@ -81,4 +81,20 @@ test("returns candidates best first, keeping their ids", () => {
   );
 
   expect(ranked.map((r) => r.id)).toEqual(["top", "mid", "low"]);
+});
+
+test("importance is discounted by age: it halves every half-life since the Memory was created", () => {
+  const ranking = only({ relevance: 0, recency: 0, importance: 1 });
+
+  expect(scoreOf(candidate({ importance: 0.8, createdAt: daysAgo(30) }), ranking)).toBeCloseTo(0.4, 6);
+  expect(scoreOf(candidate({ kind: "episodic", importance: 0.8, createdAt: daysAgo(60) }), ranking)).toBeCloseTo(0.2, 6);
+});
+
+test("a recent last_recalled_at keeps importance fresh, however old the Memory", () => {
+  const ranking = only({ relevance: 0, recency: 0, importance: 1 });
+  const old = candidate({ importance: 0.8, createdAt: daysAgo(300) });
+
+  expect(scoreOf({ ...old, lastRecalledAt: daysAgo(30) }, ranking)).toBeCloseTo(0.4, 6);
+  expect(scoreOf({ ...old, lastRecalledAt: NOW }, ranking)).toBeCloseTo(0.8, 6);
+  expect(scoreOf({ ...old, lastRecalledAt: null }, ranking)).toBeLessThan(0.01);
 });

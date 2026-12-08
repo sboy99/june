@@ -8,8 +8,9 @@ import {
   type MemoryKind,
   type MemoryOpRecord,
   type MemoryVector,
+  type MemoryWithVector,
 } from "@june/core";
-import { and, desc, eq, gt, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { JuneDb } from "./june-db.ts";
 import { ftsAnyWordQuery } from "./memory-text.ts";
 import { allVecTables, prepareVectors, vecTableExists, vecTableName, writeVector } from "./memory-vector-tables.ts";
@@ -115,6 +116,31 @@ export class SqliteMemoryRepository implements IMemoryRepository {
       .where(and(eq(memories.userId, userId), liveAt(now), kind ? eq(memories.kind, kind) : undefined))
       .orderBy(desc(memories.createdAt), desc(sql`rowid`))
       .all();
+  }
+
+  async listExpired(userId: string, now: string): Promise<readonly Memory[]> {
+    return this.db.orm
+      .select()
+      .from(memories)
+      .where(and(eq(memories.userId, userId), isNull(memories.supersededBy), lte(memories.expiresAt, now)))
+      .orderBy(memories.expiresAt, sql`rowid`)
+      .all();
+  }
+
+  async listLiveWithVectors(userId: string, now: string, version: EmbeddingVersion): Promise<readonly MemoryWithVector[]> {
+    if (!vecTableExists(this.db, version.dim)) return [];
+    const rows = this.db.all<{ id: string; embedding: Uint8Array }>(
+      `SELECT m.id AS id, v.embedding AS embedding FROM ${vecTableName(version.dim)} v JOIN memories m ON m.id = v.memory_id ` +
+        `WHERE v.version = ? AND m.user_id = ? AND ${LIVE_SQL} ORDER BY m.rowid`,
+      embeddingVersionKey(version), userId, now,
+    );
+    const byId = new Map(this.loadInOrder(rows.map((row) => row.id)).map((m) => [m.id, m]));
+    return rows.flatMap((row) => {
+      const memory = byId.get(row.id);
+      if (!memory) return [];
+      const bytes = new Uint8Array(row.embedding);
+      return [{ memory, embedding: new Float32Array(bytes.buffer, 0, version.dim) }];
+    });
   }
 
   async listMissingVectors(version: EmbeddingVersion, limit: number): Promise<readonly Memory[]> {

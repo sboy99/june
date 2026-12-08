@@ -29,7 +29,8 @@ import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
 import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore } from "@june/store";
 import { createExtractor, type ExtractionDeps } from "./extraction.ts";
 import { createFeedback, type FeedbackDeps, type InferredFeedback } from "./feedback.ts";
-import { createReflection,type Reflection, type ReflectionDeps } from "./reflection.ts";
+import { createLifecycle, LIFECYCLE_INTERVAL_MS } from "./lifecycle.ts";
+import { createReflection, type Reflection, type ReflectionDeps } from "./reflection.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
 import { createRuns, type Runs, type RunsDeps } from "./runs.ts";
 
@@ -276,7 +277,14 @@ async function main(): Promise<void> {
       let nextTickAt = 0;
       let nextReflectionAt = 0;
       let nextAbandonAt = 0;
+      const lifecycle = createLifecycle({ db, lock, clock: Date.now });
+      let nextLifecycleAt = Date.now() + LIFECYCLE_INTERVAL_MS;
       while (!stopping) {
+        if (Date.now() >= nextLifecycleAt) {
+          nextLifecycleAt = Date.now() + LIFECYCLE_INTERVAL_MS;
+          const reports = await lifecycle.sweepAll({ dryRun: false });
+          log(`lifecycle swept ${reports.length} user(s)`);
+        }
         if (scheduler && Date.now() >= nextTickAt) {
           nextTickAt = Date.now() + TICK_INTERVAL_MS;
           const fired = await scheduler.tick();
