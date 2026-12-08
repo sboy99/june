@@ -85,6 +85,30 @@ export function describeLearningRepositories(name: string, create: () => Promise
     expect(await affect.get("local")).toEqual(affectRecord({ mood: 0.4, causeTurnIds: ["turn3"], updatedAt: "2026-01-02T00:00:00.000Z" }));
   });
 
+  test(`${name}: moving rapport creates neutral Affect, clamps, and a repeated cycle key changes nothing`, async () => {
+    const { affect } = await create();
+    const at = "2026-01-05T00:00:00.000Z";
+
+    expect(await affect.moveRapport("local", 0.1, "cycle1", at)).toBe(true);
+    expect(await affect.get("local")).toEqual({ userId: "local", rapport: 0.6, trust: 0.5, mood: 0, moodAt: at, causeTurnIds: [], updatedAt: at });
+    expect(await affect.moveRapport("local", 0.1, "cycle1", at)).toBe(false);
+    expect((await affect.get("local"))?.rapport).toBe(0.6);
+
+    expect(await affect.moveRapport("local", 0.9, "cycle2", at)).toBe(true);
+    expect((await affect.get("local"))?.rapport).toBe(1);
+  });
+
+  test(`${name}: moving rapport keeps trust, mood and the cause Turns, and the cycle key survives a save`, async () => {
+    const { affect } = await create();
+    await affect.save(affectRecord({ rapport: 0.5, trust: 0.4, mood: -0.3, causeTurnIds: ["turn1"] }));
+    await affect.moveRapport("local", -0.1, "cycle1", "2026-01-05T00:00:00.000Z");
+
+    expect(await affect.get("local")).toMatchObject({ rapport: 0.4, trust: 0.4, mood: -0.3, causeTurnIds: ["turn1"] });
+
+    await affect.save(affectRecord({ rapport: 0.4, mood: 0.1 }));
+    expect(await affect.moveRapport("local", -0.1, "cycle1", "2026-01-06T00:00:00.000Z")).toBe(false);
+  });
+
   test(`${name}: Affect never crosses users, and a reset removes only the owner's row`, async () => {
     const { affect } = await create();
     await affect.save(affectRecord());

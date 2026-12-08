@@ -17,6 +17,7 @@ import type {
 } from "@june/core";
 import type { Affect, IAffectRepository } from "@june/core";
 import { REFLECTION_JOB } from "@june/core";
+import { ReflectionAgent } from "./reflection-agent.ts";
 import { ReflectionBusy, Reflector } from "./reflector.ts";
 import { FakeRuns } from "./test-fakes.ts";
 
@@ -120,15 +121,17 @@ const tracer: ITracer = {
   startSpan: (): ITraceSpan => ({ setAttribute() {}, setError() {}, end() {} }),
 };
 
-class FakeAffect implements Pick<IAffectRepository, "get" | "save"> {
-  saves: Affect[] = [];
+class FakeAffect implements Pick<IAffectRepository, "moveRapport"> {
+  moves: { step: number; cycleKey: string }[] = [];
+  private lastKey: string | null = null;
   constructor(public row: Affect | null = null) {}
-  async get() {
-    return this.row;
-  }
-  async save(affect: Affect) {
-    this.saves = [...this.saves, affect];
-    this.row = affect;
+  async moveRapport(userId: string, step: number, cycleKey: string, at: string) {
+    if (cycleKey === this.lastKey) return false;
+    this.lastKey = cycleKey;
+    this.moves = [...this.moves, { step, cycleKey }];
+    const base = this.row ?? { userId, rapport: 0.5, trust: 0.5, mood: 0, moodAt: at, causeTurnIds: [], updatedAt: at };
+    this.row = { ...base, rapport: Math.min(1, Math.max(0, base.rapport + step)), updatedAt: at };
+    return true;
   }
 }
 
@@ -141,7 +144,7 @@ function setup(replies: string[], options: { memories?: Memory[]; feedback?: Fee
   const lock = new FakeLock();
   const memories = options.memories ?? [memory("m1")];
   const reflector = new Reflector({
-    gateway,
+    agent: new ReflectionAgent(gateway),
     messages: {
       listChatSince: async (_u, since, limit) => CHAT.filter((m) => since === null || m.createdAt > since).slice(0, limit),
       listUserIds: async () => ["local"],
@@ -188,10 +191,12 @@ test("writes a fact, a Lesson and a user model with Reflection provenance and re
 test("running the same job twice gives the same result and writes nothing the second time", async () => {
   const { reflector, writer, runs, gateway } = setup([GOOD]);
 
-  await reflector.handle(job(), ENVELOPE);
+  const diff = await reflector.handle(job(), ENVELOPE);
   const first = await runs.listByUser("local");
-  await reflector.handle(job(), ENVELOPE);
+  const rerun = await reflector.handle(job(), ENVELOPE);
 
+  expect(diff.added).not.toHaveLength(0);
+  expect(rerun).toEqual(diff);
   expect(await runs.listByUser("local")).toEqual(first);
   expect(writer.applied).toHaveLength(1);
   expect(gateway.calls).toBe(1);
@@ -276,13 +281,43 @@ test("a supersede proposal without a Correction in the Window writes nothing", a
 
 test("rapport rises once per cycle, creating Affect when there is none", async () => {
   const affect = new FakeAffect();
+  const { reflector } = setup([GOOD], { affect, feedback: [feedback("u1", "thumbs_up")] });
+
+  await reflector.handle(job(), ENVELOPE);
+  await reflector.handle(job(), ENVELOPE);
+
+  expect(affect.moves).toHaveLength(1);
+  expect(affect.row).toMatchObject({ userId: "local", rapport: 0.6, trust: 0.5, mood: 0 });
+});
+
+test("rapport does not move when the Window held no Feedback", async () => {
+  const affect = new FakeAffect();
   const { reflector } = setup([GOOD], { affect });
 
   await reflector.handle(job(), ENVELOPE);
-  await reflector.handle(job(), ENVELOPE);
 
-  expect(affect.saves).toHaveLength(1);
-  expect(affect.row).toMatchObject({ userId: "local", rapport: 0.6, trust: 0.5, mood: 0 });
+  expect(affect.moves).toEqual([]);
+  expect(affect.row).toBeNull();
+});
+
+test("a retry after a failure past the rapport move does not move rapport again", async () => {
+  const affect = new FakeAffect();
+  const { reflector, runs } = setup([GOOD, GOOD], { affect, feedback: [feedback("u1", "thumbs_up")] });
+  const finish = runs.finish.bind(runs);
+  let failNext = true;
+  runs.finish = async (...args) => {
+    if (failNext && args[2].status === "done") {
+      failNext = false;
+      throw new Error("disk full");
+    }
+    return finish(...args);
+  };
+
+  await expect(reflector.handle(job(PAYLOAD, 1), ENVELOPE)).rejects.toThrow("disk full");
+  await reflector.handle(job(PAYLOAD, 2), ENVELOPE);
+
+  expect(affect.moves).toHaveLength(1);
+  expect(affect.row?.rapport).toBeCloseTo(0.6);
 });
 
 test("rapport falls when the Window held more negative Feedback than thumbs up, and keeps mood and trust", async () => {
@@ -297,7 +332,7 @@ test("rapport falls when the Window held more negative Feedback than thumbs up, 
 
 test("rapport never leaves 0..1", async () => {
   const affect = new FakeAffect({ userId: "local", rapport: 0.98, trust: 0.5, mood: 0, moodAt: at(0), causeTurnIds: [], updatedAt: at(0) });
-  const { reflector } = setup(["{}"], { affect });
+  const { reflector } = setup(["{}"], { affect, feedback: [feedback("u1", "thumbs_up")] });
 
   await reflector.handle(job(), ENVELOPE);
 

@@ -8,9 +8,12 @@ import type {
   ReflectionRun,
   ReflectionRunOutcome,
 } from "@june/core";
+import { NEUTRAL_MOOD, NEUTRAL_RAPPORT, NEUTRAL_TRUST } from "@june/core";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { JuneDb } from "./june-db.ts";
 import { affect, feedback, reflectionRuns } from "./schema.ts";
+
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
 export class SqliteFeedbackRepository implements IFeedbackRepository {
   constructor(private readonly db: JuneDb) {}
@@ -46,12 +49,36 @@ export class SqliteAffectRepository implements IAffectRepository {
   constructor(private readonly db: JuneDb) {}
 
   async get(userId: string): Promise<Affect | null> {
-    return this.db.orm.select().from(affect).where(eq(affect.userId, userId)).get() ?? null;
+    const { rapportCycleKey: _key, ...row } = this.db.orm.select().from(affect).where(eq(affect.userId, userId)).get() ?? { rapportCycleKey: null };
+    return "userId" in row ? row : null;
   }
 
   async save(record: Affect): Promise<void> {
     const row = { ...record, causeTurnIds: [...record.causeTurnIds] };
     this.db.orm.insert(affect).values(row).onConflictDoUpdate({ target: affect.userId, set: row }).run();
+  }
+
+  async moveRapport(userId: string, step: number, cycleKey: string, at: string): Promise<boolean> {
+    const moved = this.db.orm
+      .insert(affect)
+      .values({
+        userId,
+        rapport: clamp01(NEUTRAL_RAPPORT + step),
+        trust: NEUTRAL_TRUST,
+        mood: NEUTRAL_MOOD,
+        moodAt: at,
+        causeTurnIds: [],
+        updatedAt: at,
+        rapportCycleKey: cycleKey,
+      })
+      .onConflictDoUpdate({
+        target: affect.userId,
+        set: { rapport: sql`min(1, max(0, ${affect.rapport} + ${step}))`, updatedAt: at, rapportCycleKey: cycleKey },
+        setWhere: sql`${affect.rapportCycleKey} is not ${cycleKey}`,
+      })
+      .returning({ userId: affect.userId })
+      .all();
+    return moved.length > 0;
   }
 
   async delete(userId: string): Promise<boolean> {

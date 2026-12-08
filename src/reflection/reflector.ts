@@ -1,14 +1,13 @@
 import { canonicalJson, safeErrorText, sha256Hex, withSpan } from "@june/core";
 import type {
-  Affect,
   Envelope,
   Feedback,
   IAffectRepository,
+  ILeaseLock,
   IFeedbackRepository,
   IMemoryRepository,
   IMemoryWriter,
   IMessageLog,
-  IModelGateway,
   IReflectionRunRepository,
   ITraceSpan,
   ITracer,
@@ -22,7 +21,8 @@ import type {
   ReflectionRun,
   ReflectionTag,
 } from "@june/core";
-import { ReflectionAgent, turnRef } from "./reflection-agent.ts";
+import { turnRef } from "./reflection-agent.ts";
+import type { ReflectionAgent } from "./reflection-agent.ts";
 import type { ReflectionOutput, ReflectionProposal } from "./reflection-output.ts";
 import { finishedTurns } from "./reflection-trigger.ts";
 import type { FinishedTurn } from "./reflection-trigger.ts";
@@ -38,15 +38,9 @@ export class ReflectionBusy extends Error {
   }
 }
 
-/** A lock by name; `LeaseLock` fits. */
-export interface ReflectionLock {
-  tryAcquire(name: string): Promise<boolean>;
-  release(name: string): Promise<void>;
-}
-
 export interface ReflectorDeps {
-  /** Its `small` Tier reads the Window. */
-  readonly gateway: IModelGateway;
+  /** Reads a Window and proposes the changes (its gateway's `small` Tier). */
+  readonly agent: Pick<ReflectionAgent, "reflect">;
   readonly messages: IMessageLog;
   readonly feedback: Pick<IFeedbackRepository, "listSince">;
   /** `listOpsByTrace` is the retry idempotency: an op whose key already has a row was applied. */
@@ -54,7 +48,7 @@ export interface ReflectorDeps {
   /** Every write passes Gate 3 there. */
   readonly writer: IMemoryWriter;
   readonly runs: IReflectionRunRepository;
-  readonly lock: ReflectionLock;
+  readonly lock: ILeaseLock;
   readonly tracer: ITracer;
   /** Moves rapport once per cycle. Without it Reflection leaves Affect alone. */
   readonly rapport?: RapportDeps;
@@ -63,15 +57,13 @@ export interface ReflectorDeps {
 }
 
 export interface RapportDeps {
-  /** Raw rows: mood decays on read, so Reflection must not rewrite it. */
-  readonly affect: Pick<IAffectRepository, "get" | "save">;
+  /** One atomic write per cycle: mood decays on read, so Reflection must not rewrite the row. */
+  readonly affect: Pick<IAffectRepository, "moveRapport">;
   /** How far one cycle moves rapport (0..1). */
   readonly delta: number;
 }
 
-const NEUTRAL = 0.5;
 const NEGATIVE_KINDS: ReadonlySet<Feedback["kind"]> = new Set(["thumbs_down", "correction", "re_ask", "abandon"]);
-const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
 type KeyedOp = MemoryOp & { readonly key: string };
 
@@ -81,32 +73,33 @@ const EPOCH = "1970-01-01T00:00:00.000Z";
 /**
  * Handles a `reflection.run` job (D5). Under a per-user lock it derives the idempotency key (a hash
  * of the user, the Window and the input Memory ids), returns at once when a run with that key is
- * `done`, and otherwise has the `ReflectionAgent` read the Window and writes facts, Lessons and the
+ * `done` (giving back its stored diff), and otherwise has the `ReflectionAgent` read the Window and writes facts, Lessons and the
  * user model through the writer (Gate 3, source `reflection`). The run row holds Memory ids only.
  * A failed attempt leaves a `failed` row and throws; the retry runs under `<key>#<attempt>`.
  */
 export class Reflector {
-  private readonly agent: ReflectionAgent;
   private readonly clock: () => number;
   private readonly newId: () => string;
 
   constructor(private readonly deps: ReflectorDeps) {
-    this.agent = new ReflectionAgent(deps.gateway);
     this.clock = deps.clock ?? Date.now;
     this.newId = deps.newId ?? (() => crypto.randomUUID());
   }
 
-  async handle(job: JobRecord, jobEnvelope: Envelope, parent?: ITraceSpan): Promise<void> {
+  /** The diff of the run that did the work: this one, or the earlier `done` run of the same Window. */
+  async handle(job: JobRecord, jobEnvelope: Envelope, parent?: ITraceSpan): Promise<ReflectionDiff> {
     const payload = JSON.parse(job.payload) as ReflectionPayload;
     const { userId } = payload;
     const key = await sha256Hex(canonicalJson({ userId, turnIds: payload.turnIds, inputMemoryIds: payload.inputMemoryIds }));
-    if (await this.findDone(userId, key)) return;
+    const alreadyDone = await this.findDone(userId, key);
+    if (alreadyDone) return storedDiff(alreadyDone);
 
     const lockName = reflectionLockName(userId);
     if (!(await this.deps.lock.tryAcquire(lockName))) throw new ReflectionBusy();
     try {
-      if (await this.findDone(userId, key)) return;
-      await this.run(payload, key, job.attempts, jobEnvelope, parent);
+      const doneMeanwhile = await this.findDone(userId, key);
+      if (doneMeanwhile) return storedDiff(doneMeanwhile);
+      return await this.run(payload, key, job.attempts, jobEnvelope, parent);
     } finally {
       await this.deps.lock.release(lockName);
     }
@@ -117,7 +110,13 @@ export class Reflector {
     return runs.find((r) => r.status === "done" && (r.key === key || r.key.startsWith(`${key}#`)));
   }
 
-  private async run(payload: ReflectionPayload, key: string, attempt: number, jobEnvelope: Envelope, parent?: ITraceSpan) {
+  private async run(
+    payload: ReflectionPayload,
+    key: string,
+    attempt: number,
+    jobEnvelope: Envelope,
+    parent?: ITraceSpan,
+  ): Promise<ReflectionDiff> {
     const { userId } = payload;
     const run = await this.startRun(payload, key, attempt);
     const envelope: Envelope = { ...jobEnvelope, userId, sessionId: `reflection:${run.id}` };
@@ -129,6 +128,7 @@ export class Reflector {
         (span) => this.reflect(payload, key, run.id, envelope, span),
       );
       await this.deps.runs.finish(userId, run.id, { status: "done", diff, error: null, finishedAt: this.now() });
+      return diff;
     } catch (error) {
       await this.deps.runs.finish(userId, run.id, { status: "failed", diff: null, error: safeErrorText(error), finishedAt: this.now() });
       throw error;
@@ -163,35 +163,29 @@ export class Reflector {
     const userModel = inputs.find((m) => m.provenance.reflectionTag === "user_model") ?? null;
     const memories = inputs.filter((m) => m !== userModel);
 
-    const output = await this.agent.reflect({ turns, feedback, memories, userModel }, envelope, span);
+    const output = await this.deps.agent.reflect({ turns, feedback, memories, userModel }, envelope, span);
     const turnIds = turns.map((t) => t.user.id);
     const hasCorrection = feedback.some((f) => f.kind === "correction");
     const ops = await this.keyedOps(output, { key, runId, turnIds, userModel, memories, hasCorrection });
     const todo = await this.unapplied(ops, userId, key);
     const diff: ReflectionDiff =
       todo.length === 0 ? { added: [], superseded: [], forgotten: [] } : diffOf(todo, await this.deps.writer.apply(todo, envelope));
-    await this.moveRapport(userId, feedback);
+    await this.moveRapport(userId, key, feedback);
     return diff;
   }
 
-  /** Once per cycle (a `done` run never reruns): up by one step, or down when the Window went badly. */
-  private async moveRapport(userId: string, feedback: readonly Feedback[]): Promise<void> {
+  /**
+   * Once per cycle: up by one step when the Window held Feedback and no more of it was negative than
+   * positive, down when it went badly, and not at all when there was none. The write is atomic and
+   * keyed by the cycle, so a retry after a partial failure skips it.
+   */
+  private async moveRapport(userId: string, cycleKey: string, feedback: readonly Feedback[]): Promise<void> {
     const { rapport } = this.deps;
-    if (!rapport) return;
+    if (!rapport || feedback.length === 0) return;
     const negative = feedback.filter((f) => NEGATIVE_KINDS.has(f.kind)).length;
     const positive = feedback.length - negative;
     const step = negative > positive ? -rapport.delta : rapport.delta;
-    const now = this.now();
-    const base: Affect = (await rapport.affect.get(userId)) ?? {
-      userId,
-      rapport: NEUTRAL,
-      trust: NEUTRAL,
-      mood: 0,
-      moodAt: now,
-      causeTurnIds: [],
-      updatedAt: now,
-    };
-    await rapport.affect.save({ ...base, rapport: clamp01(base.rapport + step), updatedAt: now });
+    await rapport.affect.moveRapport(userId, step, cycleKey, this.now());
   }
 
   private async loadWindow(payload: ReflectionPayload): Promise<readonly FinishedTurn[]> {
@@ -307,3 +301,6 @@ function diffOf(ops: readonly MemoryOp[], results: readonly { status: string; me
   });
   return { added, superseded, forgotten };
 }
+
+const EMPTY_DIFF: ReflectionDiff = { added: [], superseded: [], forgotten: [] };
+const storedDiff = (run: ReflectionRun): ReflectionDiff => run.diff ?? EMPTY_DIFF;

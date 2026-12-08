@@ -2,7 +2,7 @@ import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import type { MemoryWriteConfig, ReflectionConfig } from "@june/config";
 import type { EmbeddingVersion, IAuditLog, IEmbedder, IEventBus, IModelGateway, ITracer } from "@june/core";
 import type { JobQueue, LeaseLock } from "@june/jobs";
-import { Reflector, ReflectionTrigger } from "@june/reflection";
+import { ReflectionAgent, Reflector, ReflectionTrigger } from "@june/reflection";
 import {
   JuneDb,
   SqliteAffectRepository,
@@ -11,9 +11,6 @@ import {
   SqliteMessageRepository,
   SqliteReflectionRunRepository,
 } from "@june/store";
-
-/** How far one Reflection cycle moves rapport. */
-const RAPPORT_DELTA = 0.02;
 
 /** What the worker needs to run Reflection. Optional: a worker without it never enqueues or runs one. */
 export interface ReflectionDeps {
@@ -24,6 +21,8 @@ export interface ReflectionDeps {
   readonly wantedVersion: EmbeddingVersion;
   readonly writeConfig: MemoryWriteConfig;
   readonly config: ReflectionConfig;
+  /** How far one cycle moves rapport (`loadAffectConfig().rapportDelta`). */
+  readonly rapportDelta: number;
 }
 
 interface Collaborators {
@@ -58,7 +57,7 @@ export function createReflection(deps: ReflectionDeps, { db, audit, events, trac
     clock,
   });
   const reflector = new Reflector({
-    gateway: deps.gateway,
+    agent: new ReflectionAgent(deps.gateway),
     messages,
     feedback: new SqliteFeedbackRepository(db),
     memory: repo,
@@ -66,7 +65,7 @@ export function createReflection(deps: ReflectionDeps, { db, audit, events, trac
     runs,
     lock,
     tracer,
-    rapport: { affect: new SqliteAffectRepository(db), delta: RAPPORT_DELTA },
+    rapport: { affect: new SqliteAffectRepository(db), delta: deps.rapportDelta },
     clock,
   });
   const trigger = new ReflectionTrigger({ messages, memory: repo, runs, jobs: queue, config: deps.config, clock });

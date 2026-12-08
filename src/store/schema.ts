@@ -225,6 +225,8 @@ export const affect = sqliteTable("affect", {
   moodAt: text("mood_at").notNull(),
   causeTurnIds: text("cause_turn_ids", { mode: "json" }).$type<string[]>().notNull(),
   updatedAt: text("updated_at").notNull(),
+  /** The Reflection cycle that last moved rapport; makes a retry's move a no-op. */
+  rapportCycleKey: text("rapport_cycle_key"),
 });
 
 /** One Reflection over one Window. The diff holds Memory ids, never content. */

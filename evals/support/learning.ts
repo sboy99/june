@@ -53,6 +53,7 @@ export function createLearningWorker({ db, reflection, classifier, clock = fakeC
       wantedVersion: EVAL_EMBEDDING_VERSION,
       writeConfig: loadMemoryWriteConfig({}),
       config: { windowTurns: WINDOW_TURNS, idleMs: 10 * MINUTE_MS },
+      rapportDelta: DEFAULT_AFFECT_CONFIG.rapportDelta,
     },
     ...(classifier ? { feedback: { gateway: classifier, config: FEEDBACK_CONFIG, affect: DEFAULT_AFFECT_CONFIG } } : {}),
   });

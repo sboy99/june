@@ -8,6 +8,8 @@ import type {
   ReflectionRunOutcome,
 } from "@june/core";
 
+import { NEUTRAL_MOOD, NEUTRAL_RAPPORT, NEUTRAL_TRUST } from "@june/core";
+
 /** In-memory fake of the Feedback repository, for unit tests and hard Evals. */
 export class InMemoryFeedbackRepository implements IFeedbackRepository {
   private records: readonly Feedback[] = [];
@@ -37,6 +39,7 @@ export class InMemoryFeedbackRepository implements IFeedbackRepository {
 /** In-memory fake of the Affect repository, for unit tests and hard Evals. */
 export class InMemoryAffectRepository implements IAffectRepository {
   private records: readonly Affect[] = [];
+  private cycleKeys: ReadonlyMap<string, string> = new Map();
 
   async get(userId: string): Promise<Affect | null> {
     return this.records.find((a) => a.userId === userId) ?? null;
@@ -47,7 +50,24 @@ export class InMemoryAffectRepository implements IAffectRepository {
     this.records = [...this.records.filter((a) => a.userId !== affect.userId), affect];
   }
 
+  async moveRapport(userId: string, step: number, cycleKey: string, at: string): Promise<boolean> {
+    if (this.cycleKeys.get(userId) === cycleKey) return false;
+    const base: Affect = this.records.find((a) => a.userId === userId) ?? {
+      userId,
+      rapport: NEUTRAL_RAPPORT,
+      trust: NEUTRAL_TRUST,
+      mood: NEUTRAL_MOOD,
+      moodAt: at,
+      causeTurnIds: [],
+      updatedAt: at,
+    };
+    await this.save({ ...base, rapport: Math.min(1, Math.max(0, base.rapport + step)), updatedAt: at });
+    this.cycleKeys = new Map([...this.cycleKeys, [userId, cycleKey]]);
+    return true;
+  }
+
   async delete(userId: string): Promise<boolean> {
+    this.cycleKeys = new Map([...this.cycleKeys].filter(([id]) => id !== userId));
     const found = this.records.some((a) => a.userId === userId);
     this.records = this.records.filter((a) => a.userId !== userId);
     return found;

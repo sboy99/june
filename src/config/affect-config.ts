@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Env } from "./config.ts";
 
-/** A Feedback kind's fixed change to trust and mood. Rapport moves only in Reflection. */
+/** A Feedback kind's fixed change to trust and mood. Rapport moves only in Reflection, by `rapportDelta`. */
 export interface AffectDelta {
   readonly trust: number;
   readonly mood: number;
@@ -10,6 +10,8 @@ export interface AffectDelta {
 export interface AffectConfig {
   /** Hours for the mood to fall halfway to neutral. */
   readonly moodHalfLifeHours: number;
+  /** How far one Reflection cycle moves rapport (0..1). */
+  readonly rapportDelta: number;
   readonly deltas: {
     readonly thumbs_up: AffectDelta;
     readonly thumbs_down: AffectDelta;
@@ -25,6 +27,7 @@ const DEFAULT_THUMBS_MOOD = 0.2;
 const DEFAULT_CORRECTION_TRUST = 0.05;
 const DEFAULT_RE_ASK_MOOD = 0.1;
 const DEFAULT_ABANDON_MOOD = 0.1;
+const DEFAULT_RAPPORT_DELTA = 0.02;
 
 const build = (
   moodHalfLifeHours: number,
@@ -33,8 +36,10 @@ const build = (
   correctionTrust: number,
   reAskMood: number,
   abandonMood: number,
+  rapportDelta: number,
 ): AffectConfig => ({
   moodHalfLifeHours,
+  rapportDelta,
   deltas: {
     thumbs_up: { trust: thumbsTrust, mood: thumbsMood },
     thumbs_down: { trust: -thumbsTrust, mood: -thumbsMood },
@@ -51,6 +56,7 @@ export const DEFAULT_AFFECT_CONFIG: AffectConfig = build(
   DEFAULT_CORRECTION_TRUST,
   DEFAULT_RE_ASK_MOOD,
   DEFAULT_ABANDON_MOOD,
+  DEFAULT_RAPPORT_DELTA,
 );
 
 /** Blank values (an empty line in .env) count as unset. */
@@ -64,6 +70,7 @@ const affectEnvSchema = z.object({
   JUNE_AFFECT_CORRECTION_TRUST_DELTA: size(DEFAULT_CORRECTION_TRUST),
   JUNE_AFFECT_RE_ASK_MOOD_DELTA: size(DEFAULT_RE_ASK_MOOD),
   JUNE_AFFECT_ABANDON_MOOD_DELTA: size(DEFAULT_ABANDON_MOOD),
+  JUNE_AFFECT_RAPPORT_DELTA: size(DEFAULT_RAPPORT_DELTA),
 });
 
 /**
@@ -84,5 +91,6 @@ export function loadAffectConfig(env: Env = process.env): AffectConfig {
     d.JUNE_AFFECT_CORRECTION_TRUST_DELTA,
     d.JUNE_AFFECT_RE_ASK_MOOD_DELTA,
     d.JUNE_AFFECT_ABANDON_MOOD_DELTA,
+    d.JUNE_AFFECT_RAPPORT_DELTA,
   );
 }
