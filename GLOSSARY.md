@@ -53,7 +53,7 @@ A request from the model to run one named tool with arguments. It runs only if G
 _Avoid_: Function call, action, command
 
 **Approval**:
-A person's decision to allow or deny a Tool call that Gate 2 answered with "ask". An unanswered Approval counts as denied.
+A person's decision to allow or deny a Tool call that Gate 2 answered with "ask". An unanswered Approval counts as denied: a timeout, a client disconnect and a process restart all deny.
 _Avoid_: Confirmation, permission
 
 **Sandbox**:

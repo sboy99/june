@@ -12,7 +12,13 @@ export type ApprovalDecision = "approved" | "denied";
 export type LoopEvent =
   | { readonly type: "delta"; readonly text: string }
   /** `call.args` are the stored form (redacted, capped), never the raw args. */
-  | { readonly type: "tool_call"; readonly call: ToolCall; readonly verdict: ToolVerdict }
+  | {
+      readonly type: "tool_call";
+      readonly call: ToolCall;
+      readonly verdict: ToolVerdict;
+      /** Id of the stored `tool_calls` row; the Turn inserts the row under this id. */
+      readonly recordId: string;
+    }
   /** `result.output` is the stored form (redacted, capped). `ran` is false when the call never reached the tool. */
   | {
       readonly type: "tool_result";
@@ -28,6 +34,13 @@ export type LoopEvent =
       readonly callId: string;
       readonly toolName: string;
       readonly args: ToolArgs;
+    }
+  /** The Approval wait is over. Wall-clock time spent between `approval_requested` and this event is not budgeted. */
+  | {
+      readonly type: "approval_decided";
+      readonly approvalId: string;
+      readonly callId: string;
+      readonly decision: ApprovalDecision;
     }
   | {
       readonly type: "done";
@@ -51,8 +64,32 @@ export interface ILoopRunner {
   ): AsyncIterable<LoopEvent>;
 }
 
+/** An Approval that is open: its id is known at once, the decision arrives later. */
+export interface PendingApproval {
+  readonly approvalId: string;
+  /** Resolves `denied` on timeout, abort or an explicit deny. Never rejects. */
+  readonly decision: Promise<ApprovalDecision>;
+}
+
+export interface OpenApprovalOptions {
+  /** The `tool_calls` row the Approval is about. */
+  readonly toolCallId: string;
+  readonly timeoutMs: number;
+  /** Aborting counts as a denial. */
+  readonly signal: AbortSignal;
+}
+
+/** `not_found`: unknown id, or an id owned by another user or Session. `already_decided`: answered, timed out or denied by a restart. */
+export type AnswerOutcome = "decided" | "not_found" | "already_decided";
+
+export interface ApprovalScope {
+  readonly userId: string;
+  /** When given, the Approval must belong to this Session. */
+  readonly sessionId?: string;
+}
+
 /** Awaits a human decision in-process. A timeout is a denial, and a restart is a denial. */
 export interface IApprovalPause {
-  request(envelope: Envelope, call: ToolCall): Promise<ApprovalDecision>;
-  answer(approvalId: string, decision: ApprovalDecision): void;
+  open(envelope: Envelope, call: ToolCall, options: OpenApprovalOptions): Promise<PendingApproval>;
+  answer(scope: ApprovalScope, approvalId: string, decision: ApprovalDecision): Promise<AnswerOutcome>;
 }

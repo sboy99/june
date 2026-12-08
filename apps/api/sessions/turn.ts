@@ -12,7 +12,6 @@ import type {
   Policy,
   Redaction,
   StopReason,
-  ToolVerdict,
 } from "@june/core";
 import type { ContextBuilder } from "@june/context";
 import { ModelProviderError } from "@june/gateway";
@@ -57,6 +56,11 @@ export type TurnEvent =
   | { readonly event: "delta"; readonly data: { text: string } }
   | { readonly event: "tool_call"; readonly data: { callId: string; tool: string; args: Record<string, unknown> } }
   | { readonly event: "tool_result"; readonly data: { callId: string; ok: boolean; output: string } }
+  /** The Loop waits for `POST /approvals/:approvalId`. `args` are the stored form (redacted, capped). */
+  | {
+      readonly event: "approval_required";
+      readonly data: { approvalId: string; callId: string; tool: string; args: Record<string, unknown> };
+    }
   | {
       readonly event: "done";
       readonly data: { model: string; usage: ModelUsage; partial: false; stopReason: StopReason; steps: number };
@@ -240,7 +244,7 @@ async function handleLoopEvent(
       draft.content += event.text;
       return { event: "delta", data: { text: event.text } };
     case "tool_call":
-      rowIds.set(event.call.callId, await storeToolCall(deps, envelope, turnId, event.call, event.verdict));
+      rowIds.set(event.call.callId, await storeToolCall(deps, envelope, turnId, event));
       return {
         event: "tool_call",
         data: { callId: event.call.callId, tool: event.call.toolName, args: { ...event.call.args } },
@@ -259,6 +263,11 @@ async function handleLoopEvent(
       draft.steps = event.steps;
       return undefined;
     case "approval_requested":
+      return {
+        event: "approval_required",
+        data: { approvalId: event.approvalId, callId: event.callId, tool: event.toolName, args: { ...event.args } },
+      };
+    case "approval_decided":
       return undefined;
   }
 }
@@ -267,10 +276,8 @@ async function storeToolCall(
   deps: TurnDeps,
   envelope: Envelope,
   turnId: string,
-  call: { callId: string; toolName: string; args: Readonly<Record<string, unknown>> },
-  verdict: ToolVerdict,
+  { call, verdict, recordId: id }: Extract<LoopEvent, { type: "tool_call" }>,
 ): Promise<string> {
-  const id = crypto.randomUUID();
   await deps.toolCalls.insert({
     id,
     userId: envelope.userId,

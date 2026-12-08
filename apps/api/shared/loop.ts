@@ -1,4 +1,5 @@
 import type {
+  IApprovalPause,
   IAuditLog,
   IEventBus,
   IGuard,
@@ -12,7 +13,7 @@ import type {
 } from "@june/core";
 import { GuardPipeline, ArgsRedactionCheck, ToolPolicyCheck, redactSecretsAndPii } from "@june/guard";
 import { ContextCompactor, LoopRunner, PriceTable, createStoredForm, type ContextCompactorOptions } from "@june/loop";
-import { FilesListTool, FilesReadTool, ToolRegistry } from "@june/tools";
+import { FilesListTool, FilesReadTool, FilesWriteTool, ToolRegistry } from "@june/tools";
 
 export interface ToolGateDeps {
   readonly audit: IAuditLog;
@@ -29,6 +30,7 @@ export interface LoopDeps extends ToolGateDeps {
   readonly gateway: IModelGateway;
   readonly sandboxes: ISandboxFactory;
   readonly tracer: ITracer;
+  readonly approvals: IApprovalPause;
   /** Cap for stored tool args and results (`JUNE_TOOL_OUTPUT_MAX_BYTES`). */
   readonly outputMaxChars: number;
   /** Model prices; an unknown model costs zero and is logged once through `warn`. */
@@ -46,12 +48,17 @@ export interface LoopDeps extends ToolGateDeps {
 export function createLoop(deps: LoopDeps): ILoopRunner {
   return new LoopRunner(
     deps.gateway,
-    new ToolRegistry([new FilesReadTool(deps.sandboxes), new FilesListTool(deps.sandboxes)]),
+    new ToolRegistry([
+      new FilesReadTool(deps.sandboxes),
+      new FilesListTool(deps.sandboxes),
+      new FilesWriteTool(deps.sandboxes),
+    ]),
     createToolGate(deps),
     deps.tracer,
     createStoredForm(redactSecretsAndPii, deps.outputMaxChars),
     {
       audit: deps.audit,
+      approvals: deps.approvals,
       prices: new PriceTable(deps.prices, deps.warn),
       compactor: new ContextCompactor(deps.compaction),
       ...(deps.now ? { now: deps.now } : {}),

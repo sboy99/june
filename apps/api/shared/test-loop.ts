@@ -1,6 +1,8 @@
+import { ApprovalPause } from "@june/approvals";
 import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy } from "@june/config";
 import type {
   Budgets,
+  IApprovalRepository,
   IAuditLog,
   IModelGateway,
   ITracer,
@@ -11,7 +13,7 @@ import type {
 } from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { FakeSandboxFactory, type FakeSandboxOptions } from "@june/sandbox";
-import { InMemoryToolCallRepository } from "@june/store";
+import { InMemoryApprovalRepository, InMemoryToolCallRepository } from "@june/store";
 import { createLoop } from "./loop.ts";
 
 const TEST_BUDGETS: Budgets = { maxSteps: 12, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 120_000, approvalTimeoutMs: 300_000 };
@@ -24,6 +26,7 @@ export interface TestLoopOptions {
   readonly sandbox?: FakeSandboxOptions;
   readonly outputMaxChars?: number;
   readonly toolCalls?: IToolCallRepository;
+  readonly approvalRepository?: IApprovalRepository;
   readonly budgets?: Budgets;
   readonly prices?: ModelPriceTable;
   readonly warn?: (message: string) => void;
@@ -36,11 +39,12 @@ export interface TestLoop {
   readonly policy: Policy;
   readonly toolCalls: IToolCallRepository;
   readonly sandboxes: FakeSandboxFactory;
+  readonly approvals: ApprovalPause;
 }
 
 /**
- * The production Loop (`createLoop`) over a FakeSandbox, the default user Policy and in-memory
- * tool call rows. For tests and hard Evals only.
+ * The production Loop (`createLoop`) over a FakeSandbox, the default user Policy, in-memory
+ * tool call rows and a real ApprovalPause. For tests and hard Evals only.
  */
 export function createTestLoop({
   gateway,
@@ -49,6 +53,7 @@ export function createTestLoop({
   sandbox,
   outputMaxChars,
   toolCalls,
+  approvalRepository,
   budgets,
   prices,
   warn,
@@ -57,12 +62,15 @@ export function createTestLoop({
 }: TestLoopOptions): TestLoop {
   const policy = defaultUserPolicy(budgets ?? TEST_BUDGETS);
   const sandboxes = new FakeSandboxFactory(sandbox);
+  const events = new InProcessEventBus();
+  const approvals = new ApprovalPause(approvalRepository ?? new InMemoryApprovalRepository(), audit, events);
   const loop = createLoop({
     gateway,
     sandboxes,
     audit,
-    events: new InProcessEventBus(),
+    events,
     tracer,
+    approvals,
     policies: { user: policy },
     outputMaxChars: outputMaxChars ?? TEST_OUTPUT_MAX_CHARS,
     prices: prices ?? {},
@@ -70,5 +78,5 @@ export function createTestLoop({
     compaction: { windowTokens: contextWindowTokens ?? CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
     ...(now ? { now } : {}),
   });
-  return { loop, policy, toolCalls: toolCalls ?? new InMemoryToolCallRepository(), sandboxes };
+  return { loop, policy, toolCalls: toolCalls ?? new InMemoryToolCallRepository(), sandboxes, approvals };
 }

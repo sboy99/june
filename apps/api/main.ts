@@ -1,4 +1,5 @@
 // API composition root: the only place collaborators are constructed.
+import { ApprovalPause } from "@june/approvals";
 import {
   COMPACTION_THRESHOLD,
   CONTEXT_WINDOW_TOKENS,
@@ -16,6 +17,7 @@ import { BunDockerCli, DockerSandboxFactory } from "@june/sandbox";
 import { SessionManager } from "@june/session";
 import {
   JuneDb,
+  SqliteApprovalRepository,
   SqliteAuditLog,
   SqliteMessageRepository,
   SqliteSessionRepository,
@@ -60,12 +62,16 @@ const sandboxes = new DockerSandboxFactory(
   },
   new BunDockerCli(),
 );
+const approvals = new ApprovalPause(new SqliteApprovalRepository(db), audit, events);
+// A restart loses every waiting Loop, so whatever the last process left pending is denied (ADR-0004).
+await approvals.recover();
 const loop = createLoop({
   gateway,
   sandboxes,
   audit,
   events,
   tracer,
+  approvals,
   policies,
   outputMaxChars: config.toolOutputMaxBytes,
   prices: config.prices,
@@ -77,6 +83,7 @@ const app = createApp({
   tracer,
   sessions,
   userId: config.userId,
+  approvals,
   loop,
   policy: userPolicy,
   toolCalls: new SqliteToolCallRepository(db),

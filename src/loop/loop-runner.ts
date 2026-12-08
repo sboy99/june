@@ -1,7 +1,9 @@
 import { canonicalToolCall, sha256Hex } from "@june/core";
 import type {
+  ApprovalDecision,
   Envelope,
   GuardVerdict,
+  IApprovalPause,
   IAuditLog,
   IGuard,
   ILoopRunner,
@@ -12,8 +14,10 @@ import type {
   LoopEvent,
   ModelMessage,
   ModelUsage,
+  PendingApproval,
   Policy,
   StopReason,
+  ToolArgs,
   ToolCall,
   ToolResult,
   ToolVerdict,
@@ -26,13 +30,13 @@ import type { PriceTable } from "./price-table.ts";
 import { wrapToolResult } from "./result-wrapper.ts";
 import type { StoredForm } from "./stored-form.ts";
 
+const DENIED_BY_USER_TEXT = "The user denied this call, or did not answer in time. It was not run.";
 const CLOSING_TEXT: Record<BudgetStop, string> = {
   budget_steps: "I stopped because I reached the step limit for one turn.",
   budget_tokens: "I stopped because I reached the token limit for one turn.",
   budget_cost: "I stopped because I reached the cost limit for one turn.",
   budget_time: "I stopped because I reached the time limit for one turn.",
 };
-const NOT_AVAILABLE_TEXT = "This call needs an approval, which is not available yet. It was not run.";
 
 /** A tool call as the model made it, before Gate 2. */
 interface PendingCall {
@@ -47,15 +51,11 @@ interface StepOutcome {
   readonly usage: ModelUsage;
 }
 
-interface CallOutcome {
-  readonly events: readonly LoopEvent[];
-  /** What goes back to the model: the raw result, wrapped as untrusted data. */
-  readonly toolMessage: ModelMessage;
-}
-
-/** What a Loop needs beyond its collaborators for budgets, compaction and the audit trail. */
+/** What a Loop needs beyond its collaborators for budgets, compaction, Approvals and the audit trail. */
 export interface LoopSupport {
   readonly audit: IAuditLog;
+  /** Pauses the Loop on an `ask` verdict until a person answers. */
+  readonly approvals: IApprovalPause;
   readonly prices: PriceTable;
   readonly compactor: ContextCompactor;
   /** Clock for the wall-clock budget; tests inject one. */
@@ -68,6 +68,8 @@ interface CallContext {
   readonly budget: BudgetTracker;
   /** This call's share of its Step's model cost, in USD. */
   readonly costUsd: number;
+  readonly policy: Policy;
+  readonly signal: AbortSignal;
 }
 
 const addUsage = (a: ModelUsage, b: ModelUsage): ModelUsage => ({
@@ -79,7 +81,9 @@ const addUsage = (a: ModelUsage, b: ModelUsage): ModelUsage => ({
  * Runs the Steps of a Turn: stream the model, pass each tool call through Gate 2, run allowed
  * calls, return wrapped results, repeat until the model answers with no tool calls or the step
  * budget trips (steps, tokens, cost or wall-clock; see `BudgetTracker`). Events carry the stored
- * form of args and output, never the raw values. Approvals arrive in a later ticket: an `ask` is not run.
+ * form of args and output, never the raw values. An `ask` verdict pauses the Loop on an Approval:
+ * `approval_requested` goes out, the Loop waits (`awaitApproval` is the one place it blocks, inside
+ * `budget.pausedDuring`), then `approval_decided` goes out and the call runs only if approved.
  */
 export class LoopRunner implements ILoopRunner {
   constructor(
@@ -134,9 +138,9 @@ export class LoopRunner implements ILoopRunner {
           { role: "assistant", content: outcome.text, toolCalls: outcome.calls.map((c) => c.call) },
         ];
         for (const pending of outcome.calls) {
-          const result = await this.handleCall(envelope, pending, span, { budget, costUsd });
-          yield* result.events;
-          next.push(result.toolMessage);
+          const toolMessage = yield* this.handleCall(envelope, pending, span, { budget, costUsd, policy, signal });
+          if (toolMessage === undefined) return;
+          next.push(toolMessage);
         }
         messages = next;
       }
@@ -196,35 +200,81 @@ export class LoopRunner implements ILoopRunner {
     }
   }
 
-  private async handleCall(
+  /** Yields the call's events as they happen. Returns the tool message, or undefined when the Turn was aborted mid-call. */
+  private async *handleCall(
     envelope: Envelope,
     pending: PendingCall,
     parent: ITraceSpan,
-    { costUsd }: CallContext,
-  ): Promise<CallOutcome> {
+    ctx: CallContext,
+  ): AsyncGenerator<LoopEvent, ModelMessage | undefined> {
+    const { costUsd, signal } = ctx;
     const { call, argsError } = pending;
     const verdict = await this.gate2(envelope, call, argsError, parent);
     const action = verdict.action === "allow" || verdict.action === "ask" ? verdict.action : "deny";
     const storedArgs = this.stored.args("redactedArgs" in verdict && verdict.redactedArgs ? verdict.redactedArgs : {});
-    const callEvent: LoopEvent = {
+    const recordId = crypto.randomUUID();
+    yield {
       type: "tool_call",
       call: { ...call, args: storedArgs },
       verdict: action satisfies ToolVerdict,
+      recordId,
     };
 
-    const ran = action === "allow";
-    const result = ran ? await this.runTool(envelope, call, parent) : this.refusal(action, verdict, argsError);
-    const resultEvent: LoopEvent = {
+    let ran = action === "allow";
+    let result: ToolResult | undefined;
+    if (action === "ask") {
+      const decision = yield* this.askApproval(envelope, call, storedArgs, { ...ctx, recordId, parent });
+      if (signal.aborted) return undefined;
+      ran = decision === "approved";
+      if (!ran) result = { ok: false, output: DENIED_BY_USER_TEXT };
+    }
+    result ??= ran ? await this.runTool(envelope, call, parent) : this.refusal(verdict, argsError);
+    yield {
       type: "tool_result",
       callId: call.callId,
       result: { ok: result.ok, output: this.stored.text(result.output) },
       ran,
       costUsd,
     };
-    return {
-      events: [callEvent, resultEvent],
-      toolMessage: { role: "tool", callId: call.callId, content: wrapToolResult(call.toolName, result.output) },
+    return { role: "tool", callId: call.callId, content: wrapToolResult(call.toolName, result.output) };
+  }
+
+  /** Opens an Approval, tells the client, waits for the decision, tells the client the wait is over. */
+  private async *askApproval(
+    envelope: Envelope,
+    call: ToolCall,
+    storedArgs: ToolArgs,
+    ctx: CallContext & { recordId: string; parent: ITraceSpan },
+  ): AsyncGenerator<LoopEvent, ApprovalDecision> {
+    const pending = await this.support.approvals.open(envelope, call, {
+      toolCallId: ctx.recordId,
+      timeoutMs: ctx.policy.budgets.approvalTimeoutMs,
+      signal: ctx.signal,
+    });
+    yield {
+      type: "approval_requested",
+      approvalId: pending.approvalId,
+      callId: call.callId,
+      toolName: call.toolName,
+      args: storedArgs,
     };
+    const decision = await ctx.budget.pausedDuring(() => this.awaitApproval(envelope, pending, ctx.parent));
+    yield { type: "approval_decided", approvalId: pending.approvalId, callId: call.callId, decision };
+    return decision;
+  }
+
+  /** The only place the Loop blocks on a person; callers wrap it in `budget.pausedDuring`. */
+  private async awaitApproval(
+    envelope: Envelope,
+    pending: PendingApproval,
+    parent: ITraceSpan,
+  ): Promise<ApprovalDecision> {
+    const span = this.tracer.startSpan("approval.wait", { traceId: envelope.traceId, parent });
+    try {
+      return await pending.decision;
+    } finally {
+      span.end();
+    }
   }
 
   /** The audit row stores a hash only; the Stop reason is a small enum, so it can be checked against `sha256Hex(reason)`. */
@@ -264,9 +314,8 @@ export class LoopRunner implements ILoopRunner {
     }
   }
 
-  private refusal(action: ToolVerdict, verdict: GuardVerdict, argsError: string | undefined): ToolResult {
+  private refusal(verdict: GuardVerdict, argsError: string | undefined): ToolResult {
     if (argsError !== undefined) return { ok: false, output: `Invalid tool call: ${argsError}` };
-    if (action === "ask") return { ok: false, output: NOT_AVAILABLE_TEXT };
     const reason = "reason" in verdict ? verdict.reason : "not allowed";
     return { ok: false, output: `Denied by policy: ${reason}. The call was not run.` };
   }

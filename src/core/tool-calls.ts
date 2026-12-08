@@ -60,4 +60,6 @@ export interface IApprovalRepository {
   decide(userId: string, id: string, update: ApprovalDecisionUpdate): Promise<boolean>;
   findById(userId: string, id: string): Promise<ApprovalRecord | null>;
   listBySession(userId: string, sessionId: string): Promise<readonly ApprovalRecord[]>;
+  /** Startup recovery, across users: every pending approval becomes `denied`, because a restart loses the waiting Loop. Returns what it denied. */
+  denyAllPending(decidedAt: string): Promise<readonly ApprovalRecord[]>;
 }

@@ -147,6 +147,59 @@ describe("cli repl", () => {
     expect(output).not.toContain("buy milk\n[tool]");
   });
 
+  describe("approvals", () => {
+    const approvalTurn = (): Response =>
+      sse([
+        META,
+        ["tool_call", { callId: "c1", tool: "files.write", args: { path: "a.txt", content: "hi" } }],
+        ["approval_required", { approvalId: "ap1", callId: "c1", tool: "files.write", args: { path: "a.txt", content: "hi" } }],
+        ["tool_result", { callId: "c1", ok: true, output: "Wrote 2 characters to /work/a.txt" }],
+        ["done", { model: "m", partial: false, stopReason: "end", steps: 2 }],
+      ]);
+    const answers = () => requests.filter((r) => r.path === "/approvals/ap1");
+    const runAsking = (ask: (question: string) => Promise<string | undefined>) =>
+      runRepl({ apiUrl: apiUrl(), sessionFile, lines: lines("write it", "/exit"), print, ask });
+
+    beforeEach(() => {
+      handler = (path) => (path === "/approvals/ap1" ? Response.json({}) : approvalTurn());
+    });
+
+    test("shows the tool and redacted args, asks Allow? [y/N], and posts approve for y", async () => {
+      const questions: string[] = [];
+
+      await runAsking(async (q) => (questions.push(q), "y"));
+
+      expect(output).toContain('[approval] files.write {"path":"a.txt","content":"hi"}');
+      expect(questions).toEqual(["Allow? [y/N] "]);
+      expect(answers().map((r) => r.body)).toEqual([{ decision: "approve", sessionId: "sess-1" }]);
+    });
+
+    test.each(["n", "", "yes please", "Y!"])("posts deny for the answer %p", async (typed) => {
+      await runAsking(async () => typed);
+
+      expect(answers().map((r) => (r.body as { decision: string }).decision)).toEqual(["deny"]);
+    });
+
+    test("denies at once, without prompting, when stdin is not a terminal", async () => {
+      await runAsking(async () => undefined);
+
+      expect(answers().map((r) => (r.body as { decision: string }).decision)).toEqual(["deny"]);
+      expect(output).toContain("not a terminal");
+    });
+
+    test("denies when no prompt is wired", async () => {
+      await run("write it", "/exit");
+
+      expect(answers().map((r) => (r.body as { decision: string }).decision)).toEqual(["deny"]);
+    });
+
+    test("keeps streaming after the answer", async () => {
+      await runAsking(async () => "y");
+
+      expect(output).toContain("[tool] ok");
+    });
+  });
+
   test("prints the deny message for a 422 and keeps going", async () => {
     handler = () => Response.json({ error: "message blocked" }, { status: 422 });
 

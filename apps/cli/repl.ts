@@ -1,4 +1,4 @@
-import { ApiError, ApiUnreachable, createSession, sendMessage } from "./client.ts";
+import { answerApproval, ApiError, ApiUnreachable, createSession, sendMessage } from "./client.ts";
 
 export interface ReplOptions {
   readonly apiUrl: string;
@@ -6,7 +6,15 @@ export interface ReplOptions {
   readonly sessionFile: string;
   readonly lines: AsyncIterable<string>;
   readonly print: (text: string) => void;
+  /**
+   * Asks the person a question and returns their answer, or undefined when nobody can answer
+   * (stdin is not a terminal). Without it every Approval is denied.
+   */
+  readonly ask?: (question: string) => Promise<string | undefined>;
 }
+
+const ALLOW_PROMPT = "Allow? [y/N] ";
+const ALLOW_ANSWER = "y";
 
 const EXIT_COMMAND = "/exit";
 const NEW_COMMAND = "/new";
@@ -34,7 +42,7 @@ function argsSummary(args: Record<string, unknown>): string {
 }
 
 /** Reads lines, streams each reply to `print`, and keeps the current session id on disk. */
-export async function runRepl({ apiUrl, sessionFile, lines, print }: ReplOptions): Promise<void> {
+export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOptions): Promise<void> {
   let sessionId = await readSessionId(sessionFile);
 
   const startSession = async (): Promise<string> => {
@@ -43,9 +51,22 @@ export async function runRepl({ apiUrl, sessionFile, lines, print }: ReplOptions
     return id;
   };
 
+  /** Shows what is about to run, asks, and posts the answer while the Turn's stream stays open. */
+  const decide = async (
+    sessionId: string,
+    { approvalId, tool, args }: { approvalId: string; tool: string; args: Record<string, unknown> },
+  ): Promise<void> => {
+    print(`\n[approval] ${tool} ${argsSummary(args)}\n`);
+    const answer = ask ? await ask(ALLOW_PROMPT) : undefined;
+    if (answer === undefined) print("[approval] not a terminal, denied\n");
+    const allowed = answer?.trim().toLowerCase() === ALLOW_ANSWER;
+    await answerApproval(apiUrl, approvalId, sessionId, allowed ? "approve" : "deny");
+  };
+
   const stream = async (content: string, id: string): Promise<void> => {
     for await (const event of sendMessage(apiUrl, id, content)) {
       if (event.event === "delta") print(event.data.text);
+      else if (event.event === "approval_required") await decide(id, event.data);
       else if (event.event === "tool_call") print(`\n[tool] ${event.data.tool} ${argsSummary(event.data.args)}\n`);
       else if (event.event === "tool_result") print(`[tool] ${event.data.ok ? "ok" : "failed"}\n`);
       else if (event.event === "error") print(`\n[error] ${event.data.message}`);

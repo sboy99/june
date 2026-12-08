@@ -5,6 +5,10 @@ export type ServerEvent =
   | { readonly event: "delta"; readonly data: { text: string } }
   | { readonly event: "tool_call"; readonly data: { callId: string; tool: string; args: Record<string, unknown> } }
   | { readonly event: "tool_result"; readonly data: { callId: string; ok: boolean; output: string } }
+  | {
+      readonly event: "approval_required";
+      readonly data: { approvalId: string; callId: string; tool: string; args: Record<string, unknown> };
+    }
   | { readonly event: "done"; readonly data: { model: string; partial: boolean; stopReason?: string; steps?: number } }
   | { readonly event: "error"; readonly data: { code: string; message: string } };
 
@@ -44,6 +48,16 @@ async function post(apiUrl: string, path: string, body: unknown): Promise<Respon
       ? payload.error
       : `The API returned status ${response.status}.`;
   throw new ApiError(response.status, message);
+}
+
+/** Posts the person's answer to a pending Approval. Any failure surfaces as an ApiError or ApiUnreachable. */
+export async function answerApproval(
+  apiUrl: string,
+  approvalId: string,
+  sessionId: string,
+  decision: "approve" | "deny",
+): Promise<void> {
+  await post(apiUrl, `/approvals/${encodeURIComponent(approvalId)}`, { decision, sessionId });
 }
 
 export async function createSession(apiUrl: string): Promise<string> {
