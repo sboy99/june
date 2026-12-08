@@ -27,6 +27,7 @@ Living document. Update it in the same change whenever the folder structure or t
 │   ├── api/             main.ts (`bun run dev:api`), app.ts (`createApp` mounts each resource's routes). Resource folders, each with `handler.ts` (HTTP adapter: reads the request, maps outcomes to status codes, JSON or SSE), `service.ts` (business logic, no Hono, returns domain outcomes), `parser.ts` (zod validation, only where there is input to validate) and `index.ts` (exports the routes factory): `echo/` (`POST /echo`) and `sessions/` (`POST /sessions`, SSE `POST /sessions/:id/messages`; `turn.ts` holds the Turn flow: `startTurn`, `streamModel`, and the `TurnGates` seam for Gate 1 and Gate 4). Shared code lives in `shared/` (used by `app.ts`, `main.ts` and the evals): gates.ts (`createGates` factory builds the production Gate 1 and Gate 4 pipelines; `inputGate` and `replyGate` adapt them to the seam; shared by `main.ts` and the evals), pass-through-gates.ts (no-guard Gates for tests and evals only; `createApp` requires `gates` explicitly)
 │   ├── worker/          main.ts (`bun run dev:worker`), job worker
 │   └── cli/             main.ts (`bun run cli`), repl.ts (REPL loop), client.ts (HTTP and SSE events), sse.ts (SSE parser). Thin client: no collaborators, no composition root; keeps the session id in `data/cli-session`
+├── deploy/sandbox/      Dockerfile for the Sandbox image (`docker build -t june-sandbox:latest deploy/sandbox`)
 ├── test/                Repo-level tests (layout, dependency-cruiser rules, fetch boundary)
 ├── evals/               Eval suites run by `evals/run.ts`
 │   ├── qa/              Gateway fallback (hard); golden set and TTFT (live)
@@ -42,6 +43,7 @@ Living document. Update it in the same change whenever the folder structure or t
     ├── guard/           Check (abstract), SecretPatternCheck, PiiPatternCheck, SizeCapCheck, GuardPipeline (Gate 1 = size cap, secrets, PII; Gate 4 = secrets over the reply via StreamGuard; audits hash only)
     ├── obs/             Tracer, spans, file and in-memory exporters
     ├── gateway/         ModelGateway (Tier to model, GenAI spans via core `ITracer`), OpenAiCompatProvider (fetch + SSE, native tool calls via ToolCallAssembler), ModelProviderError, FakeModelGateway (scripted per Step via `steps`)
+    ├── sandbox/         ISandbox implementations: DockerSandbox (container per Session, lazy create, idle removal), DockerSandboxFactory (per-Session workspace under `JUNE_WORKSPACE_ROOT`), FakeSandbox (in-memory, for tests and hard Evals), DockerCli seam. Security boundary: ADR-0003. Image in `deploy/sandbox/`
     ├── config/          Config loading and SecretStore
     ├── jobs/            Job queue, runner, lease lock
     └── events/          In-process event bus

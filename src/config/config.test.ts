@@ -16,7 +16,40 @@ test("applies defaults when optional env is absent", () => {
     historyTokens: 8000,
     inputMaxChars: 20_000,
     personaFile: "persona.md",
+    sandboxRuntime: undefined,
+    sandboxImage: "june-sandbox:latest",
+    sandboxIdleMs: 600_000,
+    workspaceRoot: "data/workspaces",
+    sandboxCpus: "1",
+    sandboxMemory: "512m",
   });
+});
+
+test("reads sandbox variables from env", () => {
+  const config = loadConfig({
+    JUNE_SANDBOX_RUNTIME: "runsc",
+    JUNE_SANDBOX_IMAGE: "img:1",
+    JUNE_SANDBOX_IDLE_MS: "5000",
+    JUNE_WORKSPACE_ROOT: "/srv/ws",
+    JUNE_SANDBOX_CPUS: "0.5",
+    JUNE_SANDBOX_MEMORY: "1g",
+  });
+  expect(config).toMatchObject({
+    sandboxRuntime: "runsc",
+    sandboxImage: "img:1",
+    sandboxIdleMs: 5000,
+    workspaceRoot: "/srv/ws",
+    sandboxCpus: "0.5",
+    sandboxMemory: "1g",
+  });
+});
+
+test.each([
+  ["JUNE_SANDBOX_IDLE_MS", "0"],
+  ["JUNE_SANDBOX_CPUS", "lots"],
+  ["JUNE_SANDBOX_MEMORY", "big"],
+])("rejects an invalid %s", (name, value) => {
+  expect(() => loadConfig({ [name]: value })).toThrow(new RegExp(name));
 });
 
 test("reads Stage 1 variables from env", () => {
