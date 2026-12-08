@@ -144,7 +144,10 @@ export async function createEvalApp({
     guards === "none"
       ? passThroughGates
       : createGates({ audit, events: new InProcessEventBus(), tracer, inputMaxChars: INPUT_MAX_CHARS });
+  const schedules = new SqliteScheduleRepository(db);
+  const runs = new SqliteRunRepository(db);
   const testLoop = createTestLoop({
+    schedules,
     gateway,
     audit,
     tracer,
@@ -159,8 +162,6 @@ export async function createEvalApp({
     ...(warn ? { warn } : {}),
     ...(contextWindowTokens ? { contextWindowTokens } : {}),
   });
-  const schedules = new SqliteScheduleRepository(db);
-  const runs = new SqliteRunRepository(db);
   const app = createApp({
     schedules,
     runs,

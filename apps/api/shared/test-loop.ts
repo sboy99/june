@@ -7,6 +7,7 @@ import type {
   IModelGateway,
   ITool,
   ITracer,
+  IScheduleRepository,
   IToolCallRepository,
   ILoopRunner,
   ModelPriceTable,
@@ -34,6 +35,8 @@ export interface TestLoopOptions {
   readonly contextWindowTokens?: number;
   readonly now?: () => number;
   readonly extraTools?: readonly ITool[];
+  /** Turns on `cronjob` over these Schedules. */
+  readonly schedules?: IScheduleRepository;
   /** Replaces the default user Policy. */
   readonly policy?: Policy;
 }
@@ -65,6 +68,7 @@ export function createTestLoop({
   now,
   extraTools,
   policy: policyOverride,
+  schedules,
 }: TestLoopOptions): TestLoop {
   const policy = policyOverride ?? defaultUserPolicy(budgets ?? TEST_BUDGETS);
   const sandboxes = new FakeSandboxFactory(sandbox);
@@ -80,6 +84,7 @@ export function createTestLoop({
     approvals,
     policies: { user: policy, subagent: unattendedPolicy("subagent", policy.budgets) },
     delegation: { toolCalls: rows },
+    ...(schedules ? { schedules } : {}),
     outputMaxChars: outputMaxChars ?? TEST_OUTPUT_MAX_CHARS,
     prices: prices ?? {},
     warn: warn ?? (() => {}),
