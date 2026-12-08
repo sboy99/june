@@ -45,6 +45,7 @@ const message = (overrides: Partial<Message> = {}): Message => ({
   sessionId: "s1",
   userId: "local",
   role: "user",
+  kind: "chat",
   content: "hello",
   redactions: [{ kind: "email", count: 1 }],
   partial: false,

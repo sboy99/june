@@ -23,9 +23,9 @@ function setup(policies: Partial<Record<Envelope["principal"], Policy>> = { user
   const audit: IAuditLog = { append: async (entry) => void entries.push(entry) };
   const bus: IEventBus = { publish: async (event) => void events.push(event), subscribe: () => () => {} };
   const gate = new GuardPipeline(2, [new ArgsRedactionCheck(), new ToolPolicyCheck(policies)], audit, bus);
-  const run = (toolName: string, args: Record<string, unknown>, who: Envelope = envelope) => {
+  const run = (toolName: string, args: Record<string, unknown>, who: Envelope = envelope, grant?: Policy["grant"]) => {
     const toolCall: ToolCall = { callId: "c1", toolName, args };
-    return gate.check({ gate: 2, envelope: who, content: canonicalToolCall(toolCall), toolCall });
+    return gate.check({ gate: 2, envelope: who, content: canonicalToolCall(toolCall), toolCall, ...(grant ? { grant } : {}) });
   };
   return { run, entries, events };
 }
@@ -130,6 +130,14 @@ test.each(["scheduler", "subagent"] as const)(
 test("an allow stays an allow for an Unattended Principal", async () => {
   const { run } = setup({ scheduler: { ...policy, principal: "scheduler" } });
   expect(await run("files.read", {}, { ...envelope, principal: "scheduler" })).toMatchObject({ action: "allow" });
+});
+
+test("a Grant passed with the call replaces the Principal's own Grant", async () => {
+  const { run } = setup({ subagent: { ...policy, principal: "subagent" } });
+  const sub: Envelope = { ...envelope, principal: "subagent" };
+  expect(await run("files.read", {}, sub)).toMatchObject({ action: "allow" });
+  expect(await run("files.read", {}, sub, [{ tool: "shell", verdict: "allow" }])).toMatchObject({ action: "deny" });
+  expect(await run("shell", {}, sub, [{ tool: "shell", verdict: "allow" }])).toMatchObject({ action: "allow" });
 });
 
 test("a malformed policy regex fails when the check is built", () => {

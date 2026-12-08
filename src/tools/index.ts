@@ -1,5 +1,7 @@
 export { BaseTool } from "./base-tool.ts";
 export { BROWSER_SCRIPT_PATH, BrowserTool, browseCommand } from "./browser-tool.ts";
+export { CronjobTool, MAX_ACTIVE_SCHEDULES, MIN_INTERVAL_MINUTES, type CronjobDeps } from "./cronjob-tool.ts";
+export { DelegateTaskTool, type DelegateTaskDeps } from "./delegate-task-tool.ts";
 export { FilesListTool } from "./files-list-tool.ts";
 export { FilesReadTool, MAX_READ_CHARS } from "./files-read-tool.ts";
 export { FilesWriteTool } from "./files-write-tool.ts";

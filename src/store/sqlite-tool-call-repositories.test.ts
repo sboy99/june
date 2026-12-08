@@ -80,6 +80,7 @@ test("the migration applies on an existing june.db that already holds Stage 1 da
   await new SqliteSessionRepository(first).insert({ id: "s1", userId: "local", channel: "api", createdAt: "now" });
   // Roll back to Stage 1: forget migration 0003 and every later one, and drop their tables.
   first.exec("DELETE FROM __drizzle_migrations WHERE created_at NOT IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at LIMIT 3)");
+  first.exec("ALTER TABLE messages DROP COLUMN kind");
   for (const table of ["approvals", "tool_calls", "schedules", "runs", "memory_fts", "memory_ops", "kv", "memories"]) first.exec(`DROP TABLE ${table}`);
   first.close();
 

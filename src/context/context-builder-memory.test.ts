@@ -25,6 +25,7 @@ const message = (role: Message["role"], content: string): Message => ({
   sessionId: "s",
   userId: "u1",
   role,
+  kind: "chat",
   content,
   redactions: [],
   partial: false,

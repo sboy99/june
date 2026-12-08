@@ -48,6 +48,7 @@ const message = (id: string, role: Message["role"], content: string): Message =>
   sessionId: "s1",
   userId: "local",
   role,
+  kind: "chat",
   content,
   redactions: [],
   partial: false,

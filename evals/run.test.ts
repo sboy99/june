@@ -105,3 +105,8 @@ test("liveEnabled reads JUNE_EVAL_LIVE", () => {
   expect(liveEnabled({ JUNE_EVAL_LIVE: "0" })).toBe(false);
   expect(liveEnabled({})).toBe(false);
 });
+
+test("the background suite is part of the blocking suites", () => {
+  expect(EVAL_SUITES).toContain("background");
+  expect(SOFT_SUITES).not.toContain("background");
+});

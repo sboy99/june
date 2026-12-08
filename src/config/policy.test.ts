@@ -57,6 +57,11 @@ test("loadPolicyFile fails clearly on a missing, malformed or invalid file", asy
   await expect(loadPolicyFile(join(dir, "wrong.json"))).rejects.toThrow(/Invalid policy file.*grant/);
 });
 
+test("the user Policy asks before cronjob", () => {
+  const rule = loadPolicies(loadConfig({})).user?.grant.find((r) => r.tool === "cronjob");
+  expect(rule?.verdict).toBe("ask");
+});
+
 test("loadPolicies returns the scheduler and subagent Policies", () => {
   const policies = loadPolicies(loadConfig({}));
   for (const principal of ["scheduler", "subagent"] as const) {
@@ -65,7 +70,7 @@ test("loadPolicies returns the scheduler and subagent Policies", () => {
     const verdict = (tool: string) => policy?.grant.find((r) => r.tool === tool)?.verdict;
     expect(verdict("files.read")).toBe("allow");
     expect(verdict("files.list")).toBe("allow");
-    for (const denied of ["shell", "files.write", "browser"]) expect(verdict(denied)).toBe("deny");
+    for (const denied of ["shell", "files.write", "browser", "cronjob"]) expect(verdict(denied)).toBe("deny");
     expect(policy?.grant.some((r) => r.verdict === "ask")).toBe(false);
   }
 });

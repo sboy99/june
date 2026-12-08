@@ -72,3 +72,25 @@ test("pausedDuring resumes the clock even when the wait throws", async () => {
   clock.now = 3100;
   expect(budget.elapsedMs).toBe(100);
 });
+
+test("a child gets at most half of what is left, never more than its own caps", () => {
+  const { budget } = tracker({ maxSteps: 10, maxTokens: 1000, maxCostUsd: 1, maxWallMs: 1000 });
+  budget.recordStep();
+  budget.recordStep();
+  budget.recordUsage("m", { inputTokens: 100, outputTokens: 100 });
+  const cap: Budgets = { maxSteps: 100, maxTokens: 100_000, maxCostUsd: 100, maxWallMs: 100_000, approvalTimeoutMs: 7 };
+  const child = budget.childBudgets(cap);
+  expect(child.maxSteps).toBe(4);
+  expect(child.maxTokens).toBe(400);
+  expect(child.maxCostUsd).toBeCloseTo(0.5, 3);
+  expect(child.maxWallMs).toBe(500);
+  expect(child.approvalTimeoutMs).toBe(7);
+  expect(budget.childBudgets({ ...cap, maxTokens: 50 }).maxTokens).toBe(50);
+});
+
+test("a child's spend is charged to the parent's totals", () => {
+  const { budget } = tracker({ maxTokens: 100, maxCostUsd: 100 });
+  budget.charge({ tokens: 100, costUsd: 0.25 });
+  expect(budget.costUsd).toBeCloseTo(0.25, 10);
+  expect(budget.exceeded()).toBe("budget_tokens");
+});

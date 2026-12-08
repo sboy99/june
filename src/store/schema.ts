@@ -51,7 +51,7 @@ export const users = sqliteTable("users", {
 export const sessions = sqliteTable("sessions", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
-  channel: text("channel", { enum: ["api", "cli"] }).notNull(),
+  channel: text("channel", { enum: ["api", "cli", "scheduler"] }).notNull(),
   createdAt: text("created_at").notNull(),
 });
 
@@ -64,6 +64,7 @@ export const messages = sqliteTable(
       .references(() => sessions.id),
     userId: text("user_id").notNull(),
     role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    kind: text("kind", { enum: ["chat", "scheduled_result"] }).notNull().default("chat"),
     content: text("content").notNull(),
     redactions: text("redactions", { mode: "json" }).$type<{ kind: string; count: number }[]>().notNull(),
     partial: integer("partial", { mode: "boolean" }).notNull().default(false),

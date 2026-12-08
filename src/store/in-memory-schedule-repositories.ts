@@ -25,8 +25,11 @@ export class InMemoryScheduleRepository implements IScheduleRepository {
       .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
-  async countActive(userId: string): Promise<number> {
-    return this.records.filter((s) => s.userId === userId && s.status === "active").length;
+  async insertIfUnderLimit(schedule: Schedule, maxActive: number): Promise<boolean> {
+    const active = this.records.filter((s) => s.userId === schedule.userId && s.status === "active").length;
+    if (active >= maxActive) return false;
+    this.records = [...this.records, schedule];
+    return true;
   }
 
   async delete(userId: string, id: string): Promise<boolean> {
@@ -35,9 +38,11 @@ export class InMemoryScheduleRepository implements IScheduleRepository {
     return found;
   }
 
-  async setStatus(userId: string, id: string, status: ScheduleStatus): Promise<boolean> {
+  async setStatus(userId: string, id: string, status: ScheduleStatus, nextRunAt?: string): Promise<boolean> {
     const found = this.records.some((s) => s.id === id && s.userId === userId);
-    this.records = this.records.map((s) => (s.id === id && s.userId === userId ? { ...s, status } : s));
+    this.records = this.records.map((s) =>
+      s.id === id && s.userId === userId ? { ...s, status, nextRunAt: nextRunAt ?? s.nextRunAt } : s,
+    );
     return found;
   }
 
@@ -45,11 +50,6 @@ export class InMemoryScheduleRepository implements IScheduleRepository {
     return this.records.filter((s) => s.status === "active" && s.nextRunAt <= now);
   }
 
-  async advance(id: string, nextRunAt: string): Promise<boolean> {
-    const found = this.records.some((s) => s.id === id);
-    this.records = this.records.map((s) => (s.id === id ? { ...s, nextRunAt } : s));
-    return found;
-  }
 }
 
 /** In-memory fake of the Run repository, for unit tests and hard Evals. */

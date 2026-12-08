@@ -76,13 +76,15 @@ export function describeScheduleRepositories(name: string, create: () => Promise
     expect((await schedules.listByUser("other")).map((s) => s.id)).toEqual(["x"]);
   });
 
-  test(`${name}: countActive counts only the owner's active Schedules`, async () => {
+  test(`${name}: insertIfUnderLimit counts only the owner's active Schedules and stops at the cap`, async () => {
     const { schedules } = await setup();
-    await schedules.insert(scheduleRecord({ id: "a" }));
-    await schedules.insert(scheduleRecord({ id: "b", status: "paused" }));
+    await schedules.insert(scheduleRecord({ id: "p", status: "paused" }));
     await schedules.insert(scheduleRecord({ id: "x", userId: "other", originSessionId: "os1" }));
 
-    expect(await schedules.countActive("local")).toBe(1);
+    expect(await schedules.insertIfUnderLimit(scheduleRecord({ id: "a" }), 1)).toBe(true);
+    expect(await schedules.insertIfUnderLimit(scheduleRecord({ id: "b" }), 1)).toBe(false);
+
+    expect((await schedules.listByUser("local")).map((s) => s.id).sort()).toEqual(["a", "p"]);
   });
 
   test(`${name}: pausing and resuming changes the status`, async () => {
@@ -122,14 +124,16 @@ export function describeScheduleRepositories(name: string, create: () => Promise
     expect(due.map((s) => s.id).sort()).toEqual(["due", "theirs"]);
   });
 
-  test(`${name}: advance moves the next fire time`, async () => {
+  test(`${name}: setStatus can move the next fire time in the same write`, async () => {
     const { schedules } = await setup();
-    await schedules.insert(scheduleRecord());
+    await schedules.insert(scheduleRecord({ status: "paused" }));
 
-    expect(await schedules.advance("sch1", "2026-01-03T09:00:00.000Z")).toBe(true);
+    expect(await schedules.setStatus("local", "sch1", "active", "2026-01-03T09:00:00.000Z")).toBe(true);
 
-    expect((await schedules.findById("local", "sch1"))?.nextRunAt).toBe("2026-01-03T09:00:00.000Z");
-    expect(await schedules.advance("missing", "2026-01-03T09:00:00.000Z")).toBe(false);
+    expect(await schedules.findById("local", "sch1")).toMatchObject({
+      status: "active",
+      nextRunAt: "2026-01-03T09:00:00.000Z",
+    });
   });
 
   test(`${name}: a stored Run is found for its owner only`, async () => {

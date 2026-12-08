@@ -1,4 +1,4 @@
-import type { Budgets, ModelUsage, StopReason } from "@june/core";
+import type { Budgets, ChildSpend, ModelUsage, StopReason } from "@june/core";
 import type { PriceTable } from "./price-table.ts";
 
 /** A reason the Loop must stop, or `end` is never returned: a tracker only reports budgets. */
@@ -38,6 +38,24 @@ export class BudgetTracker {
 
   recordStep(): void {
     this.steps += 1;
+  }
+
+  /** Budgets for a child Loop: half of what is left here, never above the child's own `cap`. */
+  childBudgets(cap: Budgets): Budgets {
+    const half = (left: number): number => Math.max(0, left) / 2;
+    return {
+      maxSteps: Math.min(cap.maxSteps, Math.floor(half(this.budgets.maxSteps - this.steps))),
+      maxTokens: Math.min(cap.maxTokens, Math.floor(half(this.budgets.maxTokens - this.tokens))),
+      maxCostUsd: Math.min(cap.maxCostUsd, half(this.budgets.maxCostUsd - this.cost)),
+      maxWallMs: Math.min(cap.maxWallMs, Math.floor(half(this.remainingMs()))),
+      approvalTimeoutMs: cap.approvalTimeoutMs,
+    };
+  }
+
+  /** Charges a child Loop's spend to this Loop's totals. */
+  charge(spend: ChildSpend): void {
+    this.tokens += spend.tokens;
+    this.cost += spend.costUsd;
   }
 
   /** Adds one model call's usage and returns its cost in USD. */

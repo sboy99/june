@@ -14,6 +14,9 @@ export type Stage2AuditAction =
 /** Stage 3 audit actions, written by the Memory writer, the viewer and re-index. */
 export type Stage3AuditAction = "memory.written" | "memory.denied" | "memory.forgotten" | "memory.reindexed";
 
+/** Stage 4 audit actions, written by the scheduler and the Run handler. */
+export type Stage4AuditAction = "schedule.missed" | "schedule.invalid" | "run.skipped";
+
 export interface AuditEntry {
   readonly envelope: Envelope;
   readonly action: string;

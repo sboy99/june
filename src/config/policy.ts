@@ -21,8 +21,12 @@ export const DEFAULT_USER_RULES: readonly ToolRule[] = [
   { tool: "files.list", verdict: "allow" },
   { tool: "files.write", verdict: "ask" },
   { tool: "shell", verdict: "ask" },
+  // Safe to allow: the sub-agent runs under the intersection of this Grant and the subagent Policy, never wider.
+  { tool: "delegate_task", verdict: "allow" },
   // The explicit network Grant for the browser tool: without a non-deny rule here it gets no networked Sandbox.
   { tool: "browser", verdict: "ask" },
+  // High risk: a Schedule outlives the Session, so the user approves each create or delete.
+  { tool: "cronjob", verdict: "ask" },
 ];
 
 /** The default user Policy: fixed rules, budgets from config. */
@@ -37,6 +41,7 @@ export const UNATTENDED_RULES: readonly ToolRule[] = [
   { tool: "files.write", verdict: "deny" },
   { tool: "shell", verdict: "deny" },
   { tool: "browser", verdict: "deny" },
+  { tool: "cronjob", verdict: "deny" },
   // MCP tools are not listed, so the Grant denies them.
 ];
 
