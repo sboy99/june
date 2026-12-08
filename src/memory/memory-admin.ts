@@ -28,6 +28,15 @@ export class MemoryAdmin implements IMemoryAdmin {
     return this.deps.repo.listLive(envelope.userId, new Date(this.clock()).toISOString(), kind);
   }
 
+  async forgetAll(envelope: Envelope): Promise<number> {
+    const now = new Date(this.clock()).toISOString();
+    const { userId } = envelope;
+    const [live, expired] = await Promise.all([this.deps.repo.listLive(userId, now), this.deps.repo.listExpired(userId, now)]);
+    const heads = [...live, ...expired];
+    for (const { id } of heads) await this.forget(id, envelope);
+    return heads.length;
+  }
+
   async forget(memoryId: string, envelope: Envelope): Promise<void> {
     const provenance = { source: "user", turnId: null, traceId: envelope.traceId } as const;
     const [result] = await this.deps.writer.apply([{ op: "forget", targetId: memoryId, provenance }], envelope);

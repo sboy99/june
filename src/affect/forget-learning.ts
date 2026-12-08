@@ -1,8 +1,8 @@
 import type { IAffectRepository, IFeedbackRepository } from "@june/core";
 
 export interface ForgetLearningDeps {
-  readonly feedback: IFeedbackRepository;
-  readonly affect: IAffectRepository;
+  readonly feedback: Pick<IFeedbackRepository, "deleteByUser">;
+  readonly affect: Pick<IAffectRepository, "delete">;
 }
 
 export interface ForgetLearningResult {

@@ -94,6 +94,11 @@ export async function deleteMemory(apiUrl: string, memoryId: string): Promise<vo
   await apiRequest(apiUrl, `/memories/${encodeURIComponent(memoryId)}`, "DELETE");
 }
 
+/** Forgets every Memory, and the Feedback and Affect, of the configured user. */
+export async function deleteAllMemories(apiUrl: string): Promise<void> {
+  await apiRequest(apiUrl, "/memories", "DELETE");
+}
+
 export interface ScheduleItem {
   readonly id: string;
   readonly cron: string;

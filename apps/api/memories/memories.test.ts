@@ -113,3 +113,28 @@ test("a forgotten Memory is absent from the next Turn's context", async () => {
   expect(before.match(/likes green tea/g)?.length).toBe(2);
   expect(after.match(/likes green tea/g)?.length).toBe(1);
 });
+
+test("DELETE /memories forgets every Memory, live or expired, with the user's Feedback and Affect, and no one else's", async () => {
+  const { app, memories, feedback, affectRepository } = await setup([
+    memory("m1", "likes green tea"),
+    memory("m2", "ate soup", { kind: "episodic", expiresAt: new Date(NOW - 1000).toISOString() }),
+    memory("m3", "theirs", { userId: "other" }),
+  ]);
+  const at = new Date(NOW).toISOString();
+  for (const userId of [USER_ID, "other"]) {
+    await feedback.insert({ id: `f-${userId}`, userId, turnId: "t", kind: "thumbs_up", createdAt: at });
+    await affectRepository.save({ userId, rapport: 0.5, trust: 0.5, mood: 0, moodAt: at, causeTurnIds: ["t"], updatedAt: at });
+  }
+
+  const res = await app.request("/memories", { method: "DELETE" });
+
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ memoriesRemoved: 2, feedbackRemoved: 1, affectRemoved: true });
+  expect(await memories.findById(USER_ID, "m1")).toBeNull();
+  expect(await memories.findById(USER_ID, "m2")).toBeNull();
+  expect(await memories.findById("other", "m3")).not.toBeNull();
+  expect(await feedback.listSince(USER_ID, "1970-01-01T00:00:00.000Z")).toEqual([]);
+  expect(await affectRepository.get(USER_ID)).toBeNull();
+  expect(await feedback.listSince("other", "1970-01-01T00:00:00.000Z")).toHaveLength(1);
+  expect(await affectRepository.get("other")).not.toBeNull();
+});

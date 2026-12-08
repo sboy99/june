@@ -3,6 +3,7 @@ import {
   ApiError,
   ApiUnreachable,
   createSession,
+  deleteAllMemories,
   deleteMemory,
   deleteSchedule,
   listMemories,
@@ -35,6 +36,7 @@ const EXIT_COMMAND = "/exit";
 const NEW_COMMAND = "/new";
 const MEMORIES_COMMAND = "/memories";
 const FORGET_COMMAND = "/forget";
+const FORGET_ALL_ARGUMENT = "all";
 const SCHEDULES_COMMAND = "/schedules";
 const RUNS_COMMAND = "/runs";
 const THUMBS_COMMANDS = { "/up": "thumbs_up", "/down": "thumbs_down" } as const;
@@ -120,7 +122,12 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
 
   const forget = async (typedId: string): Promise<void> => {
     if (!typedId) {
-      print("Usage: /forget <id>\n");
+      print("Usage: /forget <id> | /forget all\n");
+      return;
+    }
+    if (typedId === FORGET_ALL_ARGUMENT) {
+      await deleteAllMemories(apiUrl);
+      print("Forgot every memory, and the feedback and mood tracked with them.\n");
       return;
     }
     const memoryId = resolveMemoryId(await listMemories(apiUrl), typedId);

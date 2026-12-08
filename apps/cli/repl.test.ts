@@ -293,6 +293,15 @@ describe("cli repl", () => {
     expect(output).toContain("Forgot ffee9988.");
   });
 
+  test("/forget all deletes everything through DELETE /memories and confirms", async () => {
+    handler = (_path, _body, method) => (method === "DELETE" ? Response.json({}) : Response.json(MEMORIES));
+
+    await run("/forget all", "/exit");
+
+    expect(requests.at(-1)).toMatchObject({ method: "DELETE", path: "/memories" });
+    expect(output).toContain("Forgot every memory");
+  });
+
   test("/forget with an unknown id or no id deletes nothing", async () => {
     handler = () => Response.json(MEMORIES);
 

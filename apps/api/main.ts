@@ -78,7 +78,9 @@ const embedder = new OpenAiCompatEmbedder({
 });
 const memoryRepository = new SqliteMemoryRepository(db);
 // Affect changes tone only: the Context builder reads it for one hint; Gate 2 and the Policy never do.
-const affect = new AffectTracker({ affect: new SqliteAffectRepository(db), config: loadAffectConfig() });
+const affectRepository = new SqliteAffectRepository(db);
+const feedbackRepository = new SqliteFeedbackRepository(db);
+const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig() });
 // ContextBuilder v2: recalls once per Turn with the active Embedding version (read from kv, cached briefly).
 const { context } = createContext({
   persona,
@@ -141,11 +143,12 @@ const app = createApp({
   feedback: new FeedbackRecorder({
     sessions: new SqliteSessionRepository(db),
     messages: new SqliteMessageRepository(db),
-    feedback: new SqliteFeedbackRepository(db),
+    feedback: feedbackRepository,
     affect,
   }),
   affect,
   admin,
+  learning: { feedback: feedbackRepository, affect: affectRepository },
   schedules,
   runs: new SqliteRunRepository(db),
   audit,

@@ -134,6 +134,8 @@ export interface IMemoryAdmin {
   /** Live Memories only. */
   list(envelope: Envelope, kind?: MemoryKind): Promise<readonly Memory[]>;
   forget(memoryId: string, envelope: Envelope): Promise<void>;
+  /** Forgets every Memory of the user, live or expired, and returns how many heads were forgotten. */
+  forgetAll(envelope: Envelope): Promise<number>;
 }
 
 /** One embedding of a Memory under one Embedding version. */
