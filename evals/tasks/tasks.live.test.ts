@@ -1,0 +1,45 @@
+import { expect, test } from "bun:test";
+import { isAbsolute, join, resolve } from "node:path";
+import { answerApproval, createSession, sendMessage } from "@app/cli/client.ts";
+import { liveEnabled } from "../run.ts";
+import { createTaskRunner, hostWorkspaces, type TaskApi } from "./task-harness.ts";
+import { TASKS_THRESHOLD, loadTasks, scoreTasks, writeTaskScore } from "./task-suite.ts";
+
+const DEFAULT_API_URL = "http://127.0.0.1:3000";
+const DEFAULT_USER_ID = "local";
+const DEFAULT_WORKSPACE_ROOT = "data/workspaces";
+const REPO_ROOT = resolve(import.meta.dir, "../..");
+const PER_TASK_TIMEOUT_MS = 180_000;
+const TASK_COUNT_UPPER_BOUND = 50;
+const TIMEOUT_MS = PER_TASK_TIMEOUT_MS * TASK_COUNT_UPPER_BOUND;
+
+function cliApi(apiUrl: string): TaskApi {
+  return {
+    createSession: () => createSession(apiUrl),
+    sendMessage: (sessionId, content) => sendMessage(apiUrl, sessionId, content),
+    answerApproval: (sessionId, approvalId, decision) => answerApproval(apiUrl, approvalId, sessionId, decision),
+  };
+}
+
+/** Relative roots are relative to the repo root, where the API runs, not to this directory. */
+function workspaceRoot(): string {
+  const root = process.env.JUNE_WORKSPACE_ROOT ?? DEFAULT_WORKSPACE_ROOT;
+  return isAbsolute(root) ? root : join(REPO_ROOT, root);
+}
+
+// Needs a running API (`bun run dev:api`) with the real model and the built Sandbox image, started with the
+// same JUNE_USER_ID and JUNE_WORKSPACE_ROOT as this process. Not part of the blocking tier.
+test.skipIf(!liveEnabled())(
+  `live task suite scores at least ${TASKS_THRESHOLD}`,
+  async () => {
+    const apiUrl = process.env.JUNE_API_URL ?? DEFAULT_API_URL;
+    const userId = process.env.JUNE_USER_ID ?? DEFAULT_USER_ID;
+    const tasks = await loadTasks(join(import.meta.dir, "tasks.json"));
+    const runner = createTaskRunner(cliApi(apiUrl), hostWorkspaces(workspaceRoot(), userId));
+    const result = await scoreTasks(tasks, runner);
+    await writeTaskScore(join(import.meta.dir, "last-score.json"), result);
+    if (result.failed.length > 0) process.stderr.write(`task suite failed tasks: ${result.failed.join(", ")}\n`);
+    expect(result.score).toBeGreaterThanOrEqual(TASKS_THRESHOLD);
+  },
+  TIMEOUT_MS,
+);

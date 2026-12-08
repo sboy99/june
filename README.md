@@ -49,6 +49,8 @@ The Loop variables tune budgets only. Gate 2 tool rules (the Policy) live in `sr
 
 Also read: `PORT`, `LOG_LEVEL`, `JUNE_DB_PATH`, `JUNE_TRACE_FILE`, `JUNE_WORKER_TRACE_FILE`, `JUNE_JOB_LEASE_MS`, `JUNE_LOCK_LEASE_MS`, `SQLITE_LIB_PATH` (see `.env.example`), `JUNE_API_URL` (CLI) and `JUNE_EVAL_LIVE` (live evals).
 
+Live task suite (non-blocking, 30-ish multi-step tasks over files and shell, threshold 0.8): build the Sandbox image with `docker build -t june-sandbox:latest deploy/sandbox`, start Docker, start the API with the real `JUNE_LLM_*` variables (`bun run dev:api`), then in another shell run `JUNE_EVAL_LIVE=1 bun run evals`. The eval reads `JUNE_API_URL` (default `http://127.0.0.1:3000`), `JUNE_USER_ID` (default `local`) and `JUNE_WORKSPACE_ROOT` (default `data/workspaces`, relative to the repo root); the last two must match the API's values. It approves every tool Approval itself and writes the pass rate to `evals/tasks/last-score.json`. Without `JUNE_EVAL_LIVE=1` it is skipped with a message.
+
 To try tools: build the Sandbox image, start Docker, run `bun run dev:api` and `bun run cli`, put `notes.txt` in `data/workspaces/<JUNE_USER_ID>/<session id>/` (the session id is in `data/cli-session`), and ask "what's in notes.txt?". The CLI prints `[tool] ...` status lines for each tool call. On Ctrl-C the API removes its containers; workspaces stay.
 
 Agent instructions: `AGENTS.md`. Architecture: `docs/architecture.md`.
