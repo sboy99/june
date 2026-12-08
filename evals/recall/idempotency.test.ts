@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeModelGateway } from "@june/gateway";
-import { JuneDb } from "@june/store";
+import { JuneDb, SqliteMessageRepository } from "@june/store";
 import { createEvalApp } from "../support/eval-app.ts";
+import { populatedTables, rowsWithoutUserId } from "../support/memory-scan.ts";
 import { chatTurn, createExtractionWorker, extractorReply } from "../support/extraction.ts";
 
 const USER_ID = "rememberer";
@@ -52,13 +53,32 @@ test("running the same memory.extract job twice writes one set of Memories", asy
   expect(extractor.calls).toHaveLength(1);
 });
 
-test("a Turn never produces a second job", async () => {
+test("storing the same Turn's reply again never queues a second job, even after the first finished", async () => {
   const turn = await finishedTurn();
-  const duplicate = db.rows("jobs").length;
+  const extractor = FakeModelGateway.steps([extractorReply(ADD_FACT)]);
+  const worker = createExtractionWorker({ db, gateway: extractor });
+  await worker.runner.drain();
+  const [job] = db.rows("jobs").filter((j) => j.kind === "memory.extract");
+  const messages = new SqliteMessageRepository(db);
 
-  db.run("INSERT OR IGNORE INTO jobs (id, kind, run_at, created_at, updated_at) VALUES (?, 'memory.extract', 0, 0, 0)", `memory.extract:${turn.turnId}`);
+  await messages.insert(
+    { id: "second-reply", sessionId: turn.sessionId, userId: USER_ID, role: "assistant", content: "Noted.", redactions: [], partial: false, traceId: turn.traceId, createdAt: new Date().toISOString() },
+    { id: `memory.extract:${turn.turnId}`, kind: "memory.extract", payload: String(job!.payload), maxAttempts: 3, runAt: Date.now(), now: Date.now() },
+  );
+  await worker.runner.drain();
 
-  expect(db.rows("jobs")).toHaveLength(duplicate);
+  expect(db.rows("jobs").filter((j) => j.kind === "memory.extract")).toHaveLength(1);
+  expect(db.rows("jobs").find((j) => j.kind === "memory.extract")).toMatchObject({ status: "done" });
+  expect(extractor.calls).toHaveLength(1);
+  expect(db.rows("memories")).toHaveLength(1);
+});
+
+test("Rule 1: every Memory, op, audit and job-written row of an extracted Turn has a user_id", async () => {
+  await finishedTurn();
+  await createExtractionWorker({ db, gateway: FakeModelGateway.steps([extractorReply(ADD_FACT, ADD_EPISODE)]) }).runner.drain();
+
+  expect(populatedTables(db, ["memories", "memory_ops", "audit_log"])).toEqual(["memories", "memory_ops", "audit_log"]);
+  expect(rowsWithoutUserId(db)).toEqual([]);
 });
 
 test("invalid model output fails the job, is retried, and after 3 attempts nothing is written", async () => {

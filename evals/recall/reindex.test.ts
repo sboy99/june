@@ -9,12 +9,24 @@ import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { JuneDb, SqliteAuditLog, SqliteMemoryRepository } from "@june/store";
 import { EVAL_EMBEDDING_VERSION } from "../support/eval-app.ts";
 import { createExtractionWorker } from "../support/extraction.ts";
+import { rowsWithoutUserId } from "../support/memory-scan.ts";
 
 const OLD = EVAL_EMBEDDING_VERSION;
 const NEW: EmbeddingVersion = { model: "fake-embed-v2", dim: 48 };
 const USER = "rememberer";
 const ENVELOPE: Envelope = { userId: USER, sessionId: "s", traceId: "t", principal: "user" };
-const QUERIES = ["coffee", "berlin", "dog", "piano lessons"] as const;
+/**
+ * Each query and the Memories that truly match it. Ranks past those are the fake embedder's hash
+ * collisions, which differ per dimension, so only the true matches are compared across versions.
+ */
+const EXPECTED: Readonly<Record<string, readonly string[]>> = {
+  coffee: ["m0", "m6"],
+  berlin: ["m1"],
+  dog: ["m2"],
+  "piano lessons": ["m3"],
+};
+const QUERIES = Object.keys(EXPECTED);
+const WRITTEN_DURING = "chess1";
 const FACTS = [
   "likes black coffee in the morning",
   "lives in Berlin near the park",
@@ -65,15 +77,24 @@ function recaller() {
     tracer: new Tracer(new InMemorySpanExporter()),
     now: () => "2026-01-02T00:00:00.000Z",
   });
-  return async () => {
-    const out: Record<string, string[]> = {};
-    for (const text of QUERIES) {
-      const hits = await recall.recall({ text, limit: 5 }, ENVELOPE);
-      out[text] = hits.map((h) => h.memory.id);
-    }
-    return out;
+  const ids = async (text: string): Promise<string[]> =>
+    (await recall.recall({ text, limit: 5 }, ENVELOPE)).map((h) => h.memory.id);
+  return {
+    /** Every query's full ranked ids. */
+    async all(): Promise<Record<string, string[]>> {
+      const out: Record<string, string[]> = {};
+      for (const text of QUERIES) out[text] = await ids(text);
+      return out;
+    },
+    async topOne(text: string): Promise<string[]> {
+      return (await ids(text)).slice(0, 1);
+    },
   };
 }
+
+/** The ids that truly match `query`, in rank order. */
+const trueMatches = (ranked: readonly string[] | undefined, query: string): string[] =>
+  (ranked ?? []).slice(0, EXPECTED[query]?.length ?? 0);
 
 function newVersionWriter() {
   return createMemoryWrite({
@@ -83,23 +104,27 @@ function newVersionWriter() {
     audit: new SqliteAuditLog(db),
     events: new InProcessEventBus(),
     config: loadMemoryWriteConfig({}),
+    newId: () => WRITTEN_DURING,
   }).writer;
 }
 
 test("Recall returns the same top results before, during and after a re-index", async () => {
   await seed();
-  const results = recaller();
-  const before = await results();
+  const recalled = recaller();
+  const before = await recalled.all();
+  for (const query of QUERIES) {
+    expect([query, new Set(trueMatches(before[query], query))]).toEqual([query, new Set(EXPECTED[query])]);
+  }
   const worker = createExtractionWorker({ db, gateway: FakeModelGateway.steps([]), wantedVersion: NEW });
 
   expect(await worker.reindex!.schedule(ENVELOPE)).toBe("enqueued");
 
-  // During: one batch embedded, the active version is still the old one.
+  // During: one batch embedded, the active version is still the old one, so every rank is identical.
   await worker.reindex!.reindexer.embedBatch(NEW, 3);
   expect(await repo.getActiveVersion()).toEqual(OLD);
-  expect(await results()).toEqual(before);
+  expect(await recalled.all()).toEqual(before);
 
-  // A write mid re-index carries vectors for both versions.
+  // A write mid re-index carries vectors for both versions, and Recall finds it at once.
   const [written] = await newVersionWriter().apply(
     [{ op: "add", memory: { kind: "semantic", content: "plays chess on Sundays", importance: 0.5, confidence: 0.9, provenance: { source: "user", turnId: null, traceId: "t" } } }],
     ENVELOPE,
@@ -107,14 +132,32 @@ test("Recall returns the same top results before, during and after a re-index", 
   expect(written?.status).toBe("written");
   expect(db.rows("memory_vec_32")).toHaveLength(FACTS.length + 1);
   expect(db.rows("memory_vec_48")).toHaveLength(4);
+  expect(await recalled.topOne("chess")).toEqual([WRITTEN_DURING]);
 
-  // After: the job finishes, the version switched, old vectors gone, results unchanged.
+  // After: the job finishes, the version switched, old vectors gone, the true matches unchanged and in order.
   await worker.runner.drain();
   expect(await repo.getActiveVersion()).toEqual(NEW);
   expect(db.rows("memory_vec_32")).toHaveLength(0);
   expect(db.rows("memory_vec_48")).toHaveLength(FACTS.length + 1);
-  // Beyond the true matches, the fake embedder's hash collisions differ per dimension; compare the top hit.
-  const after = await results();
-  for (const text of QUERIES) expect(after[text]?.slice(0, 1)).toEqual(before[text]?.slice(0, 1));
+  const after = await recalled.all();
+  for (const query of QUERIES) {
+    expect([query, trueMatches(after[query], query)]).toEqual([query, trueMatches(before[query], query)]);
+  }
+  expect(await recalled.topOne("chess")).toEqual([WRITTEN_DURING]);
   expect(db.rows("audit_log").some((r) => r.action === "memory.reindexed")).toBe(true);
+  expect(rowsWithoutUserId(db)).toEqual([]);
+});
+
+test("a re-index that is only partly done leaves Recall on the old version, unchanged", async () => {
+  await seed();
+  const recalled = recaller();
+  const before = await recalled.all();
+  const worker = createExtractionWorker({ db, gateway: FakeModelGateway.steps([]), wantedVersion: NEW });
+  await worker.reindex!.schedule(ENVELOPE);
+
+  await worker.reindex!.reindexer.embedBatch(NEW, FACTS.length - 1);
+
+  expect(db.rows("memory_vec_48")).toHaveLength(FACTS.length - 1);
+  expect(await repo.getActiveVersion()).toEqual(OLD);
+  expect(await recalled.all()).toEqual(before);
 });
