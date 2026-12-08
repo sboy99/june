@@ -17,6 +17,7 @@ const memory = (content: string, overrides: Partial<Memory> = {}): Memory => ({
   supersededBy: null,
   createdAt: "2026-05-01T10:00:00.000Z",
   expiresAt: null,
+  lastRecalledAt: null,
   ...overrides,
 });
 

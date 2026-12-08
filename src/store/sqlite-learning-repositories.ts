@@ -1,0 +1,116 @@
+import type {
+  Affect,
+  Feedback,
+  IAffectRepository,
+  IFeedbackRepository,
+  IReflectionRunRepository,
+  ReflectionDiff,
+  ReflectionRun,
+  ReflectionRunOutcome,
+} from "@june/core";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
+import type { JuneDb } from "./june-db.ts";
+import { affect, feedback, reflectionRuns } from "./schema.ts";
+
+export class SqliteFeedbackRepository implements IFeedbackRepository {
+  constructor(private readonly db: JuneDb) {}
+
+  async insert(record: Feedback): Promise<void> {
+    this.db.orm.insert(feedback).values(record).run();
+  }
+
+  async listByTurn(userId: string, turnId: string): Promise<readonly Feedback[]> {
+    return this.db.orm
+      .select()
+      .from(feedback)
+      .where(and(eq(feedback.userId, userId), eq(feedback.turnId, turnId)))
+      .orderBy(feedback.createdAt, sql`rowid`)
+      .all();
+  }
+
+  async listSince(userId: string, since: string): Promise<readonly Feedback[]> {
+    return this.db.orm
+      .select()
+      .from(feedback)
+      .where(and(eq(feedback.userId, userId), gte(feedback.createdAt, since)))
+      .orderBy(feedback.createdAt, sql`rowid`)
+      .all();
+  }
+
+  async deleteByUser(userId: string): Promise<number> {
+    return this.db.orm.delete(feedback).where(eq(feedback.userId, userId)).returning({ id: feedback.id }).all().length;
+  }
+}
+
+export class SqliteAffectRepository implements IAffectRepository {
+  constructor(private readonly db: JuneDb) {}
+
+  async get(userId: string): Promise<Affect | null> {
+    return this.db.orm.select().from(affect).where(eq(affect.userId, userId)).get() ?? null;
+  }
+
+  async save(record: Affect): Promise<void> {
+    const row = { ...record, causeTurnIds: [...record.causeTurnIds] };
+    this.db.orm.insert(affect).values(row).onConflictDoUpdate({ target: affect.userId, set: row }).run();
+  }
+
+  async delete(userId: string): Promise<boolean> {
+    return this.db.orm.delete(affect).where(eq(affect.userId, userId)).returning({ userId: affect.userId }).all().length > 0;
+  }
+}
+
+const toDiff = (diff: ReflectionDiff | null) =>
+  diff ? { added: [...diff.added], superseded: [...diff.superseded], forgotten: [...diff.forgotten] } : null;
+
+export class SqliteReflectionRunRepository implements IReflectionRunRepository {
+  constructor(private readonly db: JuneDb) {}
+
+  async start(run: ReflectionRun): Promise<boolean> {
+    const inserted = this.db.orm
+      .insert(reflectionRuns)
+      .values({ ...run, diff: toDiff(run.diff) })
+      .onConflictDoNothing({ target: [reflectionRuns.userId, reflectionRuns.key] })
+      .returning({ id: reflectionRuns.id })
+      .all();
+    return inserted.length > 0;
+  }
+
+  async findByKey(userId: string, key: string): Promise<ReflectionRun | null> {
+    return (
+      this.db.orm
+        .select()
+        .from(reflectionRuns)
+        .where(and(eq(reflectionRuns.userId, userId), eq(reflectionRuns.key, key)))
+        .get() ?? null
+    );
+  }
+
+  async findById(userId: string, id: string): Promise<ReflectionRun | null> {
+    return (
+      this.db.orm
+        .select()
+        .from(reflectionRuns)
+        .where(and(eq(reflectionRuns.userId, userId), eq(reflectionRuns.id, id)))
+        .get() ?? null
+    );
+  }
+
+  async listByUser(userId: string): Promise<readonly ReflectionRun[]> {
+    return this.db.orm
+      .select()
+      .from(reflectionRuns)
+      .where(eq(reflectionRuns.userId, userId))
+      .orderBy(desc(reflectionRuns.startedAt), sql`rowid desc`)
+      .all();
+  }
+
+  async finish(userId: string, id: string, outcome: ReflectionRunOutcome): Promise<boolean> {
+    const updated = this.db.orm
+      .update(reflectionRuns)
+      .set({ ...outcome, diff: toDiff(outcome.diff) })
+      .where(and(eq(reflectionRuns.id, id), eq(reflectionRuns.userId, userId), eq(reflectionRuns.status, "running")))
+      .returning({ id: reflectionRuns.id })
+      .all();
+    return updated.length > 0;
+  }
+}

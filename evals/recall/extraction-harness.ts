@@ -56,6 +56,7 @@ async function seed(db: JuneDb, embedder: IEmbedder, testCase: ExtractionCase): 
         supersededBy: null,
         createdAt,
         expiresAt: null,
+        lastRecalledAt: null,
       },
       [{ version: EVAL_EMBEDDING_VERSION, embedding: embedding! }],
     );

@@ -27,6 +27,7 @@ const memory = (id: string, overrides: Partial<Memory> = {}): Memory => ({
   supersededBy: null,
   createdAt: "2026-05-01T00:00:00.000Z",
   expiresAt: null,
+  lastRecalledAt: null,
   ...overrides,
 });
 
@@ -59,14 +60,16 @@ interface Setup {
   active?: EmbeddingVersion | null;
   embedder?: IEmbedder;
   ranking?: typeof ranking;
+  markRecalled?: IMemoryRepository["markRecalled"];
 }
 
-function setup({ vector = [], keyword = [], active = V, embedder, ranking: rank = ranking }: Setup = {}) {
+function setup({ vector = [], keyword = [], active = V, embedder, ranking: rank = ranking, markRecalled }: Setup = {}) {
   const calls: { method: string; args: unknown[] }[] = [];
   const repo = {
     vectorSearch: async (...args: unknown[]) => (calls.push({ method: "vectorSearch", args }), vector),
     keywordSearch: async (...args: unknown[]) => (calls.push({ method: "keywordSearch", args }), keyword),
-  } as Pick<IMemoryRepository, "vectorSearch" | "keywordSearch">;
+    markRecalled: markRecalled ?? (async (...args: unknown[]) => void calls.push({ method: "markRecalled", args })),
+  } as Pick<IMemoryRepository, "vectorSearch" | "keywordSearch" | "markRecalled">;
   const embedded: { texts: readonly string[]; version: EmbeddingVersion }[] = [];
   const { spans, tracer } = recordingTracer();
   const recall = new MemoryRecall({
@@ -122,6 +125,41 @@ test("order `relevance` ignores importance and recency, unlike the configured ra
   expect(byRelevance.map((h) => h.memory.id)).toEqual(["plain", "important"]);
 });
 
+test("stamps last_recalled_at on the returned hits only", async () => {
+  const s = setup({ keyword: [memory("a"), memory("b"), memory("c")] });
+
+  await s.recall.recall({ text: "q", limit: 2 }, envelope);
+
+  expect(s.calls.find((c) => c.method === "markRecalled")!.args).toEqual(["u1", ["a", "b"], NOW]);
+});
+
+test("does not stamp last_recalled_at for relevance-ordered lookups (Extraction candidates)", async () => {
+  const s = setup({ keyword: [memory("a")] });
+
+  await s.recall.recall({ text: "q", limit: 5 }, envelope, { order: "relevance" });
+
+  expect(s.calls.some((c) => c.method === "markRecalled")).toBe(false);
+});
+
+test("Recall returns without waiting for the last_recalled_at write", async () => {
+  const s = setup({ keyword: [memory("a")], markRecalled: () => new Promise<void>(() => {}) });
+
+  const hits = await s.recall.recall({ text: "q", limit: 5 }, envelope);
+
+  expect(hits.map((h) => h.memory.id)).toEqual(["a"]);
+});
+
+test("a failed last_recalled_at write does not fail Recall and is noted on the span", async () => {
+  const s = setup({ keyword: [memory("a")], markRecalled: async () => Promise.reject(new Error("db busy")) });
+
+  const hits = await s.recall.recall({ text: "q", limit: 5 }, envelope);
+  await Promise.resolve();
+  await Promise.resolve();
+
+  expect(hits).toHaveLength(1);
+  expect(s.spans.find((sp) => sp.name === "recall")!.attributes["recall.mark_failed"]).toBe(true);
+});
+
 test("returns at most `limit` hits", async () => {
   const s = setup({ keyword: [memory("a"), memory("b"), memory("c")] });
 
@@ -156,7 +194,7 @@ test("with no active version yet, recalls by keyword only without embedding", as
 
   expect(hits.map((h) => h.memory.id)).toEqual(["a"]);
   expect(s.embedded).toEqual([]);
-  expect(s.calls.map((c) => c.method)).toEqual(["keywordSearch"]);
+  expect(s.calls.map((c) => c.method).filter((m) => m !== "markRecalled")).toEqual(["keywordSearch"]);
 });
 
 test("records a `recall` span under the given parent with hits and version, and no query text", async () => {

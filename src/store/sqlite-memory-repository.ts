@@ -63,6 +63,15 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     return updated.length > 0;
   }
 
+  async markRecalled(userId: string, memoryIds: readonly string[], at: string): Promise<void> {
+    if (memoryIds.length === 0) return;
+    this.db.orm
+      .update(memories)
+      .set({ lastRecalledAt: at })
+      .where(and(eq(memories.userId, userId), inArray(memories.id, [...memoryIds])))
+      .run();
+  }
+
   async hardDelete(userId: string, memoryId: string, op?: MemoryOpRecord): Promise<boolean> {
     if (!(await this.findById(userId, memoryId))) return false;
     const tables = allVecTables(this.db);

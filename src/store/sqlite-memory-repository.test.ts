@@ -33,7 +33,7 @@ test("migration 0004 creates memories, memory_fts, memory_ops and kv", () => {
   const db = openDb();
 
   expect(db.columns("memories")).toEqual([
-    "id", "user_id", "kind", "content", "importance", "confidence", "provenance", "superseded_by", "expires_at", "created_at",
+    "id", "user_id", "kind", "content", "importance", "confidence", "provenance", "superseded_by", "expires_at", "created_at", "last_recalled_at",
   ]);
   expect(db.columns("memory_ops")).toEqual([
     "id", "user_id", "memory_id", "op", "verdict", "reason", "source", "content_hash", "trace_id", "created_at", "op_key",
@@ -94,10 +94,10 @@ test("the migration applies on an existing june.db that already holds Stage 2 da
   const path = join(tempDir(), "june.db");
   const first = JuneDb.open(path);
   await new SqliteSessionRepository(first).insert({ id: "s1", userId: "local", channel: "api", createdAt: "now" });
-  first.exec("DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 4)");
+  first.exec("DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 5)");
   first.exec("ALTER TABLE messages DROP COLUMN kind");
   first.exec("ALTER TABLE tool_calls DROP COLUMN parent_tool_call_id");
-  for (const table of ["schedules", "runs", "memory_fts", "memory_ops", "kv", "memories"]) first.exec(`DROP TABLE ${table}`);
+  for (const table of ["feedback", "affect", "reflection_runs", "schedules", "runs", "memory_fts", "memory_ops", "kv", "memories"]) first.exec(`DROP TABLE ${table}`);
   first.close();
 
   const reopened = openDb(path);

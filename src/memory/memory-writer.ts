@@ -167,6 +167,7 @@ export class MemoryWriter implements IMemoryWriter {
       supersededBy: null,
       createdAt: now,
       expiresAt: this.deps.ttl.expiresAt(memory, now),
+      lastRecalledAt: null,
     };
   }
 
