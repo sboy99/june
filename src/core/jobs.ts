@@ -45,3 +45,13 @@ export interface ILockStore {
   tryAcquire(name: string, owner: string, now: number, leaseUntil: number): Promise<boolean>;
   release(name: string, owner: string): Promise<void>;
 }
+
+/** Job kind for Extraction of one finished Turn (ADR-0005). Job id: `memory.extract:<turnId>`. */
+export const TURN_EXTRACT_JOB = "memory.extract";
+
+export interface TurnExtractPayload {
+  readonly userId: string;
+  readonly sessionId: string;
+  readonly turnId: string;
+  readonly traceId: string;
+}

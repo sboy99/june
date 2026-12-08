@@ -1,25 +1,75 @@
+import type { EmbeddingVersion } from "./embedding.ts";
 import type { Envelope } from "./envelope.ts";
 
-export type MemoryKind = "procedural" | "semantic" | "episodic";
+/** S3 stores two kinds; `procedural` arrives with skills in S6. */
+export type MemoryKind = "semantic" | "episodic";
 
+/** Where a Memory came from. `reflection` is reserved for S5. */
+export type ProvenanceSource = "extraction" | "user" | "reflection";
+
+export interface Provenance {
+  readonly source: ProvenanceSource;
+  /** The Turn the Memory was extracted from; required when `source` is `extraction`. */
+  readonly turnId: string | null;
+  readonly traceId: string;
+}
+
+/** Immutable: a change is a Supersede (new row, old one linked), never an update. */
 export interface Memory {
   readonly id: string;
   readonly userId: string;
   readonly kind: MemoryKind;
   readonly content: string;
-  readonly provenance: string;
+  /** 0 to 1. */
+  readonly importance: number;
   readonly confidence: number;
-  readonly embeddingVersion: string;
+  readonly provenance: Provenance;
+  /** Id of the Memory that replaced this one; a superseded Memory is never recalled. */
+  readonly supersededBy: string | null;
   readonly createdAt: string;
+  /** An expired Memory is hidden, not deleted, until S5. */
   readonly expiresAt: string | null;
 }
 
 export interface NewMemory {
   readonly kind: MemoryKind;
   readonly content: string;
-  readonly provenance: string;
+  /** 0 to 1. */
+  readonly importance: number;
   readonly confidence: number;
+  readonly provenance: Provenance;
   readonly expiresAt?: string | null;
+}
+
+/** ADD, SUPERSEDE and FORGET. There is no UPDATE. */
+export type MemoryOp =
+  | { readonly op: "add"; readonly memory: NewMemory }
+  | { readonly op: "supersede"; readonly targetId: string; readonly memory: NewMemory }
+  | { readonly op: "forget"; readonly targetId: string };
+
+export type MemoryOpName = MemoryOp["op"];
+
+/** One result per op, in the order the ops were given. */
+export type MemoryOpResult =
+  | { readonly status: "written"; readonly memory: Memory }
+  | { readonly status: "denied"; readonly reason: string }
+  | { readonly status: "forgotten"; readonly memoryId: string };
+
+export type MemoryOpVerdict = MemoryOpResult["status"];
+
+/** One `memory_ops` row: append only, never holds content (only its hash). */
+export interface MemoryOpRecord {
+  readonly id: string;
+  readonly userId: string;
+  /** Null for a denied add, which never got an id. */
+  readonly memoryId: string | null;
+  readonly op: MemoryOpName;
+  readonly verdict: MemoryOpVerdict;
+  readonly reason: string | null;
+  readonly source: ProvenanceSource;
+  readonly contentHash: string | null;
+  readonly traceId: string;
+  readonly createdAt: string;
 }
 
 export interface MemoryQuery {
@@ -38,24 +88,52 @@ export interface IMemoryReader {
   recall(query: MemoryQuery, envelope: Envelope): Promise<readonly MemoryHit[]>;
 }
 
-/** Write side: reached only through Gate 3. */
+/** Write side: every op passes Gate 3 alone; a denied op is recorded and skipped. */
 export interface IMemoryWriter {
-  add(memory: NewMemory, envelope: Envelope): Promise<Memory>;
-  supersede(memoryId: string, memory: NewMemory, envelope: Envelope): Promise<Memory>;
+  apply(ops: readonly MemoryOp[], envelope: Envelope): Promise<readonly MemoryOpResult[]>;
 }
 
 /** Visible and deletable memories (design rule 9). */
 export interface IMemoryAdmin {
-  list(envelope: Envelope): Promise<readonly Memory[]>;
+  /** Live Memories only. */
+  list(envelope: Envelope, kind?: MemoryKind): Promise<readonly Memory[]>;
   forget(memoryId: string, envelope: Envelope): Promise<void>;
-  pruneExpired(envelope: Envelope): Promise<number>;
 }
 
-/** Storage behind memory, scoped by `userId`. */
+/** One embedding of a Memory under one Embedding version. */
+export interface MemoryVector {
+  readonly version: EmbeddingVersion;
+  readonly embedding: Float32Array;
+}
+
+/**
+ * Storage behind memory. Rows are per user, so every per-row method takes `userId`.
+ * "Live" means not superseded and not expired at `now` (ISO time).
+ */
 export interface IMemoryRepository {
-  insert(memory: Memory): Promise<void>;
+  /** Writes the row, its vectors and its keyword entry in one transaction. */
+  insertWithVectors(memory: Memory, vectors: readonly MemoryVector[]): Promise<void>;
   findById(userId: string, memoryId: string): Promise<Memory | null>;
-  listByUser(userId: string): Promise<readonly Memory[]>;
-  search(userId: string, query: MemoryQuery): Promise<readonly MemoryHit[]>;
-  delete(userId: string, memoryId: string): Promise<void>;
+  /** Links the old row to its replacement. False when the row is not the user's. */
+  markSuperseded(userId: string, memoryId: string, supersededBy: string): Promise<boolean>;
+  /** Removes the row, every vector and the keyword entry in one transaction. False when not found. */
+  hardDelete(userId: string, memoryId: string): Promise<boolean>;
+  /** Live Memories with a vector of `version`, nearest first. */
+  vectorSearch(userId: string, vector: Float32Array, version: EmbeddingVersion, k: number, now: string): Promise<readonly Memory[]>;
+  /** Live Memories matching any word of `text`, best match first. */
+  keywordSearch(userId: string, text: string, k: number, now: string): Promise<readonly Memory[]>;
+  /** Live Memories, newest first. */
+  listLive(userId: string, now: string, kind?: MemoryKind): Promise<readonly Memory[]>;
+  /** Not-superseded Memories of any user that have no vector of `version` (re-index). */
+  listMissingVectors(version: EmbeddingVersion, limit: number): Promise<readonly Memory[]>;
+  /** Adds or replaces the vector of one Memory under one version. False when the row is not the user's. */
+  putVector(userId: string, memoryId: string, vector: MemoryVector): Promise<boolean>;
+  /** Removes every vector of `version`. */
+  deleteVectors(version: EmbeddingVersion): Promise<void>;
+  getActiveVersion(): Promise<EmbeddingVersion | null>;
+  setActiveVersion(version: EmbeddingVersion): Promise<void>;
+  /** Appends a `memory_ops` row. */
+  appendOp(record: MemoryOpRecord): Promise<void>;
+  /** The user's `memory_ops` rows of one trace, in append order (Extraction idempotency). */
+  listOpsByTrace(userId: string, traceId: string): Promise<readonly MemoryOpRecord[]>;
 }

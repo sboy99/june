@@ -11,6 +11,9 @@ export type Stage2AuditAction =
   | "approval.decided"
   | "loop.stopped";
 
+/** Stage 3 audit actions, written by the Memory writer, the viewer and re-index. */
+export type Stage3AuditAction = "memory.written" | "memory.denied" | "memory.forgotten" | "memory.reindexed";
+
 export interface AuditEntry {
   readonly envelope: Envelope;
   readonly action: string;

@@ -1,5 +1,6 @@
 import type { Envelope } from "./envelope.ts";
 import type { GateId } from "./events.ts";
+import type { MemoryOp } from "./memory.ts";
 import type { Redaction } from "./session.ts";
 import type { ToolArgs, ToolCall } from "./tool.ts";
 
@@ -21,6 +22,8 @@ export interface GuardInput {
   readonly content: string;
   /** Present when the Gate checks a Tool call (Gate 2). */
   readonly toolCall?: ToolCall;
+  /** Present when the Gate checks a Memory write (Gate 3); `content` is then the Memory's content. */
+  readonly memoryOp?: MemoryOp;
   /** True when the call's arguments did not parse: the Gate denies it and audits it like any other denial. */
   readonly invalidArgs?: boolean;
 }
