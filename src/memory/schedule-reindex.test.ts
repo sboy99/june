@@ -64,6 +64,7 @@ test("enqueues a memory.reindex job when the active version differs", async () =
 
   const job = await queue.claim();
   expect(job?.kind).toBe(REINDEX_JOB);
+  expect(job?.id).toBe("memory.reindex:new@16");
   expect(JSON.parse(job!.payload)).toEqual({ version: "new@16" });
   expect(await repo.getActiveVersion()).toEqual(OLD);
 });
@@ -73,4 +74,14 @@ test("with no active version but Memories that lack the wanted vector, enqueues"
   await repo.insertWithVectors(memory, [{ version: OLD, embedding: embedding! }]);
 
   expect(await scheduleReindex(deps(), NEW, ENVELOPE)).toBe("enqueued");
+});
+
+test("a second start-up while the job is pending does not enqueue another", async () => {
+  await repo.setActiveVersion(OLD);
+
+  await scheduleReindex(deps(), NEW, ENVELOPE);
+  await scheduleReindex(deps(), NEW, ENVELOPE);
+
+  expect(await queue.claim()).not.toBeNull();
+  expect(await queue.claim()).toBeNull();
 });

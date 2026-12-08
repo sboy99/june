@@ -11,3 +11,5 @@ export { scheduleReindex } from "./schedule-reindex.ts";
 export type { ScheduleOutcome, ScheduleReindexDeps } from "./schedule-reindex.ts";
 export { rankRecall, RRF_K } from "./recall-ranker.ts";
 export type { RankedCandidate, RecallCandidate, RecallRanking, RecallWeights } from "./recall-ranker.ts";
+export { MemoryExtractor, EXTRACT_CANDIDATES, type MemoryExtractorDeps } from "./memory-extractor.ts";
+export { ExtractionOutputInvalid, MAX_EXTRACT_OPERATIONS } from "./extraction-output.ts";

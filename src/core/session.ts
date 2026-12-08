@@ -1,3 +1,5 @@
+import type { NewJob } from "./jobs.ts";
+
 export type Channel = "api" | "cli";
 
 export interface Session {
@@ -35,6 +37,10 @@ export interface ISessionRepository {
 
 /** Data access for messages, scoped by `userId`. */
 export interface IMessageRepository {
-  insert(message: Message): Promise<void>;
+  /**
+   * With `job`, the message and the job commit in one transaction (ADR-0005); a job whose id
+   * already exists is ignored.
+   */
+  insert(message: Message, job?: NewJob): Promise<void>;
   listBySession(userId: string, sessionId: string): Promise<readonly Message[]>;
 }

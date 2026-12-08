@@ -1,4 +1,4 @@
-import { embeddingVersionKey, REINDEX_JOB } from "@june/core";
+import { embeddingVersionKey, REINDEX_JOB, reindexJobId } from "@june/core";
 import type { EmbeddingVersion, Envelope, IMemoryRepository, ReindexPayload } from "@june/core";
 import type { JobQueue } from "@june/jobs";
 import type { Reindexer } from "./reindexer.ts";
@@ -13,8 +13,9 @@ export type ScheduleOutcome = "current" | "switched" | "enqueued";
 
 /**
  * Worker start-up (D8). Same version: nothing. No active version and nothing to embed (a fresh
- * install): switch at once. Otherwise enqueue `memory.reindex`; a duplicate job is harmless
- * because the Reindexer holds a lock and finds nothing left to do.
+ * install): switch at once. Otherwise enqueue `memory.reindex:<version>` unless that job is still
+ * pending or running. A finished job with the same id (switching back to an older model) gets a
+ * time suffix. A duplicate is harmless anyway: the Reindexer holds a lock and finds nothing left.
  */
 export async function scheduleReindex(
   deps: ScheduleReindexDeps,
@@ -27,7 +28,11 @@ export async function scheduleReindex(
     await deps.reindexer.switchTo(wanted, envelope);
     return "switched";
   }
-  const payload: ReindexPayload = { version: embeddingVersionKey(wanted) };
-  await deps.queue.enqueue(REINDEX_JOB, { payload });
+  const key = embeddingVersionKey(wanted);
+  const baseId = reindexJobId(key);
+  const existing = await deps.queue.get(baseId);
+  if (existing && (existing.status === "pending" || existing.status === "running")) return "enqueued";
+  const payload: ReindexPayload = { version: key };
+  await deps.queue.enqueue(REINDEX_JOB, { payload, id: existing ? `${baseId}:${Date.now()}` : baseId });
   return "enqueued";
 }

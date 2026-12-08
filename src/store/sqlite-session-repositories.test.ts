@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
-import type { Message, Session } from "@june/core";
+import type { Message, NewJob, Session } from "@june/core";
 import { JuneDb } from "./june-db.ts";
 import {
   SqliteMessageRepository,
@@ -146,4 +146,53 @@ test("migration 0002 applies cleanly on an existing Stage 0 database", () => {
   expect(db.rows("audit_log")).toHaveLength(1);
   expect(db.columns("users")).toEqual(["id", "created_at"]);
   expect(db.columns("messages")).toContain("session_id");
+});
+
+const extractJob = (overrides: Partial<NewJob> = {}): NewJob => ({
+  id: "memory.extract:m1",
+  kind: "memory.extract",
+  payload: "{}",
+  maxAttempts: 3,
+  runAt: 5,
+  now: 5,
+  ...overrides,
+});
+
+async function seededRepos(db: JuneDb) {
+  await new SqliteUserRepository(db).upsert("local", "2026-01-01T00:00:00.000Z");
+  await new SqliteSessionRepository(db).insert(session);
+  return new SqliteMessageRepository(db);
+}
+
+test("a message stored with a job commits both", async () => {
+  const db = openDb(join(tempDir(), "j.db"));
+  const messages = await seededRepos(db);
+
+  await messages.insert(message({ role: "assistant" }), extractJob());
+
+  expect(db.rows("messages")).toHaveLength(1);
+  expect(db.rows("jobs")).toHaveLength(1);
+});
+
+test("storing the same job id twice keeps one job and does not fail", async () => {
+  const db = openDb(join(tempDir(), "j.db"));
+  const messages = await seededRepos(db);
+  await messages.insert(message({ id: "a1", role: "assistant" }), extractJob());
+
+  await messages.insert(message({ id: "a2", role: "assistant" }), extractJob());
+
+  expect(db.rows("messages")).toHaveLength(2);
+  expect(db.rows("jobs")).toHaveLength(1);
+});
+
+test("when the job insert fails the message is not stored either", async () => {
+  const db = openDb(join(tempDir(), "j.db"));
+  const messages = await seededRepos(db);
+
+  await expect(
+    messages.insert(message({ role: "assistant" }), extractJob({ kind: null as unknown as string })),
+  ).rejects.toThrow();
+
+  expect(db.rows("messages")).toHaveLength(0);
+  expect(db.rows("jobs")).toHaveLength(0);
 });

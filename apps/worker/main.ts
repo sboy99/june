@@ -1,11 +1,23 @@
 // Worker composition root: the only place the worker's collaborators are built and wired.
-import { safeErrorText } from "@june/core";
-import type { IEventBus } from "@june/core";
-import { loadConfig } from "@june/config";
+import { safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
+import type { Envelope, IEventBus, ITraceSpan, JobRecord } from "@june/core";
+import {
+  DEFAULT_SECRET_SCOPES,
+  loadConfig,
+  loadEmbedConfig,
+  loadLlmConfig,
+  loadMemoryWriteConfig,
+  loadRecallConfig,
+  MODEL_SCOPE,
+  readEmbedApiKey,
+  SecretStore,
+} from "@june/config";
+import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { InProcessEventBus } from "@june/events";
 import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
 import { FileSpanExporter, Tracer, type ISpanExporter } from "@june/obs";
 import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore } from "@june/store";
+import { createExtractor, type ExtractionDeps } from "./extraction.ts";
 
 const RUNNER_LOCK = "job-runner";
 
@@ -15,7 +27,9 @@ export interface WorkerDeps {
   readonly jobLeaseMs: number;
   readonly lockLeaseMs: number;
   readonly clock?: () => number;
-  readonly extraHandlers?: Readonly<Record<string, JobHandler>>;
+  /** Turns on `memory.extract`. Without it the worker leaves Extraction jobs pending. */
+  readonly extraction?: ExtractionDeps;
+  readonly extraHandlers?: Readonly<Record<string, SpannedJobHandler>>;
   readonly onError?: (message: string, error: unknown) => void;
 }
 
@@ -25,6 +39,9 @@ export interface Worker {
   readonly bus: IEventBus;
   readonly lock: LeaseLock;
 }
+
+/** A job handler that also gets the `job.<kind>` span, to nest its own spans under. */
+export type SpannedJobHandler = (job: JobRecord, envelope: Envelope, span: ITraceSpan) => Promise<void>;
 
 const noop: JobHandler = async () => {};
 
@@ -42,13 +59,13 @@ export function createWorker(deps: WorkerDeps): Worker {
     leaseMs: deps.lockLeaseMs,
   });
 
-  const traced = (kind: string, handler: JobHandler): JobHandler => async (job, envelope) => {
+  const traced = (kind: string, handler: SpannedJobHandler): JobHandler => async (job, envelope) => {
     const span = tracer.startSpan(`job.${kind}`, {
       traceId: envelope.traceId,
       attributes: { "job.id": job.id, "job.attempt": job.attempts },
     });
     try {
-      await handler(job, envelope);
+      await handler(job, envelope, span);
     } catch (error) {
       span.setError(safeErrorText(error));
       throw error;
@@ -57,7 +74,11 @@ export function createWorker(deps: WorkerDeps): Worker {
     }
   };
 
-  const raw: Record<string, JobHandler> = { noop, ...deps.extraHandlers };
+  const raw: Record<string, SpannedJobHandler> = { noop, ...deps.extraHandlers };
+  if (deps.extraction) {
+    const extractor = createExtractor(deps.extraction, { db: deps.db, audit, events: bus, tracer, clock });
+    raw[TURN_EXTRACT_JOB] = (job, envelope, span) => extractor.handle(job, envelope, span);
+  }
   const handlers = Object.fromEntries(
     Object.entries(raw).map(([kind, handler]) => [kind, traced(kind, handler)]),
   );
@@ -75,15 +96,45 @@ export function createWorker(deps: WorkerDeps): Worker {
 
 const log = (line: string): void => void process.stderr.write(`${line}\n`);
 
+const POLL_MS = 2_000;
+
+/** Builds what Extraction needs from the environment: the small-Tier gateway and the embedder. */
+function extractionFromEnv(db: JuneDb, tracer: Tracer): ExtractionDeps {
+  const llm = loadLlmConfig();
+  const embed = loadEmbedConfig();
+  const secrets = new SecretStore(process.env, { ...DEFAULT_SECRET_SCOPES });
+  const gateway = new ModelGateway(
+    new OpenAiCompatProvider({ baseUrl: llm.baseUrl, apiKey: secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE) }),
+    { main: llm.mainModel, small: llm.smallModel },
+    tracer,
+    { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit: new SqliteAuditLog(db) },
+  );
+  const embedder = new OpenAiCompatEmbedder({
+    baseUrl: embed.baseUrl,
+    apiKey: readEmbedApiKey(secrets),
+    timeoutMs: embed.timeoutMs,
+    tracer,
+  });
+  return {
+    gateway,
+    embedder,
+    wantedVersion: embed.version,
+    writeConfig: loadMemoryWriteConfig(),
+    recall: loadRecallConfig(),
+  };
+}
+
 async function main(): Promise<void> {
   const config = loadConfig();
   const db = JuneDb.open(config.dbPath);
   try {
+    const exporter = new FileSpanExporter(config.workerTraceFile);
     const { queue, runner, bus, lock } = createWorker({
       db,
-      exporter: new FileSpanExporter(config.workerTraceFile),
+      exporter,
       jobLeaseMs: config.jobLeaseMs,
       lockLeaseMs: config.lockLeaseMs,
+      extraction: extractionFromEnv(db, new Tracer(exporter)),
       onError: (message, error) => log(`${message}: ${safeErrorText(error)}`),
     });
     if (!(await lock.tryAcquire(RUNNER_LOCK))) {
@@ -91,11 +142,18 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       return;
     }
+    let stopping = false;
+    for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void (stopping = true));
     try {
       bus.subscribe("job.completed", (e) => log(`job ${e.payload.jobId} completed`));
       await queue.enqueue("noop");
-      const ran = await runner.drain();
-      log(`worker ran ${ran} job(s)`);
+      // Extraction catches up on whatever the API queued while the worker was down, then keeps polling.
+      while (!stopping) {
+        const ran = await runner.drain();
+        if (ran > 0) log(`worker ran ${ran} job(s)`);
+        await lock.tryAcquire(RUNNER_LOCK);
+        await Bun.sleep(POLL_MS);
+      }
     } finally {
       await lock.release(RUNNER_LOCK);
     }
