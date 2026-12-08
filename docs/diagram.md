@@ -17,7 +17,7 @@ Legend: white boxes were in the original diagram and are extended, yellow boxes 
 - **Interfaces**: CLI, API and chat apps.
 - **Session Manager**: attaches `user_id` and `session_id` to every request.
 - **Gate 1 (input guard)**: checks the input for PII and secrets.
-- **Context Builder**: assembles working memory plus persona state, and pulls in memory and skills (see section 3).
+- **Context Builder**: assembles working memory plus soul state, and pulls in memory and skills (see section 3).
 - **LLM Q&A Agent**: the model, reached through the **Model Gateway** (router with fallback).
 - **Gate 4 (end-loop guard)**: checks the output for secrets, runs a judge, and applies tone policy.
 - **Reply**: goes back to the interface that sent the prompt, and also feeds the Memory Extractor on every turn.
@@ -39,7 +39,7 @@ The Context Builder reads from three stores:
 | Semantic | Durable facts and profile, with provenance and confidence (vector store) | RAG top-k |
 | Episodic | Dated events and chats, with TTL and retention (vector store) | RAG top-k plus recency |
 
-The **Affect / relationship** store holds a fixed personality core, slow-moving rapport and trust, and mood that decays on read. It feeds **persona state** to the Context Builder, and its entries cite the episode ids that caused them.
+The **Affect / relationship** store holds a fixed personality core, slow-moving rapport and trust, and mood that decays on read. It feeds **soul state** to the Context Builder, and its entries cite the episode ids that caused them.
 
 ### 4. Memory (write side)
 
@@ -62,7 +62,7 @@ thumbs (API, CLI) ──> FeedbackRecorder                        AbandonSweep (
                      │                                                 │ decays on read
                      │                                                 v
  ReflectionTrigger (N Turns or idle) ──> reflection.run job        Context Builder: one tone hint
-   Window + input Memory ids               │                       after the Persona (no numbers);
+   Window + input Memory ids               │                       after the Soul (no numbers);
                      │                     v                       Gate 2 and Policy never read it
                      └──> Reflector: lock reflection:<user>, key = hash(user, Window, Memory ids)
                               ReflectionAgent (small Tier) ──> facts, Lessons, user model, corrections

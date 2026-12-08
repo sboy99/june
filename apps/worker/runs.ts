@@ -2,7 +2,7 @@ import { createContext } from "@app/api/shared/context.ts";
 import { createGates } from "@app/api/shared/gates.ts";
 import { createLoop } from "@app/api/shared/loop.ts";
 import type { RecallConfig } from "@june/config";
-import type { PersonaProvider } from "@june/context";
+import type { SoulProvider } from "@june/context";
 import type {
   IAuditLog,
   IEmbedder,
@@ -37,7 +37,7 @@ export interface RunsDeps {
   readonly gateway: IModelGateway;
   /** Recall embeds the prompt. */
   readonly embedder: IEmbedder;
-  readonly persona: PersonaProvider;
+  readonly soul: SoulProvider;
   readonly recall: RecallConfig;
   readonly historyTokens: number;
   readonly inputMaxChars: number;
@@ -97,7 +97,7 @@ export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
   if (!policy) throw new Error("Invalid policy: no policy for the scheduler principal");
   const schedules = new SqliteScheduleRepository(db);
   const { context } = createContext({
-    persona: deps.persona,
+    soul: deps.soul,
     historyTokens: deps.historyTokens,
     recall: deps.recall,
     memories: new SqliteMemoryRepository(db),

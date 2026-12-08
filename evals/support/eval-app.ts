@@ -6,7 +6,7 @@ import type { ApprovalPause } from "@june/approvals";
 import { createContext } from "@app/api/shared/context.ts";
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import { loadAffectConfig, loadMemoryWriteConfig, loadRecallConfig, type RecallConfig } from "@june/config";
-import { PersonaProvider } from "@june/context";
+import { SoulProvider } from "@june/context";
 import type {
   Budgets,
   EmbeddingVersion,
@@ -136,7 +136,7 @@ export async function createEvalApp({
   const audit = new SqliteAuditLog(db);
   await new SqliteUserRepository(db).upsert(userId, new Date().toISOString());
   const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
-  const persona = await PersonaProvider.load("persona", async () => "persona");
+  const soul = await SoulProvider.load("soul", async () => "soul");
   const memories = new SqliteMemoryRepository(db);
   const embedder = memory.embedder ?? new FakeEmbedder();
   const { admin } = createMemoryWrite({
@@ -151,7 +151,7 @@ export async function createEvalApp({
   const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig({}), clock });
   const { context, versions } = createContext({
     ...(affectMode === "on" ? { tone: affect } : {}),
-    persona,
+    soul,
     historyTokens: HISTORY_TOKENS,
     recall: memory.recall ?? loadRecallConfig({}),
     memories,

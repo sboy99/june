@@ -11,7 +11,7 @@ const DEFAULT_USER_ID = "local";
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_HISTORY_TOKENS = 8000;
 const DEFAULT_INPUT_MAX_CHARS = 20_000;
-const DEFAULT_PERSONA_FILE = "persona.md";
+const DEFAULT_SOUL_FILE = "soul.md";
 const DEFAULT_SANDBOX_IMAGE = "june-sandbox:latest";
 const DEFAULT_BROWSER_IMAGE = "june-sandbox-browser:latest";
 const DEFAULT_SANDBOX_IDLE_MS = 600_000;
@@ -37,7 +37,7 @@ const envSchema = z.object({
   HOST: z.string().min(1).default(DEFAULT_HOST),
   JUNE_HISTORY_TOKENS: z.coerce.number().int().positive().default(DEFAULT_HISTORY_TOKENS),
   JUNE_INPUT_MAX_CHARS: z.coerce.number().int().positive().default(DEFAULT_INPUT_MAX_CHARS),
-  JUNE_PERSONA_FILE: z.string().min(1).default(DEFAULT_PERSONA_FILE),
+  JUNE_SOUL_FILE: z.string().min(1).default(DEFAULT_SOUL_FILE),
   JUNE_SANDBOX_RUNTIME: z.string().min(1).optional(),
   JUNE_SANDBOX_IMAGE: z.string().min(1).default(DEFAULT_SANDBOX_IMAGE),
   JUNE_BROWSER_IMAGE: z.string().min(1).default(DEFAULT_BROWSER_IMAGE),
@@ -69,7 +69,7 @@ export interface Config {
   readonly host: string;
   readonly historyTokens: number;
   readonly inputMaxChars: number;
-  readonly personaFile: string;
+  readonly soulFile: string;
   /** Docker `--runtime`, e.g. `runsc` for gVisor. Unset: Docker default. */
   readonly sandboxRuntime: string | undefined;
   readonly sandboxImage: string;
@@ -113,7 +113,7 @@ export function loadConfig(env: Env = process.env): Config {
     host: d.HOST,
     historyTokens: d.JUNE_HISTORY_TOKENS,
     inputMaxChars: d.JUNE_INPUT_MAX_CHARS,
-    personaFile: d.JUNE_PERSONA_FILE,
+    soulFile: d.JUNE_SOUL_FILE,
     sandboxRuntime: d.JUNE_SANDBOX_RUNTIME,
     sandboxImage: d.JUNE_SANDBOX_IMAGE,
     browserImage: d.JUNE_BROWSER_IMAGE,
