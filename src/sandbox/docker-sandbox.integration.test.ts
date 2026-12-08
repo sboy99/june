@@ -47,6 +47,14 @@ runSandboxContract(
   dockerTest,
 );
 
+dockerTest("realPath follows a symlink out of /work", async () => {
+  const { sandbox } = open("symlink");
+  await sandbox.exec("ln -s /etc /work/link");
+  expect(await sandbox.realPath("/work/link/passwd")).toBe("/etc/passwd");
+  expect(await sandbox.realPath("/work/missing/x.txt")).toBe("/work/missing/x.txt");
+  await sandbox.dispose();
+});
+
 dockerTest("has no network access", async () => {
   const { sandbox } = open("net");
   try {

@@ -49,7 +49,7 @@ The model used when a Tier's model fails before producing any output.
 _Avoid_: Backup, secondary
 
 **Tool call**:
-A request from the model to run one named tool with arguments. It runs only if Gate 2 allows it, and its result is untrusted data, never an instruction.
+A request from the model to run one named tool with arguments. It runs only if Gate 2 allows it, and its result is untrusted data, never an instruction. Each is stored with its Gate 2 verdict (`allow`, `ask` or `deny`). A call with invalid arguments is not run and the model gets a failed result.
 _Avoid_: Function call, action, command
 
 **Approval**:
@@ -71,6 +71,14 @@ _Avoid_: Iteration, turn (a Turn is the whole user message and reply)
 **Stop reason**:
 Why a Loop ended: the model finished, or a budget (steps, tokens, cost, time) ran out.
 _Avoid_: Exit code, finish reason
+
+**Tool result wrapper**:
+The `<tool_result tool="..." untrusted="true">` tags around every tool result sent to the model, with any closing tag in the content escaped. Marks the content as data, never instructions.
+_Avoid_: Sanitiser, envelope (an Envelope is the request context)
+
+**Stored form**:
+A tool call's args and output after redaction and capping. Only this form is stored, streamed, audited or traced.
+_Avoid_: Sanitised copy
 
 **Grant**:
 The set of tools a Policy lets a Principal use.

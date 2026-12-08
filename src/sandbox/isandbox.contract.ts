@@ -68,6 +68,12 @@ export function runSandboxContract(
     await expect(sb.listDir("/work/nope")).rejects.toThrow();
   });
 
+  register(`${label}: realPath resolves relative paths and .. under /work`, async () => {
+    const sb = await subject();
+    expect(await sb.realPath("a/../b.txt")).toBe("/work/b.txt");
+    expect(await sb.realPath("/work/../etc")).toBe("/etc");
+  });
+
   register(`${label}: exec returns stdout and a zero exit code`, async () => {
     const sb = await subject();
     expect(await sb.exec("echo hello")).toEqual({ exitCode: 0, stdout: "hello\n", stderr: "" });

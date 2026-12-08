@@ -24,6 +24,8 @@ export interface ISandbox {
   readFile(path: string): Promise<string>;
   writeFile(path: string, content: string): Promise<void>;
   listDir(path: string): Promise<readonly DirEntry[]>;
+  /** The absolute path after following every symlink; a missing tail is kept as written. Tools use it to keep paths inside `/work`. */
+  realPath(path: string): Promise<string>;
   dispose(): Promise<void>;
 }
 

@@ -21,6 +21,7 @@ const DEFAULT_MAX_TOKENS = 60_000;
 const DEFAULT_MAX_COST_USD = 0.5;
 const DEFAULT_MAX_WALL_MS = 120_000;
 const DEFAULT_APPROVAL_TIMEOUT_MS = 300_000;
+const DEFAULT_TOOL_OUTPUT_MAX_BYTES = 8192;
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PORT),
@@ -46,6 +47,7 @@ const envSchema = z.object({
   JUNE_LOOP_MAX_COST_USD: z.coerce.number().positive().default(DEFAULT_MAX_COST_USD),
   JUNE_LOOP_MAX_WALL_MS: z.coerce.number().int().positive().default(DEFAULT_MAX_WALL_MS),
   JUNE_APPROVAL_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_APPROVAL_TIMEOUT_MS),
+  JUNE_TOOL_OUTPUT_MAX_BYTES: z.coerce.number().int().positive().default(DEFAULT_TOOL_OUTPUT_MAX_BYTES),
 });
 
 export interface Config {
@@ -68,6 +70,8 @@ export interface Config {
   readonly workspaceRoot: string;
   readonly sandboxCpus: string;
   readonly sandboxMemory: string;
+  /** Cap for stored tool args and results; applied as a character count. */
+  readonly toolOutputMaxBytes: number;
   /** Loop budgets for the user Principal. Env may set these; it can never set rules. */
   readonly budgets: Budgets;
 }
@@ -101,6 +105,7 @@ export function loadConfig(env: Env = process.env): Config {
     workspaceRoot: d.JUNE_WORKSPACE_ROOT,
     sandboxCpus: d.JUNE_SANDBOX_CPUS,
     sandboxMemory: d.JUNE_SANDBOX_MEMORY,
+    toolOutputMaxBytes: d.JUNE_TOOL_OUTPUT_MAX_BYTES,
     budgets: {
       maxSteps: d.JUNE_LOOP_MAX_STEPS,
       maxTokens: d.JUNE_LOOP_MAX_TOKENS,

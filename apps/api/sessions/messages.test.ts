@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ContextBuilder, PersonaProvider } from "@june/context";
-import type { Chunk } from "@june/core";
+import type { LoopEvent } from "@june/core";
 import { FakeModelGateway, ModelProviderError, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
@@ -15,6 +15,7 @@ import {
 } from "@june/store";
 import { createApp } from "../app.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
+import { createTestLoop } from "../shared/test-loop.ts";
 import { TurnFailure, type TurnGates } from "./turn.ts";
 
 let dir: string;
@@ -39,12 +40,14 @@ const reply = (...texts: string[]): FakeStep[] => [
 
 async function setup(script: readonly FakeStep[], gates?: TurnGates) {
   const gateway = new FakeModelGateway(script);
+  const audit = new SqliteAuditLog(db);
+  const tracer = new Tracer(exporter);
   const app = createApp({
-    audit: new SqliteAuditLog(db),
-    tracer: new Tracer(exporter),
+    audit,
+    tracer,
     sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
     userId: "local",
-    gateway,
+    ...createTestLoop({ gateway, audit, tracer }),
     context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
     gates: gates ?? passThroughGates,
   });
@@ -86,7 +89,7 @@ test("streams meta first, then deltas, then done, and stores both messages", asy
   expect(res.headers.get("content-type")).toContain("text/event-stream");
   expect(events.map((e) => e.event)).toEqual(["meta", "delta", "delta", "done"]);
   expect(events[0]!.data).toMatchObject({ sessionId });
-  expect(events[3]!.data).toEqual({ model: "m", usage: { inputTokens: 3, outputTokens: 2 }, partial: false });
+  expect(events[3]!.data).toEqual({ model: "m", usage: { inputTokens: 3, outputTokens: 2 }, partial: false, stopReason: "end", steps: 1 });
   const rows = db.rows("messages");
   expect(rows.map((r) => [r.role, r.content, r.partial])).toEqual([
     ["user", "hi", 0],
@@ -196,7 +199,7 @@ test("a model failure after the first chunk ends with a safe error and a partial
 test("a guard failure maps to its own error code", async () => {
   const gates: TurnGates = {
     input: passInput,
-    reply: async function* (): AsyncGenerator<Chunk> {
+    reply: async function* (): AsyncGenerator<LoopEvent> {
       yield* [];
       throw new TurnFailure("gate4_blocked", "blocked");
     },
@@ -218,7 +221,8 @@ test("client disconnect aborts the model request and stores a partial message", 
 
   const res = await send("hi");
   const reader = res.body!.getReader();
-  await reader.read();
+  let seen = "";
+  while (!seen.includes("event: delta")) seen += new TextDecoder().decode((await reader.read()).value);
   await reader.cancel();
   await Bun.sleep(200);
 
@@ -259,9 +263,12 @@ test("the gateway call and gate 4 nest under the turn's spans", async () => {
   await (await send("hi")).text();
 
   const root = exporter.spans.find((s) => s.name === "turn")!;
-  const modelSpan = exporter.spans.find((s) => s.name === "model.stream")!;
+  const loopSpan = exporter.spans.find((s) => s.name === "loop")!;
+  const stepSpan = exporter.spans.find((s) => s.name === "step")!;
   expect(gateParentId).toBe(root.spanId);
-  expect((gateway.calls[0]!.request.parentSpan as unknown as { spanId: string }).spanId).toBe(modelSpan.spanId);
+  expect(loopSpan.parentSpanId).toBe(root.spanId);
+  expect(stepSpan.parentSpanId).toBe(loopSpan.spanId);
+  expect((gateway.calls[0]!.request.parentSpan as unknown as { spanId: string }).spanId).toBe(stepSpan.spanId);
 });
 
 test("one trace per turn covers the stored rows and the named spans", async () => {
@@ -271,7 +278,7 @@ test("one trace per turn covers the stored rows and the named spans", async () =
 
   const traceId = events[0]!.data.traceId;
   const names = exporter.spans.filter((s) => s.traceId === traceId).map((s) => s.name);
-  expect(names).toEqual(expect.arrayContaining(["session.load", "gate1", "context.build", "model.stream", "turn"]));
+  expect(names).toEqual(expect.arrayContaining(["session.load", "gate1", "context.build", "loop", "step", "turn"]));
   for (const row of db.rows("messages")) {
     expect(row).toMatchObject({ user_id: "local", trace_id: traceId });
     expect(row.session_id).toBeTruthy();

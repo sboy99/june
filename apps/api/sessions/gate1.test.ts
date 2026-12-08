@@ -13,6 +13,7 @@ import { JuneDb, SqliteMessageRepository, SqliteSessionRepository } from "@june/
 import { createApp } from "../app.ts";
 import { inputGate } from "../shared/gates.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
+import { createTestLoop } from "../shared/test-loop.ts";
 
 const CANARY_KEY = "sk-canary0123456789abcdefghijklmnop";
 const MAX_CHARS = 200;
@@ -45,12 +46,13 @@ async function setup() {
     audit,
     new InProcessEventBus(),
   );
+  const tracer = new Tracer(new InMemorySpanExporter());
   const app = createApp({
     audit,
-    tracer: new Tracer(new InMemorySpanExporter()),
+    tracer,
     sessions,
     userId: "local",
-    gateway,
+    ...createTestLoop({ gateway, audit, tracer }),
     context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
     gates: { ...passThroughGates, input: inputGate(gate1) },
   });

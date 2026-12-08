@@ -24,14 +24,15 @@ Living document. Update it in the same change whenever the folder structure or t
 │   └── diagrams/
 │       └── architecture-diagram-v1.png   Agent architecture v1.1
 ├── apps/                Composition roots: the only places collaborators are constructed. Imported from evals as `@app/*`
-│   ├── api/             main.ts (`bun run dev:api`), app.ts (`createApp` mounts each resource's routes). Resource folders, each with `handler.ts` (HTTP adapter: reads the request, maps outcomes to status codes, JSON or SSE), `service.ts` (business logic, no Hono, returns domain outcomes), `parser.ts` (zod validation, only where there is input to validate) and `index.ts` (exports the routes factory): `echo/` (`POST /echo`) and `sessions/` (`POST /sessions`, SSE `POST /sessions/:id/messages`; `turn.ts` holds the Turn flow: `startTurn`, `streamModel`, and the `TurnGates` seam for Gate 1 and Gate 4). Shared code lives in `shared/` (used by `app.ts`, `main.ts` and the evals): gates.ts (`createGates` factory builds the production Gate 1 and Gate 4 pipelines; `inputGate` and `replyGate` adapt them to the seam; shared by `main.ts` and the evals), pass-through-gates.ts (no-guard Gates for tests and evals only; `createApp` requires `gates` explicitly)
+│   ├── api/             main.ts (`bun run dev:api`), app.ts (`createApp` mounts each resource's routes). Resource folders, each with `handler.ts` (HTTP adapter: reads the request, maps outcomes to status codes, JSON or SSE), `service.ts` (business logic, no Hono, returns domain outcomes), `parser.ts` (zod validation, only where there is input to validate) and `index.ts` (exports the routes factory): `echo/` (`POST /echo`) and `sessions/` (`POST /sessions`, SSE `POST /sessions/:id/messages`; `turn.ts` holds the Turn flow: `startTurn`, `streamLoop`, which runs the Loop, stores `tool_calls` rows and maps Loop events to SSE, and the `TurnGates` seam for Gate 1 and Gate 4). Shared code lives in `shared/` (used by `app.ts`, `main.ts` and the evals): gates.ts (`createGates` factory builds the production Gate 1 and Gate 4 pipelines; `inputGate` and `replyGate` adapt them to the seam; shared by `main.ts` and the evals), loop.ts (`createToolGate` builds Gate 2 and `createLoop` builds the production `LoopRunner` with `ToolRegistry`; shared by `main.ts`, `test-loop.ts` and the evals), pass-through-gates.ts (no-guard Gates for tests and evals only; `createApp` requires `gates` explicitly), test-loop.ts (`createTestLoop`: the production Loop over a `FakeSandbox` and the default Policy, for tests and evals only)
 │   ├── worker/          main.ts (`bun run dev:worker`), job worker
 │   └── cli/             main.ts (`bun run cli`), repl.ts (REPL loop), client.ts (HTTP and SSE events), sse.ts (SSE parser). Thin client: no collaborators, no composition root; keeps the session id in `data/cli-session`
 ├── deploy/sandbox/      Dockerfile for the Sandbox image (`docker build -t june-sandbox:latest deploy/sandbox`)
 ├── test/                Repo-level tests (layout, dependency-cruiser rules, fetch boundary)
 ├── evals/               Eval suites run by `evals/run.ts`
 │   ├── qa/              Gateway fallback (hard); golden set and TTFT (live)
-│   ├── tasks/ injection/ recall/ skills/   Placeholders until their stages
+│   ├── tasks/           read-file.test.ts (hard); other task evals come later
+│   ├── injection/ recall/ skills/   Placeholders until their stages
 │   ├── redteam/         Secrets canary scanner and the 50-case corpus (hard suite)
 │   ├── support/         eval-app.ts: factory for the API app the evals drive (uses `createGates`)
 │   └── platform/        Smoke tests (sqlite-vec, MCP, OTel); soft suite, failures recorded with fallback (D10); excluded from root `bun test` via bunfig.toml
@@ -43,9 +44,10 @@ Living document. Update it in the same change whenever the folder structure or t
     ├── guard/           Check (abstract), SecretPatternCheck, PiiPatternCheck, SizeCapCheck, GuardPipeline (Gate 1 = size cap, secrets, PII; Gate 4 = secrets over the reply via StreamGuard; Gate 2 = `ArgsRedactionCheck` then `ToolPolicyCheck` over a canonicalised Tool call: hard-deny patterns, first matching rule, unknown tool is deny; verdict carries redacted args; one `tool.allowed`/`tool.asked`/`tool.denied` audit row per verdict; audits hash only)
     ├── obs/             Tracer, spans, file and in-memory exporters
     ├── gateway/         ModelGateway (Tier to model, GenAI spans via core `ITracer`), OpenAiCompatProvider (fetch + SSE, native tool calls via ToolCallAssembler), ModelProviderError, FakeModelGateway (scripted per Step via `steps`)
-    ├── sandbox/         ISandbox implementations: DockerSandbox (container per Session, lazy create, idle removal), DockerSandboxFactory (per-Session workspace under `JUNE_WORKSPACE_ROOT`), FakeSandbox (in-memory, for tests and hard Evals), DockerCli seam. Security boundary: ADR-0003. Image in `deploy/sandbox/`
-    ├── config/          Config loading and SecretStore
+    ├── sandbox/         ISandbox implementations: DockerSandbox (container per Session, lazy create, idle removal), DockerSandboxFactory (per-Session workspace under `JUNE_WORKSPACE_ROOT`), FakeSandbox and FakeSandboxFactory (in-memory, for tests and hard Evals), DockerCli seam. Security boundary: ADR-0003. Image in `deploy/sandbox/`
     ├── config/          Config loading (including Loop budgets), SecretStore, and `policy.ts`: the checked-in default user Policy, `parsePolicy`/`loadPolicyFile` validation and `loadPolicies` (env tunes budgets only, never rules)
+    ├── tools/           `BaseTool` (Zod-validated args, failed result instead of a throw), `ToolRegistry` (one retry of a low-risk tool after an execution failure), `FilesReadTool`, `FilesListTool`, `resolveWorkPath` (rejects `..` and symlink escapes from `/work` before the read; second layer behind the Sandbox)
+    ├── loop/            `LoopRunner` (Steps: stream the model, Gate 2 per call, run allowed calls, repeat; step budget only for now), `wrapToolResult` (untrusted wrapper, closing tags escaped), `createStoredForm` (redact then cap tool args and output), `offeredTools` (only tools in the Grant are offered)
     ├── jobs/            Job queue, runner, lease lock
     └── events/          In-process event bus
 ```
@@ -68,16 +70,18 @@ All routes serve the single configured user (`JUNE_USER_ID`); a client-supplied 
 - `POST /sessions/:id/messages` with `{ content: string }` returns an SSE stream. Failures before the stream starts are plain JSON `{ error }`: 404 unknown session, 400 invalid body, 422 Gate 1 denied the input.
 - `POST /echo` is the Stage 0 smoke endpoint.
 
-The stream carries exactly four events:
+The stream carries these events (Stage 1 events are unchanged; `tool_call` and `tool_result` are additive):
 
 | Event | Data |
 | ----- | ---- |
 | `meta` | `{ sessionId, turnId, traceId }`, first; `turnId` is the user message id |
 | `delta` | `{ text }` |
-| `done` | `{ model, usage, partial: false }` |
+| `tool_call` | `{ callId, tool, args }`; args are redacted and capped |
+| `tool_result` | `{ callId, ok, output }`; output is redacted and capped. Also sent for a call that was denied or not run, with `ok: false` |
+| `done` | `{ model, usage, partial: false, stopReason, steps }`; usage is summed over Steps |
 | `error` | `{ code, message }` with `code` one of `model_unavailable`, `gate4_blocked`, `internal`; safe text only |
 
-Turn flow: Gate 1 on the input, store the redacted user message, build context, stream through `ModelGateway` and Gate 4 (`StreamGuard`), then store the assistant message (`partial` if aborted or cut; it records Gate 4 redaction kinds and counts). Spans: `turn` (root) with children `session.load`, `gate1`, `context.build`, `model.stream` and `gate4`; the gateway's `chat` spans (including a Fallback attempt) are children of `model.stream`.
+Turn flow: Gate 1 on the input, store the redacted user message, build context, run the Loop (each Step streams `ModelGateway`; each tool call goes through Gate 2, runs in the Sandbox if allowed, and its result goes back to the model wrapped as `<tool_result tool="..." untrusted="true">`). The Loop's whole event stream passes through one Gate 4 `StreamGuard`, so a secret split across two Steps' text is redacted. Each call is stored in `tool_calls` with its Gate 2 verdict, redacted and capped args and output, `user_id` and `session_id`; `message_id` is the Turn id. A call Gate 2 answers with `ask` is not run yet (Approvals are a later ticket) and the model gets a failed result; a call with invalid arguments (`argsError`) gets a failed result too. Then store the assistant message (`partial` if aborted or cut; it records Gate 4 redaction kinds and counts). Spans: `turn` (root) with children `session.load`, `gate1`, `context.build`, `loop` and `gate4`; `loop` has one `step` per model call (the gateway's `chat` spans, including a Fallback attempt, are children of `step`), and `gate2` and `tool.<name>` children per call. No span carries tool args or output.
 
 Limits: Gate 4 holds back the last 64 characters of the reply and keeps only the last 4096 characters of already-released text for detection, so a secret that began more than 4096 characters before it completes is not recognised.
 
@@ -85,7 +89,7 @@ Limits: Gate 4 holds back the last 64 characters of the reply and keeps only the
 
 `bun run evals` runs `evals/run.ts` in two tiers:
 
-- **Hard** (blocks PRs, `FakeModelGateway`, no network): `evals/redteam` (canary secrets across stored messages, audit rows, spans, SSE and logs) and `evals/qa/gateway-fallback.test.ts`.
+- **Hard** (blocks PRs, `FakeModelGateway` and `FakeSandbox`, no network): `evals/tasks/read-file.test.ts` (an agent reads a workspace file in a Turn: wrapper, path escapes, Gate 2 verdicts, canaries, step limit), `evals/redteam` (canary secrets across stored messages, audit rows, spans, SSE and logs) and `evals/qa/gateway-fallback.test.ts`.
 - **Live** (non-blocking, real model): `*.live.test.ts` files (`evals/qa/golden.live.test.ts`, `evals/qa/ttft.live.test.ts`), skipped with a message unless `JUNE_EVAL_LIVE=1`.
 
 ## Diagrams

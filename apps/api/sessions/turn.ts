@@ -1,14 +1,18 @@
 import { safeErrorText, sha256Hex } from "@june/core";
 import type {
-  Chunk,
   Envelope,
   IAuditLog,
-  IModelGateway,
+  ILoopRunner,
+  IToolCallRepository,
   ITraceSpan,
+  LoopEvent,
   Message,
   ModelMessage,
   ModelUsage,
+  Policy,
   Redaction,
+  StopReason,
+  ToolVerdict,
 } from "@june/core";
 import type { ContextBuilder } from "@june/context";
 import { ModelProviderError } from "@june/gateway";
@@ -40,23 +44,32 @@ export interface ReplyTurn {
 
 /**
  * Seams for the guardrails. `input` is Gate 1: runs before anything is stored.
- * `reply` is Gate 4: wraps the model stream before text reaches the client.
+ * `reply` is Gate 4: wraps the Turn's whole event stream, so one guard covers the text of every
+ * Step in order. Non-text events pass through; text is held back and redacted.
  */
 export interface TurnGates {
   input(content: string, envelope: Envelope): Promise<InputGateResult>;
-  reply(stream: AsyncIterable<Chunk>, envelope: Envelope, turn: ReplyTurn): AsyncIterable<Chunk>;
+  reply(stream: AsyncIterable<LoopEvent>, envelope: Envelope, turn: ReplyTurn): AsyncIterable<LoopEvent>;
 }
 
 export type TurnEvent =
   | { readonly event: "meta"; readonly data: { sessionId: string; turnId: string; traceId: string } }
   | { readonly event: "delta"; readonly data: { text: string } }
-  | { readonly event: "done"; readonly data: { model: string; usage: ModelUsage; partial: false } }
+  | { readonly event: "tool_call"; readonly data: { callId: string; tool: string; args: Record<string, unknown> } }
+  | { readonly event: "tool_result"; readonly data: { callId: string; ok: boolean; output: string } }
+  | {
+      readonly event: "done";
+      readonly data: { model: string; usage: ModelUsage; partial: false; stopReason: StopReason; steps: number };
+    }
   | { readonly event: "error"; readonly data: { code: TurnErrorCode; message: string } };
 
 export interface TurnDeps {
   readonly userId: string;
   readonly sessions: SessionManager;
-  readonly gateway: IModelGateway;
+  readonly loop: ILoopRunner;
+  /** The Policy of the user Principal: which tools are offered and the Loop's budgets. */
+  readonly policy: Policy;
+  readonly toolCalls: IToolCallRepository;
   readonly context: ContextBuilder;
   readonly gates: TurnGates;
   readonly audit: IAuditLog;
@@ -124,6 +137,8 @@ interface ReplyDraft {
   content: string;
   model: string;
   usage: ModelUsage;
+  stopReason: StopReason;
+  steps: number;
   completed: boolean;
   failure: TurnFailure | undefined;
   readonly redactionBatches: (readonly Redaction[])[];
@@ -140,6 +155,8 @@ async function* stream(
     content: "",
     model: "",
     usage: { inputTokens: 0, outputTokens: 0 },
+    stopReason: "end",
+    steps: 0,
     completed: false,
     failure: undefined,
     redactionBatches: [],
@@ -156,7 +173,7 @@ async function* stream(
     });
     turnId = userMessage.id;
     yield { event: "meta", data: { sessionId: envelope.sessionId, turnId, traceId: envelope.traceId } };
-    yield* streamModel(deps, envelope, root, messages, signal, draft);
+    yield* streamLoop(deps, envelope, root, messages, turnId, signal, draft);
   } catch (error) {
     draft.failure = toFailure(error);
     root.setError(draft.failure.code);
@@ -174,45 +191,102 @@ async function* stream(
   if (draft.failure) {
     yield { event: "error", data: { code: draft.failure.code, message: SAFE_MESSAGES[draft.failure.code] } };
   } else if (draft.completed) {
-    yield { event: "done", data: { model: draft.model, usage: draft.usage, partial: false } };
+    yield { event: "done", data: {
+        model: draft.model,
+        usage: draft.usage,
+        partial: false,
+        stopReason: draft.stopReason,
+        steps: draft.steps,
+      },
+    };
   }
 }
 
-/** Streams the model reply through Gate 4 as `delta` events, recording progress in `draft`. */
-async function* streamModel(
+/** Runs the Loop and streams its events through one Gate 4 guard, recording progress in `draft`. */
+async function* streamLoop(
   deps: TurnDeps,
   envelope: Envelope,
   root: ActiveSpan,
   messages: readonly ModelMessage[],
+  turnId: string,
   signal: AbortSignal,
   draft: ReplyDraft,
 ): AsyncGenerator<TurnEvent> {
-  const modelSpan = deps.tracer.startSpan("model.stream", { parent: root });
-  try {
-    const modelChunks = deps.gateway.stream({ envelope, messages, signal, parentSpan: modelSpan }, "main");
-    const chunks = deps.gates.reply(modelChunks, envelope, {
-      parent: root,
-      onRedactions: (redactions) => draft.redactionBatches.push(redactions),
-    });
-    for await (const chunk of chunks) {
-      if (signal.aborted) break;
-      if (chunk.type === "usage") {
-        draft.model = chunk.model;
-        draft.usage = chunk.usage;
-        continue;
-      }
-      // Stage 1 sends no tools, so a tool_call chunk is not expected; the Loop handles it later.
-      if (chunk.type !== "delta") continue;
-      draft.content += chunk.text;
-      yield { event: "delta", data: { text: chunk.text } };
-    }
-    draft.completed = !signal.aborted;
-  } catch (error) {
-    modelSpan.setError(safeErrorText(error));
-    throw error;
-  } finally {
-    modelSpan.end();
+  const loopEvents = deps.loop.run(envelope, messages, deps.policy, signal, root);
+  const events = deps.gates.reply(loopEvents, envelope, {
+    parent: root,
+    onRedactions: (redactions) => draft.redactionBatches.push(redactions),
+  });
+  const rowIds = new Map<string, string>();
+  for await (const event of events) {
+    if (signal.aborted) break;
+    const out = await handleLoopEvent(deps, envelope, turnId, rowIds, draft, event);
+    if (out) yield out;
   }
+  draft.completed = !signal.aborted;
+}
+
+/** Applies one Loop event to the draft and the store, and returns the SSE event to send, if any. */
+async function handleLoopEvent(
+  deps: TurnDeps,
+  envelope: Envelope,
+  turnId: string,
+  rowIds: Map<string, string>,
+  draft: ReplyDraft,
+  event: LoopEvent,
+): Promise<TurnEvent | undefined> {
+  switch (event.type) {
+    case "delta":
+      draft.content += event.text;
+      return { event: "delta", data: { text: event.text } };
+    case "tool_call":
+      rowIds.set(event.call.callId, await storeToolCall(deps, envelope, turnId, event.call, event.verdict));
+      return {
+        event: "tool_call",
+        data: { callId: event.call.callId, tool: event.call.toolName, args: { ...event.call.args } },
+      };
+    case "tool_result": {
+      const rowId = rowIds.get(event.callId);
+      if (event.ran && rowId) {
+        await deps.toolCalls.recordOutcome(envelope.userId, rowId, { ...event.result, costUsd: 0 });
+      }
+      return { event: "tool_result", data: { callId: event.callId, ok: event.result.ok, output: event.result.output } };
+    }
+    case "done":
+      draft.model = event.model;
+      draft.usage = event.usage;
+      draft.stopReason = event.stopReason;
+      draft.steps = event.steps;
+      return undefined;
+    case "approval_requested":
+      return undefined;
+  }
+}
+
+async function storeToolCall(
+  deps: TurnDeps,
+  envelope: Envelope,
+  turnId: string,
+  call: { callId: string; toolName: string; args: Readonly<Record<string, unknown>> },
+  verdict: ToolVerdict,
+): Promise<string> {
+  const id = crypto.randomUUID();
+  await deps.toolCalls.insert({
+    id,
+    userId: envelope.userId,
+    sessionId: envelope.sessionId,
+    messageId: turnId,
+    callId: call.callId,
+    tool: call.toolName,
+    args: call.args,
+    verdict,
+    ok: null,
+    output: null,
+    costUsd: 0,
+    traceId: envelope.traceId,
+    createdAt: new Date().toISOString(),
+  });
+  return id;
 }
 
 /** Sums redaction counts per kind across batches. */

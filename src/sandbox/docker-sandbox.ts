@@ -27,6 +27,11 @@ const LIST_DIR_SCRIPT =
   'for f in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$f" ] || [ -L "$f" ] || continue; ' +
   'if [ -d "$f" ]; then printf "d %s\\n" "${f##*/}"; else printf "f %s\\n" "${f##*/}"; fi; done';
 
+// BusyBox realpath has no -m: resolve the deepest existing ancestor, then re-append the missing tail.
+const REAL_PATH_SCRIPT =
+  'p="$1"; t=""; while [ ! -e "$p" ] && [ ! -L "$p" ] && [ "$p" != / ]; do t="/${p##*/}$t"; p="${p%/*}"; [ -n "$p" ] || p=/; done; ' +
+  'r="$(realpath "$p")" || exit 1; if [ "$r" = / ]; then printf "%s\\n" "${t:-/}"; else printf "%s%s\\n" "$r" "$t"; fi';
+
 const WRITE_FILE_SCRIPT = 'mkdir -p "$(dirname "$1")" && cat > "$1"';
 
 /**
@@ -78,6 +83,12 @@ export class DockerSandbox implements ISandbox {
       .split("\n")
       .filter((line) => line.length > 2)
       .map((line): DirEntry => ({ name: line.slice(2), kind: line.startsWith("d ") ? "dir" : "file" }));
+  }
+
+  async realPath(path: string): Promise<string> {
+    const result = await this.execArgs(["sh", "-c", REAL_PATH_SCRIPT, "sh", resolveSandboxPath(path)]);
+    if (result.exitCode !== 0) throw new Error(`Cannot resolve ${path}: ${result.stderr.trim()}`);
+    return result.stdout.trim();
   }
 
   async dispose(): Promise<void> {
