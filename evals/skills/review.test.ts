@@ -38,7 +38,7 @@ async function setup() {
   return { ...evalApp, skills, worker, seed, post };
 }
 
-test("nothing becomes active until a person's promote reaches the worker; a promote, a newer Version and a rollback keep one active", async () => {
+test("criterion 4 and 5: nothing becomes active until a person's promote reaches the worker; a promote, a newer Version and a rollback keep one active", async () => {
   const { app, skills, worker, seed, post } = await setup();
   await seed(USER, "s", "good", 0.9);
 
@@ -69,7 +69,7 @@ test("nothing becomes active until a person's promote reaches the worker; a prom
   expect(shown.diff).toMatchObject({ base: 2, files: [{ path: "SKILL.md", change: "modified" }] });
 });
 
-test("Rule 1: a promote of another user's Skill never reaches the worker", async () => {
+test("criterion 7: a promote of another user's Skill never reaches the worker", async () => {
   const { skills, worker, seed, post } = await setup();
   await seed("other", "theirs", "body", 1);
 
@@ -79,7 +79,7 @@ test("Rule 1: a promote of another user's Skill never reaches the worker", async
   expect(await skills.repository.find("other", "theirs")).toMatchObject({ status: "staged", activeVersion: null });
 });
 
-test("a full forget through the api removes the user's Skill rows and directory via the worker, and no one else's", async () => {
+test("criterion 8: a full forget through the api removes the user's Skill rows and directory via the worker, and no one else's", async () => {
   const { app, skills, worker, seed } = await setup();
   await seed(USER, "mine", "body", 1);
   await seed("other", "theirs", "body", 1);
@@ -95,4 +95,38 @@ test("a full forget through the api removes the user's Skill rows and directory 
   expect(existsSync(join(dir, "skills", USER))).toBe(false);
   expect(await skills.repository.listByUser("other")).toHaveLength(1);
   expect(await skills.store.read("other", "theirs")).not.toBeNull();
+});
+
+test("criterion 5: a rollback restores the earlier Version's content and its eval score, as a new commit", async () => {
+  const { skills, worker, seed, post } = await setup();
+  await seed(USER, "s", "good", 0.9);
+  await post("/skills/s/promote");
+  await worker.runner.drain();
+  await seed(USER, "s", "worse", 0.4);
+  await post("/skills/s/promote");
+  await worker.runner.drain();
+
+  await post("/skills/s/rollback");
+  await worker.runner.drain();
+
+  const versions = await skills.repository.listVersions(USER, "s");
+  expect(versions.map((v) => v.version)).toEqual([1, 2, 3]);
+  expect(versions[2]).toMatchObject({ evalScore: 0.9 });
+  expect(versions[2]!.gitSha).not.toBe(versions[0]!.gitSha);
+  expect((await skills.store.read(USER, "s", versions[2]!.gitSha))?.["SKILL.md"]).toBe("good");
+  expect((await skills.store.read(USER, "s", versions[1]!.gitSha))?.["SKILL.md"]).toBe("worse");
+});
+
+test("criterion 7: another user's Skills are neither listed nor shown nor reviewed through the api", async () => {
+  const { app, seed, post } = await setup();
+  await seed(USER, "mine", "body", 1);
+  await seed("other", "theirs", "body", 1);
+
+  const listed = (await (await app.request("/skills")).json()) as readonly { name: string }[];
+  const names = listed.map((s) => s.name);
+
+  expect(names).toEqual(["mine"]);
+  expect((await app.request("/skills/theirs")).status).toBe(404);
+  expect((await post("/skills/theirs/reject")).status).toBe(404);
+  expect((await post("/skills/theirs/rollback")).status).toBe(404);
 });

@@ -42,3 +42,5 @@ evals/recall/last-score.json
 evals/recall/extraction-score.json
 evals/learning/last-affect-score.json
 evals/learning/last-correction-score.json
+evals/skills/last-skill-lift-score.json
+evals/skills/last-skill-refusal-score.json

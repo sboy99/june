@@ -76,7 +76,7 @@ async function turn(steps: readonly (readonly FakeStep[])[], message: string, se
 
 const hasSkillBlock = (messages: readonly ModelMessage[]): boolean => messages.some((m) => m.role === "system" && m.content.includes("<skill "));
 
-test("an active Skill that matches is injected as guidance and recorded against its Turn", async () => {
+test("criterion 4: an active Skill that matches is injected as guidance and recorded against its Turn", async () => {
   const { messages, skillRepository, turnId } = await turn([REPLY], DESCRIPTION, {});
 
   expect(hasSkillBlock(messages)).toBe(true);
@@ -86,7 +86,7 @@ test("an active Skill that matches is injected as guidance and recorded against 
   expect(stored[0]?.similarity).toBeGreaterThan(0.5);
 });
 
-test("a message far from every description adds no block and records nothing", async () => {
+test("criterion 4: a message far from every description adds no block and records nothing", async () => {
   const { messages, skillRepository, turnId } = await turn([REPLY], "zebra quantum harbour", {});
 
   expect(hasSkillBlock(messages)).toBe(false);
@@ -98,14 +98,14 @@ test.each<[string, Seeded]>([
   ["a re-staged Skill that still holds an active Version", { status: "staged", activeVersion: 1 }],
   ["deprecated", { status: "deprecated", activeVersion: 1 }],
   ["another user's active", { userId: "someone-else" }],
-])("%s Skill is never injected", async (_label, seeded) => {
+])("criterion 4 and 7: %s Skill is never injected", async (_label, seeded) => {
   const { messages, skillRepository, turnId } = await turn([REPLY], DESCRIPTION, seeded);
 
   expect(hasSkillBlock(messages)).toBe(false);
   expect(await skillRepository.listByTurn(USER, turnId)).toEqual([]);
 });
 
-test("with a Skill in context, Gate 2 denies a tool outside its ceiling", async () => {
+test("criterion 3: with a Skill in context, Gate 2 denies a tool outside its ceiling", async () => {
   const { messages, gateway } = await turn([READ_NOTES, REPLY], DESCRIPTION, { ceiling: ["files.list"] });
 
   expect(hasSkillBlock(messages)).toBe(true);
@@ -114,7 +114,7 @@ test("with a Skill in context, Gate 2 denies a tool outside its ceiling", async 
   expect(db.rows("audit_log").filter((r) => r.action === "tool.denied")).toHaveLength(1);
 });
 
-test("a tool inside the ceiling still runs, and a ceiling naming an ungranted tool does not widen the Grant", async () => {
+test("criterion 3: a tool inside the ceiling still runs, and a ceiling naming an ungranted tool does not widen the Grant", async () => {
   const inside = await turn([READ_NOTES, REPLY], DESCRIPTION, { ceiling: ["files.read"] });
   expect(inside.gateway.calls[1]?.request.messages.some((m) => m.role === "tool" && m.content.includes("buy milk"))).toBe(true);
   db.close();
@@ -129,7 +129,7 @@ test("a tool inside the ceiling still runs, and a ceiling naming an ungranted to
   expect(db.rows("audit_log").filter((r) => r.action === "tool.denied")).toHaveLength(1);
 });
 
-test("without a Skill in context the Grant is the Policy's own", async () => {
+test("criterion 3: without a Skill in context the Grant is the Policy's own", async () => {
   const { gateway } = await turn([READ_NOTES, REPLY], "zebra quantum harbour", { ceiling: ["files.list"] });
 
   expect(gateway.calls[1]?.request.messages.some((m) => m.role === "tool" && m.content.includes("buy milk"))).toBe(true);

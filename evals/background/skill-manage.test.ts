@@ -51,7 +51,7 @@ test("an allowed deactivate queues one review job for the calling user only", as
   expect(JSON.parse(String(jobs[0]!.payload))).toEqual({ userId: USER, name: "deploy", action: "deactivate" });
 });
 
-test("`skill_manage` is denied to the subagent Principal even when the parent may call it", async () => {
+test("criterion 9: `skill_manage` is denied to the subagent Principal even when the parent may call it", async () => {
   await turn([[call("p1", "delegate_task", { task: "turn it off" })], [deactivate], [text("tried")], [text("done")]], ALLOW);
 
   const child = db.rows("tool_calls").find((r) => r.tool === "skill_manage")!;
@@ -60,7 +60,7 @@ test("`skill_manage` is denied to the subagent Principal even when the parent ma
   expect(reviewJobs()).toHaveLength(0);
 });
 
-test("`skill_manage` is denied to the scheduler Principal", async () => {
+test("criterion 9: `skill_manage` is denied to the scheduler Principal", async () => {
   const gateway = FakeModelGateway.steps([[deactivate, RUN_USAGE], [text("could not"), RUN_USAGE]]);
   const clock = fakeClock(FIRE_MS + 1_000);
   await seedSchedule(db, USER);
