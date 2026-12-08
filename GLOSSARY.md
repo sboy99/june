@@ -83,3 +83,43 @@ _Avoid_: Sanitised copy
 **Grant**:
 The set of tools a Policy lets a Principal use.
 _Avoid_: Allowlist, scope (a scope belongs to a secret)
+
+**Memory**:
+One thing june keeps about a user across Sessions, owned by that user. A Memory never changes: a new Memory supersedes it, or it is forgotten.
+_Avoid_: Fact (a Semantic memory is one kind), note, record
+
+**Semantic memory**:
+A Memory of a lasting fact about the user or their world, such as a preference or a relationship.
+_Avoid_: Fact, knowledge, profile
+
+**Episodic memory**:
+A dated, one-line Memory of something that happened in a Turn. At most one per Turn.
+_Avoid_: Event (a domain event is something else), log, history
+
+**Supersede**:
+To replace a Memory with a newer one that corrects or refines it. The old Memory stays linked to its replacement but is no longer recalled.
+_Avoid_: Update, edit, overwrite
+
+**Forget**:
+To delete a Memory for good, at the user's request or because the user asked june to. Only a trace that it existed remains, never its content.
+_Avoid_: Archive, hide, soft delete
+
+**Extraction**:
+The background work that reads one finished Turn (the user's message and the reply, never tool results) and proposes Memory operations.
+_Avoid_: Summarisation, learning (Reflection is a later, separate thing)
+
+**Provenance**:
+Where a Memory came from: its source (extraction, user or reflection), the Turn it was drawn from, and its trace.
+_Avoid_: Source, origin, citation
+
+**Importance**:
+How much a Memory matters, from 0 to 1, set when it is written.
+_Avoid_: Priority, weight, salience
+
+**Recall**:
+Finding the Memories that fit a Turn, ranked by relevance, recency and Importance.
+_Avoid_: Retrieval, search, lookup
+
+**Embedding version**:
+The embedding model and dimension a Memory's vector was made with. Recall only compares vectors of the same version.
+_Avoid_: Index version, model version

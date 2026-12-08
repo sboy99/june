@@ -6,8 +6,12 @@ export type SecretScopeTable = Readonly<Record<string, readonly string[]>>;
 /** Scope held by the model gateway. */
 export const MODEL_SCOPE = "model";
 
+/** Scope held by the embedder. It may read the LLM key too, as the fallback when no embed key is set. */
+export const EMBED_SCOPE = "embed";
+
 export const DEFAULT_SECRET_SCOPES: SecretScopeTable = {
-  JUNE_LLM_API_KEY: [MODEL_SCOPE],
+  JUNE_LLM_API_KEY: [MODEL_SCOPE, EMBED_SCOPE],
+  JUNE_EMBED_API_KEY: [EMBED_SCOPE],
 };
 
 export class SecretStore {

@@ -4,19 +4,23 @@ import {
   COMPACTION_THRESHOLD,
   CONTEXT_WINDOW_TOKENS,
   loadConfig,
+  loadEmbedConfig,
   loadLlmConfig,
   loadMcpServersFile,
+  loadMemoryWriteConfig,
   mcpSecretScope,
   DEFAULT_SECRET_SCOPES,
   secretScopesWithMcp,
   loadPolicies,
+  loadRecallConfig,
   MODEL_SCOPE,
+  readEmbedApiKey,
   SecretStore,
 } from "@june/config";
-import { ContextBuilder, PersonaProvider } from "@june/context";
+import { PersonaProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
 import { connectMcpClient, createHttpTransport } from "@june/mcp";
-import { ModelGateway, OpenAiCompatProvider } from "@june/gateway";
+import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { FileSpanExporter, Tracer } from "@june/obs";
 import { BunDockerCli, DockerSandboxFactory } from "@june/sandbox";
 import { SessionManager } from "@june/session";
@@ -25,17 +29,23 @@ import {
   JuneDb,
   SqliteApprovalRepository,
   SqliteAuditLog,
+  SqliteMemoryRepository,
   SqliteMessageRepository,
   SqliteSessionRepository,
   SqliteToolCallRepository,
   SqliteUserRepository,
 } from "@june/store";
 import { createApp } from "./app.ts";
+import { createContext } from "./shared/context.ts";
 import { createGates } from "./shared/gates.ts";
 import { createLoop } from "./shared/loop.ts";
+import { createMemoryWrite } from "./shared/memory.ts";
 
 const config = loadConfig();
 const llm = loadLlmConfig();
+const embed = loadEmbedConfig();
+// Weights that do not sum to 1 fail startup here.
+const recall = loadRecallConfig();
 const mcpServers = config.mcpServersFile ? await loadMcpServersFile(config.mcpServersFile) : [];
 const secrets = new SecretStore(process.env, secretScopesWithMcp(mcpServers, DEFAULT_SECRET_SCOPES));
 const apiKey = secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE);
@@ -52,7 +62,33 @@ const gateway = new ModelGateway(
   tracer,
   { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit },
 );
+// Built at startup so missing or invalid embed config fails fast.
+const embedder = new OpenAiCompatEmbedder({
+  baseUrl: embed.baseUrl,
+  apiKey: readEmbedApiKey(secrets),
+  timeoutMs: embed.timeoutMs,
+  tracer,
+});
+const memoryRepository = new SqliteMemoryRepository(db);
+// ContextBuilder v2: recalls once per Turn with the active Embedding version (read from kv, cached briefly).
+const { context } = createContext({
+  persona,
+  historyTokens: config.historyTokens,
+  recall,
+  memories: memoryRepository,
+  embedder,
+  tracer,
+});
 const events = new InProcessEventBus();
+// Forget goes through the same Gate 3 and writer the worker uses, so the viewer is audited like any write.
+const { admin } = createMemoryWrite({
+  repo: memoryRepository,
+  embedder,
+  wantedVersion: embed.version,
+  audit,
+  events,
+  config: loadMemoryWriteConfig(),
+});
 // Gate 2 policies are validated here, at startup. Env tunes budgets only; rules are checked in.
 const policies = loadPolicies(config);
 const userPolicy = policies.user;
@@ -102,6 +138,7 @@ const loop = createLoop({
   compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
 });
 const app = createApp({
+  admin,
   audit,
   tracer,
   sessions,
@@ -110,7 +147,7 @@ const app = createApp({
   loop,
   policy: userPolicy,
   toolCalls: new SqliteToolCallRepository(db),
-  context: new ContextBuilder(persona, config.historyTokens),
+  context,
   gates: createGates({ audit, events, tracer, inputMaxChars: config.inputMaxChars }),
 });
 

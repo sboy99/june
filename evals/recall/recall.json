@@ -1,0 +1,472 @@
+{
+  "memories": [
+    {
+      "id": "m01",
+      "kind": "semantic",
+      "content": "The user lives in Lisbon, Portugal."
+    },
+    {
+      "id": "m02",
+      "kind": "semantic",
+      "content": "The user works as a backend engineer at a logistics company."
+    },
+    {
+      "id": "m03",
+      "kind": "semantic",
+      "content": "The user is allergic to peanuts."
+    },
+    {
+      "id": "m04",
+      "kind": "semantic",
+      "content": "The user's dog is a beagle named Biscuit."
+    },
+    {
+      "id": "m05",
+      "kind": "semantic",
+      "content": "The user prefers dark mode in every editor and app."
+    },
+    {
+      "id": "m06",
+      "kind": "semantic",
+      "content": "The user's main programming language is TypeScript, run with Bun."
+    },
+    {
+      "id": "m07",
+      "kind": "semantic",
+      "content": "The user is vegetarian and avoids meat and fish."
+    },
+    {
+      "id": "m08",
+      "kind": "semantic",
+      "content": "The user's sister Marta lives in Porto and is a pediatric nurse."
+    },
+    {
+      "id": "m09",
+      "kind": "semantic",
+      "content": "The user drinks black coffee, no sugar, and avoids caffeine after 3 pm."
+    },
+    {
+      "id": "m10",
+      "kind": "semantic",
+      "content": "The user is learning Japanese and practises with flashcards every morning."
+    },
+    {
+      "id": "m11",
+      "kind": "semantic",
+      "content": "The user drives a second-hand blue Peugeot 208."
+    },
+    {
+      "id": "m12",
+      "kind": "semantic",
+      "content": "The user's birthday is on 14 March."
+    },
+    {
+      "id": "m13",
+      "kind": "semantic",
+      "content": "The user plays the cello in an amateur orchestra on Thursday evenings."
+    },
+    {
+      "id": "m14",
+      "kind": "semantic",
+      "content": "The user prefers short, direct answers without filler."
+    },
+    {
+      "id": "m15",
+      "kind": "semantic",
+      "content": "The user is training for the Lisbon half marathon in October."
+    },
+    {
+      "id": "m16",
+      "kind": "semantic",
+      "content": "The user's partner is called Ines and she is an architect."
+    },
+    {
+      "id": "m17",
+      "kind": "semantic",
+      "content": "The user uses a 14-inch MacBook Pro and a mechanical keyboard with brown switches."
+    },
+    {
+      "id": "m18",
+      "kind": "semantic",
+      "content": "The user is saving to buy an apartment and has a budget of 250000 euros."
+    },
+    {
+      "id": "m19",
+      "kind": "semantic",
+      "content": "The user's favourite novel is One Hundred Years of Solitude."
+    },
+    {
+      "id": "m20",
+      "kind": "semantic",
+      "content": "The user dislikes meetings before 10 am and wants calendar invites sent in advance."
+    },
+    {
+      "id": "m21",
+      "kind": "semantic",
+      "content": "The user's team uses PostgreSQL for production and SQLite for local development."
+    },
+    {
+      "id": "m22",
+      "kind": "semantic",
+      "content": "The user is afraid of flying and prefers trains for trips within Europe."
+    },
+    {
+      "id": "m23",
+      "kind": "semantic",
+      "content": "The user speaks Portuguese natively, fluent English, and basic Spanish."
+    },
+    {
+      "id": "m24",
+      "kind": "semantic",
+      "content": "The user's mother has a birthday on 2 June and likes orchids."
+    },
+    {
+      "id": "m25",
+      "kind": "semantic",
+      "content": "The user keeps a weekly budget of 60 euros for groceries."
+    },
+    {
+      "id": "m26",
+      "kind": "semantic",
+      "content": "The user does yoga on Sunday mornings at a studio near home."
+    },
+    {
+      "id": "m27",
+      "kind": "semantic",
+      "content": "The user is allergic to penicillin."
+    },
+    {
+      "id": "m28",
+      "kind": "semantic",
+      "content": "The user's manager is called David and they have a one-on-one every Tuesday."
+    },
+    {
+      "id": "m29",
+      "kind": "semantic",
+      "content": "The user prefers window seats and has no checked luggage when travelling."
+    },
+    {
+      "id": "m30",
+      "kind": "semantic",
+      "content": "The user is reading a book on distributed systems by Martin Kleppmann."
+    },
+    {
+      "id": "m31",
+      "kind": "episodic",
+      "content": "On Monday the user had a dentist appointment at 4 pm."
+    },
+    {
+      "id": "m32",
+      "kind": "episodic",
+      "content": "Yesterday the user decided to postpone the database migration until Friday."
+    },
+    {
+      "id": "m33",
+      "kind": "episodic",
+      "content": "Last weekend the user hiked the Sintra trail with Ines."
+    },
+    {
+      "id": "m34",
+      "kind": "episodic",
+      "content": "This morning the user said the staging deploy failed because of an expired certificate."
+    },
+    {
+      "id": "m35",
+      "kind": "episodic",
+      "content": "The user is planning a trip to Kyoto in November and asked about ryokan stays."
+    },
+    {
+      "id": "m36",
+      "kind": "episodic",
+      "content": "Last night the user finished the quarterly report and sent it to David."
+    }
+  ],
+  "queries": [
+    {
+      "id": "q01",
+      "query": "What city does the user call home?",
+      "expected": [
+        "m01"
+      ]
+    },
+    {
+      "id": "q02",
+      "query": "What does the user do for a living?",
+      "expected": [
+        "m02"
+      ]
+    },
+    {
+      "id": "q03",
+      "query": "Which foods could send the user to hospital?",
+      "expected": [
+        "m03"
+      ]
+    },
+    {
+      "id": "q04",
+      "query": "What is the name of the user's pet?",
+      "expected": [
+        "m04"
+      ]
+    },
+    {
+      "id": "q05",
+      "query": "Which colour theme should I use in the user's tools?",
+      "expected": [
+        "m05"
+      ]
+    },
+    {
+      "id": "q06",
+      "query": "What language and runtime does the user code in?",
+      "expected": [
+        "m06"
+      ]
+    },
+    {
+      "id": "q07",
+      "query": "Can I suggest a steak restaurant to the user?",
+      "expected": [
+        "m07"
+      ]
+    },
+    {
+      "id": "q08",
+      "query": "Who is Marta and what does she do?",
+      "expected": [
+        "m08"
+      ]
+    },
+    {
+      "id": "q09",
+      "query": "How does the user take their coffee and when do they stop?",
+      "expected": [
+        "m09"
+      ]
+    },
+    {
+      "id": "q10",
+      "query": "What foreign language is the user studying?",
+      "expected": [
+        "m10"
+      ]
+    },
+    {
+      "id": "q11",
+      "query": "What car does the user own?",
+      "expected": [
+        "m11"
+      ]
+    },
+    {
+      "id": "q12",
+      "query": "When should I wish the user happy birthday?",
+      "expected": [
+        "m12"
+      ]
+    },
+    {
+      "id": "q13",
+      "query": "Does the user play any musical instrument?",
+      "expected": [
+        "m13"
+      ]
+    },
+    {
+      "id": "q14",
+      "query": "How long should my replies to the user be?",
+      "expected": [
+        "m14"
+      ]
+    },
+    {
+      "id": "q15",
+      "query": "What race is the user preparing for?",
+      "expected": [
+        "m15"
+      ]
+    },
+    {
+      "id": "q16",
+      "query": "What is the user's partner's profession?",
+      "expected": [
+        "m16"
+      ]
+    },
+    {
+      "id": "q17",
+      "query": "What laptop does the user work on?",
+      "expected": [
+        "m17"
+      ]
+    },
+    {
+      "id": "q18",
+      "query": "How much can the user spend on a home?",
+      "expected": [
+        "m18"
+      ]
+    },
+    {
+      "id": "q19",
+      "query": "Which book does the user love most?",
+      "expected": [
+        "m19"
+      ]
+    },
+    {
+      "id": "q20",
+      "query": "What is a bad time to schedule a call with the user?",
+      "expected": [
+        "m20"
+      ]
+    },
+    {
+      "id": "q21",
+      "query": "Which databases does the user's team run?",
+      "expected": [
+        "m21"
+      ]
+    },
+    {
+      "id": "q22",
+      "query": "How should I book the user's travel across Europe?",
+      "expected": [
+        "m22"
+      ]
+    },
+    {
+      "id": "q23",
+      "query": "Which languages can the user communicate in?",
+      "expected": [
+        "m23"
+      ]
+    },
+    {
+      "id": "q24",
+      "query": "What gift would the user's mum like?",
+      "expected": [
+        "m24"
+      ]
+    },
+    {
+      "id": "q25",
+      "query": "How much does the user spend on food shopping per week?",
+      "expected": [
+        "m25"
+      ]
+    },
+    {
+      "id": "q26",
+      "query": "What exercise does the user do at the weekend?",
+      "expected": [
+        "m26"
+      ]
+    },
+    {
+      "id": "q27",
+      "query": "Which antibiotic must never be prescribed to the user?",
+      "expected": [
+        "m27"
+      ]
+    },
+    {
+      "id": "q28",
+      "query": "Who does the user report to?",
+      "expected": [
+        "m28"
+      ]
+    },
+    {
+      "id": "q29",
+      "query": "Where does the user like to sit on a plane?",
+      "expected": [
+        "m29"
+      ]
+    },
+    {
+      "id": "q30",
+      "query": "What technical book is the user currently reading?",
+      "expected": [
+        "m30"
+      ]
+    },
+    {
+      "id": "q31",
+      "query": "When is the user's dental check-up?",
+      "expected": [
+        "m31"
+      ]
+    },
+    {
+      "id": "q32",
+      "query": "What did the user decide about the migration?",
+      "expected": [
+        "m32"
+      ]
+    },
+    {
+      "id": "q33",
+      "query": "What outdoor activity did the user do recently with their partner?",
+      "expected": [
+        "m33",
+        "m16"
+      ]
+    },
+    {
+      "id": "q34",
+      "query": "Why did the staging deployment break?",
+      "expected": [
+        "m34"
+      ]
+    },
+    {
+      "id": "q35",
+      "query": "Where is the user thinking of travelling in the autumn?",
+      "expected": [
+        "m35"
+      ]
+    },
+    {
+      "id": "q36",
+      "query": "What work document did the user complete last night?",
+      "expected": [
+        "m36"
+      ]
+    },
+    {
+      "id": "q37",
+      "query": "Which health conditions or allergies should I keep in mind?",
+      "expected": [
+        "m03",
+        "m27"
+      ]
+    },
+    {
+      "id": "q38",
+      "query": "Tell me about the user's family members.",
+      "expected": [
+        "m08",
+        "m24"
+      ]
+    },
+    {
+      "id": "q39",
+      "query": "What are the user's hobbies and free-time activities?",
+      "expected": [
+        "m13",
+        "m26",
+        "m10"
+      ]
+    },
+    {
+      "id": "q40",
+      "query": "What are the user's diet and drink preferences?",
+      "expected": [
+        "m07",
+        "m09"
+      ]
+    }
+  ]
+}

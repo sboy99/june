@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { DAY_MS } from "@june/core";
+import type { Memory } from "@june/core";
+import { FakeEmbedder, FakeModelGateway } from "@june/gateway";
+import { JuneDb } from "@june/store";
+import { createEvalApp, EVAL_EMBEDDING_VERSION } from "../../../evals/support/eval-app.ts";
+
+const USER_ID = "viewer";
+const NOW = Date.now();
+const REPLY = [
+  { type: "delta", text: "ok" },
+  { type: "usage", model: "fake", usage: { inputTokens: 1, outputTokens: 1 } },
+] as const;
+
+let db: JuneDb;
+beforeEach(() => {
+  db = JuneDb.open(":memory:");
+});
+afterEach(() => db.close());
+
+const memory = (id: string, content: string, overrides: Partial<Memory> = {}): Memory => ({
+  id,
+  userId: USER_ID,
+  kind: "semantic",
+  content,
+  importance: 0.5,
+  confidence: 0.9,
+  provenance: { source: "extraction", turnId: "turn0", traceId: "trace0" },
+  supersededBy: null,
+  createdAt: new Date(NOW - DAY_MS).toISOString(),
+  expiresAt: null,
+  ...overrides,
+});
+
+async function setup(memories: readonly Memory[]) {
+  const gateway = FakeModelGateway.steps([REPLY, REPLY]);
+  const evalApp = await createEvalApp({ db, userId: USER_ID, gateway });
+  const embedder = new FakeEmbedder();
+  for (const m of memories) {
+    const [embedding] = await embedder.embed([m.content], EVAL_EMBEDDING_VERSION);
+    await evalApp.memories.insertWithVectors(m, [{ version: EVAL_EMBEDDING_VERSION, embedding: embedding! }]);
+  }
+  await evalApp.memories.setActiveVersion(EVAL_EMBEDDING_VERSION);
+  return { ...evalApp, gateway };
+}
+
+test("GET /memories lists live Memories only, with the viewer fields", async () => {
+  const { app } = await setup([
+    memory("m1", "likes green tea", { importance: 0.8 }),
+    memory("m2", "old address", { supersededBy: "m1" }),
+    memory("m3", "ate soup", { kind: "episodic", expiresAt: new Date(NOW - 1000).toISOString() }),
+    memory("m4", "someone else", { userId: "other" }),
+  ]);
+
+  const res = await app.request("/memories");
+
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual([
+    { id: "m1", kind: "semantic", content: "likes green tea", importance: 0.8, createdAt: expect.any(String), expiresAt: null },
+  ]);
+});
+
+test("GET /memories?kind= filters by kind and rejects an unknown kind", async () => {
+  const { app } = await setup([memory("m1", "a fact"), memory("m2", "an event", { kind: "episodic" })]);
+
+  const episodic = (await (await app.request("/memories?kind=episodic")).json()) as Array<{ id: string }>;
+  const bad = await app.request("/memories?kind=nonsense");
+
+  expect(episodic.map((m) => m.id)).toEqual(["m2"]);
+  expect(bad.status).toBe(400);
+});
+
+test("DELETE /memories/:id returns 204 and the Memory is gone from the list", async () => {
+  const { app } = await setup([memory("m1", "likes green tea")]);
+
+  const res = await app.request("/memories/m1", { method: "DELETE" });
+
+  expect(res.status).toBe(204);
+  expect(await (await app.request("/memories")).json()).toEqual([]);
+});
+
+test("DELETE /memories/:id returns 404 for an unknown id and for another user's id", async () => {
+  const { app, memories } = await setup([memory("m1", "theirs", { userId: "other" })]);
+
+  const unknown = await app.request("/memories/nope", { method: "DELETE" });
+  const foreign = await app.request("/memories/m1", { method: "DELETE" });
+
+  expect(unknown.status).toBe(404);
+  expect(foreign.status).toBe(404);
+  expect(await memories.findById("other", "m1")).not.toBeNull();
+});
+
+test("a forgotten Memory is absent from the next Turn's context", async () => {
+  const { app, gateway } = await setup([memory("m1", "likes green tea")]);
+  const turn = async (): Promise<string> => {
+    const created = await app.request("/sessions", { method: "POST" });
+    const { sessionId } = (await created.json()) as { sessionId: string };
+    const res = await app.request(`/sessions/${sessionId}/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content: "likes green tea" }),
+    });
+    await res.text();
+    return JSON.stringify(gateway.calls.at(-1)?.request.messages ?? []);
+  };
+
+  const before = await turn();
+  await app.request("/memories/m1", { method: "DELETE" });
+  const after = await turn();
+
+  // The user's own message repeats the text once; the Memory block is the second occurrence.
+  expect(before.match(/likes green tea/g)?.length).toBe(2);
+  expect(after.match(/likes green tea/g)?.length).toBe(1);
+});

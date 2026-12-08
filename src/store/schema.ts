@@ -1,4 +1,4 @@
-import { index, integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const jobs = sqliteTable(
   "jobs",
@@ -115,3 +115,47 @@ export const approvals = sqliteTable(
   },
   (t) => [index("approvals_session_created_idx").on(t.sessionId, t.createdAt)],
 );
+
+/** Immutable Memories (Stage 3). Forget deletes the row; there is no `deleted_at`. */
+export const memories = sqliteTable(
+  "memories",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    kind: text("kind", { enum: ["semantic", "episodic"] }).notNull(),
+    content: text("content").notNull(),
+    importance: real("importance").notNull(),
+    confidence: real("confidence").notNull(),
+    provenance: text("provenance", { mode: "json" })
+      .$type<{ source: "extraction" | "user" | "reflection"; turnId: string | null; traceId: string }>()
+      .notNull(),
+    supersededBy: text("superseded_by"),
+    expiresAt: text("expires_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("memories_user_kind_created_idx").on(t.userId, t.kind, t.createdAt)],
+);
+
+/** Append only; never holds content, only its hash. */
+export const memoryOps = sqliteTable(
+  "memory_ops",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    memoryId: text("memory_id"),
+    op: text("op", { enum: ["add", "supersede", "forget"] }).notNull(),
+    verdict: text("verdict", { enum: ["written", "denied", "forgotten"] }).notNull(),
+    reason: text("reason"),
+    source: text("source", { enum: ["extraction", "user", "reflection"] }).notNull(),
+    contentHash: text("content_hash"),
+    traceId: text("trace_id").notNull(),
+    opKey: text("op_key"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("memory_ops_user_trace_idx").on(t.userId, t.traceId), uniqueIndex("memory_ops_user_key_idx").on(t.userId, t.opKey)],
+);
+
+export const kv = sqliteTable("kv", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});

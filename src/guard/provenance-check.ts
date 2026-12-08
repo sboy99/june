@@ -1,0 +1,19 @@
+import { provenanceOf, type GuardInput, type ProvenanceSource } from "@june/core";
+import { Check, type CheckResult } from "./check.ts";
+
+const SOURCES: ReadonlySet<ProvenanceSource> = new Set(["extraction", "user", "reflection"]);
+
+/** Gate 3: denies a Memory op without a known source, a trace id, or (for `extraction`) a Turn id. */
+export class ProvenanceCheck extends Check {
+  check(_content: string, input?: GuardInput): CheckResult {
+    const op = input?.memoryOp;
+    if (!op) return deny("Memory write without an operation.");
+    const { source, turnId, traceId } = provenanceOf(op);
+    if (!SOURCES.has(source)) return deny("Memory write without a known source.");
+    if (!traceId) return deny("Memory write without a trace id.");
+    if (source === "extraction" && !turnId) return deny("Extracted Memory without a Turn id.");
+    return { action: "pass" };
+  }
+}
+
+const deny = (reason: string): CheckResult => ({ action: "deny", reason });

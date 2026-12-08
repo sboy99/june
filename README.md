@@ -4,9 +4,10 @@
 
 ```bash
 bun install         # install dependencies
-bun run dev:api     # run apps/api/main.ts (needs the JUNE_LLM_* variables below)
+bun run dev:api     # run apps/api/main.ts (needs the JUNE_LLM_* and JUNE_EMBED_* variables below)
 bun run cli         # chat REPL against a running API (JUNE_API_URL, default http://127.0.0.1:3000)
-bun run dev:worker  # run apps/worker/main.ts
+                    # in the REPL: /memories lists what june remembers, /forget <id> deletes one
+bun run dev:worker  # run apps/worker/main.ts: polls the job queue, runs Extraction and re-indexes memory when `JUNE_EMBED_MODEL` or `JUNE_EMBED_DIM` changes (needs the same JUNE_LLM_* and JUNE_EMBED_* variables as the API)
 bun run typecheck   # type check (bun check)
 bun test            # unit and integration tests
 bun run evals       # hard eval suites (fake model, no network); fails on missing suite or failing test
@@ -28,6 +29,16 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_LLM_MODEL_SMALL` | model name for the `small` Tier | main model |
 | `JUNE_LLM_MODEL_FALLBACK` | Fallback model name, same endpoint | unset: no fallback |
 | `JUNE_LLM_TIMEOUT_MS` | time to first chunk before a Fallback attempt (also the failure limit when no Fallback is set) | 15000 |
+| `JUNE_EMBED_MODEL` | embedding model for memory | none, required to run the API |
+| `JUNE_EMBED_DIM` | that model's vector dimension (positive integer); a returned vector of another size is an error | none, required |
+| `JUNE_EMBED_BASE_URL` | OpenAI-compatible base URL for `/embeddings` | `JUNE_LLM_BASE_URL` |
+| `JUNE_EMBED_API_KEY` | embeddings key, read through `SecretStore` under scope `embed` | `JUNE_LLM_API_KEY` |
+| `JUNE_EMBED_TIMEOUT_MS` | limit for one embeddings request | 15000 |
+| `JUNE_EPISODIC_TTL_DAYS` | days until an Episodic memory expires (Semantic memories never expire unless marked temporary, capped at one year) | 180 |
+| `JUNE_MEMORY_MAX_CHARS` | Gate 3 size cap per Memory | 500 |
+| `JUNE_MEMORY_TOKENS` | token budget for the `<memories>` block in each Turn's context (taken out of `JUNE_HISTORY_TOKENS`) | 800 |
+| `JUNE_RECALL_WEIGHTS` | Recall score weights `relevance,recency,importance`, each 0 to 1; startup fails unless they sum to 1 | `0.6,0.2,0.2` |
+| `JUNE_RECALL_HALF_LIFE_DAYS` | half-life of the recency term for Episodic memories (Semantic ones always score full recency) | 30 |
 | `JUNE_USER_ID` | the single user's id | `local` |
 | `JUNE_HISTORY_TOKENS` | History window budget | 8000 |
 | `JUNE_INPUT_MAX_CHARS` | Gate 1 size cap | 20000 |
@@ -50,6 +61,8 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 The Loop variables tune budgets only. Gate 2 tool rules (the Policy) live in `src/config/policy.ts` and cannot be set from env; an invalid budget or Policy fails startup.
 
 Also read: `PORT`, `LOG_LEVEL`, `JUNE_DB_PATH`, `JUNE_TRACE_FILE`, `JUNE_WORKER_TRACE_FILE`, `JUNE_JOB_LEASE_MS`, `JUNE_LOCK_LEASE_MS`, `SQLITE_LIB_PATH` (see `.env.example`), `JUNE_API_URL` (CLI) and `JUNE_EVAL_LIVE` (live evals).
+
+Live memory suites (non-blocking): `JUNE_EVAL_LIVE=1 bun run evals` also runs `evals/recall/recall.live.test.ts` (recall@5 over 40 queries with the real embedder, threshold 0.8, written to `evals/recall/last-score.json`; needs `JUNE_EMBED_MODEL`, `JUNE_EMBED_DIM` and the `JUNE_LLM_BASE_URL` and key or `JUNE_EMBED_*` overrides) and `evals/recall/extraction.live.test.ts` (20 scripted Turns through the real `small` model, needs `JUNE_LLM_*`; the pass rate is recorded in `evals/recall/extraction-score.json`, not gated). Both run in-process, so no API or worker has to be running. Without `JUNE_EVAL_LIVE=1` they are skipped with a message.
 
 Live task suite (non-blocking, 30-ish multi-step tasks over files and shell, threshold 0.8): build the Sandbox image with `docker build -t june-sandbox:latest deploy/sandbox`, start Docker, start the API with the real `JUNE_LLM_*` variables (`bun run dev:api`), then in another shell run `JUNE_EVAL_LIVE=1 bun run evals`. The eval reads `JUNE_API_URL` (default `http://127.0.0.1:3000`), `JUNE_USER_ID` (default `local`) and `JUNE_WORKSPACE_ROOT` (default `data/workspaces`, relative to the repo root); the last two must match the API's values. It approves every tool Approval itself and writes the pass rate to `evals/tasks/last-score.json`. Without `JUNE_EVAL_LIVE=1` it is skipped with a message.
 

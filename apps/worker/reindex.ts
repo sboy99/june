@@ -1,0 +1,35 @@
+import type { EmbeddingVersion, Envelope, IAuditLog, IEmbedder } from "@june/core";
+import type { JobQueue, LeaseLock } from "@june/jobs";
+import { Reindexer, scheduleReindex, type ScheduleOutcome } from "@june/memory";
+import { SqliteMemoryRepository, type JuneDb } from "@june/store";
+
+export interface ReindexDeps {
+  readonly embedder: IEmbedder;
+  /** `loadEmbedConfig().version`. */
+  readonly wantedVersion: EmbeddingVersion;
+}
+
+interface Collaborators {
+  readonly db: JuneDb;
+  readonly audit: IAuditLog;
+  readonly queue: JobQueue;
+  readonly lock: LeaseLock;
+  readonly clock: () => number;
+}
+
+export interface Reindex {
+  /** The `memory.reindex` job handler body. */
+  readonly reindexer: Reindexer;
+  /** Worker start-up: switch at once on a fresh install, or enqueue the re-index. */
+  readonly schedule: (envelope: Envelope) => Promise<ScheduleOutcome>;
+}
+
+/** Builds the `Reindexer` over the real store; the worker and the evals share it. */
+export function createReindex(deps: ReindexDeps, { db, audit, queue, lock, clock }: Collaborators): Reindex {
+  const repo = new SqliteMemoryRepository(db);
+  const reindexer = new Reindexer({ repo, embedder: deps.embedder, lock, audit, clock });
+  return {
+    reindexer,
+    schedule: (envelope) => scheduleReindex({ repo, queue, reindexer }, deps.wantedVersion, envelope),
+  };
+}

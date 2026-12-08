@@ -1,4 +1,4 @@
-import { Database } from "bun:sqlite";
+import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { drizzle, type BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
@@ -60,6 +60,21 @@ export class JuneDb {
 
   exec(sql: string): void {
     this.sqlite.run(sql);
+  }
+
+  /** Runs `fn` in one SQLite transaction; Drizzle and raw statements inside it share it. */
+  transaction<T>(fn: () => T): T {
+    return this.sqlite.transaction(fn)();
+  }
+
+  /** Raw parameterised statement, for SQL Drizzle cannot express (FTS5, sqlite-vec). Store-internal. */
+  run(sql: string, ...params: SQLQueryBindings[]): void {
+    this.sqlite.query(sql).run(...params);
+  }
+
+  /** Raw parameterised query, for SQL Drizzle cannot express (FTS5, sqlite-vec). Store-internal. */
+  all<T>(sql: string, ...params: SQLQueryBindings[]): T[] {
+    return this.sqlite.query(sql).all(...params) as T[];
   }
 
   pragma(name: string): unknown {

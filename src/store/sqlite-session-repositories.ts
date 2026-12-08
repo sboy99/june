@@ -1,7 +1,7 @@
-import type { IMessageRepository, ISessionRepository, Message, Session } from "@june/core";
+import type { IMessageRepository, ISessionRepository, Message, NewJob, Session } from "@june/core";
 import { and, eq, sql } from "drizzle-orm";
 import type { JuneDb } from "./june-db.ts";
-import { messages, sessions, users } from "./schema.ts";
+import { jobs, messages, sessions, users } from "./schema.ts";
 
 /** Users table access; the configured user is upserted at API start. */
 export class SqliteUserRepository {
@@ -32,11 +32,28 @@ export class SqliteSessionRepository implements ISessionRepository {
 export class SqliteMessageRepository implements IMessageRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async insert(message: Message): Promise<void> {
-    this.db.orm
-      .insert(messages)
-      .values({ ...message, redactions: [...message.redactions] })
-      .run();
+  async insert(message: Message, job?: NewJob): Promise<void> {
+    this.db.transaction(() => {
+      this.db.orm
+        .insert(messages)
+        .values({ ...message, redactions: [...message.redactions] })
+        .run();
+      if (job) {
+        this.db.orm
+          .insert(jobs)
+          .values({
+            id: job.id,
+            kind: job.kind,
+            payload: job.payload,
+            maxAttempts: job.maxAttempts,
+            runAt: job.runAt,
+            createdAt: job.now,
+            updatedAt: job.now,
+          })
+          .onConflictDoNothing()
+          .run();
+      }
+    });
   }
 
   async listBySession(userId: string, sessionId: string): Promise<readonly Message[]> {

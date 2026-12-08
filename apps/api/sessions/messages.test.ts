@@ -14,6 +14,7 @@ import {
   SqliteSessionRepository,
 } from "@june/store";
 import { createApp } from "../app.ts";
+import { emptyMemoryAdmin } from "../shared/empty-memory-admin.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { createTestLoop } from "../shared/test-loop.ts";
 import { TurnFailure, type TurnGates } from "./turn.ts";
@@ -47,6 +48,7 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
     tracer,
     sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
     userId: "local",
+    admin: emptyMemoryAdmin,
     ...createTestLoop({ gateway, audit, tracer }),
     context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
     gates: gates ?? passThroughGates,
@@ -97,6 +99,24 @@ test("streams meta first, then deltas, then done, and stores both messages", asy
   ]);
   expect(events[0]!.data.turnId).toBe(rows[0]!.id as string);
   expect(events[0]!.data.traceId).toBe(rows[0]!.trace_id as string);
+});
+
+test("a finished turn leaves one memory.extract job named after its turn", async () => {
+  const { send, sessionId } = await setup(reply("Hello"));
+
+  const events = parseSse(await (await send("hi")).text());
+
+  const { turnId, traceId } = events[0]!.data as { turnId: string; traceId: string };
+  const jobs = db.rows("jobs");
+  expect(jobs).toHaveLength(1);
+  expect(jobs[0]).toMatchObject({ id: `memory.extract:${turnId}`, kind: "memory.extract", status: "pending" });
+  expect(JSON.parse(jobs[0]!.payload as string)).toEqual({
+    userId: "local",
+    sessionId,
+    turnId,
+    traceId,
+    principal: "user",
+  });
 });
 
 test("the second message sends the persona and the first exchange to the model", async () => {

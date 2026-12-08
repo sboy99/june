@@ -1,3 +1,5 @@
+import type { Principal } from "./envelope.ts";
+
 export type JobStatus = "pending" | "running" | "done" | "failed";
 
 export interface JobRecord {
@@ -44,4 +46,30 @@ export interface ILockStore {
   /** Acquires a free or expired lock, or renews one already held by `owner`. */
   tryAcquire(name: string, owner: string, now: number, leaseUntil: number): Promise<boolean>;
   release(name: string, owner: string): Promise<void>;
+}
+
+/** Job kind for Extraction of one finished Turn (ADR-0005). Job id: `memory.extract:<turnId>`. */
+export const TURN_EXTRACT_JOB = "memory.extract";
+
+/** The deterministic job id that makes enqueueing Extraction exactly-once per Turn. */
+export const turnExtractJobId = (turnId: string): string => `${TURN_EXTRACT_JOB}:${turnId}`;
+
+export interface TurnExtractPayload {
+  /** The Principal that ran the Turn; Extraction only learns from `user` Turns. */
+  readonly principal: Principal;
+  readonly userId: string;
+  readonly sessionId: string;
+  readonly turnId: string;
+  readonly traceId: string;
+}
+
+/** Job kind for a re-index to a new Embedding version. Payload: `{ version: "<model>@<dim>" }`. */
+export const REINDEX_JOB = "memory.reindex";
+
+/** Job id of the re-index to one version: `memory.reindex:<model>@<dim>`. */
+export const reindexJobId = (versionKey: string): string => `${REINDEX_JOB}:${versionKey}`;
+
+export interface ReindexPayload {
+  /** `embeddingVersionKey` of the target version. */
+  readonly version: string;
 }

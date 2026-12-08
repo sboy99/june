@@ -12,6 +12,8 @@ export interface JobQueueOptions {
 }
 
 export interface EnqueueOptions {
+  /** A deterministic id makes the enqueue exactly-once: a second insert with it fails. */
+  readonly id?: string;
   readonly payload?: unknown;
   readonly maxAttempts?: number;
   /** Epoch ms; defaults to now. */
@@ -38,7 +40,7 @@ export class JobQueue {
   enqueue(kind: string, options: EnqueueOptions = {}): Promise<JobRecord> {
     const now = this.clock();
     return this.store.insert({
-      id: this.newId(),
+      id: options.id ?? this.newId(),
       kind,
       payload: JSON.stringify(options.payload ?? {}),
       maxAttempts: options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,

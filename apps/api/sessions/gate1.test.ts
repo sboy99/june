@@ -11,6 +11,7 @@ import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
 import { JuneDb, SqliteMessageRepository, SqliteSessionRepository } from "@june/store";
 import { createApp } from "../app.ts";
+import { emptyMemoryAdmin } from "../shared/empty-memory-admin.ts";
 import { inputGate } from "../shared/gates.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { createTestLoop } from "../shared/test-loop.ts";
@@ -52,6 +53,7 @@ async function setup() {
     tracer,
     sessions,
     userId: "local",
+    admin: emptyMemoryAdmin,
     ...createTestLoop({ gateway, audit, tracer }),
     context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
     gates: { ...passThroughGates, input: inputGate(gate1) },

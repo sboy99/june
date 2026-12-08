@@ -13,6 +13,7 @@ import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { ContextBuilder, PersonaProvider } from "@june/context";
 import { FakeModelGateway } from "@june/gateway";
 import { createApp } from "../app.ts";
+import { emptyMemoryAdmin } from "../shared/empty-memory-admin.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { createTestLoop } from "../shared/test-loop.ts";
 
@@ -30,6 +31,7 @@ beforeEach(async () => {
     tracer: new Tracer(exporter),
     sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
     userId: "local",
+    admin: emptyMemoryAdmin,
     ...createTestLoop({ gateway: new FakeModelGateway([]), audit: new SqliteAuditLog(db), tracer: new Tracer(exporter) }),
     context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "persona"), 1000),
     gates: passThroughGates,

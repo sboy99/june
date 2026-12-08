@@ -1,0 +1,181 @@
+import {
+  type AtomicOp,
+  embeddingVersionKey,
+  parseEmbeddingVersion,
+  type EmbeddingVersion,
+  type IMemoryRepository,
+  type Memory,
+  type MemoryKind,
+  type MemoryOpRecord,
+  type MemoryVector,
+} from "@june/core";
+import { and, desc, eq, gt, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import type { JuneDb } from "./june-db.ts";
+import { ftsAnyWordQuery } from "./memory-text.ts";
+import { allVecTables, prepareVectors, vecTableExists, vecTableName, writeVector } from "./memory-vector-tables.ts";
+import { kv, memories, memoryOps } from "./schema.ts";
+
+const ACTIVE_VERSION_KEY = "memory.active_embedding_version";
+/** Same test as `isLive`, in SQL over the raw `memories m` alias. */
+const LIVE_SQL = "m.superseded_by IS NULL AND (m.expires_at IS NULL OR m.expires_at > ?)";
+
+function liveAt(now: string): SQL | undefined {
+  return and(isNull(memories.supersededBy), or(isNull(memories.expiresAt), gt(memories.expiresAt, now)));
+}
+
+/** Memories in SQLite: `memories`, the `memory_vec_<dim>` sqlite-vec tables and `memory_fts`, kept in step per transaction. */
+export class SqliteMemoryRepository implements IMemoryRepository {
+  constructor(private readonly db: JuneDb) {}
+
+  async insertWithVectors(memory: Memory, vectors: readonly MemoryVector[], atomic: AtomicOp = {}): Promise<void> {
+    prepareVectors(this.db, vectors);
+    this.db.transaction(() => {
+      this.db.orm.insert(memories).values(memory).run();
+      this.db.run("INSERT INTO memory_fts(rowid, content) VALUES (?, ?)", this.rowidOf(memory.id), memory.content);
+      for (const vector of vectors) writeVector(this.db, memory.id, vector);
+      if (atomic.supersedes) {
+        this.db.orm
+          .update(memories)
+          .set({ supersededBy: memory.id })
+          .where(and(eq(memories.id, atomic.supersedes), eq(memories.userId, memory.userId)))
+          .run();
+      }
+      if (atomic.op) this.db.orm.insert(memoryOps).values(atomic.op).run();
+    });
+  }
+
+  async findById(userId: string, memoryId: string): Promise<Memory | null> {
+    const row = this.db.orm
+      .select()
+      .from(memories)
+      .where(and(eq(memories.id, memoryId), eq(memories.userId, userId)))
+      .get();
+    return row ?? null;
+  }
+
+  async markSuperseded(userId: string, memoryId: string, supersededBy: string): Promise<boolean> {
+    const updated = this.db.orm
+      .update(memories)
+      .set({ supersededBy })
+      .where(and(eq(memories.id, memoryId), eq(memories.userId, userId)))
+      .returning({ id: memories.id })
+      .all();
+    return updated.length > 0;
+  }
+
+  async hardDelete(userId: string, memoryId: string, op?: MemoryOpRecord): Promise<boolean> {
+    if (!(await this.findById(userId, memoryId))) return false;
+    const tables = allVecTables(this.db);
+    this.db.transaction(() => {
+      for (const id of this.chainOf(userId, memoryId)) {
+        this.db.run("DELETE FROM memory_fts WHERE rowid = ?", this.rowidOf(id));
+        for (const table of tables) this.db.run(`DELETE FROM ${table} WHERE memory_id = ?`, id);
+        this.db.orm.delete(memories).where(and(eq(memories.id, id), eq(memories.userId, userId))).run();
+      }
+      if (op) this.db.orm.insert(memoryOps).values(op).run();
+    });
+    return true;
+  }
+
+  async vectorSearch(userId: string, vector: Float32Array, version: EmbeddingVersion, k: number, now: string): Promise<readonly Memory[]> {
+    if (!vecTableExists(this.db, version.dim)) return [];
+    const rows = this.db.all<{ id: string }>(
+      `SELECT m.id FROM ${vecTableName(version.dim)} v JOIN memories m ON m.id = v.memory_id ` +
+        `WHERE v.version = ? AND m.user_id = ? AND ${LIVE_SQL} ` +
+        "ORDER BY vec_distance_cosine(v.embedding, ?), m.rowid LIMIT ?",
+      embeddingVersionKey(version), userId, now, vector, k,
+    );
+    return this.loadInOrder(rows.map((row) => row.id));
+  }
+
+  async keywordSearch(userId: string, text: string, k: number, now: string): Promise<readonly Memory[]> {
+    const query = ftsAnyWordQuery(text);
+    if (query === null) return [];
+    const rows = this.db.all<{ id: string }>(
+      "SELECT m.id FROM memory_fts f JOIN memories m ON m.rowid = f.rowid " +
+        `WHERE memory_fts MATCH ? AND m.user_id = ? AND ${LIVE_SQL} ORDER BY f.rank, m.rowid LIMIT ?`,
+      query, userId, now, k,
+    );
+    return this.loadInOrder(rows.map((row) => row.id));
+  }
+
+  async listLive(userId: string, now: string, kind?: MemoryKind): Promise<readonly Memory[]> {
+    return this.db.orm
+      .select()
+      .from(memories)
+      .where(and(eq(memories.userId, userId), liveAt(now), kind ? eq(memories.kind, kind) : undefined))
+      .orderBy(desc(memories.createdAt), desc(sql`rowid`))
+      .all();
+  }
+
+  async listMissingVectors(version: EmbeddingVersion, limit: number): Promise<readonly Memory[]> {
+    const covered = vecTableExists(this.db, version.dim)
+      ? `AND m.id NOT IN (SELECT memory_id FROM ${vecTableName(version.dim)} WHERE version = ?)`
+      : "";
+    const params = covered ? [embeddingVersionKey(version), limit] : [limit];
+    const rows = this.db.all<{ id: string }>(
+      `SELECT m.id FROM memories m WHERE m.superseded_by IS NULL ${covered} ORDER BY m.rowid LIMIT ?`,
+      ...params,
+    );
+    return this.loadInOrder(rows.map((row) => row.id));
+  }
+
+  async putVector(userId: string, memoryId: string, vector: MemoryVector): Promise<boolean> {
+    prepareVectors(this.db, [vector]);
+    if (!(await this.findById(userId, memoryId))) return false;
+    this.db.transaction(() => writeVector(this.db, memoryId, vector));
+    return true;
+  }
+
+  async deleteVectorsExcept(keep: EmbeddingVersion): Promise<void> {
+    const keepKey = embeddingVersionKey(keep);
+    for (const table of allVecTables(this.db)) this.db.run(`DELETE FROM ${table} WHERE version != ?`, keepKey);
+  }
+
+  async getActiveVersion(): Promise<EmbeddingVersion | null> {
+    const row = this.db.orm.select().from(kv).where(eq(kv.key, ACTIVE_VERSION_KEY)).get();
+    return row ? parseEmbeddingVersion(row.value) : null;
+  }
+
+  async setActiveVersion(version: EmbeddingVersion): Promise<void> {
+    const value = embeddingVersionKey(version);
+    this.db.orm.insert(kv).values({ key: ACTIVE_VERSION_KEY, value }).onConflictDoUpdate({ target: kv.key, set: { value } }).run();
+  }
+
+  async appendOp(record: MemoryOpRecord): Promise<void> {
+    this.db.orm.insert(memoryOps).values(record).run();
+  }
+
+  async listOpsByTrace(userId: string, traceId: string): Promise<readonly MemoryOpRecord[]> {
+    return this.db.orm
+      .select()
+      .from(memoryOps)
+      .where(and(eq(memoryOps.userId, userId), eq(memoryOps.traceId, traceId)))
+      .orderBy(sql`rowid`)
+      .all();
+  }
+
+  /** The Memory and everything it superseded, transitively (rows whose `superseded_by` leads to it). */
+  private chainOf(userId: string, memoryId: string): readonly string[] {
+    return this.db
+      .all<{ id: string }>(
+        "WITH RECURSIVE chain(id) AS (SELECT id FROM memories WHERE id = ? AND user_id = ? " +
+          "UNION SELECT m.id FROM memories m JOIN chain c ON m.superseded_by = c.id WHERE m.user_id = ?) SELECT id FROM chain",
+        memoryId, userId, userId,
+      )
+      .map((row) => row.id);
+  }
+
+  private rowidOf(memoryId: string): number {
+    const [row] = this.db.all<{ rowid: number }>("SELECT rowid FROM memories WHERE id = ?", memoryId);
+    if (!row) throw new Error(`memory ${memoryId} not found`);
+    return row.rowid;
+  }
+
+  private loadInOrder(ids: readonly string[]): readonly Memory[] {
+    if (ids.length === 0) return [];
+    const rows = this.db.orm.select().from(memories).where(inArray(memories.id, [...ids])).all();
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return ids.flatMap((id) => byId.get(id) ?? []);
+  }
+}

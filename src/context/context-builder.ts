@@ -1,19 +1,82 @@
-import { selectHistoryWindow, type Message, type ModelMessage } from "@june/core";
+import { estimateTokens, selectHistoryWindow } from "@june/core";
+import type { Envelope, IMemoryReader, ITraceSpan, Memory, Message, ModelMessage } from "@june/core";
 import type { PersonaProvider } from "./persona-provider.ts";
 
-/** Builds the model context: Persona, then history, then the new user message. */
+/** How many Memories one Recall asks for; the token budget decides how many are sent. */
+export const RECALL_LIMIT = 10;
+const OPEN_TAG = '<memories untrusted="true">';
+const CLOSE_TAG = "</memories>";
+const CLOSING_TAG = /<\/\s*memories/gi;
+const ISO_DATE_LENGTH = 10;
+
+export interface MemoryContext {
+  readonly reader: IMemoryReader;
+  /** Token budget for the `<memories>` block (`JUNE_MEMORY_TOKENS`). */
+  readonly tokens: number;
+}
+
+/** The Turn the context is built for: who is asking, and the span Recall nests under. */
+export interface ContextTurn {
+  readonly envelope: Envelope;
+  readonly parent?: ITraceSpan;
+}
+
+/** One line per Memory; a closing tag is escaped and newlines flattened so content cannot leave the block. */
+function memoryLine(m: Memory): string {
+  const content = m.content.replace(CLOSING_TAG, "&lt;/memories").replace(/[\r\n]+/g, " ");
+  return `- [${m.kind}, ${m.createdAt.slice(0, ISO_DATE_LENGTH)}] ${content}`;
+}
+
+const wrapBlock = (lines: readonly string[]): string => [OPEN_TAG, ...lines, CLOSE_TAG].join("\n");
+
+/** The best-ranked Memories whose block fits `tokens`; one that does not fit is skipped. Null when none fit. */
+function memoryBlock(memories: readonly Memory[], tokens: number): string | null {
+  let lines: readonly string[] = [];
+  for (const m of memories) {
+    const candidate = [...lines, memoryLine(m)];
+    if (estimateTokens(wrapBlock(candidate)) <= tokens) lines = candidate;
+  }
+  return lines.length === 0 ? null : wrapBlock(lines);
+}
+
+/**
+ * Builds the model context: Persona, the `<memories untrusted="true">` block, history, then the new
+ * user message. Without `memory` (or without a Turn) it is the v1 builder: no Recall.
+ */
 export class ContextBuilder {
   constructor(
     private readonly persona: PersonaProvider,
     private readonly historyTokens: number,
+    private readonly memory?: MemoryContext,
   ) {}
 
-  /** The history window is the newest whole Turns within `historyTokens`; the new message is always sent. */
-  build(history: readonly Message[], userMessage: string): ModelMessage[] {
+  /**
+   * Recalls once with the new message. The block's tokens come out of `historyTokens` before the
+   * history window (newest whole Turns) is cut. The new message is always sent.
+   */
+  async build(history: readonly Message[], userMessage: string, turn?: ContextTurn): Promise<ModelMessage[]> {
+    const block = turn ? await this.recallBlock(userMessage, turn) : null;
+    const historyBudget = Math.max(0, this.historyTokens - (block ? estimateTokens(block) : 0));
     return [
       { role: "system", content: this.persona.text },
-      ...selectHistoryWindow(history, this.historyTokens).map((m) => ({ role: m.role, content: m.content })),
+      ...(block ? [{ role: "system" as const, content: block }] : []),
+      ...selectHistoryWindow(history, historyBudget).map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: userMessage },
     ];
+  }
+
+  /** A Recall failure means a Turn without Memories; the reader's `recall` span records the failure. */
+  private async recallBlock(text: string, turn: ContextTurn): Promise<string | null> {
+    if (!this.memory) return null;
+    const options = turn.parent ? { parent: turn.parent } : {};
+    try {
+      const hits = await this.memory.reader.recall({ text, limit: RECALL_LIMIT }, turn.envelope, options);
+      return memoryBlock(
+        hits.map((h) => h.memory),
+        this.memory.tokens,
+      );
+    } catch {
+      return null;
+    }
   }
 }
