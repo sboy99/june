@@ -1,4 +1,5 @@
 import {
+  cosineSimilarity,
   embeddingVersionKey,
   parseEmbeddingVersion,
   type AtomicOp,
@@ -16,19 +17,6 @@ interface StoredVector {
   readonly memoryId: string;
   readonly versionKey: string;
   readonly embedding: Float32Array;
-}
-
-function cosineDistance(a: Float32Array, b: Float32Array): number {
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i]! * b[i]!;
-    normA += a[i]! * a[i]!;
-    normB += b[i]! * b[i]!;
-  }
-  const norm = Math.sqrt(normA) * Math.sqrt(normB);
-  return norm === 0 ? 1 : 1 - dot / norm;
 }
 
 /** In-memory fake of the memory repository, for unit tests and hard Evals. Same contract as the SQLite one. */
@@ -84,7 +72,7 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
       .filter((v) => v.versionKey === key)
       .flatMap((v) => {
         const memory = live.find((m) => m.id === v.memoryId);
-        return memory ? [{ memory, distance: cosineDistance(v.embedding, vector) }] : [];
+        return memory ? [{ memory, distance: 1 - cosineSimilarity(v.embedding, vector) }] : [];
       })
       .sort((a, b) => a.distance - b.distance)
       .slice(0, k)

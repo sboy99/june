@@ -1,4 +1,4 @@
-import { embeddingVersionKey, estimateTokens } from "@june/core";
+import { cosineSimilarity, embeddingVersionKey, estimateTokens } from "@june/core";
 import type { EmbeddingVersion, IEmbedder, ISkillRepository, ISkillStore } from "@june/core";
 
 const OPEN_TAG = (name: string): string => `<skill name="${name}" guidance="true">`;
@@ -41,20 +41,6 @@ interface Candidate {
   readonly key: string;
 }
 
-const cosine = (a: Float32Array, b: Float32Array): number => {
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i] ?? 0;
-    const y = b[i] ?? 0;
-    dot += x * y;
-    normA += x * x;
-    normB += y * y;
-  }
-  return normA === 0 || normB === 0 ? 0 : dot / Math.sqrt(normA * normB);
-};
-
 function splitSkillMd(text: string): { description: string; body: string } | null {
   const front = FRONT_MATTER.exec(text);
   const description = front ? DESCRIPTION_LINE.exec(front[1] ?? "")?.[1]?.trim() : undefined;
@@ -87,7 +73,7 @@ export class SkillMatcher {
     const [query] = await this.context.embedder.embed([text], version);
     if (!query) return null;
     const scored = await Promise.all(
-      candidates.map(async (c) => ({ c, similarity: cosine(query, await this.descriptionVector(c, version)) })),
+      candidates.map(async (c) => ({ c, similarity: cosineSimilarity(query, await this.descriptionVector(c, version)) })),
     );
     const best = scored.filter((s) => s.similarity >= this.context.threshold).toSorted((a, b) => b.similarity - a.similarity)[0];
     if (!best) return null;
