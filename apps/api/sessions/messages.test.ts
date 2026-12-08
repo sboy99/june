@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ContextBuilder, PersonaProvider } from "@june/context";
+import { ContextBuilder, SoulProvider } from "@june/context";
 import type { LoopEvent } from "@june/core";
 import { FakeModelGateway, ModelProviderError, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
@@ -59,7 +59,7 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway, audit, tracer }),
-    context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
+    context: new ContextBuilder(await SoulProvider.load("p.md", async () => "SOUL"), 1000),
     gates: gates ?? passThroughGates,
   });
   const created = await app.request("/sessions", { method: "POST" });
@@ -146,14 +146,14 @@ test("a finished turn also leaves one feedback.classify job named after its turn
   });
 });
 
-test("the second message sends the persona and the first exchange to the model", async () => {
+test("the second message sends the soul and the first exchange to the model", async () => {
   const { send, gateway } = await setup(reply("ok"));
 
   await (await send("one")).text();
   await (await send("two")).text();
 
   expect(gateway.calls[1]!.request.messages).toEqual([
-    { role: "system", content: "PERSONA" },
+    { role: "system", content: "SOUL" },
     { role: "user", content: "one" },
     { role: "assistant", content: "ok" },
     { role: "user", content: "two" },

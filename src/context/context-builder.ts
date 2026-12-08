@@ -1,6 +1,6 @@
 import { estimateTokens, selectHistoryWindow } from "@june/core";
 import type { Envelope, IMemoryReader, IToneSource, ITraceSpan, Memory, Message, ModelMessage } from "@june/core";
-import type { PersonaProvider } from "./persona-provider.ts";
+import type { SoulProvider } from "./soul-provider.ts";
 
 /** How many Memories one Recall asks for; the token budget decides how many are sent. */
 export const RECALL_LIMIT = 10;
@@ -40,12 +40,12 @@ function memoryBlock(memories: readonly Memory[], tokens: number): string | null
 }
 
 /**
- * Builds the model context: Persona, the `<memories untrusted="true">` block, history, then the new
+ * Builds the model context: Soul, the `<memories untrusted="true">` block, history, then the new
  * user message. Without `memory` (or without a Turn) it is the v1 builder: no Recall.
  */
 export class ContextBuilder {
   constructor(
-    private readonly persona: PersonaProvider,
+    private readonly soul: SoulProvider,
     private readonly historyTokens: number,
     private readonly memory?: MemoryContext,
     private readonly tone?: IToneSource,
@@ -61,7 +61,7 @@ export class ContextBuilder {
     const spent = (block ? estimateTokens(block) : 0) + (hint ? estimateTokens(hint) : 0);
     const historyBudget = Math.max(0, this.historyTokens - spent);
     return [
-      { role: "system", content: this.persona.text },
+      { role: "system", content: this.soul.text },
       ...(hint ? [{ role: "system" as const, content: hint }] : []),
       ...(block ? [{ role: "system" as const, content: block }] : []),
       ...selectHistoryWindow(history, historyBudget).map((m) => ({ role: m.role, content: m.content })),
@@ -69,7 +69,7 @@ export class ContextBuilder {
     ];
   }
 
-  /** One tone hint after the Persona; an Affect failure means a Turn without it. Tone only. */
+  /** One tone hint after the Soul; an Affect failure means a Turn without it. Tone only. */
   private async toneHint(userId: string): Promise<string | null> {
     if (!this.tone) return null;
     try {

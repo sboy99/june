@@ -18,7 +18,7 @@ test("applies defaults when optional env is absent", () => {
     host: "127.0.0.1",
     historyTokens: 8000,
     inputMaxChars: 20_000,
-    personaFile: "persona.md",
+    soulFile: "soul.md",
     sandboxRuntime: undefined,
     sandboxImage: "june-sandbox:latest",
     browserImage: "june-sandbox-browser:latest",
@@ -97,14 +97,14 @@ test("reads Stage 1 variables from env", () => {
     HOST: "0.0.0.0",
     JUNE_HISTORY_TOKENS: "100",
     JUNE_INPUT_MAX_CHARS: "50",
-    JUNE_PERSONA_FILE: "p.md",
+    JUNE_SOUL_FILE: "p.md",
   });
   expect(config).toMatchObject({
     userId: "sagar",
     host: "0.0.0.0",
     historyTokens: 100,
     inputMaxChars: 50,
-    personaFile: "p.md",
+    soulFile: "p.md",
   });
 });
 
