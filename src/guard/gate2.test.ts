@@ -111,6 +111,27 @@ test("the hash comes from the Tool call, not from caller-supplied content", asyn
   expect(entries[0]?.payloadHash).toBe(await sha256Hex(canonicalToolCall(toolCall)));
 });
 
+test.each(["scheduler", "subagent"] as const)(
+  "an ask for the user is a deny for the %s Principal, with a tool.denied row",
+  async (principal) => {
+    const { run, entries, events } = setup({ user: policy, [principal]: { ...policy, principal } });
+
+    expect(await run("shell", { command: "ls" })).toMatchObject({ action: "ask" });
+    entries.length = 0;
+    const verdict = await run("shell", { command: "ls" }, { ...envelope, principal });
+
+    expect(verdict).toMatchObject({ action: "deny" });
+    expect(entries.map((e) => e.action)).toEqual(["tool.denied"]);
+    expect(entries[0]?.envelope.principal).toBe(principal);
+    expect(events.at(-1)).toMatchObject({ type: "gate.denied", payload: { gate: 2 } });
+  },
+);
+
+test("an allow stays an allow for an Unattended Principal", async () => {
+  const { run } = setup({ scheduler: { ...policy, principal: "scheduler" } });
+  expect(await run("files.read", {}, { ...envelope, principal: "scheduler" })).toMatchObject({ action: "allow" });
+});
+
 test("a malformed policy regex fails when the check is built", () => {
   const bad: Policy = { ...policy, grant: [{ tool: "shell", argsPattern: "(", verdict: "deny" }] };
   expect(() => new ToolPolicyCheck({ user: bad })).toThrow(/argsPattern/);
