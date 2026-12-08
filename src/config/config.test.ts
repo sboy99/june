@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import { loadConfig } from "./config.ts";
+import { DEFAULT_MODEL_PRICES } from "./loop-defaults.ts";
 
 test("applies defaults when optional env is absent", () => {
   const config = loadConfig({});
@@ -30,6 +31,7 @@ test("applies defaults when optional env is absent", () => {
       maxWallMs: 120_000,
       approvalTimeoutMs: 300_000,
     },
+    prices: DEFAULT_MODEL_PRICES,
   });
 });
 

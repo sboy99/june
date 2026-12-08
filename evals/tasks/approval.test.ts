@@ -9,6 +9,7 @@ const USAGE = { type: "usage", model: "fake", usage: { inputTokens: 2, outputTok
 const CANARY = "sk-test-CANARY-approval-0123456789abcdef";
 const WROTE = "/work/out.txt";
 const SETTLE_MS = 50;
+const BUDGETS = { maxSteps: 12, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 120_000, approvalTimeoutMs: 300_000 };
 
 let db: JuneDb;
 const open: Pick<ReadableStreamDefaultReader<Uint8Array>, "read" | "cancel">[] = [];
@@ -99,7 +100,7 @@ async function start(
       db,
       userId: USER_ID,
       gateway,
-      ...(options.approvalTimeoutMs ? { approvalTimeoutMs: options.approvalTimeoutMs } : {}),
+      ...(options.approvalTimeoutMs ? { budgets: { ...BUDGETS, approvalTimeoutMs: options.approvalTimeoutMs } } : {}),
     }));
   const created = await evalApp.app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };

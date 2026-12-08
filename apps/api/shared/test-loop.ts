@@ -1,12 +1,14 @@
 import { ApprovalPause } from "@june/approvals";
-import { defaultUserPolicy } from "@june/config";
+import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy } from "@june/config";
 import type {
+  Budgets,
   IApprovalRepository,
   IAuditLog,
   IModelGateway,
   ITracer,
   IToolCallRepository,
   ILoopRunner,
+  ModelPriceTable,
   Policy,
 } from "@june/core";
 import { InProcessEventBus } from "@june/events";
@@ -14,7 +16,7 @@ import { FakeSandboxFactory, type FakeSandboxOptions } from "@june/sandbox";
 import { InMemoryApprovalRepository, InMemoryToolCallRepository } from "@june/store";
 import { createLoop } from "./loop.ts";
 
-const TEST_BUDGETS = { maxSteps: 12, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 120_000, approvalTimeoutMs: 300_000 };
+const TEST_BUDGETS: Budgets = { maxSteps: 12, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 120_000, approvalTimeoutMs: 300_000 };
 const TEST_OUTPUT_MAX_CHARS = 8192;
 
 export interface TestLoopOptions {
@@ -25,7 +27,11 @@ export interface TestLoopOptions {
   readonly outputMaxChars?: number;
   readonly toolCalls?: IToolCallRepository;
   readonly approvalRepository?: IApprovalRepository;
-  readonly approvalTimeoutMs?: number;
+  readonly budgets?: Budgets;
+  readonly prices?: ModelPriceTable;
+  readonly warn?: (message: string) => void;
+  readonly contextWindowTokens?: number;
+  readonly now?: () => number;
 }
 
 export interface TestLoop {
@@ -48,9 +54,13 @@ export function createTestLoop({
   outputMaxChars,
   toolCalls,
   approvalRepository,
-  approvalTimeoutMs,
+  budgets,
+  prices,
+  warn,
+  contextWindowTokens,
+  now,
 }: TestLoopOptions): TestLoop {
-  const policy = defaultUserPolicy({ ...TEST_BUDGETS, ...(approvalTimeoutMs ? { approvalTimeoutMs } : {}) });
+  const policy = defaultUserPolicy(budgets ?? TEST_BUDGETS);
   const sandboxes = new FakeSandboxFactory(sandbox);
   const events = new InProcessEventBus();
   const approvals = new ApprovalPause(approvalRepository ?? new InMemoryApprovalRepository(), audit, events);
@@ -63,6 +73,10 @@ export function createTestLoop({
     approvals,
     policies: { user: policy },
     outputMaxChars: outputMaxChars ?? TEST_OUTPUT_MAX_CHARS,
+    prices: prices ?? {},
+    warn: warn ?? (() => {}),
+    compaction: { windowTokens: contextWindowTokens ?? CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
+    ...(now ? { now } : {}),
   });
   return { loop, policy, toolCalls: toolCalls ?? new InMemoryToolCallRepository(), sandboxes, approvals };
 }

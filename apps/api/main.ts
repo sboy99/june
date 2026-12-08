@@ -1,6 +1,14 @@
 // API composition root: the only place collaborators are constructed.
-import { loadConfig, loadLlmConfig, loadPolicies, MODEL_SCOPE, SecretStore } from "@june/config";
 import { ApprovalPause } from "@june/approvals";
+import {
+  COMPACTION_THRESHOLD,
+  CONTEXT_WINDOW_TOKENS,
+  loadConfig,
+  loadLlmConfig,
+  loadPolicies,
+  MODEL_SCOPE,
+  SecretStore,
+} from "@june/config";
 import { ContextBuilder, PersonaProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
 import { ModelGateway, OpenAiCompatProvider } from "@june/gateway";
@@ -66,6 +74,9 @@ const loop = createLoop({
   approvals,
   policies,
   outputMaxChars: config.toolOutputMaxBytes,
+  prices: config.prices,
+  warn: (message) => console.warn(message),
+  compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
 });
 const app = createApp({
   audit,

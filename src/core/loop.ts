@@ -25,6 +25,8 @@ export type LoopEvent =
       readonly callId: string;
       readonly result: ToolResult;
       readonly ran: boolean;
+      /** This call's share of the model cost of the Step that made it, in USD. */
+      readonly costUsd?: number;
     }
   | {
       readonly type: "approval_requested";
@@ -46,6 +48,8 @@ export type LoopEvent =
       readonly steps: number;
       readonly model: string;
       readonly usage: ModelUsage;
+      /** Model cost of the whole Loop in USD, from the price table. */
+      readonly costUsd: number;
     };
 
 /** Runs the Steps of a Turn: model, Gate 2, optional Approval, tool, repeat. */
