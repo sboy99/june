@@ -1,12 +1,14 @@
 // Worker composition root: the only place the worker's collaborators are built and wired.
-import { REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
+import { FEEDBACK_CLASSIFY_JOB, REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
 import type { EmbeddingVersion, Envelope, ISandboxFactory, IEventBus, ITraceSpan, JobRecord } from "@june/core";
 import { createDockerSandboxes } from "@app/api/shared/sandboxes.ts";
 import {
   COMPACTION_THRESHOLD,
   CONTEXT_WINDOW_TOKENS,
   DEFAULT_SECRET_SCOPES,
+  loadAffectConfig,
   loadConfig,
+  loadFeedbackConfig,
   loadPolicies,
   type Config,
   loadEmbedConfig,
@@ -26,7 +28,8 @@ import { FileSpanExporter, Tracer, type ISpanExporter } from "@june/obs";
 import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
 import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore } from "@june/store";
 import { createExtractor, type ExtractionDeps } from "./extraction.ts";
-import { createReflection, type Reflection, type ReflectionDeps } from "./reflection.ts";
+import { createFeedback, type FeedbackDeps, type InferredFeedback } from "./feedback.ts";
+import { createReflection,type Reflection, type ReflectionDeps } from "./reflection.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
 import { createRuns, type Runs, type RunsDeps } from "./runs.ts";
 
@@ -44,6 +47,8 @@ export interface WorkerDeps {
   readonly runs?: RunsDeps;
   /** Turns on Reflection: `reflection.run` jobs and the trigger. Without it the worker never reflects. */
   readonly reflection?: ReflectionDeps;
+  /** Turns on inferred Feedback: `feedback.classify` jobs and the Abandon sweep. Without it the worker infers none. */
+  readonly feedback?: FeedbackDeps;
   readonly extraHandlers?: Readonly<Record<string, SpannedJobHandler>>;
   readonly onError?: (message: string, error: unknown) => void;
 }
@@ -59,6 +64,8 @@ export interface Worker {
   readonly scheduler?: Scheduler;
   /** Present with `reflection`: call `trigger.sweep()` every `TICK_INTERVAL_MS`. */
   readonly reflection?: Reflection;
+  /** Present with `feedback`: call `abandon.sweep()` every `TICK_INTERVAL_MS`. */
+  readonly feedback?: InferredFeedback;
 }
 
 /** A job handler that also gets the `job.<kind>` span, to nest its own spans under. */
@@ -97,7 +104,13 @@ const traced =
 function buildHandlers(
   deps: WorkerDeps,
   parts: WorkerParts,
-): { handlers: Record<string, JobHandler>; reindex?: Reindex; runs?: Runs; reflection?: Reflection } {
+): {
+  handlers: Record<string, JobHandler>;
+  reindex?: Reindex;
+  runs?: Runs;
+  reflection?: Reflection;
+  feedback?: InferredFeedback;
+} {
   const { tracer, bus, audit, queue, lock, clock } = parts;
   const raw: Record<string, SpannedJobHandler> = { noop, ...deps.extraHandlers };
   const reindex = deps.extraction ? createReindex(deps.extraction, { db: deps.db, audit, queue, lock, clock }) : undefined;
@@ -118,8 +131,16 @@ function buildHandlers(
     ? createReflection(deps.reflection, { db: deps.db, audit, events: bus, tracer, queue, lock, clock })
     : undefined;
   if (reflection) raw[REFLECTION_JOB] = (job, envelope, span) => reflection.reflector.handle(job, envelope, span);
+  const feedback = deps.feedback ? createFeedback(deps.feedback, { db: deps.db, clock }) : undefined;
+  if (feedback) raw[FEEDBACK_CLASSIFY_JOB] = (job, envelope, span) => feedback.classifier.handle(job, envelope, span);
   const handlers = Object.fromEntries(Object.entries(raw).map(([kind, handler]) => [kind, traced(tracer, kind, handler)]));
-  return { handlers, ...(reindex ? { reindex } : {}), ...(runs ? { runs } : {}), ...(reflection ? { reflection } : {}) };
+  return {
+    handlers,
+    ...(reindex ? { reindex } : {}),
+    ...(runs ? { runs } : {}),
+    ...(reflection ? { reflection } : {}),
+    ...(feedback ? { feedback } : {}),
+  };
 }
 
 export function createWorker(deps: WorkerDeps): Worker {
@@ -129,7 +150,7 @@ export function createWorker(deps: WorkerDeps): Worker {
   const audit = new SqliteAuditLog(deps.db);
   const queue = new JobQueue(new SqliteJobStore(deps.db), { clock, leaseMs: deps.jobLeaseMs });
   const lock = new LeaseLock(new SqliteLockStore(deps.db), crypto.randomUUID(), { clock, leaseMs: deps.lockLeaseMs });
-  const { handlers, reindex, runs, reflection } = buildHandlers(deps, { tracer, bus, audit, queue, lock, clock });
+  const { handlers, reindex, runs, reflection, feedback } = buildHandlers(deps, { tracer, bus, audit, queue, lock, clock });
   const runner = new JobRunner({
     queue,
     handlers,
@@ -138,7 +159,7 @@ export function createWorker(deps: WorkerDeps): Worker {
     clock,
     ...(deps.onError ? { onError: deps.onError } : {}),
   });
-  return { queue, runner, bus, lock, ...(reindex ? { reindex } : {}), ...(runs ? { scheduler: runs.scheduler } : {}), ...(reflection ? { reflection } : {}) };
+  return { queue, runner, bus, lock, ...(reindex ? { reindex } : {}), ...(runs ? { scheduler: runs.scheduler } : {}), ...(reflection ? { reflection } : {}), ...(feedback ? { feedback } : {}) };
 }
 
 const log = (line: string): void => void process.stderr.write(`${line}\n`);
@@ -171,7 +192,12 @@ function modelsFromEnv(db: JuneDb, tracer: Tracer): Models {
   return { gateway, embedder, embedVersion: embed.version };
 }
 
-/** Builds what Extraction needs from the environment: the small-Tier gateway and the embedder. */
+/** Builds what inferred Feedback needs from the environment: the small-Tier gateway and the thresholds. */
+function feedbackFromEnv({ gateway }: Models): FeedbackDeps {
+  return { gateway, config: loadFeedbackConfig(), affect: loadAffectConfig() };
+}
+
+/** Builds what Reflection needs from the environment: the small-Tier gateway and the embedder. */
 function reflectionFromEnv({ gateway, embedder, embedVersion }: Models): ReflectionDeps {
   return { gateway, embedder, wantedVersion: embedVersion, writeConfig: loadMemoryWriteConfig(), config: loadReflectionConfig() };
 }
@@ -224,7 +250,7 @@ async function main(): Promise<void> {
     const models = modelsFromEnv(db, new Tracer(exporter));
     const sandboxes = createDockerSandboxes(config);
     const runs = await runsFromEnv(config, models, sandboxes);
-    const { queue, runner, bus, lock, reindex, scheduler, reflection } = createWorker({
+    const { queue, runner, bus, lock, reindex, scheduler, reflection, feedback } = createWorker({
       db,
       exporter,
       jobLeaseMs: config.jobLeaseMs,
@@ -232,6 +258,7 @@ async function main(): Promise<void> {
       extraction: extractionFromEnv(models),
       runs,
       reflection: reflectionFromEnv(models),
+      feedback: feedbackFromEnv(models),
       onError: (message, error) => log(`${message}: ${safeErrorText(error)}`),
     });
     if (!(await lock.tryAcquire(RUNNER_LOCK))) {
@@ -248,6 +275,7 @@ async function main(): Promise<void> {
       // Extraction catches up on whatever the API queued while the worker was down, then keeps polling.
       let nextTickAt = 0;
       let nextReflectionAt = 0;
+      let nextAbandonAt = 0;
       while (!stopping) {
         if (scheduler && Date.now() >= nextTickAt) {
           nextTickAt = Date.now() + TICK_INTERVAL_MS;
@@ -258,6 +286,11 @@ async function main(): Promise<void> {
           nextReflectionAt = Date.now() + TICK_INTERVAL_MS;
           const queued = await reflection.trigger.sweep();
           if (queued > 0) log(`reflection queued ${queued} run(s)`);
+        }
+        if (feedback && Date.now() >= nextAbandonAt) {
+          nextAbandonAt = Date.now() + TICK_INTERVAL_MS;
+          const abandoned = await feedback.abandon.sweep();
+          if (abandoned > 0) log(`feedback recorded ${abandoned} abandon(s)`);
         }
         const ran = await runner.drain();
         if (ran > 0) log(`worker ran ${ran} job(s)`);

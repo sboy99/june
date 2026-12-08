@@ -175,6 +175,18 @@ test("a message stored with a job commits both", async () => {
   expect(db.rows("jobs")).toHaveLength(1);
 });
 
+test("a message stored with several jobs commits all of them", async () => {
+  const db = openDb(join(tempDir(), "j.db"));
+  const messages = await seededRepos(db);
+
+  await messages.insert(message({ role: "assistant" }), [
+    extractJob(),
+    extractJob({ id: "feedback.classify:m1", kind: "feedback.classify" }),
+  ]);
+
+  expect(db.rows("jobs")).toHaveLength(2);
+});
+
 test("storing the same job id twice keeps one job and does not fail", async () => {
   const db = openDb(join(tempDir(), "j.db"));
   const messages = await seededRepos(db);

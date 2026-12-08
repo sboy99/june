@@ -32,23 +32,23 @@ export class SqliteSessionRepository implements ISessionRepository {
 export class SqliteMessageRepository implements IMessageRepository, IMessageLog {
   constructor(private readonly db: JuneDb) {}
 
-  async insert(message: Message, job?: NewJob): Promise<void> {
+  async insert(message: Message, job?: NewJob | readonly NewJob[]): Promise<void> {
     this.db.transaction(() => {
       this.db.orm
         .insert(messages)
         .values({ ...message, redactions: [...message.redactions] })
         .run();
-      if (job) {
+      for (const queued of job === undefined ? [] : Array.isArray(job) ? job : [job]) {
         this.db.orm
           .insert(jobs)
           .values({
-            id: job.id,
-            kind: job.kind,
-            payload: job.payload,
-            maxAttempts: job.maxAttempts,
-            runAt: job.runAt,
-            createdAt: job.now,
-            updatedAt: job.now,
+            id: queued.id,
+            kind: queued.kind,
+            payload: queued.payload,
+            maxAttempts: queued.maxAttempts,
+            runAt: queued.runAt,
+            createdAt: queued.now,
+            updatedAt: queued.now,
           })
           .onConflictDoNothing()
           .run();

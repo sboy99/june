@@ -63,6 +63,15 @@ export interface TurnExtractPayload {
   readonly traceId: string;
 }
 
+/** Job kind for classifying one finished Turn as a Correction or Re-ask. Job id: `feedback.classify:<turnId>`. */
+export const FEEDBACK_CLASSIFY_JOB = "feedback.classify";
+
+/** The deterministic job id that makes enqueueing classification exactly-once per Turn. */
+export const feedbackClassifyJobId = (turnId: string): string => `${FEEDBACK_CLASSIFY_JOB}:${turnId}`;
+
+/** Same shape as Extraction's: who ran the Turn, and where it is stored. */
+export type FeedbackClassifyPayload = TurnExtractPayload;
+
 /** Job kind for a re-index to a new Embedding version. Payload: `{ version: "<model>@<dim>" }`. */
 export const REINDEX_JOB = "memory.reindex";
 

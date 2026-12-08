@@ -45,7 +45,7 @@ export interface IMessageRepository {
    * With `job`, the message and the job commit in one transaction (ADR-0005); a job whose id
    * already exists is ignored.
    */
-  insert(message: Message, job?: NewJob): Promise<void>;
+  insert(message: Message, job?: NewJob | readonly NewJob[]): Promise<void>;
   listBySession(userId: string, sessionId: string): Promise<readonly Message[]>;
 }
 
