@@ -14,6 +14,12 @@ test("the half-life and the deltas can be set from the environment", () => {
   expect(config.deltas.thumbs_down.mood).toBe(-0.3);
 });
 
+test("the rapport step defaults to 0.02 and can be set from the environment", () => {
+  expect(loadAffectConfig({}).rapportDelta).toBe(0.02);
+  expect(loadAffectConfig({ JUNE_AFFECT_RAPPORT_DELTA: "0.05" }).rapportDelta).toBe(0.05);
+  expect(() => loadAffectConfig({ JUNE_AFFECT_RAPPORT_DELTA: "2" })).toThrow("Invalid configuration: JUNE_AFFECT_RAPPORT_DELTA");
+});
+
 test("a bad value fails naming the variable and never echoing the value", () => {
   expect(() => loadAffectConfig({ JUNE_AFFECT_MOOD_HALF_LIFE_HOURS: "-4" })).toThrow(
     "Invalid configuration: JUNE_AFFECT_MOOD_HALF_LIFE_HOURS",

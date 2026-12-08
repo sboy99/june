@@ -51,6 +51,7 @@ async function setup(replies: readonly (readonly FakeStep[])[]) {
       wantedVersion: VERSION,
       writeConfig: loadMemoryWriteConfig({}),
       config: { windowTurns: 2, idleMs: 600_000 },
+      rapportDelta: 0.02,
     },
   });
   const live = () =>

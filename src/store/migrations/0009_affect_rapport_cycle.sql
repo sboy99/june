@@ -1,0 +1,1 @@
+ALTER TABLE `affect` ADD `rapport_cycle_key` text;
