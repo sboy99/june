@@ -97,25 +97,25 @@ const flaky = (failures: number, risk: ITool["risk"]): ITool & { calls: number }
   return tool;
 };
 
-test("the registry retries a low-risk tool once after an execution failure", async () => {
-  const tool = flaky(1, "low");
+test("the registry retries a failed execution once, whatever the tool risk", async () => {
+  for (const risk of ["low", "high"] as const) {
+    const tool = flaky(1, risk);
+
+    const result = await new ToolRegistry([tool]).run({ callId: "1", toolName: "flaky", args: {} }, envelope);
+
+    expect(result).toEqual({ ok: true, output: "fine" });
+    expect(tool.calls).toBe(2);
+  }
+});
+
+test("the registry gives a failed result with safe text after the retry fails too", async () => {
+  const tool = flaky(5, "high");
 
   const result = await new ToolRegistry([tool]).run({ callId: "1", toolName: "flaky", args: {} }, envelope);
 
-  expect(result).toEqual({ ok: true, output: "fine" });
+  expect(result.ok).toBe(false);
+  expect(result.output).toStartWith("Tool failed:");
   expect(tool.calls).toBe(2);
-});
-
-test("the registry gives a failed result after the retry fails too, and does not retry a high-risk tool", async () => {
-  const low = flaky(5, "low");
-  const high = flaky(5, "high");
-
-  const lowResult = await new ToolRegistry([low]).run({ callId: "1", toolName: "flaky", args: {} }, envelope);
-  await new ToolRegistry([high]).run({ callId: "1", toolName: "flaky", args: {} }, envelope);
-
-  expect(lowResult.ok).toBe(false);
-  expect(low.calls).toBe(2);
-  expect(high.calls).toBe(1);
 });
 
 test("the registry reports an unknown tool as a failed result", async () => {

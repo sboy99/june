@@ -1,7 +1,9 @@
 import { safeErrorText } from "@june/core";
 import type { Envelope, ITool, IToolRuntime, ToolCall, ToolResult } from "@june/core";
 
-/** Executes approved calls. A thrown execution failure is retried once, for low-risk tools only. */
+const MAX_ATTEMPTS = 2;
+
+/** Executes approved calls. A thrown execution failure (sandbox or timeout) is retried once. */
 export class ToolRegistry implements IToolRuntime {
   private readonly byName: ReadonlyMap<string, ITool>;
 
@@ -16,9 +18,8 @@ export class ToolRegistry implements IToolRuntime {
   async run(call: ToolCall, envelope: Envelope): Promise<ToolResult> {
     const tool = this.byName.get(call.toolName);
     if (!tool) return { ok: false, output: `Unknown tool: ${call.toolName}` };
-    const attempts = tool.risk === "low" ? 2 : 1;
     let failure: unknown;
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
       try {
         return await tool.execute(call.args, envelope);
       } catch (error) {
