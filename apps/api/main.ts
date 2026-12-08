@@ -19,7 +19,7 @@ import {
   readEmbedApiKey,
   SecretStore,
 } from "@june/config";
-import { PersonaProvider } from "@june/context";
+import { SoulProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
 import { FeedbackRecorder } from "@june/feedback";
 import { connectMcpClient, createHttpTransport } from "@june/mcp";
@@ -56,7 +56,7 @@ const recall = loadRecallConfig();
 const mcpServers = config.mcpServersFile ? await loadMcpServersFile(config.mcpServersFile) : [];
 const secrets = new SecretStore(process.env, secretScopesWithMcp(mcpServers, DEFAULT_SECRET_SCOPES));
 const apiKey = secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE);
-const persona = await PersonaProvider.load(config.personaFile, (path) => Bun.file(path).text());
+const soul = await SoulProvider.load(config.soulFile, (path) => Bun.file(path).text());
 const db = JuneDb.open(config.dbPath);
 const tracer = new Tracer(new FileSpanExporter(config.traceFile));
 await new SqliteUserRepository(db).upsert(config.userId, new Date().toISOString());
@@ -83,7 +83,7 @@ const feedbackRepository = new SqliteFeedbackRepository(db);
 const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig() });
 // ContextBuilder v2: recalls once per Turn with the active Embedding version (read from kv, cached briefly).
 const { context } = createContext({
-  persona,
+  soul,
   historyTokens: config.historyTokens,
   recall,
   memories: memoryRepository,

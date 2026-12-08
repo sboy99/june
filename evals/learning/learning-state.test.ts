@@ -90,9 +90,9 @@ test("exit 4: Affect only adds the tone hint to the model context, and the same 
   const on = await hintOf("on");
   const off = await hintOf("off");
 
-  expect(off).toEqual(["persona"]);
+  expect(off).toEqual(["soul"]);
   expect(on).toHaveLength(2);
-  expect(on[0]).toBe("persona");
+  expect(on[0]).toBe("soul");
   expect(on[1]).not.toMatch(/\d/);
 });
 

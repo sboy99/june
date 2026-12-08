@@ -17,14 +17,14 @@ No tools, no LoopRunner, no sandbox, no Gate 2 or 3, no memory beyond the Sessio
 | - | -------- |
 | 1 | One provider type: OpenAI-compatible `POST {base}/chat/completions` with `stream: true`, over plain `fetch` and a small SSE parser. No SDK. |
 | 2 | `IModelGateway` becomes streaming: `stream(request, tier): AsyncIterable<Chunk>`, plus a `completeText()` helper for non-streaming callers. |
-| 3 | Gate 4 is deterministic and incremental (rolling holdback window). Tone policy is a persona-prompt concern measured by the golden Q&A Eval, not a Gate. |
+| 3 | Gate 4 is deterministic and incremental (rolling holdback window). Tone policy is a soul-prompt concern measured by the golden Q&A Eval, not a Gate. |
 | 4 | Persist redacted text only. A raw secret or PII value is never written to june.db. |
 | 5 | History window is a token budget, whole Turns dropped oldest first, no summarisation. |
 | 6 | The CLI is a thin SSE client of the API. It has no composition root. |
 | 7 | Single user, localhost only, user id from config. |
 | 8 | Gate 1 redacts in place and continues. It denies only above a size cap. |
 | 9 | Two Eval tiers: `hard` (fake model, blocks PRs) and `live` (real model, non-blocking, score recorded). |
-| 10 | Persona is a Markdown file loaded at startup. |
+| 10 | Soul is a Markdown file loaded at startup. |
 | 11 | Session lifecycle is server-owned: `POST /sessions` then `POST /sessions/:id/messages`. |
 | 12 | `TurnCompleted` is deferred to S3. |
 
@@ -57,7 +57,7 @@ New env variables, all validated in `loadConfig`, values never echoed:
 | `JUNE_USER_ID` | the single user's id | `local` |
 | `JUNE_HISTORY_TOKENS` | History window budget | 8000 |
 | `JUNE_INPUT_MAX_CHARS` | Gate 1 size cap | 20000 |
-| `JUNE_PERSONA_FILE` | persona path | `persona.md` |
+| `JUNE_SOUL_FILE` | soul path | `soul.md` |
 | `HOST` | bind address | `127.0.0.1` |
 
 `.env.example` documents each one. `SecretStore` gets a `model` scope in its scope table.
@@ -81,8 +81,8 @@ Migration `0002`: tables `users`, `sessions`, `messages`.
 ### D5. Session and context (`src/session`, `src/context`)
 
 - `SessionManager`: `create(userId, channel)`, `get(userId, sessionId)` (unknown id or another user's id both give `SessionNotFound`), `appendUser`, `appendAssistant`, `history(sessionId, budget)`.
-- `PersonaProvider`: loads the persona file once at construction through an injected reader; empty or missing file fails fast at startup.
-- `ContextBuilder` v1: system message = persona, then the history window (most recent whole Turns that fit `JUNE_HISTORY_TOKENS`, chars/4 estimator), then the new user message. An oversized single Turn is dropped; the new message is always included.
+- `SoulProvider`: loads the soul file once at construction through an injected reader; empty or missing file fails fast at startup.
+- `ContextBuilder` v1: system message = soul, then the history window (most recent whole Turns that fit `JUNE_HISTORY_TOKENS`, chars/4 estimator), then the new user message. An oversized single Turn is dropped; the new message is always included.
 - `TokenEstimator`: one small class, one place for the chars/4 rule.
 
 ### D6. Guard (`src/guard`)
@@ -102,7 +102,7 @@ Migration `0002`: tables `users`, `sessions`, `messages`.
 
 ### D7. API (`apps/api`)
 
-- Composition root additions: provider, gateway, repositories, `SessionManager`, `PersonaProvider`, `ContextBuilder`, Gate 1 and Gate 4 pipelines.
+- Composition root additions: provider, gateway, repositories, `SessionManager`, `SoulProvider`, `ContextBuilder`, Gate 1 and Gate 4 pipelines.
 - Binds to `HOST` (default `127.0.0.1`). The user comes from `JUNE_USER_ID`; a client-supplied `x-user-id` is ignored.
 - `POST /sessions` returns `{ sessionId }` (201).
 - `POST /sessions/:id/messages` with `{ content: string }`. Validated with Zod. Returns an SSE stream. 404 for an unknown session, 400 for invalid input, 422 for a Gate 1 deny, all before any stream starts.
@@ -122,9 +122,9 @@ Migration `0002`: tables `users`, `sessions`, `messages`.
 - Keeps the current `sessionId` in `data/cli-session` and resumes it; `/new` starts a fresh Session; `/exit` quits.
 - Prints `delta` text as it arrives; prints `error` events plainly. No collaborators to construct, so no composition root.
 
-### D9. Persona
+### D9. Soul
 
-`persona.md` at the repo root: a short, plain voice and tone brief (direct, concise, no filler, honest about uncertainty, never claims abilities it lacks such as tools or memory). Reviewed like code.
+`soul.md` at the repo root: a short, plain voice and tone brief (direct, concise, no filler, honest about uncertainty, never claims abilities it lacks such as tools or memory). Reviewed like code.
 
 ### D10. Evals
 
@@ -141,7 +141,7 @@ Two tiers, both run by `evals/run.ts`:
 
 ### D11. Docs
 
-- `GLOSSARY.md`: add Session, Turn, Persona, Tier, Fallback (below). Add a note that the `Eval` entry has two tiers, hard and live.
+- `GLOSSARY.md`: add Session, Turn, Soul, Tier, Fallback (below). Add a note that the `Eval` entry has two tiers, hard and live.
 - `docs/architecture.md`: new folders `gateway`, `session`, `context`, `guard`, `apps/cli`; the SSE and session API.
 - `README.md`: scripts and env variables. `.env.example`: all variables in D2.
 - ADR: none required. Streaming Gate 4 with a holdback window is surprising but cheap to reverse. Revisit if it becomes costly.
@@ -182,7 +182,7 @@ Live (non-blocking, score recorded):
 3. Migration and repositories for users, sessions, messages (D3)
 4. `OpenAiCompatProvider` and SSE parser with recorded fixtures (D4)
 5. `ModelGateway` and `FallbackRouter` (D4)
-6. `SessionManager`, `TokenEstimator`, `PersonaProvider`, `ContextBuilder` (D5, D9)
+6. `SessionManager`, `TokenEstimator`, `SoulProvider`, `ContextBuilder` (D5, D9)
 7. `Check` classes, `GuardPipeline`, Gate 1 (D6)
 8. `StreamGuard` and Gate 4 (D6)
 9. API routes, SSE, composition root (D7)

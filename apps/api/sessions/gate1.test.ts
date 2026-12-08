@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ContextBuilder, PersonaProvider } from "@june/context";
+import { ContextBuilder, SoulProvider } from "@june/context";
 import type { AuditEntry, IAuditLog } from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
@@ -68,7 +68,7 @@ async function setup() {
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway, audit, tracer }),
-    context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
+    context: new ContextBuilder(await SoulProvider.load("p.md", async () => "SOUL"), 1000),
     gates: { ...passThroughGates, input: inputGate(gate1) },
   });
   const { sessionId } = (await (await app.request("/sessions", { method: "POST" })).json()) as {

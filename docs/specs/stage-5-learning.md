@@ -23,7 +23,7 @@ No procedural memory or skill mining (S6). No learning from other users' data. N
 | 6 | Reflection, not Extraction, handles Corrections: it reads a Window's Feedback with its Turns and supersedes a conflicting Semantic memory. A Correction matching no Memory writes nothing. ADR-0007. |
 | 7 | Affect is one row per user: `rapport`, `trust` (0..1) and `mood` (-1..1) with `mood_at`. Mood decays toward 0 on read with a configured half-life. Cause Turn ids are stored with each change. |
 | 8 | Feedback gives small fixed deltas: thumbs move trust and mood, a Correction lowers trust, a Re-ask or Abandon lowers mood only. Reflection moves rapport once per cycle. |
-| 9 | The Context builder adds one short tone hint after the Persona, with no numbers, and none for a user with no Affect. Gate 2 and the Policy never read Affect. |
+| 9 | The Context builder adds one short tone hint after the Soul, with no numbers, and none for a user with no Affect. Gate 2 and the Policy never read Affect. |
 | 10 | Decay is derived. Recall discounts Importance by Memory age and `last_recalled_at`; the stored Importance never changes. The `last_recalled_at` write must not block the reply. ADR-0007. |
 | 11 | A nightly Lifecycle sweep per user, under a lock, forgets expired Memories and supersedes near-duplicates found by vector similarity, and writes an inspect report. A dry run produces the same report and changes nothing. Only expired rows are hard-deleted. |
 | 12 | The memory viewer shows and resets Affect. A full forget removes Feedback and Affect with the Memories. Individual Feedback rows are not listed. Reflection diffs hold ids, never content. |

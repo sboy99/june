@@ -20,7 +20,7 @@ import {
   readEmbedApiKey,
   SecretStore,
 } from "@june/config";
-import { PersonaProvider } from "@june/context";
+import { SoulProvider } from "@june/context";
 import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { InProcessEventBus } from "@june/events";
 import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
@@ -231,7 +231,7 @@ async function runsFromEnv(config: Config, { gateway, embedder }: Models, sandbo
   return {
     gateway,
     embedder,
-    persona: await PersonaProvider.load(config.personaFile, (path) => Bun.file(path).text()),
+    soul: await SoulProvider.load(config.soulFile, (path) => Bun.file(path).text()),
     recall: loadRecallConfig(),
     historyTokens: config.historyTokens,
     inputMaxChars: config.inputMaxChars,

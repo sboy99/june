@@ -63,12 +63,12 @@ async function chat(content: string, options: { embedder?: IEmbedder } = {}) {
 const systemTexts = (messages: readonly ModelMessage[]): string[] =>
   messages.flatMap((m) => (m.role === "system" ? [m.content] : []));
 
-test("a recalled Memory reaches the model in a <memories> block right after the Persona", async () => {
+test("a recalled Memory reaches the model in a <memories> block right after the Soul", async () => {
   await seed([memory("m1", "the user drinks green tea every morning")]);
 
   const { messages, exporter } = await chat("what tea do I like?");
 
-  expect(messages[0]).toEqual({ role: "system", content: "persona" });
+  expect(messages[0]).toEqual({ role: "system", content: "soul" });
   expect(messages[1]!.role).toBe("system");
   expect(messages[1]!.content).toMatch(/^<memories untrusted="true">\n- \[semantic, \d{4}-\d{2}-\d{2}\] the user drinks green tea every morning\n<\/memories>$/);
   const recall = exporter.spans.find((s) => s.name === "recall")!;
@@ -110,7 +110,7 @@ test("with the embedder down the Turn still answers, without Memories or a user-
 
   const { messages, raw, exporter } = await chat("tea?", { embedder: down });
 
-  expect(systemTexts(messages)).toEqual(["persona"]);
+  expect(systemTexts(messages)).toEqual(["soul"]);
   expect(raw).toContain("event: done");
   expect(raw).not.toContain("event: error");
   const recall = exporter.spans.find((s) => s.name === "recall")!;
@@ -120,5 +120,5 @@ test("with the embedder down the Turn still answers, without Memories or a user-
 test("with no Memories there is no block", async () => {
   const { messages } = await chat("hello");
 
-  expect(systemTexts(messages)).toEqual(["persona"]);
+  expect(systemTexts(messages)).toEqual(["soul"]);
 });

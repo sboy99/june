@@ -6,7 +6,7 @@ import {
   loadRecallConfig,
   unattendedPolicy,
 } from "@june/config";
-import { PersonaProvider } from "@june/context";
+import { SoulProvider } from "@june/context";
 import { DAY_MS, type Budgets, type Chunk, type IModelGateway, type ModelRequest, type Schedule, type Tier } from "@june/core";
 import { FakeEmbedder, FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -59,7 +59,7 @@ async function setup({ gateway = FakeModelGateway.steps(answer("Inbox: 3 new mai
     runs: {
       gateway,
       embedder: new FakeEmbedder(),
-      persona: await PersonaProvider.load("persona", async () => "persona"),
+      soul: await SoulProvider.load("soul", async () => "soul"),
       recall: loadRecallConfig({}),
       historyTokens: 1000,
       inputMaxChars: 8000,
