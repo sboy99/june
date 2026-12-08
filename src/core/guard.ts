@@ -1,13 +1,18 @@
 import type { Envelope } from "./envelope.ts";
 import type { GateId } from "./events.ts";
 import type { Redaction } from "./session.ts";
-import type { ToolCall } from "./tool.ts";
+import type { ToolArgs, ToolCall } from "./tool.ts";
+
+/** Gate 2 verdicts also carry the args in their stored form: secrets and PII redacted, never raw. */
+export interface RedactedToolArgs {
+  readonly redactedArgs?: ToolArgs;
+}
 
 export type GuardVerdict =
-  | { readonly action: "allow" }
+  | ({ readonly action: "allow" } & RedactedToolArgs)
   | { readonly action: "redact"; readonly content: string; readonly redactions: readonly Redaction[] }
-  | { readonly action: "ask"; readonly reason: string }
-  | { readonly action: "deny"; readonly reason: string };
+  | ({ readonly action: "ask"; readonly reason: string } & RedactedToolArgs)
+  | ({ readonly action: "deny"; readonly reason: string } & RedactedToolArgs);
 
 export interface GuardInput {
   readonly gate: GateId;

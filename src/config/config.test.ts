@@ -22,6 +22,13 @@ test("applies defaults when optional env is absent", () => {
     workspaceRoot: "data/workspaces",
     sandboxCpus: "1",
     sandboxMemory: "512m",
+    budgets: {
+      maxSteps: 12,
+      maxTokens: 60_000,
+      maxCostUsd: 0.5,
+      maxWallMs: 120_000,
+      approvalTimeoutMs: 300_000,
+    },
   });
 });
 

@@ -38,6 +38,13 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_SANDBOX_RUNTIME` | Docker `--runtime`, e.g. `runsc` (gVisor) | unset: Docker default |
 | `JUNE_SANDBOX_CPUS` / `JUNE_SANDBOX_MEMORY` | container limits | `1` / `512m` |
 | `HOST` | bind address | `127.0.0.1` |
+| `JUNE_LOOP_MAX_STEPS` | Loop step budget per Turn (positive integer) | 12 |
+| `JUNE_LOOP_MAX_TOKENS` | Loop token budget per Turn | 60000 |
+| `JUNE_LOOP_MAX_COST_USD` | Loop cost budget per Turn, in USD | 0.50 |
+| `JUNE_LOOP_MAX_WALL_MS` | Loop wall-clock budget, excluding Approval waits | 120000 |
+| `JUNE_APPROVAL_TIMEOUT_MS` | time to wait for an Approval before it counts as a deny | 300000 |
+
+The Loop variables tune budgets only. Gate 2 tool rules (the Policy) live in `src/config/policy.ts` and cannot be set from env; an invalid budget or Policy fails startup.
 
 Also read: `PORT`, `LOG_LEVEL`, `JUNE_DB_PATH`, `JUNE_TRACE_FILE`, `JUNE_WORKER_TRACE_FILE`, `JUNE_JOB_LEASE_MS`, `JUNE_LOCK_LEASE_MS`, `SQLITE_LIB_PATH` (see `.env.example`), `JUNE_API_URL` (CLI) and `JUNE_EVAL_LIVE` (live evals).
 

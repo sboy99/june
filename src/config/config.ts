@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Budgets } from "@june/core";
 
 const DEFAULT_PORT = 3000;
 const DEFAULT_DB_PATH = "data/june.db";
@@ -15,6 +16,11 @@ const DEFAULT_SANDBOX_IDLE_MS = 600_000;
 const DEFAULT_WORKSPACE_ROOT = "data/workspaces";
 const DEFAULT_SANDBOX_CPUS = "1";
 const DEFAULT_SANDBOX_MEMORY = "512m";
+const DEFAULT_MAX_STEPS = 12;
+const DEFAULT_MAX_TOKENS = 60_000;
+const DEFAULT_MAX_COST_USD = 0.5;
+const DEFAULT_MAX_WALL_MS = 120_000;
+const DEFAULT_APPROVAL_TIMEOUT_MS = 300_000;
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PORT),
@@ -35,6 +41,11 @@ const envSchema = z.object({
   JUNE_WORKSPACE_ROOT: z.string().min(1).default(DEFAULT_WORKSPACE_ROOT),
   JUNE_SANDBOX_CPUS: z.string().regex(/^\d+(\.\d+)?$/).default(DEFAULT_SANDBOX_CPUS),
   JUNE_SANDBOX_MEMORY: z.string().regex(/^\d+[kmg]$/i).default(DEFAULT_SANDBOX_MEMORY),
+  JUNE_LOOP_MAX_STEPS: z.coerce.number().int().positive().default(DEFAULT_MAX_STEPS),
+  JUNE_LOOP_MAX_TOKENS: z.coerce.number().int().positive().default(DEFAULT_MAX_TOKENS),
+  JUNE_LOOP_MAX_COST_USD: z.coerce.number().positive().default(DEFAULT_MAX_COST_USD),
+  JUNE_LOOP_MAX_WALL_MS: z.coerce.number().int().positive().default(DEFAULT_MAX_WALL_MS),
+  JUNE_APPROVAL_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_APPROVAL_TIMEOUT_MS),
 });
 
 export interface Config {
@@ -57,6 +68,8 @@ export interface Config {
   readonly workspaceRoot: string;
   readonly sandboxCpus: string;
   readonly sandboxMemory: string;
+  /** Loop budgets for the user Principal. Env may set these; it can never set rules. */
+  readonly budgets: Budgets;
 }
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -88,5 +101,12 @@ export function loadConfig(env: Env = process.env): Config {
     workspaceRoot: d.JUNE_WORKSPACE_ROOT,
     sandboxCpus: d.JUNE_SANDBOX_CPUS,
     sandboxMemory: d.JUNE_SANDBOX_MEMORY,
+    budgets: {
+      maxSteps: d.JUNE_LOOP_MAX_STEPS,
+      maxTokens: d.JUNE_LOOP_MAX_TOKENS,
+      maxCostUsd: d.JUNE_LOOP_MAX_COST_USD,
+      maxWallMs: d.JUNE_LOOP_MAX_WALL_MS,
+      approvalTimeoutMs: d.JUNE_APPROVAL_TIMEOUT_MS,
+    },
   };
 }
