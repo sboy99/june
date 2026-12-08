@@ -78,6 +78,13 @@
       "when": 1796758720710,
       "tag": "0010_stage6_skills",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796759438923,
+      "tag": "0011_stage6_skill_replay",
+      "breakpoints": true
     }
   ]
 }

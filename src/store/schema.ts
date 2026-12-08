@@ -1,4 +1,4 @@
-import type { Provenance } from "@june/core";
+import type { Provenance, SkillReplayReport } from "@june/core";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const jobs = sqliteTable(
@@ -269,6 +269,7 @@ export const skillVersions = sqliteTable(
     gitSha: text("git_sha").notNull(),
     toolCeiling: text("tool_ceiling", { mode: "json" }).$type<string[]>().notNull(),
     evalScore: real("eval_score"),
+    replay: text("replay", { mode: "json" }).$type<SkillReplayReport>(),
     createdAt: text("created_at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.skillName, t.version] })],

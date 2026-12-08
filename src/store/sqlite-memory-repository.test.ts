@@ -94,7 +94,7 @@ test("the migration applies on an existing june.db that already holds Stage 2 da
   const path = join(tempDir(), "june.db");
   const first = JuneDb.open(path);
   await new SqliteSessionRepository(first).insert({ id: "s1", userId: "local", channel: "api", createdAt: "now" });
-  first.exec("DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 7)");
+  first.exec("DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 8)");
   first.exec("ALTER TABLE messages DROP COLUMN kind");
   first.exec("ALTER TABLE tool_calls DROP COLUMN parent_tool_call_id");
   for (const table of ["skills", "skill_versions", "feedback", "affect", "reflection_runs", "schedules", "runs", "memory_fts", "memory_ops", "kv", "memories"]) first.exec(`DROP TABLE ${table}`);

@@ -1,4 +1,4 @@
-import type { ISkillRepository, Skill, SkillVersion } from "@june/core";
+import type { ISkillRepository, Skill, SkillReplayReport, SkillVersion } from "@june/core";
 
 /** In-memory fake of the Skill repository, for unit tests and hard Evals. */
 export class InMemorySkillRepository implements ISkillRepository {
@@ -26,6 +26,14 @@ export class InMemorySkillRepository implements ISkillRepository {
     );
     if (taken) throw new Error(`skill ${version.skillName} already has version ${version.version}`);
     this.versions = [...this.versions, version];
+  }
+
+  async recordReplay(userId: string, name: string, version: number, evalScore: number, replay: SkillReplayReport): Promise<void> {
+    const known = this.versions.some((v) => v.userId === userId && v.skillName === name && v.version === version);
+    if (!known) throw new Error(`skill ${name} has no version ${version}`);
+    this.versions = this.versions.map((v) =>
+      v.userId === userId && v.skillName === name && v.version === version ? { ...v, evalScore, replay } : v,
+    );
   }
 
   async listVersions(userId: string, name: string): Promise<readonly SkillVersion[]> {

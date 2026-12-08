@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { ISkillRepository, Skill, SkillVersion } from "@june/core";
+import type { ISkillRepository, Skill, SkillReplayReport, SkillVersion } from "@june/core";
 
 export const skillRecord = (overrides: Partial<Skill> = {}): Skill => ({
   userId: "local",
@@ -18,9 +18,18 @@ export const versionRecord = (overrides: Partial<SkillVersion> = {}): SkillVersi
   gitSha: "a".repeat(40),
   toolCeiling: ["files_read", "shell"],
   evalScore: null,
+  replay: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   ...overrides,
 });
+
+export const replayReport: SkillReplayReport = {
+  results: [{ test: "one", baselinePassed: false, withSkillPassed: true }],
+  baselinePassed: 0,
+  withSkillPassed: 1,
+  regressions: 0,
+  judge: { passed: true, reason: "clean" },
+};
 
 /** Behaviour every Skill repository must have. */
 export function describeSkillRepository(name: string, create: () => Promise<ISkillRepository>): void {
@@ -75,6 +84,27 @@ export function describeSkillRepository(name: string, create: () => Promise<ISki
     ]);
     expect(await repo.listVersions("other", "weekly-report")).toHaveLength(1);
     expect(await repo.listVersions("local", "missing")).toEqual([]);
+  });
+
+  test(`${name}: replay results and score are stored on the Version for review`, async () => {
+    const repo = await create();
+    await repo.addVersion(versionRecord());
+    await repo.addVersion(versionRecord({ version: 2 }));
+
+    await repo.recordReplay("local", "weekly-report", 1, 1, replayReport);
+
+    const [first, second] = await repo.listVersions("local", "weekly-report");
+    expect(first).toEqual(versionRecord({ evalScore: 1, replay: replayReport }));
+    expect(second).toEqual(versionRecord({ version: 2 }));
+  });
+
+  test(`${name}: replay results of an unknown or another user's Version are refused`, async () => {
+    const repo = await create();
+    await repo.addVersion(versionRecord());
+
+    await expect(repo.recordReplay("local", "weekly-report", 9, 1, replayReport)).rejects.toThrow();
+    await expect(repo.recordReplay("other", "weekly-report", 1, 1, replayReport)).rejects.toThrow();
+    expect((await repo.listVersions("local", "weekly-report"))[0]?.replay).toBeNull();
   });
 
   test(`${name}: a Version number is used once per Skill`, async () => {

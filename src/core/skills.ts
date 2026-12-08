@@ -12,6 +12,29 @@ export interface Skill {
   readonly updatedAt: string;
 }
 
+/** How one test fared in a replay, without the Skill (baseline) and with it. */
+export interface SkillReplayTestResult {
+  readonly test: string;
+  readonly baselinePassed: boolean;
+  readonly withSkillPassed: boolean;
+}
+
+/** The small-model judge's verdict on a Skill body: secrets and scope-widening text. */
+export interface SkillJudgement {
+  readonly passed: boolean;
+  readonly reason: string;
+}
+
+/** What staging stored for review: each test run twice, the counts, and the judge's verdict when it ran. */
+export interface SkillReplayReport {
+  readonly results: readonly SkillReplayTestResult[];
+  readonly baselinePassed: number;
+  readonly withSkillPassed: number;
+  /** Tests the baseline passed and the Skill failed. */
+  readonly regressions: number;
+  readonly judge: SkillJudgement | null;
+}
+
 /** One saved state of a Skill, pointing at one commit. Never edited; rollback adds a new Version. */
 export interface SkillVersion {
   readonly userId: string;
@@ -22,6 +45,8 @@ export interface SkillVersion {
   /** Tool names the Skill declares it needs (the Tool ceiling). */
   readonly toolCeiling: readonly string[];
   readonly evalScore: number | null;
+  /** Staging's replay results, or null before the Version was staged. */
+  readonly replay: SkillReplayReport | null;
   readonly createdAt: string;
 }
 
@@ -34,6 +59,8 @@ export interface ISkillRepository {
   listByUser(userId: string): Promise<readonly Skill[]>;
   /** Adds a Version. A second Version with the same number for the Skill is an error. */
   addVersion(version: SkillVersion): Promise<void>;
+  /** Stores the eval score and replay results of an existing Version. Unknown Version is an error. */
+  recordReplay(userId: string, name: string, version: number, evalScore: number, replay: SkillReplayReport): Promise<void>;
   /** Oldest first. */
   listVersions(userId: string, name: string): Promise<readonly SkillVersion[]>;
   /** Full forget: removes every Skill and Version row of the user. Returns how many Skills. */

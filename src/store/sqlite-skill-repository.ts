@@ -1,4 +1,4 @@
-import type { ISkillRepository, Skill, SkillVersion } from "@june/core";
+import type { ISkillRepository, Skill, SkillReplayReport, SkillVersion } from "@june/core";
 import { and, eq, sql } from "drizzle-orm";
 import type { JuneDb } from "./june-db.ts";
 import { skills, skillVersions } from "./schema.ts";
@@ -25,6 +25,16 @@ export class SqliteSkillRepository implements ISkillRepository {
 
   async addVersion(version: SkillVersion): Promise<void> {
     this.db.orm.insert(skillVersions).values({ ...version, toolCeiling: [...version.toolCeiling] }).run();
+  }
+
+  async recordReplay(userId: string, name: string, version: number, evalScore: number, replay: SkillReplayReport): Promise<void> {
+    const updated = this.db.orm
+      .update(skillVersions)
+      .set({ evalScore, replay })
+      .where(and(eq(skillVersions.userId, userId), eq(skillVersions.skillName, name), eq(skillVersions.version, version)))
+      .returning({ version: skillVersions.version })
+      .all();
+    if (updated.length === 0) throw new Error(`skill ${name} has no version ${version}`);
   }
 
   async listVersions(userId: string, name: string): Promise<readonly SkillVersion[]> {

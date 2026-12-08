@@ -8,3 +8,6 @@ export { SkillMiner } from "./skill-miner.ts";
 export type { MineOutcome, SkillMinerDeps } from "./skill-miner.ts";
 export { enqueueSkillMine } from "./skill-mine-trigger.ts";
 export type { SkillMineJobs, SkillMineTriggerOutcome } from "./skill-mine-trigger.ts";
+export { SkillJudge, SKILL_JUDGE_SYSTEM_PROMPT } from "./skill-judge.ts";
+export { SkillStager } from "./skill-stager.ts";
+export type { SkillStagerDeps, StageOutcome, StageRequest } from "./skill-stager.ts";

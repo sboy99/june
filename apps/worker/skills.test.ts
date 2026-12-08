@@ -18,7 +18,7 @@ test("the worker's Skills commit a Version, index it, and a full forget removes 
     const skills = createSkills(db, join(dir, "skills"));
     const sha = await skills.store.commitVersion("local", "report", { "SKILL.md": "1. go" });
     await skills.repository.save({ userId: "local", name: "report", status: "draft", activeVersion: null, createdAt: "t", updatedAt: "t" });
-    await skills.repository.addVersion({ userId: "local", skillName: "report", version: 1, gitSha: sha, toolCeiling: [], evalScore: null, createdAt: "t" });
+    await skills.repository.addVersion({ userId: "local", skillName: "report", version: 1, gitSha: sha, toolCeiling: [], evalScore: null, replay: null, createdAt: "t" });
 
     expect(await skills.forget("local")).toBe(1);
 

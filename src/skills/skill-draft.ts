@@ -21,7 +21,7 @@ const assertion = z.discriminatedUnion("kind", [
 ]);
 
 /** One deterministic test: a task prompt, a seeded workspace and assertions on files or output. */
-const skillTest = z.object({
+export const skillTestSchema = z.object({
   name: z.string().min(1),
   prompt: z.string().min(1),
   workspace: z.record(z.string(), z.string()),
@@ -34,13 +34,13 @@ const skillSchema = z.object({
   description: z.string().trim().min(1).max(300),
   toolCeiling: z.array(z.string().min(1)),
   steps: z.array(z.string().trim().min(1)).min(1).max(MAX_STEPS),
-  tests: z.array(skillTest).max(MAX_SKILL_TESTS),
+  tests: z.array(skillTestSchema).max(MAX_SKILL_TESTS),
 });
 
 const outputSchema = z.object({ skill: skillSchema.nullable() });
 
 export type SkillDraft = z.infer<typeof skillSchema>;
-export type SkillDraftTest = z.infer<typeof skillTest>;
+export type SkillDraftTest = z.infer<typeof skillTestSchema>;
 
 const FENCE = /^```(?:json)?\s*([\s\S]*?)\s*```$/;
 

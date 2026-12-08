@@ -1,8 +1,9 @@
 // Worker-only wiring of Skills: the one place a writable Skill store is built (the api never imports `@june/skills`).
 import { createSkillGate3 } from "@app/api/shared/gates.ts";
 import type { SkillMinerConfig } from "@june/config";
-import type { IAuditLog, IEventBus, IModelGateway, ISkillRepository, ISkillStore } from "@june/core";
-import { forgetSkills, GitSkillStore, SkillDrafter, SkillMiner } from "@june/skills";
+import type { IAuditLog, IEventBus, ILoopRunner, IModelGateway, ISandboxFactory, ISkillRepository, ISkillStore, Policy } from "@june/core";
+import { intersectGrants } from "@june/guard";
+import { forgetSkills, GitSkillStore, SkillDrafter, SkillJudge, SkillMiner, SkillStager } from "@june/skills";
 import type { JuneDb } from "@june/store";
 import { SqliteFeedbackRepository, SqliteMessageRepository, SqliteSkillRepository, SqliteToolCallRepository } from "@june/store";
 
@@ -51,6 +52,30 @@ export function createSkillMiner(deps: SkillMiningDeps, skills: SkillsDeps, { db
     store: skills.store,
     gate3: createSkillGate3({ audit, events }),
     config: deps.config,
+    clock,
+  });
+}
+
+/** What staging needs: the replay Loop (the Unattended one), the Sandboxes it replays in and the judge model. */
+export interface SkillStagingDeps {
+  readonly loop: ILoopRunner;
+  readonly sandboxes: ISandboxFactory;
+  /** Its `small` Tier judges a body for secrets and scope-widening text. */
+  readonly gateway: IModelGateway;
+  /** The `scheduler` Policy: Unattended rules and budgets. */
+  readonly unattendedPolicy: Policy;
+}
+
+/** Builds the `SkillStager` over the real store; the worker and the evals share it. */
+export function createSkillStager(deps: SkillStagingDeps, skills: SkillsDeps, clock: () => number = Date.now): SkillStager {
+  return new SkillStager({
+    skills: skills.repository,
+    store: skills.store,
+    loop: deps.loop,
+    sandboxes: deps.sandboxes,
+    judge: new SkillJudge(deps.gateway),
+    unattendedPolicy: deps.unattendedPolicy,
+    intersectGrants,
     clock,
   });
 }

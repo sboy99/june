@@ -130,7 +130,7 @@ export class SkillMiner {
         ? { ...existing, updatedAt: now }
         : { userId, name: draft.name, status: "draft", activeVersion: null, createdAt: now, updatedAt: now },
     );
-    await skills.addVersion({ userId, skillName: draft.name, version, gitSha, toolCeiling: draft.toolCeiling, evalScore: null, createdAt: now });
+    await skills.addVersion({ userId, skillName: draft.name, version, gitSha, toolCeiling: draft.toolCeiling, evalScore: null, replay: null, createdAt: now });
     return { turnId, status: "written", name: draft.name, version };
   }
 }
