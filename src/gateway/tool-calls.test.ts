@@ -48,7 +48,7 @@ test("sends tools in the OpenAI function format", async () => {
 
   expect(server.requests[0]!.body).toMatchObject({
     tools: [
-      { type: "function", function: { name: "files.read", description: "Read a file", parameters: { type: "object" } } },
+      { type: "function", function: { name: "files__read", description: "Read a file", parameters: { type: "object" } } },
     ],
   });
 });
@@ -74,7 +74,7 @@ test("sends assistant tool calls and tool results in the OpenAI message format",
         role: "assistant",
         content: "",
         tool_calls: [
-          { id: "call_a", type: "function", function: { name: "files.read", arguments: '{"path":"a.txt"}' } },
+          { id: "call_a", type: "function", function: { name: "files__read", arguments: '{"path":"a.txt"}' } },
         ],
       },
       { role: "tool", tool_call_id: "call_a", content: "hello" },
