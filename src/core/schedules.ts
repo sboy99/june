@@ -1,3 +1,5 @@
+import type { NewJob } from "./jobs.ts";
+
 export type ScheduleStatus = "active" | "paused";
 
 /** A recurring instruction owned by a user. Timestamps are ISO UTC strings. */
@@ -78,6 +80,16 @@ export interface RunAlert {
 /** Tells the user a Run failed or was denied a risky Tool call. */
 export interface IAlerter {
   alert(alert: RunAlert): Promise<void>;
+}
+
+/** The scheduler's one atomic step: queue a Run Job and move the Schedule's next fire time together. */
+export interface IScheduleFirer {
+  /**
+   * In one transaction: inserts `job` when there is one (ignored when its id already exists, which
+   * makes a re-fire safe) and moves the Schedule from `expectedNextRunAt` to `nextRunAt`. Returns
+   * false, changing nothing, when the Schedule is gone, paused, or no longer at `expectedNextRunAt`.
+   */
+  fire(scheduleId: string, expectedNextRunAt: string, nextRunAt: string, job: NewJob | null): Promise<boolean>;
 }
 
 /** Job kind for one firing of a Schedule. Job id: `schedule.run:<scheduleId>:<fireTimeUtc>`. */

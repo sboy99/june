@@ -10,6 +10,7 @@ export {
   SqliteSessionRepository,
   SqliteUserRepository,
 } from "./sqlite-session-repositories.ts";
+export { SqliteScheduleFirer } from "./sqlite-schedule-firer.ts";
 export { SqliteRunRepository, SqliteScheduleRepository } from "./sqlite-schedule-repositories.ts";
 export { InMemoryRunRepository, InMemoryScheduleRepository } from "./in-memory-schedule-repositories.ts";
 export { SqliteJobStore } from "./sqlite-job-store.ts";

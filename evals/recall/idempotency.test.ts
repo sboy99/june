@@ -98,7 +98,7 @@ test("storing the same Turn's reply again never queues a second job, even after 
   const messages = new SqliteMessageRepository(db);
 
   await messages.insert(
-    { id: "second-reply", sessionId: turn.sessionId, userId: USER_ID, role: "assistant", content: "Noted.", redactions: [], partial: false, traceId: turn.traceId, createdAt: new Date().toISOString() },
+    { id: "second-reply", sessionId: turn.sessionId, userId: USER_ID, role: "assistant", kind: "chat", content: "Noted.", redactions: [], partial: false, traceId: turn.traceId, createdAt: new Date().toISOString() },
     { id: `memory.extract:${turn.turnId}`, kind: "memory.extract", payload: String(job!.payload), maxAttempts: 3, runAt: Date.now(), now: Date.now() },
   );
   await worker.runner.drain();

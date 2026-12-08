@@ -4,6 +4,7 @@ import {
   type IMessageRepository,
   type ISessionRepository,
   type Message,
+  type MessageKind,
   type NewJob,
   type Redaction,
   type Session,
@@ -22,6 +23,8 @@ export interface NewMessage {
   readonly redactions: readonly Redaction[];
   readonly traceId: string;
   readonly partial?: boolean;
+  /** Defaults to `chat`. */
+  readonly kind?: MessageKind;
 }
 
 /** Creates Sessions and records their messages, always scoped to a user. */
@@ -79,6 +82,7 @@ export class SessionManager {
       sessionId,
       userId,
       role,
+      kind: input.kind ?? "chat",
       content: input.content,
       redactions: input.redactions,
       partial: input.partial ?? false,

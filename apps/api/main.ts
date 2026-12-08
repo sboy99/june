@@ -22,7 +22,6 @@ import { InProcessEventBus } from "@june/events";
 import { connectMcpClient, createHttpTransport } from "@june/mcp";
 import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { FileSpanExporter, Tracer } from "@june/obs";
-import { BunDockerCli, DockerSandboxFactory } from "@june/sandbox";
 import { SessionManager } from "@june/session";
 import { loadMcpTools } from "@june/tools";
 import {
@@ -40,6 +39,7 @@ import { createContext } from "./shared/context.ts";
 import { createGates } from "./shared/gates.ts";
 import { createLoop } from "./shared/loop.ts";
 import { createMemoryWrite } from "./shared/memory.ts";
+import { createDockerSandboxes } from "./shared/sandboxes.ts";
 
 const config = loadConfig();
 const llm = loadLlmConfig();
@@ -93,21 +93,7 @@ const { admin } = createMemoryWrite({
 const policies = loadPolicies(config);
 const userPolicy = policies.user;
 if (!userPolicy) throw new Error("Invalid policy: no policy for the user principal");
-// Files written by the sandbox must belong to the host user, so the container runs as that uid:gid.
-const sandboxes = new DockerSandboxFactory(
-  {
-    workspaceRoot: config.workspaceRoot,
-    image: config.sandboxImage,
-    browserImage: config.browserImage,
-    idleMs: config.sandboxIdleMs,
-    cpus: config.sandboxCpus,
-    memory: config.sandboxMemory,
-    warn: (message) => console.warn(message),
-    ...(config.sandboxRuntime ? { runtime: config.sandboxRuntime } : {}),
-    ...(process.getuid && process.getgid ? { user: `${process.getuid()}:${process.getgid()}` } : {}),
-  },
-  new BunDockerCli(),
-);
+const sandboxes = createDockerSandboxes(config);
 const approvals = new ApprovalPause(new SqliteApprovalRepository(db), audit, events);
 // A restart loses every waiting Loop, so whatever the last process left pending is denied (ADR-0004).
 await approvals.recover();

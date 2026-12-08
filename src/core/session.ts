@@ -1,6 +1,9 @@
 import type { NewJob } from "./jobs.ts";
 
-export type Channel = "api" | "cli";
+export type Channel = "api" | "cli" | "scheduler";
+
+/** `scheduled_result` marks a Run's result delivered into the Session its Schedule was created in. */
+export type MessageKind = "chat" | "scheduled_result";
 
 export interface Session {
   readonly id: string;
@@ -20,6 +23,7 @@ export interface Message {
   readonly sessionId: string;
   readonly userId: string;
   readonly role: "user" | "assistant";
+  readonly kind: MessageKind;
   /** Redacted text only; a raw secret or PII value is never stored. */
   readonly content: string;
   readonly redactions: readonly Redaction[];

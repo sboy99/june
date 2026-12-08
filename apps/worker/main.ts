@@ -1,9 +1,14 @@
 // Worker composition root: the only place the worker's collaborators are built and wired.
-import { REINDEX_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
-import type { Envelope, IEventBus, ITraceSpan, JobRecord } from "@june/core";
+import { REINDEX_JOB, RUN_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
+import type { EmbeddingVersion, Envelope, ISandboxFactory, IEventBus, ITraceSpan, JobRecord } from "@june/core";
+import { createDockerSandboxes } from "@app/api/shared/sandboxes.ts";
 import {
+  COMPACTION_THRESHOLD,
+  CONTEXT_WINDOW_TOKENS,
   DEFAULT_SECRET_SCOPES,
   loadConfig,
+  loadPolicies,
+  type Config,
   loadEmbedConfig,
   loadLlmConfig,
   loadMemoryWriteConfig,
@@ -12,13 +17,16 @@ import {
   readEmbedApiKey,
   SecretStore,
 } from "@june/config";
+import { PersonaProvider } from "@june/context";
 import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { InProcessEventBus } from "@june/events";
 import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
 import { FileSpanExporter, Tracer, type ISpanExporter } from "@june/obs";
+import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
 import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore } from "@june/store";
 import { createExtractor, type ExtractionDeps } from "./extraction.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
+import { createRuns, type Runs, type RunsDeps } from "./runs.ts";
 
 const RUNNER_LOCK = "job-runner";
 
@@ -30,6 +38,8 @@ export interface WorkerDeps {
   readonly clock?: () => number;
   /** Turns on `memory.extract`. Without it the worker leaves Extraction jobs pending. */
   readonly extraction?: ExtractionDeps;
+  /** Turns on Schedules: `schedule.run` jobs and the Scheduler. Without it the worker never fires a Schedule. */
+  readonly runs?: RunsDeps;
   readonly extraHandlers?: Readonly<Record<string, SpannedJobHandler>>;
   readonly onError?: (message: string, error: unknown) => void;
 }
@@ -41,6 +51,8 @@ export interface Worker {
   readonly lock: LeaseLock;
   /** Present with `extraction` (it carries the embedder): the start-up re-index check. */
   readonly reindex?: Reindex;
+  /** Present with `runs`: call `tick()` every `TICK_INTERVAL_MS`. */
+  readonly scheduler?: Scheduler;
 }
 
 /** A job handler that also gets the `job.<kind>` span, to nest its own spans under. */
@@ -76,7 +88,10 @@ const traced =
   };
 
 /** The handlers of every job kind this worker runs; Extraction and re-index only with `deps.extraction`. */
-function buildHandlers(deps: WorkerDeps, parts: WorkerParts): { handlers: Record<string, JobHandler>; reindex?: Reindex } {
+function buildHandlers(
+  deps: WorkerDeps,
+  parts: WorkerParts,
+): { handlers: Record<string, JobHandler>; reindex?: Reindex; runs?: Runs } {
   const { tracer, bus, audit, queue, lock, clock } = parts;
   const raw: Record<string, SpannedJobHandler> = { noop, ...deps.extraHandlers };
   const reindex = deps.extraction ? createReindex(deps.extraction, { db: deps.db, audit, queue, lock, clock }) : undefined;
@@ -89,8 +104,12 @@ function buildHandlers(deps: WorkerDeps, parts: WorkerParts): { handlers: Record
       await reindex.reindexer.handle(job.payload, envelope);
     };
   }
+  const runs = deps.runs
+    ? createRuns(deps.runs, { db: deps.db, audit, events: bus, tracer, clock, tickLock: { tryAcquire: () => lock.tryAcquire(TICK_LOCK) } })
+    : undefined;
+  if (runs) raw[RUN_JOB] = (job, envelope, span) => runs.handler.handle(job, envelope, span);
   const handlers = Object.fromEntries(Object.entries(raw).map(([kind, handler]) => [kind, traced(tracer, kind, handler)]));
-  return { handlers, ...(reindex ? { reindex } : {}) };
+  return { handlers, ...(reindex ? { reindex } : {}), ...(runs ? { runs } : {}) };
 }
 
 export function createWorker(deps: WorkerDeps): Worker {
@@ -100,7 +119,7 @@ export function createWorker(deps: WorkerDeps): Worker {
   const audit = new SqliteAuditLog(deps.db);
   const queue = new JobQueue(new SqliteJobStore(deps.db), { clock, leaseMs: deps.jobLeaseMs });
   const lock = new LeaseLock(new SqliteLockStore(deps.db), crypto.randomUUID(), { clock, leaseMs: deps.lockLeaseMs });
-  const { handlers, reindex } = buildHandlers(deps, { tracer, bus, audit, queue, lock, clock });
+  const { handlers, reindex, runs } = buildHandlers(deps, { tracer, bus, audit, queue, lock, clock });
   const runner = new JobRunner({
     queue,
     handlers,
@@ -109,15 +128,21 @@ export function createWorker(deps: WorkerDeps): Worker {
     clock,
     ...(deps.onError ? { onError: deps.onError } : {}),
   });
-  return { queue, runner, bus, lock, ...(reindex ? { reindex } : {}) };
+  return { queue, runner, bus, lock, ...(reindex ? { reindex } : {}), ...(runs ? { scheduler: runs.scheduler } : {}) };
 }
 
 const log = (line: string): void => void process.stderr.write(`${line}\n`);
 
 const POLL_MS = 2_000;
 
-/** Builds what Extraction needs from the environment: the small-Tier gateway and the embedder. */
-function extractionFromEnv(db: JuneDb, tracer: Tracer): ExtractionDeps {
+interface Models {
+  readonly gateway: ModelGateway;
+  readonly embedder: OpenAiCompatEmbedder;
+  readonly embedVersion: EmbeddingVersion;
+}
+
+/** The model gateway and embedder Extraction and Runs share, from the environment. */
+function modelsFromEnv(db: JuneDb, tracer: Tracer): Models {
   const llm = loadLlmConfig();
   const embed = loadEmbedConfig();
   const secrets = new SecretStore(process.env, { ...DEFAULT_SECRET_SCOPES });
@@ -133,12 +158,39 @@ function extractionFromEnv(db: JuneDb, tracer: Tracer): ExtractionDeps {
     timeoutMs: embed.timeoutMs,
     tracer,
   });
+  return { gateway, embedder, embedVersion: embed.version };
+}
+
+/** Builds what Extraction needs from the environment: the small-Tier gateway and the embedder. */
+function extractionFromEnv({ gateway, embedder, embedVersion }: Models): ExtractionDeps {
   return {
     gateway,
     embedder,
-    wantedVersion: embed.version,
+    wantedVersion: embedVersion,
     writeConfig: loadMemoryWriteConfig(),
     recall: loadRecallConfig(),
+  };
+}
+
+/**
+ * Builds what Runs need from the environment (ADR-0006). The worker composes its own Loop from the
+ * same config the API reads: the checked-in Policies, Docker Sandboxes and the shared gateway.
+ * MCP tools are not loaded: the scheduler Policy denies every tool it does not list.
+ */
+async function runsFromEnv(config: Config, { gateway, embedder }: Models, sandboxes: ISandboxFactory): Promise<RunsDeps> {
+  return {
+    gateway,
+    embedder,
+    persona: await PersonaProvider.load(config.personaFile, (path) => Bun.file(path).text()),
+    recall: loadRecallConfig(),
+    historyTokens: config.historyTokens,
+    inputMaxChars: config.inputMaxChars,
+    sandboxes,
+    policies: loadPolicies(config),
+    outputMaxChars: config.toolOutputMaxBytes,
+    prices: config.prices,
+    compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
+    warn: (message) => log(message),
   };
 }
 
@@ -154,12 +206,16 @@ async function main(): Promise<void> {
   const db = JuneDb.open(config.dbPath);
   try {
     const exporter = new FileSpanExporter(config.workerTraceFile);
-    const { queue, runner, bus, lock, reindex } = createWorker({
+    const models = modelsFromEnv(db, new Tracer(exporter));
+    const sandboxes = createDockerSandboxes(config);
+    const runs = await runsFromEnv(config, models, sandboxes);
+    const { queue, runner, bus, lock, reindex, scheduler } = createWorker({
       db,
       exporter,
       jobLeaseMs: config.jobLeaseMs,
       lockLeaseMs: config.lockLeaseMs,
-      extraction: extractionFromEnv(db, new Tracer(exporter)),
+      extraction: extractionFromEnv(models),
+      runs,
       onError: (message, error) => log(`${message}: ${safeErrorText(error)}`),
     });
     if (!(await lock.tryAcquire(RUNNER_LOCK))) {
@@ -174,13 +230,21 @@ async function main(): Promise<void> {
       await queue.enqueue("noop");
       await reindex?.schedule(startupEnvelope());
       // Extraction catches up on whatever the API queued while the worker was down, then keeps polling.
+      let nextTickAt = 0;
       while (!stopping) {
+        if (scheduler && Date.now() >= nextTickAt) {
+          nextTickAt = Date.now() + TICK_INTERVAL_MS;
+          const fired = await scheduler.tick();
+          if (fired > 0) log(`scheduler queued ${fired} run(s)`);
+        }
         const ran = await runner.drain();
         if (ran > 0) log(`worker ran ${ran} job(s)`);
         await lock.tryAcquire(RUNNER_LOCK);
         await Bun.sleep(POLL_MS);
       }
     } finally {
+      // Containers are removed on shutdown; workspaces stay on disk.
+      await sandboxes.disposeAll();
       await lock.release(RUNNER_LOCK);
     }
   } finally {

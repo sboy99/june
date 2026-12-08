@@ -7,6 +7,7 @@ const msg = (role: Message["role"], content: string, partial = false): Message =
   sessionId: "s",
   userId: "u",
   role,
+  kind: "chat",
   content,
   redactions: [],
   partial,
