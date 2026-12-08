@@ -41,11 +41,19 @@ export interface NewMemory {
   readonly expiresAt?: string | null;
 }
 
-/** ADD, SUPERSEDE and FORGET. There is no UPDATE. */
+/**
+ * ADD, SUPERSEDE and FORGET. There is no UPDATE. A Forget carries its own Provenance (it has no
+ * Memory to carry it), so Gate 3 checks it and `memory_ops.source` records who asked.
+ */
 export type MemoryOp =
   | { readonly op: "add"; readonly memory: NewMemory }
   | { readonly op: "supersede"; readonly targetId: string; readonly memory: NewMemory }
-  | { readonly op: "forget"; readonly targetId: string };
+  | { readonly op: "forget"; readonly targetId: string; readonly provenance: Provenance };
+
+/** The Provenance an op claims: its Memory's, or the Forget's own. */
+export function provenanceOf(op: MemoryOp): Provenance {
+  return op.op === "forget" ? op.provenance : op.memory.provenance;
+}
 
 export type MemoryOpName = MemoryOp["op"];
 

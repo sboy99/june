@@ -10,6 +10,8 @@ export interface RedactionRule {
 }
 
 export const redactionMarker = (kind: string): string => `[REDACTED:${kind}]`;
+/** Matches any marker `redactionMarker` produces. */
+export const REDACTION_MARKER_PATTERN = /\[REDACTED:[a-z_]+\]/g;
 
 /** Applies rules in order, each over the output of the previous one. Rule order is the report order. */
 export function redactWithRules(content: string, rules: readonly RedactionRule[]): CheckResult {

@@ -38,6 +38,8 @@ export class GuardPipeline implements IGuard {
   async check(input: GuardInput): Promise<GuardVerdict> {
     const call = input.toolCall;
     if (call) return this.checkToolCall({ ...input, content: canonicalToolCall(call) }, call);
+    // Gate 3: the Memory writer records every verdict itself (one `memory_ops` row and one audit row).
+    if (input.memoryOp) return verdictOf(this.run(input.content, input));
     const verdict = this.inspect(input.content);
     await this.record(input, verdict);
     return verdict;
@@ -45,11 +47,7 @@ export class GuardPipeline implements IGuard {
 
   /** Pure: runs the Checks with no audit and no event, so a stream can probe a window repeatedly. */
   inspect(text: string): GuardVerdict {
-    const run = this.run(text);
-    if (run.stop?.action === "deny") return { action: "deny", reason: run.stop.reason };
-    if (run.stop) return { action: "ask", reason: run.stop.reason };
-    const { content, redactions } = run;
-    return redactions.length === 0 ? { action: "allow" } : { action: "redact", content, redactions };
+    return verdictOf(this.run(text));
   }
 
   /** Audits a verdict (hash of `input.content` only) and publishes denials. */
@@ -113,6 +111,13 @@ export class GuardPipeline implements IGuard {
       occurredAt: new Date().toISOString(),
     };
   }
+}
+
+function verdictOf(run: Run): GuardVerdict {
+  if (run.stop?.action === "deny") return { action: "deny", reason: run.stop.reason };
+  if (run.stop) return { action: "ask", reason: run.stop.reason };
+  const { content, redactions } = run;
+  return redactions.length === 0 ? { action: "allow" } : { action: "redact", content, redactions };
 }
 
 /** Reads the args back out of redacted canonical JSON; a redaction that broke the JSON yields a placeholder. */
