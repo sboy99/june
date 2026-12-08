@@ -29,6 +29,12 @@ export interface ISandbox {
   dispose(): Promise<void>;
 }
 
+/**
+ * Which container a Session gets. `default` has no network. `browser` has network and the heavier
+ * browser image; ask for it only for a tool that holds an explicit network Grant.
+ */
+export type SandboxProfile = "default" | "browser";
+
 export interface ISandboxFactory {
-  forSession(envelope: Envelope): ISandbox;
+  forSession(envelope: Envelope, profile?: SandboxProfile): ISandbox;
 }

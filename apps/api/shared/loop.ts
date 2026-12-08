@@ -13,7 +13,7 @@ import type {
 } from "@june/core";
 import { GuardPipeline, ArgsRedactionCheck, ToolPolicyCheck, redactSecretsAndPii } from "@june/guard";
 import { ContextCompactor, LoopRunner, PriceTable, createStoredForm, type ContextCompactorOptions } from "@june/loop";
-import { FilesListTool, FilesReadTool, FilesWriteTool, ShellTool, ToolRegistry } from "@june/tools";
+import { BrowserTool, FilesListTool, FilesReadTool, FilesWriteTool, ShellTool, ToolRegistry } from "@june/tools";
 
 export interface ToolGateDeps {
   readonly audit: IAuditLog;
@@ -46,6 +46,9 @@ export interface LoopDeps extends ToolGateDeps {
  * `main.ts` and the evals both call it, so an eval cannot run against a different Loop.
  */
 export function createLoop(deps: LoopDeps): ILoopRunner {
+  // The network Grant for the browser tool is its Policy rule: a non-deny rule for `browser`.
+  const browserGranted = (principal: Principal): boolean =>
+    deps.policies[principal]?.grant.some((rule) => rule.tool === "browser" && rule.verdict !== "deny") ?? false;
   return new LoopRunner(
     deps.gateway,
     new ToolRegistry([
@@ -53,6 +56,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
       new FilesListTool(deps.sandboxes),
       new FilesWriteTool(deps.sandboxes),
       new ShellTool(deps.sandboxes, deps.outputMaxChars),
+      new BrowserTool(deps.sandboxes, browserGranted, deps.outputMaxChars),
     ]),
     createToolGate(deps),
     deps.tracer,

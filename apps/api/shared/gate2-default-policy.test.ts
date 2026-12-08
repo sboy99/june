@@ -29,6 +29,10 @@ test("the default user Policy allows reads and lists, asks for writes and shell,
   expect(await decide("web.fetch", {})).toBe("deny");
 });
 
+test("the default user Policy grants the browser tool, always behind an Approval", async () => {
+  expect(await decide("browser", { url: "https://example.com" })).toBe("ask");
+});
+
 test.each([
   "sudo rm x",
   "echo hi && sudo ls",

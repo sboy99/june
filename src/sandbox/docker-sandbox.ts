@@ -15,6 +15,8 @@ export interface DockerSandboxOptions {
   readonly runtime?: string;
   /** `--user` value, `uid:gid`, so files written to the workspace belong to the host user. */
   readonly user?: string;
+  /** Default off (`--network=none`). Only the browser profile turns it on. */
+  readonly network?: boolean;
 }
 
 const DEFAULT_EXEC_TIMEOUT_MS = 60_000;
@@ -131,7 +133,7 @@ export class DockerSandbox implements ISandbox {
     const o = this.options;
     return [
       "run", "-d", "--name", o.containerName,
-      "--network=none", "--read-only", "--tmpfs", `/tmp:rw,size=${TMP_SIZE}`,
+      `--network=${o.network === true ? "bridge" : "none"}`, "--read-only", "--tmpfs", `/tmp:rw,size=${TMP_SIZE}`,
       "--cpus", o.cpus, "--memory", o.memory, "--pids-limit", PIDS_LIMIT,
       "--cap-drop=ALL", "--security-opt", "no-new-privileges",
       "-v", `${o.workspaceDir}:${WORK_DIR}`, "-w", WORK_DIR,

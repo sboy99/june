@@ -13,6 +13,7 @@ const DEFAULT_HISTORY_TOKENS = 8000;
 const DEFAULT_INPUT_MAX_CHARS = 20_000;
 const DEFAULT_PERSONA_FILE = "persona.md";
 const DEFAULT_SANDBOX_IMAGE = "june-sandbox:latest";
+const DEFAULT_BROWSER_IMAGE = "june-sandbox-browser:latest";
 const DEFAULT_SANDBOX_IDLE_MS = 600_000;
 const DEFAULT_WORKSPACE_ROOT = "data/workspaces";
 const DEFAULT_SANDBOX_CPUS = "1";
@@ -39,6 +40,7 @@ const envSchema = z.object({
   JUNE_PERSONA_FILE: z.string().min(1).default(DEFAULT_PERSONA_FILE),
   JUNE_SANDBOX_RUNTIME: z.string().min(1).optional(),
   JUNE_SANDBOX_IMAGE: z.string().min(1).default(DEFAULT_SANDBOX_IMAGE),
+  JUNE_BROWSER_IMAGE: z.string().min(1).default(DEFAULT_BROWSER_IMAGE),
   JUNE_SANDBOX_IDLE_MS: z.coerce.number().int().positive().default(DEFAULT_SANDBOX_IDLE_MS),
   JUNE_WORKSPACE_ROOT: z.string().min(1).default(DEFAULT_WORKSPACE_ROOT),
   JUNE_SANDBOX_CPUS: z.string().regex(/^\d+(\.\d+)?$/).default(DEFAULT_SANDBOX_CPUS),
@@ -67,6 +69,7 @@ export interface Config {
   /** Docker `--runtime`, e.g. `runsc` for gVisor. Unset: Docker default. */
   readonly sandboxRuntime: string | undefined;
   readonly sandboxImage: string;
+  readonly browserImage: string;
   readonly sandboxIdleMs: number;
   readonly workspaceRoot: string;
   readonly sandboxCpus: string;
@@ -104,6 +107,7 @@ export function loadConfig(env: Env = process.env): Config {
     personaFile: d.JUNE_PERSONA_FILE,
     sandboxRuntime: d.JUNE_SANDBOX_RUNTIME,
     sandboxImage: d.JUNE_SANDBOX_IMAGE,
+    browserImage: d.JUNE_BROWSER_IMAGE,
     sandboxIdleMs: d.JUNE_SANDBOX_IDLE_MS,
     workspaceRoot: d.JUNE_WORKSPACE_ROOT,
     sandboxCpus: d.JUNE_SANDBOX_CPUS,

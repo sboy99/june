@@ -1,4 +1,5 @@
 export { BaseTool } from "./base-tool.ts";
+export { BROWSER_SCRIPT_PATH, BrowserTool, browseCommand } from "./browser-tool.ts";
 export { FilesListTool } from "./files-list-tool.ts";
 export { FilesReadTool, MAX_READ_CHARS } from "./files-read-tool.ts";
 export { FilesWriteTool } from "./files-write-tool.ts";

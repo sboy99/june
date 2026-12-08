@@ -19,6 +19,7 @@ test("applies defaults when optional env is absent", () => {
     personaFile: "persona.md",
     sandboxRuntime: undefined,
     sandboxImage: "june-sandbox:latest",
+    browserImage: "june-sandbox-browser:latest",
     sandboxIdleMs: 600_000,
     workspaceRoot: "data/workspaces",
     sandboxCpus: "1",

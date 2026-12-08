@@ -54,6 +54,7 @@ const sandboxes = new DockerSandboxFactory(
   {
     workspaceRoot: config.workspaceRoot,
     image: config.sandboxImage,
+    browserImage: config.browserImage,
     idleMs: config.sandboxIdleMs,
     cpus: config.sandboxCpus,
     memory: config.sandboxMemory,
