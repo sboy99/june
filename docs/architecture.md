@@ -19,7 +19,7 @@ Living document. Update it in the same change whenever the folder structure or t
 │   ├── architecture.md  This file
 │   ├── diagram.md       Detailed diagram explanations
 │   ├── adr/             Architecture decision records
-│   ├── specs/           Stage specs (stage-0 to stage-3)
+│   ├── specs/           Stage specs (stage-0 to stage-4)
 │   ├── agents/          Config for agent skills (issue tracker, triage labels, domain docs)
 │   └── diagrams/
 │       └── architecture-diagram-v1.png   Agent architecture v1.1
