@@ -36,9 +36,9 @@ _Avoid_: Conversation, Thread, Chat
 One user message and the assistant reply to it. Identified by the id of the user message.
 _Avoid_: Exchange, round
 
-**Persona**:
+**Soul**:
 The fixed instructions that give june its voice and tone, prepended to every model request.
-_Avoid_: System prompt (the Persona is one part of it), character
+_Avoid_: Persona, System prompt (the Soul is one part of it), character
 
 **Tier**:
 A model role, `main` (the agent's own replies) or `small` (guards and background work), mapped to a configured model name.
@@ -170,11 +170,11 @@ _Avoid_: Batch, chunk
 
 **Lesson**:
 A Semantic memory about how to serve this user, such as "prefers short answers". Written by Reflection.
-_Avoid_: Insight, rule, skill (a skill is procedural and comes later)
+_Avoid_: Insight, rule, Skill (a Skill is a procedure, not a Memory)
 
 **User model**:
 One short Semantic memory that sums up who the user is. Each Reflection supersedes the previous one.
-_Avoid_: Profile, persona (the Persona is june's own voice)
+_Avoid_: Profile, persona (the Soul is june's own voice)
 
 **Affect**:
 june's relationship state with one user: slow-moving rapport and trust, and a mood that fades over time. It changes tone only, never what june does.
@@ -187,3 +187,15 @@ _Avoid_: Feeling, temperature
 **Lifecycle sweep**:
 Scheduled upkeep of a user's Memories: expired ones are forgotten and near-duplicates are superseded. Produces a report; a dry run produces the same report and changes nothing.
 _Avoid_: Cleanup, garbage collection, maintenance
+
+**Skill**:
+A named procedure june has learned for a kind of task, owned by one user. Not a Memory: it has Versions, and only one Version is active at a time.
+_Avoid_: Procedural memory, macro, plugin, Lesson (a Lesson is a Memory about the user)
+
+**Version**:
+One saved state of a Skill. A Skill is changed by adding a Version, never by editing one. Rolling back makes an earlier Version's content the newest Version.
+_Avoid_: Revision, draft (a draft is a Version that has not yet been staged)
+
+**Tool ceiling**:
+The tools a Skill declares it needs. A Skill can only narrow a Grant, never widen it.
+_Avoid_: Permissions, scope
