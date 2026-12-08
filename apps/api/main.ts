@@ -112,7 +112,9 @@ const mcpTools = await loadMcpTools(
   (message) => console.warn(message),
 );
 const toolCalls = new SqliteToolCallRepository(db);
+const schedules = new SqliteScheduleRepository(db);
 const loop = createLoop({
+  schedules,
   extraTools: mcpTools,
   delegation: { toolCalls },
   gateway,
@@ -129,7 +131,7 @@ const loop = createLoop({
 });
 const app = createApp({
   admin,
-  schedules: new SqliteScheduleRepository(db),
+  schedules,
   runs: new SqliteRunRepository(db),
   audit,
   tracer,

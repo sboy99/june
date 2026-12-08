@@ -3,6 +3,7 @@ import type {
   IAuditLog,
   IEventBus,
   IGuard,
+  IScheduleRepository,
   IToolCallRepository,
   ILoopRunner,
   IModelGateway,
@@ -15,7 +16,8 @@ import type {
 } from "@june/core";
 import { GuardPipeline, ArgsRedactionCheck, ToolPolicyCheck, intersectGrants, redactSecretsAndPii } from "@june/guard";
 import { ContextCompactor, LoopRunner, PriceTable, createStoredForm, type ContextCompactorOptions } from "@june/loop";
-import { BrowserTool, DelegateTaskTool, FilesListTool, FilesReadTool, FilesWriteTool, ShellTool, ToolRegistry } from "@june/tools";
+import { nextFireAfter } from "@june/scheduler";
+import { BrowserTool, CronjobTool, DelegateTaskTool, FilesListTool, FilesReadTool, FilesWriteTool, ShellTool, ToolRegistry } from "@june/tools";
 
 export interface ToolGateDeps {
   readonly audit: IAuditLog;
@@ -46,6 +48,8 @@ export interface LoopDeps extends ToolGateDeps {
    * in `toolCalls`, linked to the parent's call.
    */
   readonly delegation?: { readonly toolCalls: IToolCallRepository };
+  /** Turns on `cronjob`: the user's Schedules are created, listed and deleted through it. */
+  readonly schedules?: IScheduleRepository;
   /** Clock for the wall-clock budget. Tests only. */
   readonly now?: () => number;
 }
@@ -76,6 +80,17 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
           }),
         ]
       : [];
+  const cronjob = deps.schedules
+    ? [
+        new CronjobTool({
+          schedules: deps.schedules,
+          nextFireAfter,
+          redact: redactSecretsAndPii,
+          now: deps.now ?? Date.now,
+          newId: () => crypto.randomUUID(),
+        }),
+      ]
+    : [];
   loop = new LoopRunner(
     deps.gateway,
     new ToolRegistry([
@@ -85,6 +100,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
       new ShellTool(deps.sandboxes, deps.outputMaxChars),
       new BrowserTool(deps.sandboxes, browserGranted, deps.outputMaxChars),
       ...delegateTask,
+      ...cronjob,
       ...(deps.extraTools ?? []),
     ]),
     createToolGate(deps),
