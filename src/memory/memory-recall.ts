@@ -121,6 +121,7 @@ const toCandidate = (m: Memory, vector: readonly Memory[], keyword: readonly Mem
   kind: m.kind,
   createdAt: m.createdAt,
   importance: m.importance,
+  lastRecalledAt: m.lastRecalledAt,
   vectorRank: rankIn(vector, m.id),
   keywordRank: rankIn(keyword, m.id),
 });

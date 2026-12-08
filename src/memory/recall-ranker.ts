@@ -25,6 +25,8 @@ export interface RecallCandidate {
   readonly kind: MemoryKind;
   readonly createdAt: string;
   readonly importance: number;
+  /** When Recall last returned it; a recent recall keeps its Importance from decaying. */
+  readonly lastRecalledAt?: string | null;
   readonly vectorRank: number | null;
   readonly keywordRank: number | null;
 }
@@ -50,6 +52,16 @@ function recency(c: RecallCandidate, nowMs: number, halfLifeDays: number): numbe
 }
 
 /**
+ * Importance discounted by staleness: it halves every half-life since the Memory was last recalled
+ * (or created, if never). Only the score changes; the stored Importance is never written.
+ */
+function decayedImportance(c: RecallCandidate, nowMs: number, halfLifeDays: number): number {
+  const lastTouchedMs = Math.max(Date.parse(c.createdAt), c.lastRecalledAt ? Date.parse(c.lastRecalledAt) : -Infinity);
+  const staleDays = Math.max(0, nowMs - lastTouchedMs) / DAY_MS;
+  return clamp01(c.importance) * Math.pow(HALF_LIFE_BASE, staleDays / halfLifeDays);
+}
+
+/**
  * Pure: scores candidates as `w.relevance·relevance + w.recency·recency + w.importance·importance`
  * and returns them best first.
  */
@@ -65,7 +77,7 @@ export function rankRecall(
       score:
         weights.relevance * relevance(c) +
         weights.recency * recency(c, nowMs, halfLifeDays) +
-        weights.importance * clamp01(c.importance),
+        weights.importance * decayedImportance(c, nowMs, halfLifeDays),
     }))
     .sort((a, b) => b.score - a.score);
 }
