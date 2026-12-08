@@ -30,6 +30,8 @@ import {
   SqliteAuditLog,
   SqliteMemoryRepository,
   SqliteMessageRepository,
+  SqliteRunRepository,
+  SqliteScheduleRepository,
   SqliteSessionRepository,
   SqliteToolCallRepository,
   SqliteUserRepository,
@@ -125,6 +127,8 @@ const loop = createLoop({
 });
 const app = createApp({
   admin,
+  schedules: new SqliteScheduleRepository(db),
+  runs: new SqliteRunRepository(db),
   audit,
   tracer,
   sessions,

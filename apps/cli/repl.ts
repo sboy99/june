@@ -4,10 +4,15 @@ import {
   ApiUnreachable,
   createSession,
   deleteMemory,
+  deleteSchedule,
   listMemories,
+  listRuns,
+  listSchedules,
   sendMessage,
+  setScheduleStatus,
 } from "./client.ts";
 import { formatMemories, resolveMemoryId } from "./memories.ts";
+import { formatRuns, formatSchedules, resolveScheduleId } from "./schedules.ts";
 
 export interface ReplOptions {
   readonly apiUrl: string;
@@ -29,6 +34,9 @@ const EXIT_COMMAND = "/exit";
 const NEW_COMMAND = "/new";
 const MEMORIES_COMMAND = "/memories";
 const FORGET_COMMAND = "/forget";
+const SCHEDULES_COMMAND = "/schedules";
+const RUNS_COMMAND = "/runs";
+const SCHEDULES_USAGE = "Usage: /schedules [pause|resume|delete <id>]\n";
 const NOT_FOUND = 404;
 
 async function readSessionId(path: string): Promise<string | undefined> {
@@ -110,6 +118,40 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
     print(`Forgot ${typedId}.\n`);
   };
 
+  const manageSchedule = async (args: string): Promise<void> => {
+    if (!args) {
+      print(formatSchedules(await listSchedules(apiUrl)));
+      return;
+    }
+    const [action, typedId, ...extra] = args.split(/\s+/);
+    if (!typedId || extra.length > 0 || (action !== "pause" && action !== "resume" && action !== "delete")) {
+      print(SCHEDULES_USAGE);
+      return;
+    }
+    const scheduleId = resolveScheduleId(await listSchedules(apiUrl), typedId);
+    if (typeof scheduleId !== "string") {
+      print(`${scheduleId.error}\n`);
+      return;
+    }
+    if (action === "delete") {
+      await deleteSchedule(apiUrl, scheduleId);
+      print(`Deleted ${typedId}.\n`);
+      return;
+    }
+    await setScheduleStatus(apiUrl, scheduleId, action === "pause" ? "paused" : "active");
+    print(`${action === "pause" ? "Paused" : "Resumed"} ${typedId}.\n`);
+  };
+
+  const showRuns = async (typedId: string): Promise<void> => {
+    if (!typedId) {
+      print(formatRuns(await listRuns(apiUrl)));
+      return;
+    }
+    // A deleted Schedule's Runs stay listed, so an id that matches no live Schedule is passed through.
+    const scheduleId = resolveScheduleId(await listSchedules(apiUrl), typedId);
+    print(formatRuns(await listRuns(apiUrl, typeof scheduleId === "string" ? scheduleId : typedId)));
+  };
+
   for await (const raw of lines) {
     const line = raw.trim();
     if (!line) continue;
@@ -122,6 +164,10 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
         print(formatMemories(await listMemories(apiUrl)));
       } else if (line === FORGET_COMMAND || line.startsWith(`${FORGET_COMMAND} `)) {
         await forget(line.slice(FORGET_COMMAND.length).trim());
+      } else if (line === SCHEDULES_COMMAND || line.startsWith(`${SCHEDULES_COMMAND} `)) {
+        await manageSchedule(line.slice(SCHEDULES_COMMAND.length).trim());
+      } else if (line === RUNS_COMMAND || line.startsWith(`${RUNS_COMMAND} `)) {
+        await showRuns(line.slice(RUNS_COMMAND.length).trim());
       } else {
         await speak(line);
       }
