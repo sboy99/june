@@ -14,6 +14,7 @@ import type {
   JobRecord,
   Memory,
   MemoryOp,
+  MemoryOpResult,
   NewMemory,
   Provenance,
   ReflectionDiff,
@@ -29,6 +30,9 @@ import type { FinishedTurn } from "./reflection-trigger.ts";
 
 /** The per-user lock name; one Reflection at a time per user. */
 export const reflectionLockName = (userId: string): string => `reflection:${userId}`;
+
+/** The Envelope session id of one Reflection run. */
+export const reflectionSessionId = (runId: string): string => `reflection:${runId}`;
 
 /** Another Reflection of the same user holds the lock; the job retries with backoff. */
 export class ReflectionBusy extends Error {
@@ -64,6 +68,17 @@ export interface RapportDeps {
 }
 
 const NEGATIVE_KINDS: ReadonlySet<Feedback["kind"]> = new Set(["thumbs_down", "correction", "re_ask", "abandon"]);
+
+/** What `keyedOps` needs to turn a Reflection output into ops. */
+interface OpContext {
+  readonly key: string;
+  readonly runId: string;
+  readonly turnIds: readonly string[];
+  readonly userModel: Memory | null;
+  /** The Memories shown to the model as `m1`, `m2`, ... */
+  readonly memories: readonly Memory[];
+  readonly hasCorrection: boolean;
+}
 
 type KeyedOp = MemoryOp & { readonly key: string };
 
@@ -119,7 +134,7 @@ export class Reflector {
   ): Promise<ReflectionDiff> {
     const { userId } = payload;
     const run = await this.startRun(payload, key, attempt);
-    const envelope: Envelope = { ...jobEnvelope, userId, sessionId: `reflection:${run.id}` };
+    const envelope: Envelope = { ...jobEnvelope, userId, sessionId: reflectionSessionId(run.id) };
     try {
       const diff = await withSpan(
         this.deps.tracer,
@@ -153,7 +168,7 @@ export class Reflector {
     throw new Error("Reflection: this attempt already has a run.");
   }
 
-  private async reflect(payload: ReflectionPayload, key: string, runId: string, envelope: Envelope, span: ITraceSpan) {
+  private async reflect(payload: ReflectionPayload, key: string, runId: string, envelope: Envelope, span: ITraceSpan): Promise<ReflectionDiff> {
     const { userId } = payload;
     const turns = await this.loadWindow(payload);
     const feedback = (await this.deps.feedback.listSince(userId, payload.since ?? EPOCH)).filter((f) =>
@@ -201,15 +216,7 @@ export class Reflector {
 
   private async keyedOps(
     output: ReflectionOutput,
-    ctx: {
-      key: string;
-      runId: string;
-      turnIds: readonly string[];
-      userModel: Memory | null;
-      /** The Memories shown to the model as `m1`, `m2`, ... */
-      memories: readonly Memory[];
-      hasCorrection: boolean;
-    },
+    ctx: OpContext,
   ): Promise<readonly KeyedOp[]> {
     const memory = (p: ReflectionProposal, tag: ReflectionTag): NewMemory => ({
       kind: "semantic",
@@ -286,16 +293,16 @@ async function opKey(key: string, op: MemoryOp): Promise<string> {
 }
 
 /** Memory ids only: what each written or forgotten op created, replaced or removed. */
-function diffOf(ops: readonly MemoryOp[], results: readonly { status: string; memory?: Memory; memoryId?: string }[]): ReflectionDiff {
+function diffOf(ops: readonly MemoryOp[], results: readonly MemoryOpResult[]): ReflectionDiff {
   const added: string[] = [];
   const superseded: string[] = [];
   const forgotten: string[] = [];
   ops.forEach((op, i) => {
     const result = results[i];
-    if (result?.status === "written" && result.memory) {
+    if (result?.status === "written") {
       added.push(result.memory.id);
       if (op.op === "supersede") superseded.push(op.targetId);
-    } else if (result?.status === "forgotten" && result.memoryId) {
+    } else if (result?.status === "forgotten") {
       forgotten.push(result.memoryId);
     }
   });

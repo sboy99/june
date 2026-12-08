@@ -7,6 +7,9 @@ export const DUPLICATE_SIMILARITY = 0.95;
 /** The per-user sweep lock; one Lifecycle sweep at a time per user. */
 export const lifecycleLockName = (userId: string): string => `lifecycle:${userId}`;
 
+/** The trace id on the audit rows of a sweep run at `at`. */
+export const lifecycleTraceId = (at: string): string => `lifecycle:${at}`;
+
 /** Another sweep of the same user (or a lock it also needs) is held; the caller retries later. */
 export class LifecycleBusy extends Error {
   constructor() {
@@ -133,27 +136,23 @@ export class LifecycleSweeper {
     const version = await this.deps.repo.getActiveVersion();
     if (!version) return [];
     const live = [...(await this.deps.repo.listLiveWithVectors(userId, now, version))].sort(newestFirst);
-    const kept: MemoryWithVector[] = [];
-    const superseded: SupersededEntry[] = [];
-    for (const candidate of live) {
-      const twin = this.mostSimilar(candidate, kept);
-      if (twin && twin.similarity >= this.threshold) {
-        superseded.push({ memoryId: candidate.memory.id, keptId: twin.keptId, similarity: twin.similarity });
-      } else {
-        kept.push(candidate);
-      }
-    }
-    return superseded;
+    return live.reduce<{ readonly kept: readonly MemoryWithVector[]; readonly superseded: readonly SupersededEntry[] }>(
+      ({ kept, superseded }, candidate) => {
+        const twin = this.mostSimilar(candidate, kept);
+        if (twin && twin.similarity >= this.threshold) {
+          return { kept, superseded: [...superseded, { memoryId: candidate.memory.id, keptId: twin.keptId, similarity: twin.similarity }] };
+        }
+        return { kept: [...kept, candidate], superseded };
+      },
+      { kept: [], superseded: [] },
+    ).superseded;
   }
 
   private mostSimilar(candidate: MemoryWithVector, kept: readonly MemoryWithVector[]): { keptId: string; similarity: number } | null {
-    let best: { keptId: string; similarity: number } | null = null;
-    for (const other of kept) {
-      if (other.memory.kind !== candidate.memory.kind) continue;
-      const similarity = cosineSimilarity(candidate.embedding, other.embedding);
-      if (!best || similarity > best.similarity) best = { keptId: other.memory.id, similarity };
-    }
-    return best;
+    return kept
+      .filter((other) => other.memory.kind === candidate.memory.kind)
+      .map((other) => ({ keptId: other.memory.id, similarity: cosineSimilarity(candidate.embedding, other.embedding) }))
+      .reduce<{ keptId: string; similarity: number } | null>((best, entry) => (!best || entry.similarity > best.similarity ? entry : best), null);
   }
 
   private async apply(report: LifecycleReport, expired: readonly Memory[]): Promise<void> {
@@ -177,7 +176,7 @@ export class LifecycleSweeper {
       reason: "expired",
       source: "lifecycle",
       contentHash: await sha256Hex(memory.content),
-      traceId: `lifecycle:${at}`,
+      traceId: lifecycleTraceId(at),
       opKey: null,
       createdAt: at,
     };
