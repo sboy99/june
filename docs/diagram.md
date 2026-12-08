@@ -92,7 +92,7 @@ reflection.run finishes ──> skills.mine job (Window only, never Reflection's
  Gate 3 over SKILL.md and tests (secrets, PII, size) ──deny──> nothing written
         v allow
  worker only: GitSkillStore  .june/skills/<user_id>/<name>/{SKILL.md, tests/}   one commit per Version
- june.db: skills + skill_versions (status, git_sha, tool_ceiling, eval_score, replay)      status = draft
+ june.db: skills + skill_versions (status, git_sha, tool_ceiling, eval_score, replay, promoted_at)      status = draft
         v skills.stage job
  SkillStager: ceiling must be inside the creator's Grant ──no──> rejected
    replay each test twice in its own Sandbox (without, then with the Skill) under the
@@ -100,10 +100,11 @@ reflection.run finishes ──> skills.mine job (Window only, never Reflection's
    SkillJudge (small Tier, fails closed): secrets, scope-widening text                   status = staged
         v
  Review (CLI /skills, API /skills): list, diff, replay results ──> promote | reject | rollback
-   requests are jobs; the worker applies them. No answer means not promoted.            status = active
+   requests are jobs; the worker applies them. No answer means not promoted.
+   promote stamps the Version promoted_at; rollback may restore only a stamped Version            status = active
         v
  Context Builder v3: embed each active Skill's description (current Embedding version),
-   inject the top 1 above JUNE_SKILL_THRESHOLD inside JUNE_SKILL_TOKENS as <skill guidance="true">,
+   inject the top 1 (an active Skill, or a staged one still holding its active Version) above JUNE_SKILL_THRESHOLD inside JUNE_SKILL_TOKENS as <skill guidance="true">,
    after the Soul and the tone hint; nothing above the threshold means no block
         v
  Gate 2 while a Skill is in context: Grant = Policy Grant intersected with the Skill's Tool ceiling
@@ -113,7 +114,7 @@ reflection.run finishes ──> skills.mine job (Window only, never Reflection's
 ```
 
 - **`.june/`** is the home (`JUNE_HOME`): `data/` holds `june.db`, the trace files, `cli-session` and `workspaces/`; `skills/` is the git repo. The Sandbox mounts only its Session's workspace under `workspaces/`, so it can see neither `.june/skills` nor `june.db` (ADR-0003, Eval criterion 10).
-- **Only the worker writes** to the skills repo, one commit per Version; a rollback adds a commit restoring the old content and eval score, and history is never rewritten. The API reads through `ls-tree` and `show` and queues jobs.
+- **Only the worker writes** to the skills repo, one commit per Version; a rollback adds a commit restoring the old content and eval score of a Version a person promoted before (never a draft or rejected one), and history is never rewritten. The API reads through `ls-tree` and `show` and queues jobs.
 - **Soul**: `soul.md` is june's own voice and is never replaced. A Skill block is guidance added after it, never instructions.
 - **Replay limit**: the Unattended Policy denies `files.write` and `shell`, so replay runs read-only tools and checks output or files already seeded. A draft whose tests need a written file cannot pass and is not staged. The hard Evals prove the lift with read-only tasks; the live Eval records a real model's lift.
 - **Forget**: a full forget (`DELETE /memories`) queues `skills.forget`, which removes the user's Skill rows and `.june/skills/<user_id>/`. Older commits keep the content in git history until a gc.
