@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Envelope, IEmbedder, ISkillRepository, Skill, SkillFiles, SkillVersion } from "@june/core";
-import { ContextBuilder, type SkillContext, type SkillMatch } from "./context-builder.ts";
+import { ContextBuilder, SkillMatcher, type SkillContext, type SkillMatch } from "./context-builder.ts";
 import { SoulProvider } from "./soul-provider.ts";
 
 const envelope: Envelope = { userId: "u1", sessionId: "s", traceId: "t", principal: "user" };
@@ -72,7 +72,7 @@ const soul = () => SoulProvider.load("p.md", async () => "SOUL");
 
 async function buildWith(context: SkillContext, text = "please write my weekly report") {
   const matches: SkillMatch[] = [];
-  const messages = await new ContextBuilder(await soul(), 1000, undefined, undefined, context).build([], text, {
+  const messages = await new ContextBuilder(await soul(), 1000, undefined, undefined, new SkillMatcher(context)).build([], text, {
     envelope,
     onSkill: (m) => matches.push(m),
   });

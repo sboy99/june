@@ -1,5 +1,5 @@
 import type { RecallConfig, SkillUseConfig } from "@june/config";
-import { ContextBuilder, type SoulProvider } from "@june/context";
+import { ContextBuilder, SkillMatcher, type SoulProvider } from "@june/context";
 import type { IEmbedder, IMemoryRepository, ISkillRepository, ISkillStore, IToneSource, ITracer } from "@june/core";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 
@@ -44,14 +44,14 @@ export function createContext({
 }: ContextDeps): MemoryContextParts {
   const versions = new ActiveVersionCache(memories, versionTtlMs === undefined ? {} : { ttlMs: versionTtlMs });
   const reader = new MemoryRecall({ repo: memories, embedder, versions, ranking: recall.ranking, tracer });
-  const skillContext = skills && {
+  const skillMatcher = skills && new SkillMatcher({
     skills: skills.repository,
     files: skills.files,
     embedder,
     versions,
     tokens: skills.config.tokens,
     threshold: skills.config.threshold,
-  };
-  const context = new ContextBuilder(soul, historyTokens, { reader, tokens: recall.memoryTokens }, tone, skillContext);
+  });
+  const context = new ContextBuilder(soul, historyTokens, { reader, tokens: recall.memoryTokens }, tone, skillMatcher);
   return { context, reader, versions };
 }

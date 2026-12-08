@@ -1,9 +1,10 @@
 import { estimateTokens, selectHistoryWindow } from "@june/core";
 import type { Envelope, IMemoryReader, IToneSource, ITraceSpan, Memory, Message, ModelMessage } from "@june/core";
-import { SkillMatcher, type SkillContext, type SkillMatch } from "./skill-matcher.ts";
+import type { SkillMatch, SkillMatcher } from "./skill-matcher.ts";
 import type { SoulProvider } from "./soul-provider.ts";
 
 export type { SkillContext, SkillMatch } from "./skill-matcher.ts";
+export { SkillMatcher } from "./skill-matcher.ts";
 
 /** How many Memories one Recall asks for; the token budget decides how many are sent. */
 export const RECALL_LIMIT = 10;
@@ -54,12 +55,8 @@ export class ContextBuilder {
     private readonly historyTokens: number,
     private readonly memory?: MemoryContext,
     private readonly tone?: IToneSource,
-    skill?: SkillContext,
-  ) {
-    this.skillMatcher = skill ? new SkillMatcher(skill) : undefined;
-  }
-
-  private readonly skillMatcher: SkillMatcher | undefined;
+    private readonly skillMatcher?: SkillMatcher,
+  ) {}
 
   /**
    * Recalls once with the new message. The block's tokens come out of `historyTokens` before the
