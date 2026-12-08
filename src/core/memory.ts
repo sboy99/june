@@ -1,5 +1,6 @@
 import type { EmbeddingVersion } from "./embedding.ts";
 import type { Envelope } from "./envelope.ts";
+import type { ITraceSpan } from "./trace.ts";
 
 /** S3 stores two kinds; `procedural` arrives with skills in S6. */
 export type MemoryKind = "semantic" | "episodic";
@@ -83,9 +84,14 @@ export interface MemoryHit {
   readonly score: number;
 }
 
+export interface RecallOptions {
+  /** The span the `recall` span nests under (the Turn's root). */
+  readonly parent?: ITraceSpan;
+}
+
 /** Read side: used by the Context Builder. */
 export interface IMemoryReader {
-  recall(query: MemoryQuery, envelope: Envelope): Promise<readonly MemoryHit[]>;
+  recall(query: MemoryQuery, envelope: Envelope, options?: RecallOptions): Promise<readonly MemoryHit[]>;
 }
 
 /** Write side: every op passes Gate 3 alone; a denied op is recorded and skipped. */

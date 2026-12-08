@@ -7,5 +7,7 @@ export type { LlmConfig } from "./llm-config.ts";
 export { SecretStore, MODEL_SCOPE, EMBED_SCOPE, DEFAULT_SECRET_SCOPES } from "./secret-store.ts";
 export { loadEmbedConfig, readEmbedApiKey } from "./embed-config.ts";
 export type { EmbedConfig } from "./embed-config.ts";
+export { loadRecallConfig } from "./recall-config.ts";
+export type { RecallConfig } from "./recall-config.ts";
 export type { SecretScopeTable } from "./secret-store.ts";
 export { loadMcpServersFile, mcpSecretScope, parseMcpServers, secretScopesWithMcp } from "./mcp-servers.ts";
