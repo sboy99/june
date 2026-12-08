@@ -11,6 +11,11 @@ const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_HISTORY_TOKENS = 8000;
 const DEFAULT_INPUT_MAX_CHARS = 20_000;
 const DEFAULT_PERSONA_FILE = "persona.md";
+const DEFAULT_SANDBOX_IMAGE = "june-sandbox:latest";
+const DEFAULT_SANDBOX_IDLE_MS = 600_000;
+const DEFAULT_WORKSPACE_ROOT = "data/workspaces";
+const DEFAULT_SANDBOX_CPUS = "1";
+const DEFAULT_SANDBOX_MEMORY = "512m";
 const DEFAULT_MAX_STEPS = 12;
 const DEFAULT_MAX_TOKENS = 60_000;
 const DEFAULT_MAX_COST_USD = 0.5;
@@ -30,6 +35,12 @@ const envSchema = z.object({
   JUNE_HISTORY_TOKENS: z.coerce.number().int().positive().default(DEFAULT_HISTORY_TOKENS),
   JUNE_INPUT_MAX_CHARS: z.coerce.number().int().positive().default(DEFAULT_INPUT_MAX_CHARS),
   JUNE_PERSONA_FILE: z.string().min(1).default(DEFAULT_PERSONA_FILE),
+  JUNE_SANDBOX_RUNTIME: z.string().min(1).optional(),
+  JUNE_SANDBOX_IMAGE: z.string().min(1).default(DEFAULT_SANDBOX_IMAGE),
+  JUNE_SANDBOX_IDLE_MS: z.coerce.number().int().positive().default(DEFAULT_SANDBOX_IDLE_MS),
+  JUNE_WORKSPACE_ROOT: z.string().min(1).default(DEFAULT_WORKSPACE_ROOT),
+  JUNE_SANDBOX_CPUS: z.string().regex(/^\d+(\.\d+)?$/).default(DEFAULT_SANDBOX_CPUS),
+  JUNE_SANDBOX_MEMORY: z.string().regex(/^\d+[kmg]$/i).default(DEFAULT_SANDBOX_MEMORY),
   JUNE_LOOP_MAX_STEPS: z.coerce.number().int().positive().default(DEFAULT_MAX_STEPS),
   JUNE_LOOP_MAX_TOKENS: z.coerce.number().int().positive().default(DEFAULT_MAX_TOKENS),
   JUNE_LOOP_MAX_COST_USD: z.coerce.number().positive().default(DEFAULT_MAX_COST_USD),
@@ -50,6 +61,13 @@ export interface Config {
   readonly historyTokens: number;
   readonly inputMaxChars: number;
   readonly personaFile: string;
+  /** Docker `--runtime`, e.g. `runsc` for gVisor. Unset: Docker default. */
+  readonly sandboxRuntime: string | undefined;
+  readonly sandboxImage: string;
+  readonly sandboxIdleMs: number;
+  readonly workspaceRoot: string;
+  readonly sandboxCpus: string;
+  readonly sandboxMemory: string;
   /** Loop budgets for the user Principal. Env may set these; it can never set rules. */
   readonly budgets: Budgets;
 }
@@ -77,6 +95,12 @@ export function loadConfig(env: Env = process.env): Config {
     historyTokens: d.JUNE_HISTORY_TOKENS,
     inputMaxChars: d.JUNE_INPUT_MAX_CHARS,
     personaFile: d.JUNE_PERSONA_FILE,
+    sandboxRuntime: d.JUNE_SANDBOX_RUNTIME,
+    sandboxImage: d.JUNE_SANDBOX_IMAGE,
+    sandboxIdleMs: d.JUNE_SANDBOX_IDLE_MS,
+    workspaceRoot: d.JUNE_WORKSPACE_ROOT,
+    sandboxCpus: d.JUNE_SANDBOX_CPUS,
+    sandboxMemory: d.JUNE_SANDBOX_MEMORY,
     budgets: {
       maxSteps: d.JUNE_LOOP_MAX_STEPS,
       maxTokens: d.JUNE_LOOP_MAX_TOKENS,

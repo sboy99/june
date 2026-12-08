@@ -32,6 +32,11 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_HISTORY_TOKENS` | History window budget | 8000 |
 | `JUNE_INPUT_MAX_CHARS` | Gate 1 size cap | 20000 |
 | `JUNE_PERSONA_FILE` | persona path | `persona.md` |
+| `JUNE_SANDBOX_IMAGE` | Sandbox image (build: `docker build -t june-sandbox:latest deploy/sandbox`) | `june-sandbox:latest` |
+| `JUNE_SANDBOX_IDLE_MS` | idle time before a Session's container is removed | 600000 |
+| `JUNE_WORKSPACE_ROOT` | host dir for `<user_id>/<session_id>/` workspaces mounted at `/work` | `data/workspaces` |
+| `JUNE_SANDBOX_RUNTIME` | Docker `--runtime`, e.g. `runsc` (gVisor) | unset: Docker default |
+| `JUNE_SANDBOX_CPUS` / `JUNE_SANDBOX_MEMORY` | container limits | `1` / `512m` |
 | `HOST` | bind address | `127.0.0.1` |
 | `JUNE_LOOP_MAX_STEPS` | Loop step budget per Turn (positive integer) | 12 |
 | `JUNE_LOOP_MAX_TOKENS` | Loop token budget per Turn | 60000 |
