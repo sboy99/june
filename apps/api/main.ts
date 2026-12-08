@@ -1,19 +1,22 @@
 // API composition root: the only place collaborators are constructed.
-import { loadConfig, loadLlmConfig, MODEL_SCOPE, SecretStore } from "@june/config";
+import { loadConfig, loadLlmConfig, loadPolicies, MODEL_SCOPE, SecretStore } from "@june/config";
 import { ContextBuilder, PersonaProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
 import { ModelGateway, OpenAiCompatProvider } from "@june/gateway";
 import { FileSpanExporter, Tracer } from "@june/obs";
+import { BunDockerCli, DockerSandboxFactory } from "@june/sandbox";
 import { SessionManager } from "@june/session";
 import {
   JuneDb,
   SqliteAuditLog,
   SqliteMessageRepository,
   SqliteSessionRepository,
+  SqliteToolCallRepository,
   SqliteUserRepository,
 } from "@june/store";
 import { createApp } from "./app.ts";
 import { createGates } from "./shared/gates.ts";
+import { createLoop } from "./shared/loop.ts";
 
 const config = loadConfig();
 const llm = loadLlmConfig();
@@ -32,14 +35,49 @@ const gateway = new ModelGateway(
   { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit },
 );
 const events = new InProcessEventBus();
+// Gate 2 policies are validated here, at startup. Env tunes budgets only; rules are checked in.
+const policies = loadPolicies(config);
+const userPolicy = policies.user;
+if (!userPolicy) throw new Error("Invalid policy: no policy for the user principal");
+// Files written by the sandbox must belong to the host user, so the container runs as that uid:gid.
+const sandboxes = new DockerSandboxFactory(
+  {
+    workspaceRoot: config.workspaceRoot,
+    image: config.sandboxImage,
+    idleMs: config.sandboxIdleMs,
+    cpus: config.sandboxCpus,
+    memory: config.sandboxMemory,
+    ...(config.sandboxRuntime ? { runtime: config.sandboxRuntime } : {}),
+    ...(process.getuid && process.getgid ? { user: `${process.getuid()}:${process.getgid()}` } : {}),
+  },
+  new BunDockerCli(),
+);
+const loop = createLoop({
+  gateway,
+  sandboxes,
+  audit,
+  events,
+  tracer,
+  policies,
+  outputMaxChars: config.toolOutputMaxBytes,
+});
 const app = createApp({
   audit,
   tracer,
   sessions,
   userId: config.userId,
-  gateway,
+  loop,
+  policy: userPolicy,
+  toolCalls: new SqliteToolCallRepository(db),
   context: new ContextBuilder(persona, config.historyTokens),
   gates: createGates({ audit, events, tracer, inputMaxChars: config.inputMaxChars }),
 });
 
 Bun.serve({ hostname: config.host, port: config.port, fetch: app.fetch });
+
+// Containers are removed on shutdown; workspaces stay on disk.
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    void sandboxes.disposeAll().finally(() => process.exit(0));
+  });
+}

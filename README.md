@@ -35,6 +35,7 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_SANDBOX_IMAGE` | Sandbox image (build: `docker build -t june-sandbox:latest deploy/sandbox`) | `june-sandbox:latest` |
 | `JUNE_SANDBOX_IDLE_MS` | idle time before a Session's container is removed | 600000 |
 | `JUNE_WORKSPACE_ROOT` | host dir for `<user_id>/<session_id>/` workspaces mounted at `/work` | `data/workspaces` |
+| `JUNE_TOOL_OUTPUT_MAX_BYTES` | cap for stored tool args and results (applied as a character count) | 8192 |
 | `JUNE_SANDBOX_RUNTIME` | Docker `--runtime`, e.g. `runsc` (gVisor) | unset: Docker default |
 | `JUNE_SANDBOX_CPUS` / `JUNE_SANDBOX_MEMORY` | container limits | `1` / `512m` |
 | `HOST` | bind address | `127.0.0.1` |
@@ -47,5 +48,7 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 The Loop variables tune budgets only. Gate 2 tool rules (the Policy) live in `src/config/policy.ts` and cannot be set from env; an invalid budget or Policy fails startup.
 
 Also read: `PORT`, `LOG_LEVEL`, `JUNE_DB_PATH`, `JUNE_TRACE_FILE`, `JUNE_WORKER_TRACE_FILE`, `JUNE_JOB_LEASE_MS`, `JUNE_LOCK_LEASE_MS`, `SQLITE_LIB_PATH` (see `.env.example`), `JUNE_API_URL` (CLI) and `JUNE_EVAL_LIVE` (live evals).
+
+To try tools: build the Sandbox image, start Docker, run `bun run dev:api` and `bun run cli`, put `notes.txt` in `data/workspaces/<JUNE_USER_ID>/<session id>/` (the session id is in `data/cli-session`), and ask "what's in notes.txt?". The CLI prints `[tool] ...` status lines for each tool call. On Ctrl-C the API removes its containers; workspaces stay.
 
 Agent instructions: `AGENTS.md`. Architecture: `docs/architecture.md`.

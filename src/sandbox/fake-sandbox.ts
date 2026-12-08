@@ -5,6 +5,7 @@ export const WORK_DIR = "/work";
 const TMP_DIR = "/tmp";
 const WRITABLE_ROOTS: readonly string[] = [WORK_DIR, TMP_DIR];
 const COMMAND_NOT_FOUND = 127;
+const MAX_SYMLINK_HOPS = 40;
 
 export type ScriptedExec = ExecResult | ((command: string, opts?: ExecOptions) => ExecResult);
 
@@ -12,6 +13,8 @@ export interface FakeSandboxOptions {
   /** Exact command string to its result. Unscripted commands exit 127. */
   readonly script?: Readonly<Record<string, ScriptedExec>>;
   readonly files?: Readonly<Record<string, string>>;
+  /** Symlink path to its target, so tests can prove a link out of /work is refused. */
+  readonly symlinks?: Readonly<Record<string, string>>;
 }
 
 /** Resolves a sandbox path the way the container would: relative paths start at /work. */
@@ -28,9 +31,13 @@ export class FakeSandbox implements ISandbox {
   private readonly files = new Map<string, string>();
   private readonly script: Readonly<Record<string, ScriptedExec>>;
   private readonly executed: string[] = [];
+  private readonly symlinks = new Map<string, string>();
 
   constructor(options: FakeSandboxOptions = {}) {
     this.script = options.script ?? {};
+    for (const [link, target] of Object.entries(options.symlinks ?? {})) {
+      this.symlinks.set(resolveSandboxPath(link), resolveSandboxPath(target));
+    }
     for (const [path, content] of Object.entries(options.files ?? {})) {
       this.files.set(resolveSandboxPath(path), content);
     }
@@ -75,6 +82,16 @@ export class FakeSandbox implements ISandbox {
     const isRoot = dir === WORK_DIR || dir === TMP_DIR;
     if (found.size === 0 && !isRoot) throw new Error(`No such directory: ${path}`);
     return [...found.values()];
+  }
+
+  async realPath(path: string): Promise<string> {
+    let current = resolveSandboxPath(path);
+    for (let hops = 0; hops < MAX_SYMLINK_HOPS; hops += 1) {
+      const link = [...this.symlinks].find(([from]) => current === from || current.startsWith(`${from}/`));
+      if (link === undefined) return current;
+      current = `${link[1]}${current.slice(link[0].length)}`;
+    }
+    throw new Error(`Too many levels of symbolic links: ${path}`);
   }
 
   async dispose(): Promise<void> {}

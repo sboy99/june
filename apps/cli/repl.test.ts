@@ -129,6 +129,24 @@ describe("cli repl", () => {
     expect(output).toContain("The model is unavailable right now.");
   });
 
+  test("prints tool calls and results as short status lines", async () => {
+    handler = () =>
+      sse([
+        META,
+        ["tool_call", { callId: "c1", tool: "files.read", args: { path: "notes.txt" } }],
+        ["tool_result", { callId: "c1", ok: true, output: "buy milk" }],
+        ["delta", { text: "It says buy milk" }],
+        ["done", { model: "m", partial: false, stopReason: "end", steps: 2 }],
+      ]);
+
+    await run("what is in notes.txt?", "/exit");
+
+    expect(output).toContain('[tool] files.read {"path":"notes.txt"}');
+    expect(output).toContain("[tool] ok");
+    expect(output).toContain("It says buy milk");
+    expect(output).not.toContain("buy milk\n[tool]");
+  });
+
   test("prints the deny message for a 422 and keeps going", async () => {
     handler = () => Response.json({ error: "message blocked" }, { status: 422 });
 

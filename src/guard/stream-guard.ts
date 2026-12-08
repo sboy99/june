@@ -1,4 +1,4 @@
-import type { Chunk, Envelope, Redaction } from "@june/core";
+import type { Envelope, Redaction } from "@june/core";
 import type { GuardPipeline } from "./guard-pipeline.ts";
 import { redactionMarker } from "./pattern-redactor.ts";
 
@@ -15,6 +15,18 @@ export class StreamBlockedError extends Error {
   }
 }
 
+/** Anything with a `type`; only `delta` items carry text the guard inspects. */
+export interface StreamItem {
+  readonly type: string;
+}
+
+export interface DeltaItem {
+  readonly type: "delta";
+  readonly text: string;
+}
+
+const isDelta = (item: StreamItem): item is DeltaItem => item.type === "delta";
+
 interface Settled {
   readonly deferred: boolean;
   readonly text: string;
@@ -29,15 +41,15 @@ export class StreamGuard {
   constructor(private readonly gate: GuardPipeline) {}
 
   /** `onRedactions` is called with the kinds and counts each time held reply text is redacted. */
-  async *guard(
-    stream: AsyncIterable<Chunk>,
+  async *guard<T extends StreamItem>(
+    stream: AsyncIterable<T>,
     envelope: Envelope,
     onRedactions: (redactions: readonly Redaction[]) => void = () => {},
-  ): AsyncGenerator<Chunk> {
+  ): AsyncGenerator<T | DeltaItem> {
     let released = ""; // recent text already sent
     let held = ""; // text not yet sent
     for await (const chunk of stream) {
-      if (chunk.type !== "delta") {
+      if (!isDelta(chunk)) {
         yield chunk;
         continue;
       }

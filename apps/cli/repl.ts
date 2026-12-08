@@ -25,6 +25,14 @@ function describe(error: unknown): string {
   return "Something went wrong.";
 }
 
+const MAX_ARGS_SHOWN = 60;
+
+/** Redacted args on one short line. */
+function argsSummary(args: Record<string, unknown>): string {
+  const text = JSON.stringify(args);
+  return text.length <= MAX_ARGS_SHOWN ? text : `${text.slice(0, MAX_ARGS_SHOWN)}...`;
+}
+
 /** Reads lines, streams each reply to `print`, and keeps the current session id on disk. */
 export async function runRepl({ apiUrl, sessionFile, lines, print }: ReplOptions): Promise<void> {
   let sessionId = await readSessionId(sessionFile);
@@ -38,6 +46,8 @@ export async function runRepl({ apiUrl, sessionFile, lines, print }: ReplOptions
   const stream = async (content: string, id: string): Promise<void> => {
     for await (const event of sendMessage(apiUrl, id, content)) {
       if (event.event === "delta") print(event.data.text);
+      else if (event.event === "tool_call") print(`\n[tool] ${event.data.tool} ${argsSummary(event.data.args)}\n`);
+      else if (event.event === "tool_result") print(`[tool] ${event.data.ok ? "ok" : "failed"}\n`);
       else if (event.event === "error") print(`\n[error] ${event.data.message}`);
     }
     print("\n");

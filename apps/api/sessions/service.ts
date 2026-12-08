@@ -1,4 +1,4 @@
-import type { IAuditLog, IModelGateway } from "@june/core";
+import type { IAuditLog, ILoopRunner, IToolCallRepository, Policy } from "@june/core";
 import type { ContextBuilder } from "@june/context";
 import type { Tracer } from "@june/obs";
 import type { SessionManager } from "@june/session";
@@ -10,7 +10,9 @@ export interface SessionsDeps {
   readonly sessions: SessionManager;
   /** The single configured user (`JUNE_USER_ID`). */
   readonly userId: string;
-  readonly gateway: IModelGateway;
+  readonly loop: ILoopRunner;
+  readonly policy: Policy;
+  readonly toolCalls: IToolCallRepository;
   readonly context: ContextBuilder;
   readonly gates: TurnGates;
 }

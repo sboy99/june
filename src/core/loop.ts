@@ -1,6 +1,7 @@
 import type { Envelope } from "./envelope.ts";
+import type { ITraceSpan } from "./trace.ts";
 import type { ModelMessage, ModelUsage } from "./model.ts";
-import type { Policy } from "./policy.ts";
+import type { Policy, ToolVerdict } from "./policy.ts";
 import type { ToolArgs, ToolCall, ToolResult } from "./tool.ts";
 
 /** Why a Loop ended. Hitting a budget is never a silent cut. */
@@ -10,8 +11,15 @@ export type ApprovalDecision = "approved" | "denied";
 
 export type LoopEvent =
   | { readonly type: "delta"; readonly text: string }
-  | { readonly type: "tool_call"; readonly call: ToolCall }
-  | { readonly type: "tool_result"; readonly callId: string; readonly result: ToolResult }
+  /** `call.args` are the stored form (redacted, capped), never the raw args. */
+  | { readonly type: "tool_call"; readonly call: ToolCall; readonly verdict: ToolVerdict }
+  /** `result.output` is the stored form (redacted, capped). `ran` is false when the call never reached the tool. */
+  | {
+      readonly type: "tool_result";
+      readonly callId: string;
+      readonly result: ToolResult;
+      readonly ran: boolean;
+    }
   | {
       readonly type: "approval_requested";
       readonly approvalId: string;
@@ -34,6 +42,8 @@ export interface ILoopRunner {
     context: readonly ModelMessage[],
     policy: Policy,
     signal: AbortSignal,
+    /** Parent for the Loop's spans, so they nest under the Turn. */
+    parentSpan?: ITraceSpan,
   ): AsyncIterable<LoopEvent>;
 }
 

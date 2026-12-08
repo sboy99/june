@@ -22,6 +22,7 @@ test("applies defaults when optional env is absent", () => {
     workspaceRoot: "data/workspaces",
     sandboxCpus: "1",
     sandboxMemory: "512m",
+    toolOutputMaxBytes: 8192,
     budgets: {
       maxSteps: 12,
       maxTokens: 60_000,
@@ -48,6 +49,7 @@ test("reads sandbox variables from env", () => {
     workspaceRoot: "/srv/ws",
     sandboxCpus: "0.5",
     sandboxMemory: "1g",
+    toolOutputMaxBytes: 8192,
   });
 });
 

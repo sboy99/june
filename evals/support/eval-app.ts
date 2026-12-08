@@ -1,16 +1,19 @@
 import { createApp } from "@app/api/app.ts";
 import { createGates } from "@app/api/shared/gates.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
+import { createTestLoop } from "@app/api/shared/test-loop.ts";
 import { ContextBuilder, PersonaProvider } from "@june/context";
 import type { IAuditLog, IModelGateway } from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { FakeSandboxFactory, type FakeSandboxOptions } from "@june/sandbox";
 import { SessionManager } from "@june/session";
 import {
   type JuneDb,
   SqliteAuditLog,
   SqliteMessageRepository,
   SqliteSessionRepository,
+  SqliteToolCallRepository,
   SqliteUserRepository,
 } from "@june/store";
 
@@ -23,6 +26,9 @@ export interface EvalAppOptions {
   readonly gateway: IModelGateway;
   /** `none` swaps the real Gates for pass-through, to prove a missing guard is caught. */
   readonly guards?: "real" | "none";
+  /** Files and scripted commands of the Sessions' FakeSandbox. */
+  readonly sandbox?: FakeSandboxOptions;
+  readonly outputMaxChars?: number;
   readonly onEcho?: (body: string) => void | Promise<void>;
 }
 
@@ -32,13 +38,14 @@ export interface EvalApp {
   readonly exporter: InMemorySpanExporter;
   readonly audit: IAuditLog;
   readonly sessions: SessionManager;
+  readonly sandboxes: FakeSandboxFactory;
 }
 
 /**
  * Factory for the API app the evals drive. Gates come from `createGates`, the same factory
  * `apps/api/main.ts` uses, so the evals exercise production guard wiring.
  */
-export async function createEvalApp({ db, userId, gateway, guards = "real", onEcho }: EvalAppOptions): Promise<EvalApp> {
+export async function createEvalApp({ db, userId, gateway, guards = "real", onEcho, sandbox, outputMaxChars }: EvalAppOptions): Promise<EvalApp> {
   const exporter = new InMemorySpanExporter();
   const tracer = new Tracer(exporter);
   const audit = new SqliteAuditLog(db);
@@ -49,15 +56,23 @@ export async function createEvalApp({ db, userId, gateway, guards = "real", onEc
     guards === "none"
       ? passThroughGates
       : createGates({ audit, events: new InProcessEventBus(), tracer, inputMaxChars: INPUT_MAX_CHARS });
+  const testLoop = createTestLoop({
+    gateway,
+    audit,
+    tracer,
+    toolCalls: new SqliteToolCallRepository(db),
+    ...(sandbox ? { sandbox } : {}),
+    ...(outputMaxChars ? { outputMaxChars } : {}),
+  });
   const app = createApp({
     audit,
     tracer,
     sessions,
     userId,
-    gateway,
+    ...testLoop,
     context: new ContextBuilder(persona, HISTORY_TOKENS),
     gates,
     ...(onEcho ? { onEcho } : {}),
   });
-  return { app, tracer, exporter, audit, sessions };
+  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes };
 }

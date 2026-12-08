@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { AuditEntry, Chunk, Envelope, IAuditLog, IEventBus, Redaction } from "@june/core";
+import type { AuditEntry, Envelope, IAuditLog, IEventBus, LoopEvent, Redaction } from "@june/core";
 import { GuardPipeline, SecretPatternCheck, StreamGuard } from "@june/guard";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { replyGate } from "./gates.ts";
@@ -22,7 +22,7 @@ function setup() {
   return { gate, entries, exporter, turn, root, redactions };
 }
 
-async function* deltas(text: string, size: number): AsyncGenerator<Chunk> {
+async function* deltas(text: string, size: number): AsyncGenerator<LoopEvent> {
   for (let i = 0; i < text.length; i += size) yield { type: "delta", text: text.slice(i, i + size) };
 }
 

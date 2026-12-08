@@ -3,7 +3,9 @@ import { parseSse } from "./sse.ts";
 export type ServerEvent =
   | { readonly event: "meta"; readonly data: { sessionId: string; turnId: string; traceId: string } }
   | { readonly event: "delta"; readonly data: { text: string } }
-  | { readonly event: "done"; readonly data: { model: string; partial: boolean } }
+  | { readonly event: "tool_call"; readonly data: { callId: string; tool: string; args: Record<string, unknown> } }
+  | { readonly event: "tool_result"; readonly data: { callId: string; ok: boolean; output: string } }
+  | { readonly event: "done"; readonly data: { model: string; partial: boolean; stopReason?: string; steps?: number } }
   | { readonly event: "error"; readonly data: { code: string; message: string } };
 
 export class ApiUnreachable extends Error {
