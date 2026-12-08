@@ -16,10 +16,15 @@ async function* promptLines(): AsyncGenerator<string> {
   }
 }
 
+// With no terminal nobody can answer, so every Approval is denied at once.
+const ask = (question: string): Promise<string | undefined> =>
+  process.stdin.isTTY ? new Promise((resolve) => rl.question(question, resolve)) : Promise.resolve(undefined);
+
 await runRepl({
   apiUrl,
   sessionFile: SESSION_FILE,
   lines: promptLines(),
   print: (text) => process.stdout.write(text),
+  ask,
 });
 rl.close();
