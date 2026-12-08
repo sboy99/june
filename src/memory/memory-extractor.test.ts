@@ -354,3 +354,9 @@ test("spans: model, recall and apply are children of the job span", async () => 
   expect(tracer.spans.map((s) => s.name)).toEqual(["extract.recall", "extract.model", "extract.apply"]);
   expect(tracer.spans.every((s) => s.parent === parent)).toBe(true);
 });
+
+test("Extraction does not read Feedback (Reflection owns Corrections, ADR-0007)", async () => {
+  const sources = await Promise.all(["memory-extractor.ts", "extraction-output.ts"].map((f) => Bun.file(new URL(f, import.meta.url)).text()));
+
+  for (const source of sources) expect(source).not.toMatch(/feedback/i);
+});
