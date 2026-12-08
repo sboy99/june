@@ -5,11 +5,15 @@ import type { JobQueue, LeaseLock } from "@june/jobs";
 import { Reflector, ReflectionTrigger } from "@june/reflection";
 import {
   JuneDb,
+  SqliteAffectRepository,
   SqliteFeedbackRepository,
   SqliteMemoryRepository,
   SqliteMessageRepository,
   SqliteReflectionRunRepository,
 } from "@june/store";
+
+/** How far one Reflection cycle moves rapport. */
+const RAPPORT_DELTA = 0.02;
 
 /** What the worker needs to run Reflection. Optional: a worker without it never enqueues or runs one. */
 export interface ReflectionDeps {
@@ -62,6 +66,7 @@ export function createReflection(deps: ReflectionDeps, { db, audit, events, trac
     runs,
     lock,
     tracer,
+    rapport: { affect: new SqliteAffectRepository(db), delta: RAPPORT_DELTA },
     clock,
   });
   const trigger = new ReflectionTrigger({ messages, memory: repo, runs, jobs: queue, config: deps.config, clock });

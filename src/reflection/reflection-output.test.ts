@@ -20,7 +20,7 @@ test("parses facts, Lessons and a user model, defaulting confidence", () => {
 test("accepts a fenced reply and missing sections", () => {
   const out = parseReflection('```json\n{"facts":[]}\n```');
 
-  expect(out).toEqual({ facts: [], lessons: [], userModel: null });
+  expect(out).toEqual({ facts: [], lessons: [], userModel: null, corrections: [] });
 });
 
 test.each([

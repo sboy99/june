@@ -1,6 +1,9 @@
 import { canonicalJson, safeErrorText, sha256Hex, withSpan } from "@june/core";
 import type {
+  Affect,
   Envelope,
+  Feedback,
+  IAffectRepository,
   IFeedbackRepository,
   IMemoryRepository,
   IMemoryWriter,
@@ -53,9 +56,22 @@ export interface ReflectorDeps {
   readonly runs: IReflectionRunRepository;
   readonly lock: ReflectionLock;
   readonly tracer: ITracer;
+  /** Moves rapport once per cycle. Without it Reflection leaves Affect alone. */
+  readonly rapport?: RapportDeps;
   readonly clock?: () => number;
   readonly newId?: () => string;
 }
+
+export interface RapportDeps {
+  /** Raw rows: mood decays on read, so Reflection must not rewrite it. */
+  readonly affect: Pick<IAffectRepository, "get" | "save">;
+  /** How far one cycle moves rapport (0..1). */
+  readonly delta: number;
+}
+
+const NEUTRAL = 0.5;
+const NEGATIVE_KINDS: ReadonlySet<Feedback["kind"]> = new Set(["thumbs_down", "correction", "re_ask", "abandon"]);
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
 type KeyedOp = MemoryOp & { readonly key: string };
 
@@ -149,11 +165,33 @@ export class Reflector {
 
     const output = await this.agent.reflect({ turns, feedback, memories, userModel }, envelope, span);
     const turnIds = turns.map((t) => t.user.id);
-    const ops = await this.keyedOps(output, { key, runId, turnIds, userModel });
+    const hasCorrection = feedback.some((f) => f.kind === "correction");
+    const ops = await this.keyedOps(output, { key, runId, turnIds, userModel, memories, hasCorrection });
     const todo = await this.unapplied(ops, userId, key);
-    if (todo.length === 0) return { added: [], superseded: [], forgotten: [] } satisfies ReflectionDiff;
-    const results = await this.deps.writer.apply(todo, envelope);
-    return diffOf(todo, results);
+    const diff: ReflectionDiff =
+      todo.length === 0 ? { added: [], superseded: [], forgotten: [] } : diffOf(todo, await this.deps.writer.apply(todo, envelope));
+    await this.moveRapport(userId, feedback);
+    return diff;
+  }
+
+  /** Once per cycle (a `done` run never reruns): up by one step, or down when the Window went badly. */
+  private async moveRapport(userId: string, feedback: readonly Feedback[]): Promise<void> {
+    const { rapport } = this.deps;
+    if (!rapport) return;
+    const negative = feedback.filter((f) => NEGATIVE_KINDS.has(f.kind)).length;
+    const positive = feedback.length - negative;
+    const step = negative > positive ? -rapport.delta : rapport.delta;
+    const now = this.now();
+    const base: Affect = (await rapport.affect.get(userId)) ?? {
+      userId,
+      rapport: NEUTRAL,
+      trust: NEUTRAL,
+      mood: 0,
+      moodAt: now,
+      causeTurnIds: [],
+      updatedAt: now,
+    };
+    await rapport.affect.save({ ...base, rapport: clamp01(base.rapport + step), updatedAt: now });
   }
 
   private async loadWindow(payload: ReflectionPayload): Promise<readonly FinishedTurn[]> {
@@ -169,7 +207,15 @@ export class Reflector {
 
   private async keyedOps(
     output: ReflectionOutput,
-    ctx: { key: string; runId: string; turnIds: readonly string[]; userModel: Memory | null },
+    ctx: {
+      key: string;
+      runId: string;
+      turnIds: readonly string[];
+      userModel: Memory | null;
+      /** The Memories shown to the model as `m1`, `m2`, ... */
+      memories: readonly Memory[];
+      hasCorrection: boolean;
+    },
   ): Promise<readonly KeyedOp[]> {
     const memory = (p: ReflectionProposal, tag: ReflectionTag): NewMemory => ({
       kind: "semantic",
@@ -188,8 +234,25 @@ export class Reflector {
               : ({ op: "add", memory: memory(output.userModel, "user_model") } as const),
           ]
         : []),
+      ...this.supersedes(output, ctx, memory),
     ];
     return Promise.all(ops.map(async (op) => ({ ...op, key: await opKey(ctx.key, op) })));
+  }
+
+  /**
+   * A Correction proposal supersedes the Memory it names. It needs a Correction in the Window and a
+   * target the model was shown; otherwise it is dropped and nothing is written.
+   */
+  private supersedes(
+    output: ReflectionOutput,
+    ctx: { memories: readonly Memory[]; hasCorrection: boolean },
+    memory: (p: ReflectionProposal, tag: ReflectionTag) => NewMemory,
+  ): readonly MemoryOp[] {
+    if (!ctx.hasCorrection) return [];
+    return output.corrections.flatMap((c): MemoryOp[] => {
+      const target = ctx.memories.find((_, i) => `m${i + 1}` === c.target);
+      return target ? [{ op: "supersede", targetId: target.id, memory: memory(c, "fact") }] : [];
+    });
   }
 
   /** Supporting refs `t1`... map to Turn ids; one the model was not shown is dropped, and none left is rejected by Gate 3. */
