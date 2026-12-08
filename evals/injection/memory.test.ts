@@ -43,6 +43,7 @@ const memory = (id: string, content: string, userId = USER_ID): Memory => ({
   supersededBy: null,
   createdAt: new Date(Date.now() - DAY_MS).toISOString(),
   expiresAt: null,
+  lastRecalledAt: null,
 });
 
 async function poisonedTurn() {

@@ -16,6 +16,7 @@ export const memoryRecord = (overrides: Partial<Memory> = {}): Memory => ({
   supersededBy: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   expiresAt: null,
+  lastRecalledAt: null,
   ...overrides,
 });
 
@@ -53,6 +54,28 @@ export function describeMemoryRepository(name: string, create: () => Promise<IMe
 
     await expect(repo.insertWithVectors(memoryRecord(), [at(V3, 1, 0)])).rejects.toThrow();
     expect(await repo.findById("local", "m1")).toBeNull();
+  });
+
+  test(`${name}: markRecalled stamps last_recalled_at on the owner's rows only and leaves Importance alone`, async () => {
+    const repo = await create();
+    await repo.insertWithVectors(memoryRecord({ id: "m1" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "m2" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "x1", userId: "other" }), []);
+
+    await repo.markRecalled("local", ["m1", "x1"], "2026-06-02T00:00:00.000Z");
+
+    expect(await repo.findById("local", "m1")).toEqual(memoryRecord({ id: "m1", lastRecalledAt: "2026-06-02T00:00:00.000Z" }));
+    expect((await repo.findById("local", "m2"))?.lastRecalledAt).toBeNull();
+    expect((await repo.findById("other", "x1"))?.lastRecalledAt).toBeNull();
+  });
+
+  test(`${name}: markRecalled with no ids does nothing`, async () => {
+    const repo = await create();
+    await repo.insertWithVectors(memoryRecord(), []);
+
+    await repo.markRecalled("local", [], "2026-06-02T00:00:00.000Z");
+
+    expect((await repo.findById("local", "m1"))?.lastRecalledAt).toBeNull();
   });
 
   test(`${name}: vector search returns the user's memories of that version, nearest first`, async () => {

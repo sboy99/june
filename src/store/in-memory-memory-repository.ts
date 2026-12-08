@@ -59,6 +59,12 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
     return true;
   }
 
+  async markRecalled(userId: string, memoryIds: readonly string[], at: string): Promise<void> {
+    this.memories = this.memories.map((m) =>
+      m.userId === userId && memoryIds.includes(m.id) ? { ...m, lastRecalledAt: at } : m,
+    );
+  }
+
   async hardDelete(userId: string, memoryId: string, op?: MemoryOpRecord): Promise<boolean> {
     const target = this.owned(userId, memoryId);
     if (!target) return false;

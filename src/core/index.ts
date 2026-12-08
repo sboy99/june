@@ -31,3 +31,4 @@ export { isSandboxFailure, sandboxFailure, type SandboxFailure, type SandboxFail
 export { withSpan, withSpanStream } from "./with-span.ts";
 export type * from "./schedules.ts";
 export { RUN_JOB, runJobId } from "./schedules.ts";
+export type * from "./learning.ts";

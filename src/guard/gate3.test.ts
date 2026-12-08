@@ -58,6 +58,36 @@ test("a user write needs no Turn id", async () => {
   expect(await check(add("likes green tea", { source: "user", turnId: null, traceId: "t" }))).toEqual({ action: "allow" });
 });
 
+const reflected = (overrides: Partial<Provenance> = {}): Provenance => ({
+  source: "reflection",
+  turnId: null,
+  traceId: "t",
+  reflectionRunId: "run1",
+  supportingTurnIds: ["turn1", "turn2"],
+  ...overrides,
+});
+
+test("a Reflection write with its run id and supporting Turns is allowed without a single Turn id", async () => {
+  const { check } = setup();
+  expect(await check(add("prefers short answers", reflected()))).toEqual({ action: "allow" });
+});
+
+test.each([
+  ["no supporting Turns", reflected({ supportingTurnIds: [] })],
+  ["supporting Turns missing", reflected({ supportingTurnIds: undefined })],
+  ["no run id", reflected({ reflectionRunId: null })],
+])("a Reflection write with %s is denied", async (_, provenance) => {
+  const { check } = setup();
+  expect(await check(add("prefers short answers", provenance))).toMatchObject({ action: "deny" });
+});
+
+test("a Reflection Forget needs supporting Turns too", async () => {
+  const { check } = setup();
+  const forget = (provenance: Provenance): MemoryOp => ({ op: "forget", targetId: "m1", provenance });
+  expect(await check(forget(reflected()))).toEqual({ action: "allow" });
+  expect(await check(forget(reflected({ supportingTurnIds: [] })))).toMatchObject({ action: "deny" });
+});
+
 test("a Forget is checked on its own Provenance and has no content to deny", async () => {
   const { check } = setup();
   const forget = (provenance: Provenance): MemoryOp => ({ op: "forget", targetId: "m1", provenance });

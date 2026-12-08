@@ -1,6 +1,6 @@
 export { JuneDb } from "./june-db.ts";
 export { SqliteAuditLog } from "./sqlite-audit-log.ts";
-export { approvals, auditLog, jobs, kv, locks, memories, memoryOps, messages, runs, schedules, sessions, toolCalls, users } from "./schema.ts";
+export { affect, approvals, auditLog, feedback, reflectionRuns, jobs, kv, locks, memories, memoryOps, messages, runs, schedules, sessions, toolCalls, users } from "./schema.ts";
 export { SqliteMemoryRepository } from "./sqlite-memory-repository.ts";
 export { InMemoryMemoryRepository } from "./in-memory-memory-repository.ts";
 export { SqliteApprovalRepository, SqliteToolCallRepository } from "./sqlite-tool-call-repositories.ts";
@@ -13,5 +13,11 @@ export {
 export { SqliteScheduleFirer } from "./sqlite-schedule-firer.ts";
 export { SqliteRunRepository, SqliteScheduleRepository } from "./sqlite-schedule-repositories.ts";
 export { InMemoryRunRepository, InMemoryScheduleRepository } from "./in-memory-schedule-repositories.ts";
+export { SqliteAffectRepository, SqliteFeedbackRepository, SqliteReflectionRunRepository } from "./sqlite-learning-repositories.ts";
+export {
+  InMemoryAffectRepository,
+  InMemoryFeedbackRepository,
+  InMemoryReflectionRunRepository,
+} from "./in-memory-learning-repositories.ts";
 export { SqliteJobStore } from "./sqlite-job-store.ts";
 export { SqliteLockStore } from "./sqlite-lock-store.ts";

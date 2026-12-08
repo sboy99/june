@@ -56,6 +56,7 @@ const memory = (id: string, content: string): Memory => ({
   supersededBy: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   expiresAt: null,
+  lastRecalledAt: null,
 });
 
 async function seed(): Promise<void> {

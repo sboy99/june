@@ -1,3 +1,4 @@
+import type { Provenance } from "@june/core";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const jobs = sqliteTable(
@@ -130,10 +131,11 @@ export const memories = sqliteTable(
     importance: real("importance").notNull(),
     confidence: real("confidence").notNull(),
     provenance: text("provenance", { mode: "json" })
-      .$type<{ source: "extraction" | "user" | "reflection"; turnId: string | null; traceId: string }>()
+      .$type<Provenance>()
       .notNull(),
     supersededBy: text("superseded_by"),
     expiresAt: text("expires_at"),
+    lastRecalledAt: text("last_recalled_at"),
     createdAt: text("created_at").notNull(),
   },
   (t) => [index("memories_user_kind_created_idx").on(t.userId, t.kind, t.createdAt)],
@@ -199,4 +201,44 @@ export const runs = sqliteTable(
     finishedAt: text("finished_at"),
   },
   (t) => [index("runs_user_started_idx").on(t.userId, t.startedAt), index("runs_schedule_idx").on(t.scheduleId)],
+);
+
+/** Feedback on one Turn (Stage 5). Removed with the user's Memories on a full forget. */
+export const feedback = sqliteTable(
+  "feedback",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    turnId: text("turn_id").notNull(),
+    kind: text("kind", { enum: ["thumbs_up", "thumbs_down", "correction", "re_ask", "abandon"] }).notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("feedback_user_turn_idx").on(t.userId, t.turnId), index("feedback_user_created_idx").on(t.userId, t.createdAt)],
+);
+
+/** One row per user: relationship state that changes tone only. */
+export const affect = sqliteTable("affect", {
+  userId: text("user_id").primaryKey(),
+  rapport: real("rapport").notNull(),
+  trust: real("trust").notNull(),
+  mood: real("mood").notNull(),
+  moodAt: text("mood_at").notNull(),
+  causeTurnIds: text("cause_turn_ids", { mode: "json" }).$type<string[]>().notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+/** One Reflection over one Window. The diff holds Memory ids, never content. */
+export const reflectionRuns = sqliteTable(
+  "reflection_runs",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    key: text("key").notNull(),
+    status: text("status", { enum: ["running", "done", "failed"] }).notNull(),
+    diff: text("diff", { mode: "json" }).$type<{ added: string[]; superseded: string[]; forgotten: string[] }>(),
+    error: text("error"),
+    startedAt: text("started_at").notNull(),
+    finishedAt: text("finished_at"),
+  },
+  (t) => [uniqueIndex("reflection_runs_user_key_idx").on(t.userId, t.key), index("reflection_runs_user_started_idx").on(t.userId, t.startedAt)],
 );

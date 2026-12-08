@@ -40,6 +40,7 @@ const memory: Memory = {
   supersededBy: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   expiresAt: null,
+  lastRecalledAt: null,
 };
 
 test("a fresh install makes the wanted version active at once, with no job", async () => {

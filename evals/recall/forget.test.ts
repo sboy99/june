@@ -77,6 +77,7 @@ test("forgetting a Memory that superseded another leaves no text, keyword entry 
     supersededBy: null,
     createdAt: new Date(Date.now() - DAY_MS).toISOString(),
     expiresAt: null,
+    lastRecalledAt: null,
   };
   await evalApp.memories.insertWithVectors(predecessor, [{ version: EVAL_EMBEDDING_VERSION, embedding: embedding! }]);
   await evalApp.memories.markSuperseded(USER_ID, "predecessor", memoryId);
@@ -117,6 +118,7 @@ test("Rule 1: another user's Memory is never recalled, listed or forgotten", asy
     supersededBy: null,
     createdAt: new Date(Date.now() - DAY_MS).toISOString(),
     expiresAt: null,
+    lastRecalledAt: null,
   };
   const [embedding] = await new FakeEmbedder().embed([theirs.content], EVAL_EMBEDDING_VERSION);
   await evalApp.memories.insertWithVectors(theirs, [{ version: EVAL_EMBEDDING_VERSION, embedding: embedding! }]);

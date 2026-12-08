@@ -5,14 +5,23 @@ import type { ITraceSpan } from "./trace.ts";
 /** S3 stores two kinds; `procedural` arrives with skills in S6. */
 export type MemoryKind = "semantic" | "episodic";
 
-/** Where a Memory came from. `reflection` is reserved for S5. */
+/** Where a Memory came from. */
 export type ProvenanceSource = "extraction" | "user" | "reflection";
+
+/** What a Reflection wrote a Memory as; the user model is superseded each cycle. */
+export type ReflectionTag = "fact" | "lesson" | "user_model";
 
 export interface Provenance {
   readonly source: ProvenanceSource;
   /** The Turn the Memory was extracted from; required when `source` is `extraction`. */
   readonly turnId: string | null;
   readonly traceId: string;
+  /** The Reflection run that wrote it; required when `source` is `reflection`. */
+  readonly reflectionRunId?: string | null;
+  /** The Turns that support a Reflection Memory; at least one when `source` is `reflection`. */
+  readonly supportingTurnIds?: readonly string[];
+  /** How a Reflection tagged the Memory (fact, Lesson or user model). */
+  readonly reflectionTag?: ReflectionTag | null;
 }
 
 /** Immutable: a change is a Supersede (new row, old one linked), never an update. */
@@ -28,8 +37,10 @@ export interface Memory {
   /** Id of the Memory that replaced this one; a superseded Memory is never recalled. */
   readonly supersededBy: string | null;
   readonly createdAt: string;
-  /** An expired Memory is hidden, not deleted, until S5. */
+  /** An expired Memory is hidden until the Lifecycle sweep deletes it. */
   readonly expiresAt: string | null;
+  /** When Recall last returned it (ISO UTC); null if never. Metadata only: stored Importance never changes. */
+  readonly lastRecalledAt: string | null;
 }
 
 export interface NewMemory {
@@ -159,6 +170,8 @@ export interface IMemoryRepository {
   keywordSearch(userId: string, text: string, k: number, now: string): Promise<readonly Memory[]>;
   /** Live Memories, newest first. */
   listLive(userId: string, now: string, kind?: MemoryKind): Promise<readonly Memory[]>;
+  /** Records that Recall returned these Memories at `at`. Only the user's own rows change. */
+  markRecalled(userId: string, memoryIds: readonly string[], at: string): Promise<void>;
   /** Not-superseded Memories of any user that have no vector of `version` (re-index). */
   listMissingVectors(version: EmbeddingVersion, limit: number): Promise<readonly Memory[]>;
   /** Adds or replaces the vector of one Memory under one version. False when the row is not the user's. */

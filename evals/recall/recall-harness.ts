@@ -42,6 +42,7 @@ export async function createSeededRecall({ suite, embedder, version }: SeededRec
         supersededBy: null,
         createdAt: new Date(now - DAY_MS).toISOString(),
         expiresAt: null,
+        lastRecalledAt: null,
       },
       [{ version, embedding: vectors[index]! }],
     );
