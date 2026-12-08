@@ -191,6 +191,7 @@ export async function createEvalApp({
       clock,
     }),
     affect,
+    learning: { feedback, affect: affectRepository },
     schedules,
     runs,
     admin,

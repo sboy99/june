@@ -18,7 +18,7 @@ import {
 import { createApp } from "../app.ts";
 import { noFeedback } from "../shared/empty-feedback.ts";
 import { noAffect } from "../shared/empty-affect.ts";
-import { emptyMemoryAdmin } from "../shared/empty-memory-admin.ts";
+import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { createTestLoop } from "../shared/test-loop.ts";
 import { TurnFailure, type TurnGates } from "./turn.ts";
@@ -55,6 +55,7 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
     admin: emptyMemoryAdmin,
     feedback: noFeedback,
     affect: noAffect,
+    learning: noLearning,
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway, audit, tracer }),

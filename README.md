@@ -6,7 +6,7 @@
 bun install         # install dependencies
 bun run dev:api     # run apps/api/main.ts (needs the JUNE_LLM_* and JUNE_EMBED_* variables below)
 bun run cli         # chat REPL against a running API (JUNE_API_URL, default http://127.0.0.1:3000)
-                    # in the REPL: /memories lists what june remembers, /forget <id> deletes one
+                    # in the REPL: /memories lists what june remembers, /forget <id> deletes one, /forget all forgets everything with its feedback and mood
 bun run dev:worker  # run apps/worker/main.ts: polls the job queue, runs Extraction and re-indexes memory when `JUNE_EMBED_MODEL` or `JUNE_EMBED_DIM` changes (needs the same JUNE_LLM_* and JUNE_EMBED_* variables as the API)
 bun run typecheck   # type check (bun check)
 bun test            # unit and integration tests

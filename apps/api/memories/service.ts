@@ -1,8 +1,11 @@
+import { forgetLearningState, type ForgetLearningDeps, type ForgetLearningResult } from "@june/affect";
 import type { Envelope, IMemoryAdmin, MemoryKind } from "@june/core";
 import { MemoryNotFound } from "@june/memory";
 
 export interface MemoriesDeps {
   readonly admin: IMemoryAdmin;
+  /** Feedback and Affect go with the Memories in a full forget. */
+  readonly learning: ForgetLearningDeps;
   /** The single configured user (`JUNE_USER_ID`). */
   readonly userId: string;
 }
@@ -46,4 +49,16 @@ export async function forgetMemory(deps: MemoriesDeps, memoryId: string): Promis
     if (error instanceof MemoryNotFound) return "not_found";
     throw error;
   }
+}
+
+/** What a full forget removed. */
+export interface ForgetAllResult extends ForgetLearningResult {
+  readonly memoriesRemoved: number;
+}
+
+/** Full forget (design decision 12): every Memory, and the Feedback and Affect, of the configured user only. */
+export async function forgetAllMemories(deps: MemoriesDeps): Promise<ForgetAllResult> {
+  const memoriesRemoved = await deps.admin.forgetAll(viewerEnvelope(deps.userId));
+  const learning = await forgetLearningState(deps.learning, deps.userId);
+  return { memoriesRemoved, ...learning };
 }

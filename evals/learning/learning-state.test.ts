@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { DEFAULT_AFFECT_CONFIG } from "@june/config";
-import { forgetLearningState } from "@june/affect";
 import type { Affect, Feedback } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb, SqliteAffectRepository, SqliteFeedbackRepository, toolCalls } from "@june/store";
@@ -134,16 +133,18 @@ test("exit 7: Reflection reads only its own user's Feedback", async () => {
   expect(db.rows("reflection_runs").every((r) => r.user_id === ALICE)).toBe(true);
 });
 
-test("exit 8: a full forget removes the user's Feedback and Affect and no one else's", async () => {
-  await aliceLearns();
+test("exit 8: a full forget through DELETE /memories removes the user's Feedback and Affect and no one else's", async () => {
+  const { evalApp } = await aliceLearns();
   await seedBob();
   const affect = new SqliteAffectRepository(db);
   const feedback = new SqliteFeedbackRepository(db);
   expect(db.rows("feedback").filter((r) => r.user_id === ALICE)).not.toHaveLength(0);
   expect(await affect.get(ALICE)).not.toBeNull();
 
-  const result = await forgetLearningState({ feedback, affect }, ALICE);
+  const res = await evalApp.app.request("/memories", { method: "DELETE" });
+  const result = (await res.json()) as { feedbackRemoved: number; affectRemoved: boolean };
 
+  expect(res.status).toBe(200);
   expect(result.affectRemoved).toBe(true);
   expect(result.feedbackRemoved).toBeGreaterThan(0);
   expect(db.rows("feedback").filter((r) => r.user_id === ALICE)).toEqual([]);
