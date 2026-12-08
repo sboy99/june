@@ -14,6 +14,8 @@ import {
   SqliteSessionRepository,
   SqliteUserRepository,
   auditLog,
+  InMemoryRunRepository,
+  InMemoryScheduleRepository,
 } from "@june/store";
 
 const USER_ID = "qa";
@@ -43,7 +45,9 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
       timeoutMs: 1000,
       audit,
     });
-    const app = createApp({ admin: emptyMemoryAdmin, audit, tracer, sessions, userId: USER_ID, ...createTestLoop({ gateway, audit, tracer }), context: new ContextBuilder(persona, 1000), gates: passThroughGates });
+    const app = createApp({ admin: emptyMemoryAdmin,
+    schedules: new InMemoryScheduleRepository(),
+    runs: new InMemoryRunRepository(), audit, tracer, sessions, userId: USER_ID, ...createTestLoop({ gateway, audit, tracer }), context: new ContextBuilder(persona, 1000), gates: passThroughGates });
 
     // Act
     const created = await app.request("/sessions", { method: "POST" });

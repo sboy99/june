@@ -16,6 +16,8 @@ import type {
   IModelGateway,
   ITool,
   ModelPriceTable,
+  IRunRepository,
+  IScheduleRepository,
   Policy,
 } from "@june/core";
 import { FakeEmbedder } from "@june/gateway";
@@ -29,6 +31,8 @@ import {
   SqliteApprovalRepository,
   SqliteAuditLog,
   SqliteMemoryRepository,
+  SqliteRunRepository,
+  SqliteScheduleRepository,
   SqliteMessageRepository,
   SqliteSessionRepository,
   SqliteToolCallRepository,
@@ -84,6 +88,9 @@ export interface EvalApp {
   /** Seed Memories here directly (the write path is not part of the app). */
   readonly memories: IMemoryRepository;
   readonly embedder: IEmbedder;
+  /** Seed Schedules and Runs here directly (Schedules are created by the cronjob tool, not the API). */
+  readonly schedules: IScheduleRepository;
+  readonly runs: IRunRepository;
   /** The app's active Embedding version cache. */
   readonly versions: ActiveVersionCache;
 }
@@ -152,7 +159,11 @@ export async function createEvalApp({
     ...(warn ? { warn } : {}),
     ...(contextWindowTokens ? { contextWindowTokens } : {}),
   });
+  const schedules = new SqliteScheduleRepository(db);
+  const runs = new SqliteRunRepository(db);
   const app = createApp({
+    schedules,
+    runs,
     admin,
     audit,
     tracer,
@@ -163,5 +174,5 @@ export async function createEvalApp({
     gates,
     ...(onEcho ? { onEcho } : {}),
   });
-  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions };
+  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs };
 }
