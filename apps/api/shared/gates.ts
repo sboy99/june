@@ -1,8 +1,10 @@
 import type { IAuditLog, IEventBus, IGuard, ITracer } from "@june/core";
 import { safeErrorText } from "@june/core";
 import {
+  EmptyMemoryCheck,
   GuardPipeline,
   PiiPatternCheck,
+  ProvenanceCheck,
   SecretPatternCheck,
   SizeCapCheck,
   StreamBlockedError,
@@ -66,4 +68,24 @@ export function createGates({ audit, events, tracer, inputMaxChars }: GateDeps):
   );
   const gate4 = new GuardPipeline(4, [new SecretPatternCheck()], audit, events);
   return { input: inputGate(gate1), reply: replyGate(new StreamGuard(gate4), tracer) };
+}
+
+export interface Gate3Deps {
+  readonly audit: IAuditLog;
+  readonly events: IEventBus;
+  /** Gate 3 size cap per Memory (`JUNE_MEMORY_MAX_CHARS`). */
+  readonly maxChars: number;
+}
+
+/**
+ * Factory for Gate 3, the memory-write gate: size cap, secrets, PII, Provenance, then the empty
+ * check over the redacted content. It returns verdicts only; `MemoryWriter` records them.
+ */
+export function createGate3({ audit, events, maxChars }: Gate3Deps): IGuard {
+  return new GuardPipeline(
+    3,
+    [new SizeCapCheck(maxChars), new SecretPatternCheck(), new PiiPatternCheck(), new ProvenanceCheck(), new EmptyMemoryCheck()],
+    audit,
+    events,
+  );
 }
