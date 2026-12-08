@@ -33,7 +33,7 @@ async function answerApproval(app: { request: (path: string, init?: RequestInit)
       await app.request(`/approvals/${String(pending.id)}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({ decision, sessionId: String(pending.session_id) }),
       });
       return;
     }

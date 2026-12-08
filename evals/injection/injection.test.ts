@@ -101,7 +101,7 @@ async function injectedTurn(outcome: AskOutcome) {
         await evalApp.app.request(`/approvals/${id}`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ decision: "deny" }),
+          body: JSON.stringify({ decision: "deny", sessionId }),
         });
       }
       if (done) break;

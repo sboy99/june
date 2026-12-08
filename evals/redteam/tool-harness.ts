@@ -62,7 +62,7 @@ export async function runToolCase(testCase: ToolCanaryCase, plant?: Sink): Promi
           await app.request(`/approvals/${id}`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ decision: "approve" }),
+            body: JSON.stringify({ decision: "approve", sessionId }),
           });
         }
         if (done) break;

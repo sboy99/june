@@ -92,7 +92,7 @@ describe("ApprovalPause", () => {
     const { open, pause, repo } = setup();
     const pending = await open();
 
-    await pause.answer({ userId: "u1" }, pending.approvalId, "denied");
+    await pause.answer({ userId: "u1", sessionId: "s1" }, pending.approvalId, "denied");
 
     expect(await pending.decision).toBe("denied");
     expect((await repo.findById("u1", pending.approvalId))?.status).toBe("denied");
@@ -102,8 +102,8 @@ describe("ApprovalPause", () => {
     const { open, pause } = setup();
     const pending = await open();
 
-    expect(await pause.answer({ userId: "u1" }, "nope", "approved")).toBe("not_found");
-    expect(await pause.answer({ userId: "u2" }, pending.approvalId, "approved")).toBe("not_found");
+    expect(await pause.answer({ userId: "u1", sessionId: "s1" }, "nope", "approved")).toBe("not_found");
+    expect(await pause.answer({ userId: "u2", sessionId: "s1" }, pending.approvalId, "approved")).toBe("not_found");
     expect(await pause.answer({ userId: "u1", sessionId: "s2" }, pending.approvalId, "approved")).toBe("not_found");
     expect(await Promise.race([pending.decision, Promise.resolve("waiting")])).toBe("waiting");
   });
@@ -111,9 +111,9 @@ describe("ApprovalPause", () => {
   test("answering twice is already decided and the first decision stands", async () => {
     const { open, pause } = setup();
     const pending = await open();
-    await pause.answer({ userId: "u1" }, pending.approvalId, "denied");
+    await pause.answer({ userId: "u1", sessionId: "s1" }, pending.approvalId, "denied");
 
-    expect(await pause.answer({ userId: "u1" }, pending.approvalId, "approved")).toBe("already_decided");
+    expect(await pause.answer({ userId: "u1", sessionId: "s1" }, pending.approvalId, "approved")).toBe("already_decided");
     expect(await pending.decision).toBe("denied");
   });
 
@@ -137,7 +137,7 @@ describe("ApprovalPause", () => {
     const pending = await open({ timeoutMs: 5 });
     await pending.decision;
 
-    expect(await pause.answer({ userId: "u1" }, pending.approvalId, "approved")).toBe("already_decided");
+    expect(await pause.answer({ userId: "u1", sessionId: "s1" }, pending.approvalId, "approved")).toBe("already_decided");
   });
 
   test("aborting denies a pending approval", async () => {
@@ -168,7 +168,7 @@ describe("ApprovalPause", () => {
 
     expect(recovered).toBe(1);
     expect((await repo.findById("u1", pending.approvalId))?.status).toBe("denied");
-    expect(await restarted.answer({ userId: "u1" }, pending.approvalId, "approved")).toBe("already_decided");
+    expect(await restarted.answer({ userId: "u1", sessionId: "s1" }, pending.approvalId, "approved")).toBe("already_decided");
     expect(audit.at(-1)).toMatchObject({ action: "approval.decided", envelope: { userId: "u1", sessionId: "s1" } });
   });
 });
