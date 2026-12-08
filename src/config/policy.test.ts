@@ -57,6 +57,37 @@ test("loadPolicyFile fails clearly on a missing, malformed or invalid file", asy
   await expect(loadPolicyFile(join(dir, "wrong.json"))).rejects.toThrow(/Invalid policy file.*grant/);
 });
 
+test("loadPolicies returns the scheduler and subagent Policies", () => {
+  const policies = loadPolicies(loadConfig({}));
+  for (const principal of ["scheduler", "subagent"] as const) {
+    const policy = policies[principal];
+    expect(policy?.principal).toBe(principal);
+    const verdict = (tool: string) => policy?.grant.find((r) => r.tool === tool)?.verdict;
+    expect(verdict("files.read")).toBe("allow");
+    expect(verdict("files.list")).toBe("allow");
+    for (const denied of ["shell", "files.write", "browser"]) expect(verdict(denied)).toBe("deny");
+    expect(policy?.grant.some((r) => r.verdict === "ask")).toBe(false);
+  }
+});
+
+test("unattended budgets are half the user budgets, and env tunes them but not rules", () => {
+  const policies = loadPolicies(
+    loadConfig({ JUNE_LOOP_MAX_STEPS: "10", JUNE_LOOP_MAX_COST_USD: "1", JUNE_LOOP_MAX_TOKENS: "1001" }),
+  );
+  for (const principal of ["scheduler", "subagent"] as const) {
+    expect(policies[principal]?.budgets).toMatchObject({ maxSteps: 5, maxCostUsd: 0.5, maxTokens: 500 });
+  }
+  const tampered = loadPolicies(loadConfig({ JUNE_TOOL_RULES: "shell=allow" }));
+  expect(tampered.scheduler?.grant).toEqual(policies.scheduler?.grant);
+});
+
+test("halved budgets stay valid at the minimum", () => {
+  const policies = loadPolicies(
+    loadConfig({ JUNE_LOOP_MAX_STEPS: "1", JUNE_LOOP_MAX_TOKENS: "1", JUNE_LOOP_MAX_WALL_MS: "1" }),
+  );
+  expect(policies.scheduler?.budgets).toMatchObject({ maxSteps: 1, maxTokens: 1, maxWallMs: 1 });
+});
+
 test("loadPolicyFile returns a valid Policy", async () => {
   const dir = mkdtempSync(join(tmpdir(), "policy-"));
   const policy = defaultUserPolicy(budgets);
