@@ -24,6 +24,7 @@ test("applies defaults when optional env is absent", () => {
     browserImage: "june-sandbox-browser:latest",
     sandboxIdleMs: 600_000,
     workspaceRoot: ".june/data/workspaces",
+    skillsDir: ".june/skills",
     sandboxCpus: "1",
     sandboxMemory: "512m",
     mcpServersFile: undefined,
@@ -48,6 +49,7 @@ test("JUNE_HOME moves every runtime file default under its data directory", () =
     workerTraceFile: "/srv/june/data/worker-traces.jsonl",
     cliSessionFile: "/srv/june/data/cli-session",
     workspaceRoot: "/srv/june/data/workspaces",
+    skillsDir: "/srv/june/skills",
   });
 });
 

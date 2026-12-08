@@ -53,3 +53,9 @@ test("src/store may import bun:sqlite without a violation", async () => {
 
   expect(violations).toEqual([]);
 }, CRUISE_TIMEOUT_MS);
+
+test("only-worker-wires-skills catches the api importing src/skills and lets the worker", async () => {
+  const violations = await cruise("only-worker-wires-skills", ["src", "apps"]);
+
+  expect(violations.map((v) => `${v.rule.name}:${v.from}`)).toEqual(["only-worker-wires-skills:apps/api/bad.ts"]);
+}, CRUISE_TIMEOUT_MS);

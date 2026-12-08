@@ -23,6 +23,15 @@ module.exports = {
       from: { pathNot: ["^src/store/", "^evals/platform/"] },
       to: { path: ["^bun:sqlite$", "drizzle-orm"] },
     },
+    {
+      name: "only-worker-wires-skills",
+      comment:
+        "Only the worker (and evals) may import src/skills, the writer of the skills repo. The api and the cli read Skills through core interfaces only.",
+      severity: "error",
+      from: { pathNot: ["^src/skills/", "^apps/worker/", "^evals/"] },
+      to: { path: "^src/skills/" },
+    },
+
   ],
   options: {
     doNotFollow: { path: "node_modules" },

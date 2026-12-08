@@ -59,6 +59,8 @@ export interface Config {
   readonly logLevel: "debug" | "info" | "warn" | "error";
   /** Root of june's runtime files; resolved once here. Runtime files default to `<home>/data/`. */
   readonly home: string;
+  /** The git repo of Skill files, `<home>/skills`. Only the worker writes to it; the Sandbox never mounts it. */
+  readonly skillsDir: string;
   readonly dbPath: string;
   readonly traceFile: string;
   readonly workerTraceFile: string;
@@ -119,6 +121,7 @@ export function loadConfig(env: Env = process.env): Config {
     browserImage: d.JUNE_BROWSER_IMAGE,
     sandboxIdleMs: d.JUNE_SANDBOX_IDLE_MS,
     workspaceRoot: d.JUNE_WORKSPACE_ROOT ?? dataPath("workspaces"),
+    skillsDir: join(d.JUNE_HOME, "skills"),
     sandboxCpus: d.JUNE_SANDBOX_CPUS,
     sandboxMemory: d.JUNE_SANDBOX_MEMORY,
     mcpServersFile: d.JUNE_MCP_SERVERS_FILE,

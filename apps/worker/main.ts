@@ -34,6 +34,8 @@ import { createLifecycle, LIFECYCLE_INTERVAL_MS } from "./lifecycle.ts";
 import { createReflection, type Reflection, type ReflectionDeps } from "./reflection.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
 import { createRuns, type Runs, type RunsDeps } from "./runs.ts";
+import type { Skills } from "./skills.ts";
+import { createSkills } from "./skills.ts";
 
 const RUNNER_LOCK = "job-runner";
 
@@ -51,6 +53,8 @@ export interface WorkerDeps {
   readonly reflection?: ReflectionDeps;
   /** Turns on inferred Feedback: `feedback.classify` jobs and the Abandon sweep. Without it the worker infers none. */
   readonly feedback?: FeedbackDeps;
+  /** The Skill index and git store. Present only in the worker: the api never holds a writable Skill store. */
+  readonly skills?: Skills;
   readonly extraHandlers?: Readonly<Record<string, SpannedJobHandler>>;
   readonly onError?: (message: string, error: unknown) => void;
 }
@@ -60,6 +64,8 @@ export interface Worker {
   readonly runner: JobRunner;
   readonly bus: IEventBus;
   readonly lock: LeaseLock;
+  /** Present with `skills`: the only writer of the skills repo. */
+  readonly skills?: Skills;
   /** Present with `extraction` (it carries the embedder): the start-up re-index check. */
   readonly reindex?: Reindex;
   /** Present with `runs`: call `tick()` every `TICK_INTERVAL_MS`. */
@@ -161,7 +167,7 @@ export function createWorker(deps: WorkerDeps): Worker {
     clock,
     ...(deps.onError ? { onError: deps.onError } : {}),
   });
-  return { queue, runner, bus, lock, ...(reindex ? { reindex } : {}), ...(runs ? { scheduler: runs.scheduler } : {}), ...(reflection ? { reflection } : {}), ...(feedback ? { feedback } : {}) };
+  return { queue, runner, bus, lock, ...(deps.skills ? { skills: deps.skills } : {}), ...(reindex ? { reindex } : {}), ...(runs ? { scheduler: runs.scheduler } : {}), ...(reflection ? { reflection } : {}), ...(feedback ? { feedback } : {}) };
 }
 
 const log = (line: string): void => void process.stderr.write(`${line}\n`);
@@ -298,6 +304,7 @@ function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExpor
     lockLeaseMs: config.lockLeaseMs,
     extraction: extractionFromEnv(models),
     runs,
+    skills: createSkills(db, config.skillsDir),
     reflection: reflectionFromEnv(models),
     feedback: feedbackFromEnv(models),
     onError: (message, error) => log(`${message}: ${safeErrorText(error)}`),
