@@ -13,7 +13,7 @@ import type {
 } from "@june/core";
 import { GuardPipeline, ArgsRedactionCheck, ToolPolicyCheck, redactSecretsAndPii } from "@june/guard";
 import { ContextCompactor, LoopRunner, PriceTable, createStoredForm, type ContextCompactorOptions } from "@june/loop";
-import { FilesListTool, FilesReadTool, FilesWriteTool, ToolRegistry } from "@june/tools";
+import { FilesListTool, FilesReadTool, FilesWriteTool, ShellTool, ToolRegistry } from "@june/tools";
 
 export interface ToolGateDeps {
   readonly audit: IAuditLog;
@@ -52,6 +52,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
       new FilesReadTool(deps.sandboxes),
       new FilesListTool(deps.sandboxes),
       new FilesWriteTool(deps.sandboxes),
+      new ShellTool(deps.sandboxes, deps.outputMaxChars),
     ]),
     createToolGate(deps),
     deps.tracer,
