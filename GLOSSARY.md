@@ -109,11 +109,11 @@ The background work that reads one finished Turn (the user's message and the rep
 _Avoid_: Summarisation, learning (Reflection is a later, separate thing)
 
 **Provenance**:
-Where a Memory came from: its source (extraction, user or reflection), the Turn it was drawn from, and its trace.
+Where a Memory came from: its source (extraction, user or reflection), its trace, and the Turn it was drawn from. A Memory from Reflection names the Reflection and the several Turns that support it instead of one Turn.
 _Avoid_: Source, origin, citation
 
 **Importance**:
-How much a Memory matters, from 0 to 1, set when it is written.
+How much a Memory matters, from 0 to 1, set when it is written. Recall discounts it by the Memory's age and how long since it was last recalled; the stored value never changes.
 _Avoid_: Priority, weight, salience
 
 **Recall**:
@@ -143,3 +143,47 @@ _Avoid_: Headless, background, autonomous
 **Sub-agent**:
 A child Loop started by a Tool call (`delegate_task`) to do one task in an isolated context. It runs under the subagent Principal, is always Unattended, and can use only tools both its Policy and its parent's Grant allow. Whatever it spends is charged to its parent.
 _Avoid_: Child agent, worker (the worker is a process), delegate
+
+**Feedback**:
+A signal about how a Turn went: a thumbs up or down from the user, or one inferred from the Session (a correction, a re-ask, or an abandon). Linked to one Turn.
+_Avoid_: Rating, review, reaction
+
+**Correction**:
+Feedback where the user's next message disputes the reply to the previous Turn.
+_Avoid_: Complaint, edit
+
+**Re-ask**:
+Feedback where the user's next message repeats the previous question, which says the reply did not answer it.
+_Avoid_: Retry, repeat
+
+**Abandon**:
+Feedback where a Session goes idle right after a reply, with no follow-up.
+_Avoid_: Drop-off, timeout
+
+**Reflection**:
+The background work that reads a window of finished Turns, their Feedback and the user's existing Memories, and writes distilled Memories back: facts, lessons and a user model. Locked per user, and idempotent for a given window.
+_Avoid_: Consolidation, summarisation, learning (Reflection is one part of learning)
+
+**Window**:
+The fixed range of a user's Turns one Reflection reads. The same Window and the same input Memories give the same Reflection.
+_Avoid_: Batch, chunk
+
+**Lesson**:
+A Semantic memory about how to serve this user, such as "prefers short answers". Written by Reflection.
+_Avoid_: Insight, rule, skill (a skill is procedural and comes later)
+
+**User model**:
+One short Semantic memory that sums up who the user is. Each Reflection supersedes the previous one.
+_Avoid_: Profile, persona (the Persona is june's own voice)
+
+**Affect**:
+june's relationship state with one user: slow-moving rapport and trust, and a mood that fades over time. It changes tone only, never what june does.
+_Avoid_: Emotion, personality, sentiment
+
+**Mood**:
+The short-lived part of Affect. It fades toward neutral as time passes, so it is read as of now, not stored as of last change.
+_Avoid_: Feeling, temperature
+
+**Lifecycle sweep**:
+Scheduled upkeep of a user's Memories: expired ones are forgotten and near-duplicates are superseded. Produces a report; a dry run produces the same report and changes nothing.
+_Avoid_: Cleanup, garbage collection, maintenance
