@@ -1,0 +1,34 @@
+import type { IAuditLog, IModelGateway } from "@june/core";
+import type { ContextBuilder } from "@june/context";
+import type { Tracer } from "@june/obs";
+import type { SessionManager } from "@june/session";
+import { startTurn, type StartedTurn, type TurnGates } from "./turn.ts";
+
+export interface SessionsDeps {
+  readonly audit: IAuditLog;
+  readonly tracer: Tracer;
+  readonly sessions: SessionManager;
+  /** The single configured user (`JUNE_USER_ID`). */
+  readonly userId: string;
+  readonly gateway: IModelGateway;
+  readonly context: ContextBuilder;
+  readonly gates: TurnGates;
+}
+
+const API_CHANNEL = "api";
+
+/** Creates a session for the configured user and returns its id. */
+export async function createSession({ sessions, userId }: SessionsDeps): Promise<string> {
+  const session = await sessions.create(userId, API_CHANNEL);
+  return session.id;
+}
+
+/** Starts a Turn on an existing session; rejects with a domain reason, never an HTTP status. */
+export function sendMessage(
+  deps: SessionsDeps,
+  sessionId: string,
+  content: string,
+  signal: AbortSignal,
+): Promise<StartedTurn> {
+  return startTurn(deps, sessionId, content, signal);
+}

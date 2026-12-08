@@ -1,0 +1,301 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ContextBuilder, PersonaProvider } from "@june/context";
+import type { Chunk } from "@june/core";
+import { FakeModelGateway, ModelProviderError, type FakeStep } from "@june/gateway";
+import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { SessionManager } from "@june/session";
+import {
+  JuneDb,
+  SqliteAuditLog,
+  SqliteMessageRepository,
+  SqliteSessionRepository,
+} from "@june/store";
+import { createApp } from "../app.ts";
+import { passThroughGates } from "../shared/pass-through-gates.ts";
+import { TurnFailure, type TurnGates } from "./turn.ts";
+
+let dir: string;
+let db: JuneDb;
+let exporter: InMemorySpanExporter;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "june-msg-"));
+  db = JuneDb.open(join(dir, "june.db"));
+  exporter = new InMemorySpanExporter();
+});
+
+afterEach(() => {
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const reply = (...texts: string[]): FakeStep[] => [
+  ...texts.map((text): FakeStep => ({ type: "delta", text })),
+  { type: "usage", model: "m", usage: { inputTokens: 3, outputTokens: 2 } },
+];
+
+async function setup(script: readonly FakeStep[], gates?: TurnGates) {
+  const gateway = new FakeModelGateway(script);
+  const app = createApp({
+    audit: new SqliteAuditLog(db),
+    tracer: new Tracer(exporter),
+    sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
+    userId: "local",
+    gateway,
+    context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
+    gates: gates ?? passThroughGates,
+  });
+  const created = await app.request("/sessions", { method: "POST" });
+  const { sessionId } = (await created.json()) as { sessionId: string };
+  const send = (content: unknown, id = sessionId) =>
+    app.request(`/sessions/${id}/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content }),
+    });
+  return { app, gateway, sessionId, send };
+}
+
+interface SseEvent {
+  event: string;
+  data: Record<string, unknown>;
+}
+
+const parseSse = (text: string): SseEvent[] =>
+  text
+    .split("\n\n")
+    .filter((block) => block.trim() !== "")
+    .map((block) => {
+      const lines = block.split("\n");
+      const event = lines.find((l) => l.startsWith("event: "))!.slice("event: ".length);
+      const data = lines.find((l) => l.startsWith("data: "))!.slice("data: ".length);
+      return { event, data: JSON.parse(data) as Record<string, unknown> };
+    });
+
+const passInput: TurnGates["input"] = async (content) => ({ action: "allow", text: content, redactions: [] });
+
+test("streams meta first, then deltas, then done, and stores both messages", async () => {
+  const { send, sessionId } = await setup(reply("Hel", "lo"));
+
+  const res = await send("hi");
+  const events = parseSse(await res.text());
+
+  expect(res.headers.get("content-type")).toContain("text/event-stream");
+  expect(events.map((e) => e.event)).toEqual(["meta", "delta", "delta", "done"]);
+  expect(events[0]!.data).toMatchObject({ sessionId });
+  expect(events[3]!.data).toEqual({ model: "m", usage: { inputTokens: 3, outputTokens: 2 }, partial: false });
+  const rows = db.rows("messages");
+  expect(rows.map((r) => [r.role, r.content, r.partial])).toEqual([
+    ["user", "hi", 0],
+    ["assistant", "Hello", 0],
+  ]);
+  expect(events[0]!.data.turnId).toBe(rows[0]!.id as string);
+  expect(events[0]!.data.traceId).toBe(rows[0]!.trace_id as string);
+});
+
+test("the second message sends the persona and the first exchange to the model", async () => {
+  const { send, gateway } = await setup(reply("ok"));
+
+  await (await send("one")).text();
+  await (await send("two")).text();
+
+  expect(gateway.calls[1]!.request.messages).toEqual([
+    { role: "system", content: "PERSONA" },
+    { role: "user", content: "one" },
+    { role: "assistant", content: "ok" },
+    { role: "user", content: "two" },
+  ]);
+});
+
+test("unknown session gives 404 with no stream and nothing stored", async () => {
+  const { send, gateway } = await setup(reply("x"));
+
+  const res = await send("hi", "nope");
+
+  expect(res.status).toBe(404);
+  expect(res.headers.get("content-type")).toContain("application/json");
+  expect(gateway.calls).toHaveLength(0);
+  expect(db.rows("messages")).toHaveLength(0);
+});
+
+test("invalid body gives 400 with no stream", async () => {
+  const { send, gateway, app, sessionId } = await setup(reply("x"));
+
+  const empty = await send("");
+  const wrongType = await send(42);
+  const notJson = await app.request(`/sessions/${sessionId}/messages`, { method: "POST", body: "{{" });
+
+  expect([empty.status, wrongType.status, notJson.status]).toEqual([400, 400, 400]);
+  expect(gateway.calls).toHaveLength(0);
+});
+
+test("a Gate 1 deny gives 422 before any stream or storage", async () => {
+  const gates: TurnGates = {
+    input: async () => ({ action: "deny", message: "too big" }),
+    reply: (s) => s,
+  };
+  const { send } = await setup(reply("x"), gates);
+
+  const res = await send("hi");
+
+  expect(res.status).toBe(422);
+  expect(db.rows("messages")).toHaveLength(0);
+});
+
+test("Gate 1 redacted text is what is stored and sent to the model", async () => {
+  const gates: TurnGates = {
+    input: async () => ({ action: "allow", text: "[REDACTED:email]", redactions: [{ kind: "email", count: 1 }] }),
+    reply: (s) => s,
+  };
+  const { send, gateway } = await setup(reply("x"), gates);
+
+  await (await send("me@example.com")).text();
+
+  expect(gateway.calls[0]!.request.messages.at(-1)!.content).toBe("[REDACTED:email]");
+  expect(db.rows("messages")[0]).toMatchObject({ content: "[REDACTED:email]" });
+});
+
+test("a reply guard sees the model stream and its output is what the client gets", async () => {
+  const gates: TurnGates = {
+    input: passInput,
+    reply: async function* (stream) {
+      for await (const chunk of stream) {
+        yield chunk.type === "delta" ? { ...chunk, text: chunk.text.toUpperCase() } : chunk;
+      }
+    },
+  };
+  const { send } = await setup(reply("abc"), gates);
+
+  const events = parseSse(await (await send("hi")).text());
+
+  expect(events[1]).toEqual({ event: "delta", data: { text: "ABC" } });
+  expect(db.rows("messages")[1]).toMatchObject({ content: "ABC" });
+});
+
+test("a model failure after the first chunk ends with a safe error and a partial message", async () => {
+  const { send } = await setup([
+    { type: "delta", text: "par" },
+    { fail: new ModelProviderError("secret provider detail sk-abc") },
+  ]);
+
+  const text = await (await send("hi")).text();
+  const events = parseSse(text);
+
+  expect(events.map((e) => e.event)).toEqual(["meta", "delta", "error"]);
+  expect(events[2]!.data.code).toBe("model_unavailable");
+  expect(text).not.toContain("sk-abc");
+  expect(db.rows("messages")[1]).toMatchObject({ role: "assistant", content: "par", partial: 1 });
+  const audit = db.rows("audit_log");
+  expect(audit.map((r) => [r.action, r.user_id])).toEqual([["turn.aborted", "local"]]);
+  expect(audit[0]!.session_id).toBeTruthy();
+});
+
+test("a guard failure maps to its own error code", async () => {
+  const gates: TurnGates = {
+    input: passInput,
+    reply: async function* (): AsyncGenerator<Chunk> {
+      yield* [];
+      throw new TurnFailure("gate4_blocked", "blocked");
+    },
+  };
+  const { send } = await setup(reply("x"), gates);
+
+  const events = parseSse(await (await send("hi")).text());
+
+  expect(events.at(-1)).toMatchObject({ event: "error", data: { code: "gate4_blocked" } });
+});
+
+test("client disconnect aborts the model request and stores a partial message", async () => {
+  const { send, gateway } = await setup([
+    { type: "delta", text: "one" },
+    { delayMs: 50 },
+    { type: "delta", text: "two" },
+    { type: "usage", model: "m", usage: { inputTokens: 1, outputTokens: 1 } },
+  ]);
+
+  const res = await send("hi");
+  const reader = res.body!.getReader();
+  await reader.read();
+  await reader.cancel();
+  await Bun.sleep(200);
+
+  expect(gateway.calls[0]!.request.signal?.aborted).toBe(true);
+  const assistant = db.rows("messages").find((r) => r.role === "assistant");
+  expect(assistant).toMatchObject({ partial: 1 });
+  expect(String(assistant!.content)).not.toContain("two");
+});
+
+test("gate 4 redactions are stored on the assistant message", async () => {
+  const gates: TurnGates = {
+    input: passInput,
+    reply: async function* (stream, _envelope, turn) {
+      turn.onRedactions([{ kind: "openai_key", count: 1 }]);
+      turn.onRedactions([{ kind: "openai_key", count: 2 }]);
+      yield* stream;
+    },
+  };
+  const { send } = await setup(reply("x"), gates);
+
+  await (await send("hi")).text();
+
+  const assistant = db.rows("messages").find((r) => r.role === "assistant");
+  expect(JSON.parse(String(assistant!.redactions))).toEqual([{ kind: "openai_key", count: 3 }]);
+});
+
+test("the gateway call and gate 4 nest under the turn's spans", async () => {
+  let gateParentId: string | undefined;
+  const gates: TurnGates = {
+    input: passInput,
+    reply: (stream, _envelope, turn) => {
+      gateParentId = (turn.parent as unknown as { spanId: string }).spanId;
+      return stream;
+    },
+  };
+  const { send, gateway } = await setup(reply("x"), gates);
+
+  await (await send("hi")).text();
+
+  const root = exporter.spans.find((s) => s.name === "turn")!;
+  const modelSpan = exporter.spans.find((s) => s.name === "model.stream")!;
+  expect(gateParentId).toBe(root.spanId);
+  expect((gateway.calls[0]!.request.parentSpan as unknown as { spanId: string }).spanId).toBe(modelSpan.spanId);
+});
+
+test("one trace per turn covers the stored rows and the named spans", async () => {
+  const { send } = await setup(reply("x"));
+
+  const events = parseSse(await (await send("hi")).text());
+
+  const traceId = events[0]!.data.traceId;
+  const names = exporter.spans.filter((s) => s.traceId === traceId).map((s) => s.name);
+  expect(names).toEqual(expect.arrayContaining(["session.load", "gate1", "context.build", "model.stream", "turn"]));
+  for (const row of db.rows("messages")) {
+    expect(row).toMatchObject({ user_id: "local", trace_id: traceId });
+    expect(row.session_id).toBeTruthy();
+  }
+});
+
+test("POST /sessions returns 201 with an id and stores the session for the configured user", async () => {
+  const { app } = await setup(reply("x"));
+
+  const res = await app.request("/sessions", { method: "POST", headers: { "x-user-id": "mallory" } });
+
+  expect(res.status).toBe(201);
+  const { sessionId } = (await res.json()) as { sessionId: string };
+  expect(db.rows("sessions").find((row) => row.id === sessionId)).toMatchObject({
+    user_id: "local",
+    channel: "api",
+  });
+});
+
+test("an invalid body gets 400 even when the session does not exist", async () => {
+  const { send, gateway } = await setup(reply("x"));
+
+  const res = await send("", "nope");
+
+  expect(res.status).toBe(400);
+  expect(gateway.calls).toHaveLength(0);
+});

@@ -1,0 +1,65 @@
+import { expect, test } from "bun:test";
+import { createApp } from "@app/api/app.ts";
+import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
+import { ContextBuilder, PersonaProvider } from "@june/context";
+import { FakeModelGateway, ModelGateway, ModelProviderError, type ModelStreamProvider } from "@june/gateway";
+import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { SessionManager } from "@june/session";
+import {
+  JuneDb,
+  SqliteAuditLog,
+  SqliteMessageRepository,
+  SqliteSessionRepository,
+  SqliteUserRepository,
+  auditLog,
+} from "@june/store";
+
+const USER_ID = "qa";
+const USAGE = { inputTokens: 1, outputTokens: 1 };
+
+test("primary failing before the first chunk: the Turn succeeds on the Fallback with no error event and one model.fallback audit row", async () => {
+  // Arrange: the primary model is down; the fallback answers.
+  const perModel: Record<string, FakeModelGateway> = {
+    primary: new FakeModelGateway([{ fail: new ModelProviderError("Model provider is unavailable", 503) }]),
+    backup: new FakeModelGateway([
+      { type: "delta", text: "Hello from the fallback." },
+      { type: "usage", usage: USAGE, model: "backup" },
+    ]),
+  };
+  const provider: ModelStreamProvider = {
+    stream: (request, model) => perModel[model]!.stream(request, "main"),
+  };
+  const db = JuneDb.open(":memory:");
+  try {
+    const tracer = new Tracer(new InMemorySpanExporter());
+    const audit = new SqliteAuditLog(db);
+    await new SqliteUserRepository(db).upsert(USER_ID, new Date().toISOString());
+    const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
+    const persona = await PersonaProvider.load("persona", async () => "persona");
+    const gateway = new ModelGateway(provider, { main: "primary", small: "primary" }, tracer, {
+      fallbackModel: "backup",
+      timeoutMs: 1000,
+      audit,
+    });
+    const app = createApp({ audit, tracer, sessions, userId: USER_ID, gateway, context: new ContextBuilder(persona, 1000), gates: passThroughGates });
+
+    // Act
+    const created = await app.request("/sessions", { method: "POST" });
+    const { sessionId } = (await created.json()) as { sessionId: string };
+    const res = await app.request(`/sessions/${sessionId}/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content: "hi" }),
+    });
+    const sse = await res.text();
+
+    // Assert
+    expect(sse).toContain("Hello from the fallback.");
+    expect(sse).toMatch(/^event: done$/m);
+    expect(sse).not.toMatch(/^event: error$/m);
+    const fallbackRows = db.orm.select().from(auditLog).all().filter((row) => row.action === "model.fallback");
+    expect(fallbackRows).toHaveLength(1);
+  } finally {
+    db.close();
+  }
+});

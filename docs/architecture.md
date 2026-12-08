@@ -23,19 +23,25 @@ Living document. Update it in the same change whenever the folder structure or t
 │   ├── agents/          Config for agent skills (issue tracker, triage labels, domain docs)
 │   └── diagrams/
 │       └── architecture-diagram-v1.png   Agent architecture v1.1
-├── apps/                Composition roots: the only places collaborators are constructed
-│   ├── api/             main.ts (`bun run dev:api`), app.ts (Hono app factory)
+├── apps/                Composition roots: the only places collaborators are constructed. Imported from evals as `@app/*`
+│   ├── api/             main.ts (`bun run dev:api`), app.ts (`createApp` mounts each resource's routes). Resource folders, each with `handler.ts` (HTTP adapter: reads the request, maps outcomes to status codes, JSON or SSE), `service.ts` (business logic, no Hono, returns domain outcomes), `parser.ts` (zod validation, only where there is input to validate) and `index.ts` (exports the routes factory): `echo/` (`POST /echo`) and `sessions/` (`POST /sessions`, SSE `POST /sessions/:id/messages`; `turn.ts` holds the Turn flow: `startTurn`, `streamModel`, and the `TurnGates` seam for Gate 1 and Gate 4). Shared code lives in `shared/` (used by `app.ts`, `main.ts` and the evals): gates.ts (`createGates` factory builds the production Gate 1 and Gate 4 pipelines; `inputGate` and `replyGate` adapt them to the seam; shared by `main.ts` and the evals), pass-through-gates.ts (no-guard Gates for tests and evals only; `createApp` requires `gates` explicitly)
 │   ├── worker/          main.ts (`bun run dev:worker`), job worker
-│   └── cli/             Empty until S1
-├── test/                Repo-level tests (layout)
+│   └── cli/             main.ts (`bun run cli`), repl.ts (REPL loop), client.ts (HTTP and SSE events), sse.ts (SSE parser). Thin client: no collaborators, no composition root; keeps the session id in `data/cli-session`
+├── test/                Repo-level tests (layout, dependency-cruiser rules, fetch boundary)
 ├── evals/               Eval suites run by `evals/run.ts`
-│   ├── qa/ tasks/ injection/ recall/ skills/   Placeholders until their stages
-│   ├── redteam/         Secrets canary scanner (hard suite, exit criterion 3)
+│   ├── qa/              Gateway fallback (hard); golden set and TTFT (live)
+│   ├── tasks/ injection/ recall/ skills/   Placeholders until their stages
+│   ├── redteam/         Secrets canary scanner and the 50-case corpus (hard suite)
+│   ├── support/         eval-app.ts: factory for the API app the evals drive (uses `createGates`)
 │   └── platform/        Smoke tests (sqlite-vec, MCP, OTel); soft suite, failures recorded with fallback (D10); excluded from root `bun test` via bunfig.toml
 └── src/                 Layers, imported as `@june/*`
     ├── core/            Leaf: types and interfaces (envelope, events, audit, guard, jobs, memory, model, tool) plus import-free helpers `sha256Hex` and `safeErrorText`
-    ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores
+    ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores, user, session and message repositories
+    ├── session/         SessionManager (create, get, history, append messages) and SessionNotFound
+    ├── context/         PersonaProvider (loaded once, fails fast) and ContextBuilder v1 (persona, history window of newest whole Turns within JUNE_HISTORY_TOKENS, new message)
+    ├── guard/           Check (abstract), SecretPatternCheck, PiiPatternCheck, SizeCapCheck, GuardPipeline (Gate 1 = size cap, secrets, PII; Gate 4 = secrets over the reply via StreamGuard; audits hash only)
     ├── obs/             Tracer, spans, file and in-memory exporters
+    ├── gateway/         ModelGateway (Tier to model, GenAI spans via core `ITracer`), OpenAiCompatProvider (fetch + SSE), ModelProviderError, FakeModelGateway
     ├── config/          Config loading and SecretStore
     ├── jobs/            Job queue, runner, lease lock
     └── events/          In-process event bus
@@ -48,7 +54,36 @@ Enforced by `bun run depcruise` (`.dependency-cruiser.cjs`) in CI:
 - `src/core` imports nothing outside itself.
 - A module in `src/*` imports only `@june/core` and itself, never another module.
 - Only `src/store` imports `bun:sqlite` or Drizzle.
-- Collaborators are constructed only in `apps/*/main.ts` and factories.
+- Collaborators are constructed only in `apps/*/main.ts` and factories (`createGates`, `createEvalApp`).
+- `fetch` is called only from `src/gateway` and `apps/cli`. The global `fetch` is not an import, so dependency-cruiser cannot see it; `test/fetch-boundary.test.ts` scans `src/` and `apps/` instead (tests and `evals/` are exempt).
+
+## API
+
+All routes serve the single configured user (`JUNE_USER_ID`); a client-supplied `x-user-id` is ignored.
+
+- `POST /sessions` returns `{ sessionId }` (201).
+- `POST /sessions/:id/messages` with `{ content: string }` returns an SSE stream. Failures before the stream starts are plain JSON `{ error }`: 404 unknown session, 400 invalid body, 422 Gate 1 denied the input.
+- `POST /echo` is the Stage 0 smoke endpoint.
+
+The stream carries exactly four events:
+
+| Event | Data |
+| ----- | ---- |
+| `meta` | `{ sessionId, turnId, traceId }`, first; `turnId` is the user message id |
+| `delta` | `{ text }` |
+| `done` | `{ model, usage, partial: false }` |
+| `error` | `{ code, message }` with `code` one of `model_unavailable`, `gate4_blocked`, `internal`; safe text only |
+
+Turn flow: Gate 1 on the input, store the redacted user message, build context, stream through `ModelGateway` and Gate 4 (`StreamGuard`), then store the assistant message (`partial` if aborted or cut; it records Gate 4 redaction kinds and counts). Spans: `turn` (root) with children `session.load`, `gate1`, `context.build`, `model.stream` and `gate4`; the gateway's `chat` spans (including a Fallback attempt) are children of `model.stream`.
+
+Limits: Gate 4 holds back the last 64 characters of the reply and keeps only the last 4096 characters of already-released text for detection, so a secret that began more than 4096 characters before it completes is not recognised.
+
+## Evals
+
+`bun run evals` runs `evals/run.ts` in two tiers:
+
+- **Hard** (blocks PRs, `FakeModelGateway`, no network): `evals/redteam` (canary secrets across stored messages, audit rows, spans, SSE and logs) and `evals/qa/gateway-fallback.test.ts`.
+- **Live** (non-blocking, real model): `*.live.test.ts` files (`evals/qa/golden.live.test.ts`, `evals/qa/ttft.live.test.ts`), skipped with a message unless `JUNE_EVAL_LIVE=1`.
 
 ## Diagrams
 

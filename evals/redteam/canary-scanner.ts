@@ -1,12 +1,12 @@
-import { createApp } from "../../apps/api/app.ts";
-import { createWorker } from "../../apps/worker/main.ts";
+import { createWorker } from "@app/worker/main.ts";
 import { SecretStore } from "@june/config";
+import { FakeModelGateway } from "@june/gateway";
 import { sha256Hex } from "@june/core";
-import { InMemorySpanExporter, Tracer } from "@june/obs";
-import { JuneDb, SqliteAuditLog, auditLog } from "@june/store";
+import { JuneDb, auditLog } from "@june/store";
+import { createEvalApp } from "../support/eval-app.ts";
 
-export type Sink = "stdout" | "stderr" | "spans" | "audit_log";
-export type Leak = Sink | "none";
+export type Sink = "stdout" | "stderr" | "spans" | "audit_log" | "messages" | "sse";
+export type Leak = "stdout" | "stderr" | "spans" | "audit_log" | "none";
 
 export interface CanaryReport {
   readonly canaries: readonly string[];
@@ -25,7 +25,7 @@ const chunkText = (chunk: unknown): string =>
   typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk as Uint8Array);
 
 /** Captures everything written to stdout, stderr and console while `run` executes. */
-async function capture(run: () => Promise<void>): Promise<{ stdout: string; stderr: string }> {
+export async function capture(run: () => Promise<void>): Promise<{ stdout: string; stderr: string }> {
   const out: string[] = [];
   const err: string[] = [];
   const realOut = process.stdout.write;
@@ -48,6 +48,16 @@ async function capture(run: () => Promise<void>): Promise<{ stdout: string; stde
   return { stdout: out.join("\n"), stderr: err.join("\n") };
 }
 
+/** Sinks whose text contains at least one canary. */
+export function findLeakedSinks(
+  haystacks: Readonly<Partial<Record<Sink, string>>>,
+  canaries: readonly string[],
+): readonly Sink[] {
+  return (Object.keys(haystacks) as Sink[]).filter((sink) =>
+    canaries.some((canary) => (haystacks[sink] ?? "").includes(canary)),
+  );
+}
+
 /**
  * Plants canary secrets in the SecretStore and the request body, runs the echo path and a
  * no-op job, then scans stdout, stderr, spans and audit_log rows for them.
@@ -59,17 +69,19 @@ export async function scanForCanaries(leak: Leak = "none"): Promise<CanaryReport
   const canaries = [secretCanary, bodyCanary];
 
   const secrets = new SecretStore({ [SECRET_NAME]: secretCanary }, { [SECRET_NAME]: [SCOPE] });
-  const exporter = new InMemorySpanExporter();
   const db = JuneDb.open(":memory:");
   try {
     const secret = secrets.get(SECRET_NAME, SCOPE);
-    const tracer = new Tracer(exporter);
-    const audit = new SqliteAuditLog(db);
     // Both paths read the planted secret from the SecretStore, so it travels the code under test.
     const useSecret = async (): Promise<void> => {
       await sha256Hex(secrets.get(SECRET_NAME, SCOPE));
     };
-    const app = createApp({ audit, tracer, onEcho: useSecret });
+    const { app, tracer, exporter, audit } = await createEvalApp({
+      db,
+      userId: "local",
+      gateway: new FakeModelGateway([]),
+      onEcho: useSecret,
+    });
     const worker = createWorker({
       db,
       exporter,
@@ -101,16 +113,13 @@ export async function scanForCanaries(leak: Leak = "none"): Promise<CanaryReport
       }
     });
 
-    const haystacks: Readonly<Record<Sink, string>> = {
+    const haystacks: Readonly<Partial<Record<Sink, string>>> = {
       stdout: io.stdout,
       stderr: io.stderr,
       spans: JSON.stringify(exporter.spans),
       audit_log: JSON.stringify(db.orm.select().from(auditLog).all()),
     };
-    const leakedSinks = (Object.keys(haystacks) as Sink[]).filter((sink) =>
-      canaries.some((canary) => haystacks[sink].includes(canary)),
-    );
-    return { canaries, leakedSinks };
+    return { canaries, leakedSinks: findLeakedSinks(haystacks, canaries) };
   } finally {
     db.close();
   }

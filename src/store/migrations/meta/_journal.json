@@ -15,6 +15,13 @@
       "when": 1796661780764,
       "tag": "0001_audit_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796666643483,
+      "tag": "0002_sessions",
+      "breakpoints": true
     }
   ]
 }

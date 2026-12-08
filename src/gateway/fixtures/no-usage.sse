@@ -1,0 +1,8 @@
+: keep-alive
+
+data: {"choices":[{"index":0,"delta":{"content":"Hello"}}]}
+
+data: {"choices":[{"index":0,"delta":{"content":" world"}}]}
+
+data: [DONE]
+

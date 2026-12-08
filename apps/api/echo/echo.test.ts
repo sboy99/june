@@ -2,20 +2,37 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { JuneDb, SqliteAuditLog } from "@june/store";
+import {
+  JuneDb,
+  SqliteAuditLog,
+  SqliteMessageRepository,
+  SqliteSessionRepository,
+} from "@june/store";
+import { SessionManager } from "@june/session";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
-import { createApp } from "./app.ts";
+import { ContextBuilder, PersonaProvider } from "@june/context";
+import { FakeModelGateway } from "@june/gateway";
+import { createApp } from "../app.ts";
+import { passThroughGates } from "../shared/pass-through-gates.ts";
 
 let dir: string;
 let db: JuneDb;
 let exporter: InMemorySpanExporter;
 let app: ReturnType<typeof createApp>;
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "june-api-"));
   db = JuneDb.open(join(dir, "june.db"));
   exporter = new InMemorySpanExporter();
-  app = createApp({ audit: new SqliteAuditLog(db), tracer: new Tracer(exporter) });
+  app = createApp({
+    audit: new SqliteAuditLog(db),
+    tracer: new Tracer(exporter),
+    sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
+    userId: "local",
+    gateway: new FakeModelGateway([]),
+    context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "persona"), 1000),
+    gates: passThroughGates,
+  });
 });
 
 afterEach(() => {

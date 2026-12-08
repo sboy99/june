@@ -1,0 +1,162 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runRepl } from "./repl.ts";
+
+interface Recorded {
+  path: string;
+  body: unknown;
+}
+
+const META: [string, unknown] = ["meta", { sessionId: "s", turnId: "t", traceId: "x" }];
+
+const sse = (events: Array<[string, unknown]>, chunkSize = 7): Response => {
+  const text = events.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join("");
+  const bytes = new TextEncoder().encode(text);
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      // Tiny chunks prove the parser handles frames split across reads.
+      for (let i = 0; i < bytes.length; i += chunkSize) controller.enqueue(bytes.slice(i, i + chunkSize));
+      controller.close();
+    },
+  });
+  return new Response(body, { headers: { "content-type": "text/event-stream" } });
+};
+
+const replyEvents = (...texts: string[]): Array<[string, unknown]> => [
+  META,
+  ...texts.map((text): [string, unknown] => ["delta", { text }]),
+  ["done", { model: "m", usage: { inputTokens: 1, outputTokens: 1 }, partial: false }],
+];
+
+async function* lines(...items: string[]): AsyncGenerator<string> {
+  for (const item of items) yield item;
+}
+
+describe("cli repl", () => {
+  let dir: string;
+  let sessionFile: string;
+  let server: ReturnType<typeof Bun.serve>;
+  let requests: Recorded[];
+  let handler: (path: string, body: unknown) => Response;
+  let created: number;
+  let output: string;
+  const print = (text: string): void => {
+    output += text;
+  };
+  const apiUrl = () => `http://127.0.0.1:${server.port}`;
+  const run = (...input: string[]) => runRepl({ apiUrl: apiUrl(), sessionFile, lines: lines(...input), print });
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "june-cli-"));
+    sessionFile = join(dir, "data", "cli-session");
+    requests = [];
+    created = 0;
+    output = "";
+    handler = () => sse(replyEvents("Hello", " there"));
+    server = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const path = new URL(req.url).pathname;
+        const body: unknown = await req.json().catch(() => undefined);
+        requests.push({ path, body });
+        if (path === "/sessions") {
+          created += 1;
+          return Response.json({ sessionId: `sess-${created}` }, { status: 201 });
+        }
+        return handler(path, body);
+      },
+    });
+  });
+
+  afterEach(async () => {
+    await server.stop(true);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test("prints the streamed reply and sends the message to a new session", async () => {
+    await run("hi", "/exit");
+
+    expect(output).toContain("Hello there");
+    expect(requests.map((r) => r.path)).toEqual(["/sessions", "/sessions/sess-1/messages"]);
+    expect(requests[1]?.body).toEqual({ content: "hi" });
+  });
+
+  test("prints deltas incrementally, one print call per delta", async () => {
+    const printed: string[] = [];
+
+    await runRepl({ apiUrl: apiUrl(), sessionFile, lines: lines("hi", "/exit"), print: (t) => printed.push(t) });
+
+    expect(printed).toContain("Hello");
+    expect(printed).toContain(" there");
+  });
+
+  test("persists the session id and resumes it on restart", async () => {
+    await run("hi", "/exit");
+    await run("again", "/exit");
+
+    expect(created).toBe(1);
+    expect(requests.at(-1)?.path).toBe("/sessions/sess-1/messages");
+    expect(await Bun.file(sessionFile).text()).toBe("sess-1");
+  });
+
+  test("/new starts a fresh session and stores it", async () => {
+    await run("hi", "/new", "again", "/exit");
+
+    expect(created).toBe(2);
+    expect(requests.at(-1)?.path).toBe("/sessions/sess-2/messages");
+    expect(await Bun.file(sessionFile).text()).toBe("sess-2");
+  });
+
+  test("/exit stops reading further input", async () => {
+    await run("/exit", "hi");
+
+    expect(requests).toHaveLength(0);
+  });
+
+  test("ignores blank lines", async () => {
+    await run("   ", "/exit");
+
+    expect(requests).toHaveLength(0);
+  });
+
+  test("prints an error event as a plain message", async () => {
+    handler = () => sse([META, ["error", { code: "model_unavailable", message: "The model is unavailable right now." }]]);
+
+    await run("hi", "/exit");
+
+    expect(output).toContain("The model is unavailable right now.");
+  });
+
+  test("prints the deny message for a 422 and keeps going", async () => {
+    handler = () => Response.json({ error: "message blocked" }, { status: 422 });
+
+    await run("hi", "/exit");
+
+    expect(output).toContain("message blocked");
+  });
+
+  test("starts a new session when the stored one is unknown to the API", async () => {
+    await Bun.write(sessionFile, "stale");
+    handler = (path) =>
+      path === "/sessions/stale/messages"
+        ? Response.json({ error: "session not found" }, { status: 404 })
+        : sse(replyEvents("ok"));
+
+    await run("hi", "/exit");
+
+    expect(output).toContain("ok");
+    expect(await Bun.file(sessionFile).text()).toBe("sess-1");
+  });
+
+  test("prints a plain message when the API is down", async () => {
+    const url = apiUrl();
+    await server.stop(true);
+
+    await runRepl({ apiUrl: url, sessionFile, lines: lines("hi", "/exit"), print });
+
+    expect(output).toContain("Cannot reach the June API");
+    expect(output).not.toContain("    at ");
+  });
+});

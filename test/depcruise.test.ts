@@ -22,19 +22,22 @@ async function cruise(fixture: string, targets: readonly string[]): Promise<read
   return (JSON.parse(out) as { summary: { violations: Violation[] } }).summary.violations;
 }
 
+/** Each test spawns depcruise; CI runners are slower than the 5s default allows. */
+const CRUISE_TIMEOUT_MS = 30_000;
+
 const names = (violations: readonly Violation[]): string[] => violations.map((v) => v.rule.name);
 
 test("core-imports-nothing catches src/core importing another module", async () => {
   const violations = await cruise("core-imports-nothing", ["src"]);
 
   expect(names(violations)).toEqual(["core-imports-nothing"]);
-});
+}, CRUISE_TIMEOUT_MS);
 
 test("modules-import-only-core catches one module importing another", async () => {
   const violations = await cruise("modules-import-only-core", ["src"]);
 
   expect(names(violations)).toEqual(["modules-import-only-core"]);
-});
+}, CRUISE_TIMEOUT_MS);
 
 test("only-store-imports-sqlite catches bun:sqlite and Drizzle imports outside src/store, including evals", async () => {
   const violations = await cruise("only-store-imports-sqlite", ["src", "evals"]);
@@ -43,10 +46,10 @@ test("only-store-imports-sqlite catches bun:sqlite and Drizzle imports outside s
     "only-store-imports-sqlite:evals/bad.ts",
     "only-store-imports-sqlite:src/obs/bad.ts",
   ]);
-});
+}, CRUISE_TIMEOUT_MS);
 
 test("src/store may import bun:sqlite without a violation", async () => {
   const violations = await cruise("clean", ["src"]);
 
   expect(violations).toEqual([]);
-});
+}, CRUISE_TIMEOUT_MS);

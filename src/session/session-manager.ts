@@ -1,0 +1,88 @@
+import {
+  selectHistoryWindow,
+  type Channel,
+  type IMessageRepository,
+  type ISessionRepository,
+  type Message,
+  type Redaction,
+  type Session,
+} from "@june/core";
+
+/** Unknown id and another user's id are deliberately indistinguishable. */
+export class SessionNotFound extends Error {
+  constructor() {
+    super("session not found");
+    this.name = "SessionNotFound";
+  }
+}
+
+export interface NewMessage {
+  readonly content: string;
+  readonly redactions: readonly Redaction[];
+  readonly traceId: string;
+  readonly partial?: boolean;
+}
+
+/** Creates Sessions and records their messages, always scoped to a user. */
+export class SessionManager {
+  constructor(
+    private readonly sessions: ISessionRepository,
+    private readonly messages: IMessageRepository,
+    private readonly newId: () => string = () => crypto.randomUUID(),
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  async create(userId: string, channel: Channel): Promise<Session> {
+    const session: Session = {
+      id: this.newId(),
+      userId,
+      channel,
+      createdAt: this.now().toISOString(),
+    };
+    await this.sessions.insert(session);
+    return session;
+  }
+
+  async get(userId: string, sessionId: string): Promise<Session> {
+    const session = await this.sessions.findById(userId, sessionId);
+    if (!session) throw new SessionNotFound();
+    return session;
+  }
+
+  /** The conversation oldest first; with a token budget, only the newest whole Turns that fit. */
+  async history(userId: string, sessionId: string, budgetTokens?: number): Promise<readonly Message[]> {
+    await this.get(userId, sessionId);
+    const all = await this.messages.listBySession(userId, sessionId);
+    return budgetTokens === undefined ? all : selectHistoryWindow(all, budgetTokens);
+  }
+
+  appendUser(userId: string, sessionId: string, message: NewMessage): Promise<Message> {
+    return this.append(userId, sessionId, "user", message);
+  }
+
+  appendAssistant(userId: string, sessionId: string, message: NewMessage): Promise<Message> {
+    return this.append(userId, sessionId, "assistant", message);
+  }
+
+  private async append(
+    userId: string,
+    sessionId: string,
+    role: Message["role"],
+    input: NewMessage,
+  ): Promise<Message> {
+    await this.get(userId, sessionId);
+    const message: Message = {
+      id: this.newId(),
+      sessionId,
+      userId,
+      role,
+      content: input.content,
+      redactions: input.redactions,
+      partial: input.partial ?? false,
+      traceId: input.traceId,
+      createdAt: this.now().toISOString(),
+    };
+    await this.messages.insert(message);
+    return message;
+  }
+}

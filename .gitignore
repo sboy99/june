@@ -35,3 +35,7 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 data/june.db*
 data/traces.jsonl
 data/worker-traces.jsonl
+
+# Hidden
+.hidden
+evals/qa/last-score.json

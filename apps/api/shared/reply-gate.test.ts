@@ -1,0 +1,54 @@
+import { expect, test } from "bun:test";
+import type { AuditEntry, Chunk, Envelope, IAuditLog, IEventBus, Redaction } from "@june/core";
+import { GuardPipeline, SecretPatternCheck, StreamGuard } from "@june/guard";
+import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { replyGate } from "./gates.ts";
+import { TurnFailure } from "../sessions/turn.ts";
+
+const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
+const CANARY = "sk-canary0123456789abcdefghijklmnop";
+const PEM = `-----BEGIN PRIVATE KEY-----\n${"QUJD".repeat(60)}\n-----END PRIVATE KEY-----`;
+
+function setup() {
+  const entries: AuditEntry[] = [];
+  const audit: IAuditLog = { append: async (entry) => void entries.push(entry) };
+  const bus: IEventBus = { publish: async () => {}, subscribe: () => () => {} };
+  const exporter = new InMemorySpanExporter();
+  const tracer = new Tracer(exporter);
+  const gate = replyGate(new StreamGuard(new GuardPipeline(4, [new SecretPatternCheck()], audit, bus)), tracer);
+  const root = tracer.startSpan("turn");
+  const redactions: Redaction[] = [];
+  const turn = { parent: root, onRedactions: (r: readonly Redaction[]) => void redactions.push(...r) };
+  return { gate, entries, exporter, turn, root, redactions };
+}
+
+async function* deltas(text: string, size: number): AsyncGenerator<Chunk> {
+  for (let i = 0; i < text.length; i += size) yield { type: "delta", text: text.slice(i, i + size) };
+}
+
+test("replyGate redacts a split canary and records a gate4 span as a child of the turn span", async () => {
+  const { gate, exporter, turn, root, redactions } = setup();
+  let text = "";
+  for await (const chunk of gate(deltas(`a ${CANARY} b`, 3), envelope, turn)) {
+    if (chunk.type === "delta") text += chunk.text;
+  }
+  expect(text).toBe("a [REDACTED:openai_key] b");
+  expect(exporter.spans.map((s) => s.name)).toEqual(["gate4"]);
+  expect(exporter.spans[0]?.traceId).toBe(root.traceId);
+  expect(exporter.spans[0]?.parentSpanId).toBe(root.spanId);
+  expect(redactions).toEqual([{ kind: "openai_key", count: 1 }]);
+});
+
+test("replyGate turns a cut stream into TurnFailure gate4_blocked and audits it", async () => {
+  const { gate, entries, exporter, turn } = setup();
+  const drain = async () => {
+    for await (const chunk of gate(deltas(PEM, 10), envelope, turn)) void chunk;
+  };
+
+  const error = await drain().catch((e: unknown) => e);
+
+  expect(error).toBeInstanceOf(TurnFailure);
+  expect((error as TurnFailure).code).toBe("gate4_blocked");
+  expect(entries.map((e) => e.action)).toEqual(["gate.denied"]);
+  expect(exporter.spans[0]?.status.code).toBe("error");
+});
