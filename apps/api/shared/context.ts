@@ -1,6 +1,6 @@
 import type { RecallConfig } from "@june/config";
 import { ContextBuilder, type PersonaProvider } from "@june/context";
-import type { IEmbedder, IMemoryRepository, ITracer } from "@june/core";
+import type { IEmbedder, IMemoryRepository, IToneSource, ITracer } from "@june/core";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 
 export interface ContextDeps {
@@ -10,6 +10,8 @@ export interface ContextDeps {
   readonly memories: IMemoryRepository;
   readonly embedder: IEmbedder;
   readonly tracer: ITracer;
+  /** Source of the one tone hint after the Persona (Affect). Omit for no hint. */
+  readonly tone?: IToneSource;
   /** Overrides the active-version cache TTL (tests). */
   readonly versionTtlMs?: number;
 }
@@ -29,10 +31,11 @@ export function createContext({
   memories,
   embedder,
   tracer,
+  tone,
   versionTtlMs,
 }: ContextDeps): MemoryContextParts {
   const versions = new ActiveVersionCache(memories, versionTtlMs === undefined ? {} : { ttlMs: versionTtlMs });
   const reader = new MemoryRecall({ repo: memories, embedder, versions, ranking: recall.ranking, tracer });
-  const context = new ContextBuilder(persona, historyTokens, { reader, tokens: recall.memoryTokens });
+  const context = new ContextBuilder(persona, historyTokens, { reader, tokens: recall.memoryTokens }, tone);
   return { context, reader, versions };
 }

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createApp } from "@app/api/app.ts";
 import { noFeedback } from "@app/api/shared/empty-feedback.ts";
+import { noAffect } from "@app/api/shared/empty-affect.ts";
 import { emptyMemoryAdmin } from "@app/api/shared/empty-memory-admin.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { createTestLoop } from "@app/api/shared/test-loop.ts";
@@ -47,6 +48,7 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
       audit,
     });
     const app = createApp({ admin: emptyMemoryAdmin, feedback: noFeedback,
+    affect: noAffect,
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(), audit, tracer, sessions, userId: USER_ID, ...createTestLoop({ gateway, audit, tracer }), context: new ContextBuilder(persona, 1000), gates: passThroughGates });
 
