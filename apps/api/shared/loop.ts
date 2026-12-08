@@ -3,6 +3,7 @@ import type {
   IAuditLog,
   IEventBus,
   IGuard,
+  IToolCallRepository,
   ILoopRunner,
   IModelGateway,
   ITool,
@@ -12,9 +13,9 @@ import type {
   Policy,
   Principal,
 } from "@june/core";
-import { GuardPipeline, ArgsRedactionCheck, ToolPolicyCheck, redactSecretsAndPii } from "@june/guard";
+import { GuardPipeline, ArgsRedactionCheck, ToolPolicyCheck, intersectGrants, redactSecretsAndPii } from "@june/guard";
 import { ContextCompactor, LoopRunner, PriceTable, createStoredForm, type ContextCompactorOptions } from "@june/loop";
-import { BrowserTool, FilesListTool, FilesReadTool, FilesWriteTool, ShellTool, ToolRegistry } from "@june/tools";
+import { BrowserTool, DelegateTaskTool, FilesListTool, FilesReadTool, FilesWriteTool, ShellTool, ToolRegistry } from "@june/tools";
 
 export interface ToolGateDeps {
   readonly audit: IAuditLog;
@@ -40,6 +41,11 @@ export interface LoopDeps extends ToolGateDeps {
   readonly compaction: ContextCompactorOptions;
   /** Tools registered after the built-ins, e.g. MCP tools. The Policy still decides whether the model sees or may call them. */
   readonly extraTools?: readonly ITool[];
+  /**
+   * Turns on `delegate_task`. Needs a `subagent` Policy in `policies`. Child Tool calls are stored
+   * in `toolCalls`, linked to the parent's call.
+   */
+  readonly delegation?: { readonly toolCalls: IToolCallRepository };
   /** Clock for the wall-clock budget. Tests only. */
   readonly now?: () => number;
 }
@@ -52,7 +58,25 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
   // The network Grant for the browser tool is its Policy rule: a non-deny rule for `browser`.
   const browserGranted = (principal: Principal): boolean =>
     deps.policies[principal]?.grant.some((rule) => rule.tool === "browser" && rule.verdict !== "deny") ?? false;
-  return new LoopRunner(
+  const subagentPolicy = deps.policies.subagent;
+  if (deps.delegation && !subagentPolicy) throw new Error("Invalid policy: delegation needs a policy for the subagent principal");
+  // The sub-agent tool runs child Loops on the Loop it is registered in, so it reaches it lazily.
+  let loop: LoopRunner | undefined;
+  const delegateTask =
+    deps.delegation && subagentPolicy
+      ? [
+          new DelegateTaskTool({
+            loop: () => {
+              if (!loop) throw new Error("Loop is not built yet");
+              return loop;
+            },
+            subagentPolicy,
+            toolCalls: deps.delegation.toolCalls,
+            intersectGrants,
+          }),
+        ]
+      : [];
+  loop = new LoopRunner(
     deps.gateway,
     new ToolRegistry([
       new FilesReadTool(deps.sandboxes),
@@ -60,6 +84,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
       new FilesWriteTool(deps.sandboxes),
       new ShellTool(deps.sandboxes, deps.outputMaxChars),
       new BrowserTool(deps.sandboxes, browserGranted, deps.outputMaxChars),
+      ...delegateTask,
       ...(deps.extraTools ?? []),
     ]),
     createToolGate(deps),
@@ -73,4 +98,5 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
       ...(deps.now ? { now: deps.now } : {}),
     },
   );
+  return loop;
 }

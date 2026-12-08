@@ -322,7 +322,7 @@ export class LoopRunner implements ILoopRunner {
       if (scope.signal.aborted) return "aborted";
       if (decision !== "approved") return { ran: false, result: { ok: false, output: DENIED_BY_USER_TEXT }, timedOut: false };
     }
-    const result = await this.runTool(scope, pending.call);
+    const result = await this.runTool(scope, pending.call, plan.recordId);
     if (result === TIMED_OUT) return { ran: true, result: { ok: false, output: OUT_OF_TIME_TEXT }, timedOut: true };
     return { ran: true, result, timedOut: false };
   }
@@ -366,13 +366,14 @@ export class LoopRunner implements ILoopRunner {
         envelope,
         content: canonicalToolCall(call),
         toolCall: call,
+        grant: scope.policy.grant,
         ...(argsError === undefined ? {} : { invalidArgs: true }),
       }),
     );
   }
 
   /** Runs the tool inside its span. The span name never holds a name the model made up. */
-  private runTool(scope: RunScope, call: ToolCall): Promise<ToolResult | typeof TIMED_OUT> {
+  private runTool(scope: RunScope, call: ToolCall, recordId: string): Promise<ToolResult | typeof TIMED_OUT> {
     const known = this.tools.list().some((tool) => tool.name === call.toolName);
     const spanName = known ? `tool.${call.toolName}` : UNKNOWN_TOOL_SPAN;
     const { envelope } = scope;
@@ -381,6 +382,13 @@ export class LoopRunner implements ILoopRunner {
       const ctx: ToolContext = {
         signal: AbortSignal.any([scope.signal, stop.signal]),
         trace: (name, run) => withSpan(this.tracer, name, { traceId: envelope.traceId, parent: span }, () => run()),
+        delegation: {
+          policy: scope.policy,
+          toolCallId: recordId,
+          span,
+          childBudgets: (cap) => scope.budget.childBudgets(cap),
+          charge: (spend) => scope.budget.charge(spend),
+        },
       };
       const result = await raceDeadline(this.tools.run(call, envelope, ctx), scope.budget.remainingMs());
       if (result === TIMED_OUT) {

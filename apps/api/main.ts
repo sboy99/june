@@ -111,8 +111,10 @@ const mcpTools = await loadMcpTools(
   config.toolOutputMaxBytes,
   (message) => console.warn(message),
 );
+const toolCalls = new SqliteToolCallRepository(db);
 const loop = createLoop({
   extraTools: mcpTools,
+  delegation: { toolCalls },
   gateway,
   sandboxes,
   audit,
@@ -136,7 +138,7 @@ const app = createApp({
   approvals,
   loop,
   policy: userPolicy,
-  toolCalls: new SqliteToolCallRepository(db),
+  toolCalls,
   context,
   gates: createGates({ audit, events, tracer, inputMaxChars: config.inputMaxChars }),
 });

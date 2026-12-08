@@ -2,6 +2,7 @@ import type { Envelope } from "./envelope.ts";
 import type { GateId } from "./events.ts";
 import type { MemoryOp } from "./memory.ts";
 import type { Redaction } from "./session.ts";
+import type { ToolRule } from "./policy.ts";
 import type { ToolArgs, ToolCall } from "./tool.ts";
 
 /** Gate 2 verdicts also carry the args in their stored form: secrets and PII redacted, never raw. */
@@ -24,6 +25,8 @@ export interface GuardInput {
   readonly toolCall?: ToolCall;
   /** Present when the Gate checks a Memory write (Gate 3); `content` is then the Memory's content. */
   readonly memoryOp?: MemoryOp;
+  /** Gate 2: the Grant the calling Loop runs under, when it differs from the Principal's own (a sub-agent's is narrowed by its parent's). */
+  readonly grant?: readonly ToolRule[];
   /** True when the call's arguments did not parse: the Gate denies it and audits it like any other denial. */
   readonly invalidArgs?: boolean;
 }

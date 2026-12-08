@@ -1,5 +1,5 @@
 import { ApprovalPause } from "@june/approvals";
-import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy } from "@june/config";
+import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy, unattendedPolicy } from "@june/config";
 import type {
   Budgets,
   IApprovalRepository,
@@ -70,6 +70,7 @@ export function createTestLoop({
   const sandboxes = new FakeSandboxFactory(sandbox);
   const events = new InProcessEventBus();
   const approvals = new ApprovalPause(approvalRepository ?? new InMemoryApprovalRepository(), audit, events);
+  const rows = toolCalls ?? new InMemoryToolCallRepository();
   const loop = createLoop({
     gateway,
     sandboxes,
@@ -77,7 +78,8 @@ export function createTestLoop({
     events,
     tracer,
     approvals,
-    policies: { user: policy },
+    policies: { user: policy, subagent: unattendedPolicy("subagent", policy.budgets) },
+    delegation: { toolCalls: rows },
     outputMaxChars: outputMaxChars ?? TEST_OUTPUT_MAX_CHARS,
     prices: prices ?? {},
     warn: warn ?? (() => {}),
@@ -85,5 +87,5 @@ export function createTestLoop({
     ...(now ? { now } : {}),
     ...(extraTools ? { extraTools } : {}),
   });
-  return { loop, policy, toolCalls: toolCalls ?? new InMemoryToolCallRepository(), sandboxes, approvals };
+  return { loop, policy, toolCalls: rows, sandboxes, approvals };
 }
