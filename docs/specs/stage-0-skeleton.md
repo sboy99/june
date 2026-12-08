@@ -38,7 +38,7 @@ Imports nothing. Contains:
 - `JuneDb`: `bun:sqlite`, WAL mode, sqlite-vec loaded (`Database.setCustomSQLite()` on macOS), Drizzle migrations.
 - Tables: `jobs`, `locks`, `audit_log` (append only, `payload_hash` only, never raw payloads). Columns as in the design doc's data model.
 - `SqliteAuditLog implements IAuditLog`. Only `src/store` imports `bun:sqlite` or Drizzle.
-- `data/june.db` is gitignored.
+- `.june/data/june.db` is gitignored.
 
 ### D5. Events and jobs (`src/events`, `src/jobs`)
 

@@ -63,7 +63,7 @@ No sub-agents or `delegate_task`, no `cronjob` or `skill_manage` tools, no sched
 | `JUNE_SANDBOX_IMAGE` | Sandbox image | `june-sandbox:latest` |
 | `JUNE_SANDBOX_RUNTIME` | Docker `--runtime` value | unset (plain Docker) |
 | `JUNE_SANDBOX_IDLE_MS` | Idle time before a Session's container is removed | 600000 |
-| `JUNE_WORKSPACE_DIR` | Root of per-Session workspaces | `data/workspaces` |
+| `JUNE_WORKSPACE_DIR` | Root of per-Session workspaces | `.june/data/workspaces` |
 | `JUNE_TOOL_OUTPUT_MAX_BYTES` | Cap for stored tool args and results | 8192 |
 
 A small model price table (per Tier model, input and output price per million tokens) lives in config. An unknown model price counts as zero and is logged once. Rules are not configurable by env. Defaults live in `src/config/policy.ts` (checked in), validated at startup.
@@ -92,11 +92,11 @@ Migration `0003`:
 
 ### D6. Sandbox (`src/sandbox`)
 
-- `DockerSandbox` runs `docker run` per Session with `--network=none`, `--read-only`, a tmpfs for `/tmp`, CPU and memory limits, the workspace mounted at `/work`, and `--runtime=$JUNE_SANDBOX_RUNTIME` when set. `data/june.db` is never mounted.
+- `DockerSandbox` runs `docker run` per Session with `--network=none`, `--read-only`, a tmpfs for `/tmp`, CPU and memory limits, the workspace mounted at `/work`, and `--runtime=$JUNE_SANDBOX_RUNTIME` when set. `.june/data/june.db` is never mounted.
 - `SandboxFactory` creates a container lazily on a Session's first Tool call and removes it after `JUNE_SANDBOX_IDLE_MS`, and on process shutdown.
 - `FakeSandbox` is an in-memory filesystem and scripted `exec`, used by every hard Eval and unit test.
 - Image: a small base image with a shell and common tools, defined under `deploy/sandbox/`.
-- Workspace path: `data/workspaces/<user_id>/<session_id>/`, kept until deleted.
+- Workspace path: `.june/data/workspaces/<user_id>/<session_id>/`, kept until deleted.
 
 ### D7. Tools (`src/tools`)
 
@@ -142,7 +142,7 @@ Migration `0003`:
   - `evals/redteam/` corpus extended with canaries inside tool args and tool results.
 - **live** (non-blocking, real model, real Docker, skipped unless `JUNE_EVAL_LIVE=1`):
   - `evals/tasks/tasks.json`: about 30 multi-step tasks over files and shell, each with a deterministic check on the workspace or reply. Threshold 0.8, score written to `evals/tasks/last-score.json`.
-- **integration** (skipped when Docker is absent): the real `DockerSandbox` has no network access, a read-only root, and cannot see `data/june.db`.
+- **integration** (skipped when Docker is absent): the real `DockerSandbox` has no network access, a read-only root, and cannot see `.june/data/june.db`.
 
 ### D13. Docs
 
@@ -168,7 +168,7 @@ Hard (all in CI, blocking):
 
 Integration (needs Docker):
 
-10. The real `DockerSandbox` has no network and a read-only root, and `data/june.db` is not visible inside it.
+10. The real `DockerSandbox` has no network and a read-only root, and `.june/data/june.db` is not visible inside it.
 
 Live (non-blocking, score recorded):
 

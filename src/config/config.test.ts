@@ -7,9 +7,11 @@ test("applies defaults when optional env is absent", () => {
   expect(config).toEqual({
     port: 3000,
     logLevel: "info",
-    dbPath: "data/june.db",
-    traceFile: "data/traces.jsonl",
-    workerTraceFile: "data/worker-traces.jsonl",
+    home: ".june",
+    dbPath: ".june/data/june.db",
+    traceFile: ".june/data/traces.jsonl",
+    workerTraceFile: ".june/data/worker-traces.jsonl",
+    cliSessionFile: ".june/data/cli-session",
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
     userId: "local",
@@ -21,7 +23,7 @@ test("applies defaults when optional env is absent", () => {
     sandboxImage: "june-sandbox:latest",
     browserImage: "june-sandbox-browser:latest",
     sandboxIdleMs: 600_000,
-    workspaceRoot: "data/workspaces",
+    workspaceRoot: ".june/data/workspaces",
     sandboxCpus: "1",
     sandboxMemory: "512m",
     mcpServersFile: undefined,
@@ -35,6 +37,27 @@ test("applies defaults when optional env is absent", () => {
     },
     prices: DEFAULT_MODEL_PRICES,
   });
+});
+
+test("JUNE_HOME moves every runtime file default under its data directory", () => {
+  const config = loadConfig({ JUNE_HOME: "/srv/june" });
+  expect(config).toMatchObject({
+    home: "/srv/june",
+    dbPath: "/srv/june/data/june.db",
+    traceFile: "/srv/june/data/traces.jsonl",
+    workerTraceFile: "/srv/june/data/worker-traces.jsonl",
+    cliSessionFile: "/srv/june/data/cli-session",
+    workspaceRoot: "/srv/june/data/workspaces",
+  });
+});
+
+test("an explicit path variable overrides the JUNE_HOME default", () => {
+  const config = loadConfig({ JUNE_HOME: "/srv/june", JUNE_DB_PATH: "/elsewhere/j.db" });
+  expect(config.dbPath).toBe("/elsewhere/j.db");
+});
+
+test("rejects an empty JUNE_HOME", () => {
+  expect(() => loadConfig({ JUNE_HOME: "" })).toThrow(/JUNE_HOME/);
 });
 
 test("reads sandbox variables from env", () => {

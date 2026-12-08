@@ -119,7 +119,7 @@ Migration `0002`: tables `users`, `sessions`, `messages`.
 ### D8. CLI (`apps/cli`)
 
 - A thin client: `bun run cli` starts a REPL against `JUNE_API_URL` (default `http://127.0.0.1:3000`).
-- Keeps the current `sessionId` in `data/cli-session` and resumes it; `/new` starts a fresh Session; `/exit` quits.
+- Keeps the current `sessionId` in `.june/data/cli-session` and resumes it; `/new` starts a fresh Session; `/exit` quits.
 - Prints `delta` text as it arrives; prints `error` events plainly. No collaborators to construct, so no composition root.
 
 ### D9. Persona

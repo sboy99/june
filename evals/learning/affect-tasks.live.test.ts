@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { isAbsolute, join, resolve } from "node:path";
 import { answerApproval, createSession, sendFeedback, sendMessage } from "@app/cli/client.ts";
+import { loadConfig } from "@june/config";
 import { liveEnabled } from "../run.ts";
 import { createTaskRunner, hostWorkspaces, type TaskApi } from "../tasks/task-harness.ts";
 import { loadTasks, scoreTasks, writeTaskScore } from "../tasks/task-suite.ts";
 
 const DEFAULT_API_URL = "http://127.0.0.1:3000";
 const DEFAULT_USER_ID = "local";
-const DEFAULT_WORKSPACE_ROOT = "data/workspaces";
 const REPO_ROOT = resolve(import.meta.dir, "../..");
 const PER_TASK_TIMEOUT_MS = 180_000;
 const TASK_COUNT_UPPER_BOUND = 50;
@@ -27,7 +27,7 @@ function cliApi(apiUrl: string): TaskApi {
 }
 
 function workspaceRoot(): string {
-  const root = process.env.JUNE_WORKSPACE_ROOT ?? DEFAULT_WORKSPACE_ROOT;
+  const root = loadConfig().workspaceRoot;
   return isAbsolute(root) ? root : join(REPO_ROOT, root);
 }
 

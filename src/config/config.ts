@@ -1,11 +1,11 @@
+import { join } from "node:path";
 import { z } from "zod";
 import type { Budgets, ModelPriceTable } from "@june/core";
 import { DEFAULT_MODEL_PRICES } from "./loop-defaults.ts";
 
 const DEFAULT_PORT = 3000;
-const DEFAULT_DB_PATH = "data/june.db";
-const DEFAULT_API_TRACE_FILE = "data/traces.jsonl";
-const DEFAULT_WORKER_TRACE_FILE = "data/worker-traces.jsonl";
+const DEFAULT_HOME = ".june";
+const DATA_DIR = "data";
 const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_USER_ID = "local";
 const DEFAULT_HOST = "127.0.0.1";
@@ -15,7 +15,6 @@ const DEFAULT_PERSONA_FILE = "persona.md";
 const DEFAULT_SANDBOX_IMAGE = "june-sandbox:latest";
 const DEFAULT_BROWSER_IMAGE = "june-sandbox-browser:latest";
 const DEFAULT_SANDBOX_IDLE_MS = 600_000;
-const DEFAULT_WORKSPACE_ROOT = "data/workspaces";
 const DEFAULT_SANDBOX_CPUS = "1";
 const DEFAULT_SANDBOX_MEMORY = "512m";
 const DEFAULT_MAX_STEPS = 12;
@@ -28,9 +27,10 @@ const DEFAULT_TOOL_OUTPUT_MAX_BYTES = 8192;
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PORT),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
-  JUNE_DB_PATH: z.string().min(1).default(DEFAULT_DB_PATH),
-  JUNE_TRACE_FILE: z.string().min(1).default(DEFAULT_API_TRACE_FILE),
-  JUNE_WORKER_TRACE_FILE: z.string().min(1).default(DEFAULT_WORKER_TRACE_FILE),
+  JUNE_HOME: z.string().min(1).default(DEFAULT_HOME),
+  JUNE_DB_PATH: z.string().min(1).optional(),
+  JUNE_TRACE_FILE: z.string().min(1).optional(),
+  JUNE_WORKER_TRACE_FILE: z.string().min(1).optional(),
   JUNE_JOB_LEASE_MS: z.coerce.number().int().positive().default(DEFAULT_LEASE_MS),
   JUNE_LOCK_LEASE_MS: z.coerce.number().int().positive().default(DEFAULT_LEASE_MS),
   JUNE_USER_ID: z.string().min(1).default(DEFAULT_USER_ID),
@@ -42,7 +42,7 @@ const envSchema = z.object({
   JUNE_SANDBOX_IMAGE: z.string().min(1).default(DEFAULT_SANDBOX_IMAGE),
   JUNE_BROWSER_IMAGE: z.string().min(1).default(DEFAULT_BROWSER_IMAGE),
   JUNE_SANDBOX_IDLE_MS: z.coerce.number().int().positive().default(DEFAULT_SANDBOX_IDLE_MS),
-  JUNE_WORKSPACE_ROOT: z.string().min(1).default(DEFAULT_WORKSPACE_ROOT),
+  JUNE_WORKSPACE_ROOT: z.string().min(1).optional(),
   JUNE_SANDBOX_CPUS: z.string().regex(/^\d+(\.\d+)?$/).default(DEFAULT_SANDBOX_CPUS),
   JUNE_SANDBOX_MEMORY: z.string().regex(/^\d+[kmg]$/i).default(DEFAULT_SANDBOX_MEMORY),
   JUNE_LOOP_MAX_STEPS: z.coerce.number().int().positive().default(DEFAULT_MAX_STEPS),
@@ -57,9 +57,12 @@ const envSchema = z.object({
 export interface Config {
   readonly port: number;
   readonly logLevel: "debug" | "info" | "warn" | "error";
+  /** Root of june's runtime files; resolved once here. Runtime files default to `<home>/data/`. */
+  readonly home: string;
   readonly dbPath: string;
   readonly traceFile: string;
   readonly workerTraceFile: string;
+  readonly cliSessionFile: string;
   readonly jobLeaseMs: number;
   readonly lockLeaseMs: number;
   readonly userId: string;
@@ -95,12 +98,15 @@ export function loadConfig(env: Env = process.env): Config {
     throw new Error(`Invalid configuration: ${names.join(", ")}`);
   }
   const d = result.data;
+  const dataPath = (name: string): string => join(d.JUNE_HOME, DATA_DIR, name);
   return {
     port: d.PORT,
     logLevel: d.LOG_LEVEL,
-    dbPath: d.JUNE_DB_PATH,
-    traceFile: d.JUNE_TRACE_FILE,
-    workerTraceFile: d.JUNE_WORKER_TRACE_FILE,
+    home: d.JUNE_HOME,
+    dbPath: d.JUNE_DB_PATH ?? dataPath("june.db"),
+    traceFile: d.JUNE_TRACE_FILE ?? dataPath("traces.jsonl"),
+    workerTraceFile: d.JUNE_WORKER_TRACE_FILE ?? dataPath("worker-traces.jsonl"),
+    cliSessionFile: dataPath("cli-session"),
     jobLeaseMs: d.JUNE_JOB_LEASE_MS,
     lockLeaseMs: d.JUNE_LOCK_LEASE_MS,
     userId: d.JUNE_USER_ID,
@@ -112,7 +118,7 @@ export function loadConfig(env: Env = process.env): Config {
     sandboxImage: d.JUNE_SANDBOX_IMAGE,
     browserImage: d.JUNE_BROWSER_IMAGE,
     sandboxIdleMs: d.JUNE_SANDBOX_IDLE_MS,
-    workspaceRoot: d.JUNE_WORKSPACE_ROOT,
+    workspaceRoot: d.JUNE_WORKSPACE_ROOT ?? dataPath("workspaces"),
     sandboxCpus: d.JUNE_SANDBOX_CPUS,
     sandboxMemory: d.JUNE_SANDBOX_MEMORY,
     mcpServersFile: d.JUNE_MCP_SERVERS_FILE,
