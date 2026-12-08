@@ -1,17 +1,16 @@
 import { expect, test } from "bun:test";
-import { DEFAULT_AFFECT_CONFIG } from "@june/config";
 import type { Affect, FeedbackKind } from "@june/core";
-import { InMemoryAffectRepository } from "@june/store";
+import { FakeAffectRepository, TEST_AFFECT_CONFIG } from "./test-fakes.ts";
 import { AffectTracker } from "./affect-tracker.ts";
 
 const START = Date.parse("2026-01-01T00:00:00.000Z");
 const HOUR_MS = 3_600_000;
-const HALF_LIFE_MS = DEFAULT_AFFECT_CONFIG.moodHalfLifeHours * HOUR_MS;
+const HALF_LIFE_MS = TEST_AFFECT_CONFIG.moodHalfLifeHours * HOUR_MS;
 
 function setup() {
   let now = START;
-  const repo = new InMemoryAffectRepository();
-  const tracker = new AffectTracker({ affect: repo, config: DEFAULT_AFFECT_CONFIG, clock: () => now });
+  const repo = new FakeAffectRepository();
+  const tracker = new AffectTracker({ affect: repo, config: TEST_AFFECT_CONFIG, clock: () => now });
   return {
     repo,
     tracker,
@@ -33,8 +32,8 @@ test("thumbs up raises trust and mood and stores the cause Turn", async () => {
   await tracker.applyFeedback("me", "thumbs_up", "turn1");
 
   const affect = await tracker.current("me");
-  expect(affect?.trust).toBeCloseTo(0.5 + DEFAULT_AFFECT_CONFIG.deltas.thumbs_up.trust);
-  expect(affect?.mood).toBeCloseTo(DEFAULT_AFFECT_CONFIG.deltas.thumbs_up.mood);
+  expect(affect?.trust).toBeCloseTo(0.5 + TEST_AFFECT_CONFIG.deltas.thumbs_up.trust);
+  expect(affect?.mood).toBeCloseTo(TEST_AFFECT_CONFIG.deltas.thumbs_up.mood);
   expect(affect?.causeTurnIds).toEqual(["turn1"]);
 });
 
@@ -91,7 +90,7 @@ test("a new Feedback builds on the decayed mood, not the stored one", async () =
   await tracker.applyFeedback("me", "re_ask", "t2");
 
   const mood = (await tracker.current("me"))?.mood ?? 0;
-  expect(mood).toBeCloseTo(stored / 2 + DEFAULT_AFFECT_CONFIG.deltas.re_ask.mood);
+  expect(mood).toBeCloseTo(stored / 2 + TEST_AFFECT_CONFIG.deltas.re_ask.mood);
 });
 
 test("reset removes the Affect and one user's reset never touches another's", async () => {
@@ -115,6 +114,6 @@ test("the stored row keeps the mood as last set, with its time", async () => {
   await tracker.current("me");
 
   const row: Affect | null = await repo.get("me");
-  expect(row?.mood).toBeCloseTo(DEFAULT_AFFECT_CONFIG.deltas.thumbs_up.mood);
+  expect(row?.mood).toBeCloseTo(TEST_AFFECT_CONFIG.deltas.thumbs_up.mood);
   expect(row?.moodAt).toBe(new Date(START).toISOString());
 });

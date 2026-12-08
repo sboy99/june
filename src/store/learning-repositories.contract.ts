@@ -109,6 +109,33 @@ export function describeLearningRepositories(name: string, create: () => Promise
     expect(await affect.moveRapport("local", -0.1, "cycle1", "2026-01-06T00:00:00.000Z")).toBe(false);
   });
 
+  test(`${name}: applying Feedback decays mood, adds the deltas, clamps, and creates neutral Affect when there is none`, async () => {
+    const { affect } = await create();
+    const change = { trustDelta: 0.1, moodDelta: 0.2, moodHalfLifeHours: 6, turnId: "t1", at: "2026-01-01T00:00:00.000Z" };
+
+    const created = await affect.applyFeedback("local", change);
+    expect(created).toEqual({ userId: "local", rapport: 0.5, trust: 0.6, mood: 0.2, moodAt: change.at, causeTurnIds: ["t1"], updatedAt: change.at });
+
+    const later = await affect.applyFeedback("local", { ...change, trustDelta: 0.9, moodDelta: 0, turnId: "t2", at: "2026-01-01T06:00:00.000Z" });
+    expect(later.trust).toBe(1);
+    expect(later.mood).toBeCloseTo(0.1, 6);
+    expect(later.causeTurnIds).toEqual(["t2"]);
+    expect(await affect.get("local")).toEqual(later);
+  });
+
+  test(`${name}: applying Feedback never undoes a rapport move, in either order`, async () => {
+    const { affect } = await create();
+    const at = "2026-01-05T00:00:00.000Z";
+    const change = { trustDelta: -0.05, moodDelta: -0.1, moodHalfLifeHours: 6, turnId: "t1", at };
+
+    await affect.applyFeedback("local", change);
+    await affect.moveRapport("local", 0.1, "cycle1", at);
+    await affect.applyFeedback("local", { ...change, turnId: "t2" });
+
+    expect(await affect.get("local")).toMatchObject({ rapport: 0.6, causeTurnIds: ["t2"] });
+    expect(await affect.moveRapport("local", 0.1, "cycle1", at)).toBe(false);
+  });
+
   test(`${name}: Affect never crosses users, and a reset removes only the owner's row`, async () => {
     const { affect } = await create();
     await affect.save(affectRecord());

@@ -39,6 +39,31 @@ export interface Affect {
   readonly updatedAt: string;
 }
 
+/** A Feedback kind's fixed change to trust and mood. Rapport moves only in Reflection. */
+export interface AffectDelta {
+  readonly trust: number;
+  readonly mood: number;
+}
+
+export interface AffectConfig {
+  /** Hours for the mood to fall halfway to neutral. */
+  readonly moodHalfLifeHours: number;
+  /** How far one Reflection cycle moves rapport (0..1). */
+  readonly rapportDelta: number;
+  readonly deltas: Readonly<Record<FeedbackKind, AffectDelta>>;
+}
+
+/** One Feedback's effect on Affect, applied atomically by `IAffectRepository.applyFeedback`. */
+export interface AffectFeedbackChange {
+  readonly trustDelta: number;
+  readonly moodDelta: number;
+  /** Stored mood decays toward 0 with this half-life, up to `at`, before the delta is added. */
+  readonly moodHalfLifeHours: number;
+  readonly turnId: string;
+  /** ISO UTC. */
+  readonly at: string;
+}
+
 /** Data access for Affect, scoped by `userId`. */
 export interface IAffectRepository {
   get(userId: string): Promise<Affect | null>;
@@ -46,6 +71,12 @@ export interface IAffectRepository {
   save(affect: Affect): Promise<void>;
   /** Reset and full forget: removes the row. False when there was none. */
   delete(userId: string): Promise<boolean>;
+  /**
+   * Decays mood to `change.at`, adds the trust and mood deltas (trust 0..1, mood -1..1), stores the cause
+   * Turn and returns the new Affect, in one atomic write that creates neutral Affect when there is none.
+   * Rapport and the rapport cycle key are never touched, so it cannot undo a concurrent `moveRapport`.
+   */
+  applyFeedback(userId: string, change: AffectFeedbackChange): Promise<Affect>;
   /**
    * Moves rapport by `step` (clamped to 0..1) in one atomic write, creating neutral Affect when there
    * is none, and records `cycleKey`. A second call with the same key (a Reflection retry) changes
