@@ -33,6 +33,8 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_EMBED_BASE_URL` | OpenAI-compatible base URL for `/embeddings` | `JUNE_LLM_BASE_URL` |
 | `JUNE_EMBED_API_KEY` | embeddings key, read through `SecretStore` under scope `embed` | `JUNE_LLM_API_KEY` |
 | `JUNE_EMBED_TIMEOUT_MS` | limit for one embeddings request | 15000 |
+| `JUNE_EPISODIC_TTL_DAYS` | days until an Episodic memory expires (Semantic memories never expire unless marked temporary, capped at one year) | 180 |
+| `JUNE_MEMORY_MAX_CHARS` | Gate 3 size cap per Memory | 500 |
 | `JUNE_USER_ID` | the single user's id | `local` |
 | `JUNE_HISTORY_TOKENS` | History window budget | 8000 |
 | `JUNE_INPUT_MAX_CHARS` | Gate 1 size cap | 20000 |
