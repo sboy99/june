@@ -30,8 +30,15 @@ function planDeactivate(skill: Skill): ReviewPlan {
   return { ok: true, version: skill.activeVersion };
 }
 
+/** A deprecated Skill has no active Version, so a person brings back the Version they name, or the newest. */
+function planRestore(versions: readonly SkillVersion[], requested: number | undefined): ReviewPlan {
+  const target = requested ?? newestOf(versions);
+  return versions.some((v) => v.version === target) ? { ok: true, version: target } : refuse(`there is no Version ${target}`);
+}
+
 function planRollback(skill: Skill, versions: readonly SkillVersion[], requested: number | undefined): ReviewPlan {
   const { activeVersion } = skill;
+  if (skill.status === "deprecated" && activeVersion === null) return planRestore(versions, requested);
   if (activeVersion === null) return refuse("the Skill has never been active, so there is nothing to roll back");
   const target = requested ?? newestOf(versions.filter((v) => v.version < activeVersion));
   if (target === activeVersion) return refuse(`Version ${target} is already the active one`);

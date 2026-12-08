@@ -14,3 +14,5 @@ export type { ReviewOutcome, ReviewRequest, SkillReviewerDeps } from "./skill-re
 export { enqueueSkillStage } from "./skill-stage-trigger.ts";
 export { SkillStager } from "./skill-stager.ts";
 export type { SkillStagerDeps, StageOutcome, StageRequest } from "./skill-stager.ts";
+export { SkillLifecycleBusy, SkillLifecycleSweeper, skillLifecycleLockName } from "./skill-lifecycle-sweeper.ts";
+export type { SkillLifecycleReport, SkillLifecycleSweeperDeps, SkillSweepResult } from "./skill-lifecycle-sweeper.ts";

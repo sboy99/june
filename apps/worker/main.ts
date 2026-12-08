@@ -16,6 +16,7 @@ import {
   loadMemoryWriteConfig,
   loadRecallConfig,
   loadReflectionConfig,
+  loadSkillLifecycleConfig,
   loadSkillMinerConfig,
   MODEL_SCOPE,
   readEmbedApiKey,
@@ -32,7 +33,7 @@ import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore } from "@june/s
 import { every } from "./every.ts";
 import { createExtractor, type ExtractionDeps } from "./extraction.ts";
 import { createFeedback, type FeedbackDeps, type InferredFeedback } from "./feedback.ts";
-import { createLifecycle, LIFECYCLE_INTERVAL_MS } from "./lifecycle.ts";
+import { createLifecycle, createSkillLifecycle, LIFECYCLE_INTERVAL_MS } from "./lifecycle.ts";
 import { createReflection, type Reflection, type ReflectionDeps } from "./reflection.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
 import { createRunLoop, createRuns, type Runs, type RunsDeps } from "./runs.ts";
@@ -285,8 +286,8 @@ const logCount = (label: string, count: number): void => {
 };
 
 /** The periodic sweeps this worker runs, each at most once per its interval; features that are off have none. */
-function buildSweeps(worker: Pick<Worker, "scheduler" | "reflection" | "feedback">, db: JuneDb, lock: LeaseLock): readonly Sweep[] {
-  const { scheduler, reflection, feedback } = worker;
+function buildSweeps(worker: Pick<Worker, "scheduler" | "reflection" | "feedback" | "skills">, db: JuneDb, lock: LeaseLock): readonly Sweep[] {
+  const { scheduler, reflection, feedback, skills } = worker;
   const lifecycle = createLifecycle({ db, lock, clock: Date.now });
   const sweeps: Sweep[] = [
     every(
@@ -295,6 +296,19 @@ function buildSweeps(worker: Pick<Worker, "scheduler" | "reflection" | "feedback
       { firstAfterMs: LIFECYCLE_INTERVAL_MS },
     ),
   ];
+  if (skills) {
+    const skillLifecycle = createSkillLifecycle({ db, lock, clock: Date.now, skills, config: loadSkillLifecycleConfig() });
+    sweeps.push(
+      every(
+        LIFECYCLE_INTERVAL_MS,
+        async () => {
+          const reports = await skillLifecycle.sweepAll({ dryRun: false });
+          logCount("skill lifecycle deprecated:", reports.reduce((sum, r) => sum + r.deprecated.length, 0));
+        },
+        { firstAfterMs: LIFECYCLE_INTERVAL_MS },
+      ),
+    );
+  }
   if (scheduler) sweeps.push(every(TICK_INTERVAL_MS, async () => logCount("scheduler queued runs:", await scheduler.tick())));
   if (reflection) {
     sweeps.push(every(TICK_INTERVAL_MS, async () => logCount("reflection queued runs:", await reflection.trigger.sweep())));

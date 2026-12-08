@@ -1,9 +1,18 @@
 import { afterEach, expect, test } from "bun:test";
-import type { Memory } from "@june/core";
+import type { ISkillStore, Memory } from "@june/core";
 import { LeaseLock } from "@june/jobs";
 import { reflectionLockName } from "@june/reflection";
-import { JuneDb, SqliteLockStore, SqliteMemoryRepository, SqliteMessageRepository, SqliteSessionRepository, SqliteUserRepository } from "@june/store";
-import { createLifecycle } from "./lifecycle.ts";
+import {
+  JuneDb,
+  SqliteFeedbackRepository,
+  SqliteLockStore,
+  SqliteMemoryRepository,
+  SqliteMessageRepository,
+  SqliteSessionRepository,
+  SqliteSkillRepository,
+  SqliteUserRepository,
+} from "@june/store";
+import { createLifecycle, createSkillLifecycle } from "./lifecycle.ts";
 
 const NOW = Date.parse("2026-06-01T00:00:00.000Z");
 const VERSION = { model: "fake", dim: 2 };
@@ -67,4 +76,28 @@ test("a user whose Reflection holds the lock is skipped, not failed", async () =
   await other.tryAcquire(reflectionLockName("local"));
 
   expect(await lifecycle.sweepAll({ dryRun: false })).toEqual([]);
+});
+
+test("against the real store, the Skill sweep deprecates a weak Skill only when applied, and its dry run matches", async () => {
+  const { db, lock } = await setup();
+  const repository = new SqliteSkillRepository(db);
+  const store: ISkillStore = { rollback: async () => "b".repeat(40) } as unknown as ISkillStore;
+  const skills = { repository, store, forget: async () => 0 };
+  const stamp = "2026-05-01T00:00:00.000Z";
+  await repository.save({ userId: "local", name: "weak", status: "active", activeVersion: 1, createdAt: stamp, updatedAt: stamp });
+  await repository.addVersion({ userId: "local", skillName: "weak", version: 1, gitSha: "a".repeat(40), toolCeiling: [], evalScore: null, replay: null, createdAt: stamp });
+  const feedback = new SqliteFeedbackRepository(db);
+  for (const turn of ["a", "b", "c", "d"]) {
+    await repository.record({ userId: "local", turnId: turn, traceId: "t", skillName: "weak", version: 1, similarity: 0.9, injectedAt: stamp });
+    await feedback.insert({ id: `f-${turn}`, userId: "local", turnId: turn, kind: "thumbs_down", createdAt: stamp });
+  }
+  const skillLifecycle = createSkillLifecycle({ db, lock, clock: () => NOW, skills, config: { minInjections: 4, maxBadRate: 0.5 } });
+
+  const dry = await skillLifecycle.sweepAll({ dryRun: true });
+  expect((await repository.find("local", "weak"))?.status).toBe("active");
+  const applied = await skillLifecycle.sweepAll({ dryRun: false });
+
+  expect(applied).toEqual(dry);
+  expect(applied[0]?.deprecated.map((d) => d.skillName)).toEqual(["weak"]);
+  expect(await repository.find("local", "weak")).toMatchObject({ status: "deprecated", activeVersion: null });
 });

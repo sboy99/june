@@ -103,3 +103,18 @@ export interface ISkillInjectionRepository {
   record(injection: SkillInjection): Promise<void>;
   listByTurn(userId: string, turnId: string): Promise<readonly SkillInjection[]>;
 }
+
+/** How one Version of a Skill fared: Turns it was injected into, and those Turns a Correction or thumbs-down landed on. */
+export interface SkillOutcome {
+  readonly skillName: string;
+  readonly version: number;
+  /** Distinct Turns the Version was injected into. */
+  readonly injections: number;
+  /** Of those, distinct Turns with a `correction` or `thumbs_down` Feedback. */
+  readonly badTurns: number;
+}
+
+/** Reads Skill injections joined to Turn Feedback, scoped by `userId`. */
+export interface ISkillOutcomeRepository {
+  listOutcomes(userId: string): Promise<readonly SkillOutcome[]>;
+}

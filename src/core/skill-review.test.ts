@@ -63,3 +63,10 @@ test("a rollback needs an active Version and a different, existing target", () =
   expect(planReview("rollback", active, versions(2), 9)).toMatchObject({ ok: false });
   expect(planReview("rollback", skill({ status: "active", activeVersion: 1 }), versions(1))).toMatchObject({ ok: false });
 });
+
+test("a deprecated Skill can be rolled back to its newest Version, or to the one a person names", () => {
+  const deprecated = skill({ status: "deprecated", activeVersion: null });
+  expect(planReview("rollback", deprecated, versions(3))).toEqual({ ok: true, version: 3 });
+  expect(planReview("rollback", deprecated, versions(3), 1)).toEqual({ ok: true, version: 1 });
+  expect(planReview("rollback", deprecated, versions(3), 9)).toMatchObject({ ok: false });
+});
