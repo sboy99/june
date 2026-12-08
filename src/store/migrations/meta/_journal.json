@@ -85,6 +85,13 @@
       "when": 1796759438923,
       "tag": "0011_stage6_skill_replay",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796772139827,
+      "tag": "0012_stage6_skill_injections",
+      "breakpoints": true
     }
   ]
 }

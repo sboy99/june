@@ -274,3 +274,18 @@ export const skillVersions = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.skillName, t.version] })],
 );
+
+/** Which Skill guided which Turn (Stage 6). Later tickets measure outcomes against these rows. */
+export const skillInjections = sqliteTable(
+  "skill_injections",
+  {
+    userId: text("user_id").notNull(),
+    turnId: text("turn_id").notNull(),
+    traceId: text("trace_id").notNull(),
+    skillName: text("skill_name").notNull(),
+    version: integer("version").notNull(),
+    similarity: real("similarity").notNull(),
+    injectedAt: text("injected_at").notNull(),
+  },
+  (t) => [index("skill_injections_turn_idx").on(t.userId, t.turnId), index("skill_injections_skill_idx").on(t.userId, t.skillName, t.injectedAt)],
+);

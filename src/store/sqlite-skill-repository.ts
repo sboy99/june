@@ -1,9 +1,9 @@
-import type { ISkillRepository, Skill, SkillReplayReport, SkillVersion } from "@june/core";
+import type { ISkillInjectionRepository, ISkillRepository, Skill, SkillInjection, SkillReplayReport, SkillVersion } from "@june/core";
 import { and, eq, sql } from "drizzle-orm";
 import type { JuneDb } from "./june-db.ts";
-import { skills, skillVersions } from "./schema.ts";
+import { skillInjections, skills, skillVersions } from "./schema.ts";
 
-export class SqliteSkillRepository implements ISkillRepository {
+export class SqliteSkillRepository implements ISkillRepository, ISkillInjectionRepository {
   constructor(private readonly db: JuneDb) {}
 
   async save(skill: Skill): Promise<void> {
@@ -46,7 +46,21 @@ export class SqliteSkillRepository implements ISkillRepository {
       .all();
   }
 
+  async record(injection: SkillInjection): Promise<void> {
+    this.db.orm.insert(skillInjections).values(injection).run();
+  }
+
+  async listByTurn(userId: string, turnId: string): Promise<readonly SkillInjection[]> {
+    return this.db.orm
+      .select()
+      .from(skillInjections)
+      .where(and(eq(skillInjections.userId, userId), eq(skillInjections.turnId, turnId)))
+      .orderBy(sql`rowid`)
+      .all();
+  }
+
   async deleteByUser(userId: string): Promise<number> {
+    this.db.orm.delete(skillInjections).where(eq(skillInjections.userId, userId)).run();
     this.db.orm.delete(skillVersions).where(eq(skillVersions.userId, userId)).run();
     return this.db.orm.delete(skills).where(eq(skills.userId, userId)).returning({ name: skills.name }).all().length;
   }

@@ -1,9 +1,10 @@
-import type { ISkillRepository, Skill, SkillReplayReport, SkillVersion } from "@june/core";
+import type { ISkillInjectionRepository, ISkillRepository, Skill, SkillInjection, SkillReplayReport, SkillVersion } from "@june/core";
 
 /** In-memory fake of the Skill repository, for unit tests and hard Evals. */
-export class InMemorySkillRepository implements ISkillRepository {
+export class InMemorySkillRepository implements ISkillRepository, ISkillInjectionRepository {
   private skills: readonly Skill[] = [];
   private versions: readonly SkillVersion[] = [];
+  private injections: readonly SkillInjection[] = [];
 
   async save(skill: Skill): Promise<void> {
     if (!skill.userId) throw new Error("skill needs a user_id");
@@ -44,6 +45,16 @@ export class InMemorySkillRepository implements ISkillRepository {
     const removed = this.skills.filter((s) => s.userId === userId).length;
     this.skills = this.skills.filter((s) => s.userId !== userId);
     this.versions = this.versions.filter((v) => v.userId !== userId);
+    this.injections = this.injections.filter((i) => i.userId !== userId);
     return removed;
+  }
+
+  async record(injection: SkillInjection): Promise<void> {
+    if (!injection.userId) throw new Error("skill injection needs a user_id");
+    this.injections = [...this.injections, injection];
+  }
+
+  async listByTurn(userId: string, turnId: string): Promise<readonly SkillInjection[]> {
+    return this.injections.filter((i) => i.userId === userId && i.turnId === turnId);
   }
 }

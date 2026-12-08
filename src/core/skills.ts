@@ -84,3 +84,22 @@ export interface ISkillStore {
   /** Full forget: removes the user's directory. */
   removeUser(userId: string): Promise<void>;
 }
+
+/** One Skill put into one Turn's context. Later tickets measure outcomes (Corrections, thumbs-down) against these. */
+export interface SkillInjection {
+  readonly userId: string;
+  /** The Turn: the id of its user message. */
+  readonly turnId: string;
+  readonly traceId: string;
+  readonly skillName: string;
+  readonly version: number;
+  /** Cosine similarity between the message and the Skill's description. */
+  readonly similarity: number;
+  readonly injectedAt: string;
+}
+
+/** Records which Skill guided which Turn, scoped by `userId`. A full forget of Skills removes these too. */
+export interface ISkillInjectionRepository {
+  record(injection: SkillInjection): Promise<void>;
+  listByTurn(userId: string, turnId: string): Promise<readonly SkillInjection[]>;
+}

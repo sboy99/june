@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { ISkillRepository, Skill, SkillReplayReport, SkillVersion } from "@june/core";
+import type { ISkillInjectionRepository, ISkillRepository, Skill, SkillInjection, SkillReplayReport, SkillVersion } from "@june/core";
 
 export const skillRecord = (overrides: Partial<Skill> = {}): Skill => ({
   userId: "local",
@@ -23,6 +23,17 @@ export const versionRecord = (overrides: Partial<SkillVersion> = {}): SkillVersi
   ...overrides,
 });
 
+export const injectionRecord = (overrides: Partial<SkillInjection> = {}): SkillInjection => ({
+  userId: "local",
+  turnId: "turn-1",
+  traceId: "trace-1",
+  skillName: "weekly-report",
+  version: 1,
+  similarity: 0.8,
+  injectedAt: "2026-01-01T00:00:00.000Z",
+  ...overrides,
+});
+
 export const replayReport: SkillReplayReport = {
   results: [{ test: "one", baselinePassed: false, withSkillPassed: true }],
   baselinePassed: 0,
@@ -32,7 +43,7 @@ export const replayReport: SkillReplayReport = {
 };
 
 /** Behaviour every Skill repository must have. */
-export function describeSkillRepository(name: string, create: () => Promise<ISkillRepository>): void {
+export function describeSkillRepository(name: string, create: () => Promise<ISkillRepository & ISkillInjectionRepository>): void {
   test(`${name}: a saved Skill is found for its owner only`, async () => {
     const repo = await create();
     await repo.save(skillRecord());
@@ -129,5 +140,26 @@ export function describeSkillRepository(name: string, create: () => Promise<ISki
     expect(await repo.listByUser("other")).toHaveLength(1);
     expect(await repo.listVersions("other", "weekly-report")).toHaveLength(1);
     expect(await repo.deleteByUser("local")).toBe(0);
+  });
+
+  test(`${name}: an injection is stored against its Turn, for the owner only`, async () => {
+    const repo = await create();
+    await repo.record(injectionRecord());
+    await repo.record(injectionRecord({ userId: "other" }));
+
+    expect(await repo.listByTurn("local", "turn-1")).toEqual([injectionRecord()]);
+    expect(await repo.listByTurn("local", "turn-2")).toEqual([]);
+    expect(await repo.listByTurn("other", "turn-1")).toHaveLength(1);
+  });
+
+  test(`${name}: a full forget removes the user's injections and nobody else's`, async () => {
+    const repo = await create();
+    await repo.record(injectionRecord());
+    await repo.record(injectionRecord({ userId: "other" }));
+
+    await repo.deleteByUser("local");
+
+    expect(await repo.listByTurn("local", "turn-1")).toEqual([]);
+    expect(await repo.listByTurn("other", "turn-1")).toHaveLength(1);
   });
 }

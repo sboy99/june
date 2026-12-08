@@ -24,4 +24,4 @@ export { SqliteLockStore } from "./sqlite-lock-store.ts";
 
 export { SqliteSkillRepository } from "./sqlite-skill-repository.ts";
 export { InMemorySkillRepository } from "./in-memory-skill-repository.ts";
-export { skills, skillVersions } from "./schema.ts";
+export { skillInjections, skills, skillVersions } from "./schema.ts";

@@ -1,6 +1,9 @@
 import { estimateTokens, selectHistoryWindow } from "@june/core";
 import type { Envelope, IMemoryReader, IToneSource, ITraceSpan, Memory, Message, ModelMessage } from "@june/core";
+import { SkillMatcher, type SkillContext, type SkillMatch } from "./skill-matcher.ts";
 import type { SoulProvider } from "./soul-provider.ts";
+
+export type { SkillContext, SkillMatch } from "./skill-matcher.ts";
 
 /** How many Memories one Recall asks for; the token budget decides how many are sent. */
 export const RECALL_LIMIT = 10;
@@ -19,6 +22,8 @@ export interface MemoryContext {
 export interface ContextTurn {
   readonly envelope: Envelope;
   readonly parent?: ITraceSpan;
+  /** Called when a Skill is injected, so the Turn can narrow its Grant to the ceiling and record the injection. */
+  readonly onSkill?: (match: SkillMatch) => void;
 }
 
 /** One line per Memory; a closing tag is escaped and newlines flattened so content cannot leave the block. */
@@ -49,7 +54,12 @@ export class ContextBuilder {
     private readonly historyTokens: number,
     private readonly memory?: MemoryContext,
     private readonly tone?: IToneSource,
-  ) {}
+    skill?: SkillContext,
+  ) {
+    this.skillMatcher = skill ? new SkillMatcher(skill) : undefined;
+  }
+
+  private readonly skillMatcher: SkillMatcher | undefined;
 
   /**
    * Recalls once with the new message. The block's tokens come out of `historyTokens` before the
@@ -58,15 +68,30 @@ export class ContextBuilder {
   async build(history: readonly Message[], userMessage: string, turn?: ContextTurn): Promise<ModelMessage[]> {
     const block = turn ? await this.recallBlock(userMessage, turn) : null;
     const hint = turn ? await this.toneHint(turn.envelope.userId) : null;
-    const spent = (block ? estimateTokens(block) : 0) + (hint ? estimateTokens(hint) : 0);
+    const skill = turn ? await this.skillBlock(userMessage, turn) : null;
+    const spent = [block, hint, skill].reduce((sum, text) => sum + (text ? estimateTokens(text) : 0), 0);
     const historyBudget = Math.max(0, this.historyTokens - spent);
     return [
       { role: "system", content: this.soul.text },
       ...(hint ? [{ role: "system" as const, content: hint }] : []),
+      ...(skill ? [{ role: "system" as const, content: skill }] : []),
       ...(block ? [{ role: "system" as const, content: block }] : []),
       ...selectHistoryWindow(history, historyBudget).map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: userMessage },
     ];
+  }
+
+  /** At most one active Skill as guidance; any failure means a Turn without it. Reports the match to the Turn. */
+  private async skillBlock(text: string, turn: ContextTurn): Promise<string | null> {
+    if (!this.skillMatcher) return null;
+    try {
+      const matched = await this.skillMatcher.match(turn.envelope.userId, text);
+      if (!matched) return null;
+      turn.onSkill?.(matched.match);
+      return matched.block;
+    } catch {
+      return null;
+    }
   }
 
   /** One tone hint after the Soul; an Affect failure means a Turn without it. Tone only. */
