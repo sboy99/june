@@ -5,6 +5,7 @@ import type {
   IApprovalRepository,
   IAuditLog,
   IModelGateway,
+  ITool,
   ITracer,
   IToolCallRepository,
   ILoopRunner,
@@ -32,6 +33,9 @@ export interface TestLoopOptions {
   readonly warn?: (message: string) => void;
   readonly contextWindowTokens?: number;
   readonly now?: () => number;
+  readonly extraTools?: readonly ITool[];
+  /** Replaces the default user Policy. */
+  readonly policy?: Policy;
 }
 
 export interface TestLoop {
@@ -59,8 +63,10 @@ export function createTestLoop({
   warn,
   contextWindowTokens,
   now,
+  extraTools,
+  policy: policyOverride,
 }: TestLoopOptions): TestLoop {
-  const policy = defaultUserPolicy(budgets ?? TEST_BUDGETS);
+  const policy = policyOverride ?? defaultUserPolicy(budgets ?? TEST_BUDGETS);
   const sandboxes = new FakeSandboxFactory(sandbox);
   const events = new InProcessEventBus();
   const approvals = new ApprovalPause(approvalRepository ?? new InMemoryApprovalRepository(), audit, events);
@@ -77,6 +83,7 @@ export function createTestLoop({
     warn: warn ?? (() => {}),
     compaction: { windowTokens: contextWindowTokens ?? CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
     ...(now ? { now } : {}),
+    ...(extraTools ? { extraTools } : {}),
   });
   return { loop, policy, toolCalls: toolCalls ?? new InMemoryToolCallRepository(), sandboxes, approvals };
 }

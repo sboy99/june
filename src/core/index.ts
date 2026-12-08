@@ -18,3 +18,4 @@ export type * from "./tool-calls.ts";
 export { sha256Hex } from "./hash.ts";
 export { canonicalJson, canonicalToolCall } from "./canonical-json.ts";
 export { safeErrorText, MAX_ERROR_TEXT_LENGTH } from "./safe-error.ts";
+export type * from "./mcp.ts";
