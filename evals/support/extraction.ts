@@ -1,6 +1,6 @@
 import { createWorker } from "@app/worker/main.ts";
 import { loadMemoryWriteConfig, loadRecallConfig } from "@june/config";
-import type { IModelGateway } from "@june/core";
+import type { EmbeddingVersion, IModelGateway } from "@june/core";
 import { FakeEmbedder, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
 import type { JuneDb } from "@june/store";
@@ -19,13 +19,15 @@ export interface ExtractionWorkerOptions {
   /** Plays the small Tier: one script per `memory.extract` run. */
   readonly gateway: IModelGateway;
   readonly clock?: () => number;
+  /** The wanted Embedding version; default `EVAL_EMBEDDING_VERSION`. Another one drives a re-index. */
+  readonly wantedVersion?: EmbeddingVersion;
 }
 
 /**
  * The production worker wiring (`createWorker`) over the eval database, with a scripted small
  * model and `FakeEmbedder`. `runner.drain()` runs the `memory.extract` jobs the API queued.
  */
-export function createExtractionWorker({ db, gateway, clock }: ExtractionWorkerOptions) {
+export function createExtractionWorker({ db, gateway, clock, wantedVersion }: ExtractionWorkerOptions) {
   const exporter = new InMemorySpanExporter();
   const worker = createWorker({
     db,
@@ -37,7 +39,7 @@ export function createExtractionWorker({ db, gateway, clock }: ExtractionWorkerO
     extraction: {
       gateway,
       embedder: new FakeEmbedder(),
-      wantedVersion: EVAL_EMBEDDING_VERSION,
+      wantedVersion: wantedVersion ?? EVAL_EMBEDDING_VERSION,
       writeConfig: loadMemoryWriteConfig({}),
       recall: loadRecallConfig({}),
     },

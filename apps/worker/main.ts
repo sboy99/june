@@ -1,5 +1,5 @@
 // Worker composition root: the only place the worker's collaborators are built and wired.
-import { safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
+import { REINDEX_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
 import type { Envelope, IEventBus, ITraceSpan, JobRecord } from "@june/core";
 import {
   DEFAULT_SECRET_SCOPES,
@@ -18,6 +18,7 @@ import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
 import { FileSpanExporter, Tracer, type ISpanExporter } from "@june/obs";
 import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore } from "@june/store";
 import { createExtractor, type ExtractionDeps } from "./extraction.ts";
+import { createReindex, type Reindex } from "./reindex.ts";
 
 const RUNNER_LOCK = "job-runner";
 
@@ -38,6 +39,8 @@ export interface Worker {
   readonly runner: JobRunner;
   readonly bus: IEventBus;
   readonly lock: LeaseLock;
+  /** Present with `extraction` (it carries the embedder): the start-up re-index check. */
+  readonly reindex?: Reindex;
 }
 
 /** A job handler that also gets the `job.<kind>` span, to nest its own spans under. */
@@ -79,6 +82,14 @@ export function createWorker(deps: WorkerDeps): Worker {
     const extractor = createExtractor(deps.extraction, { db: deps.db, audit, events: bus, tracer, clock });
     raw[TURN_EXTRACT_JOB] = (job, envelope, span) => extractor.handle(job, envelope, span);
   }
+  const reindex = deps.extraction
+    ? createReindex(deps.extraction, { db: deps.db, audit, queue, lock, clock })
+    : undefined;
+  if (reindex) {
+    raw[REINDEX_JOB] = async (job, envelope) => {
+      await reindex.reindexer.handle(job.payload, envelope);
+    };
+  }
   const handlers = Object.fromEntries(
     Object.entries(raw).map(([kind, handler]) => [kind, traced(kind, handler)]),
   );
@@ -91,7 +102,7 @@ export function createWorker(deps: WorkerDeps): Worker {
     ...(deps.onError ? { onError: deps.onError } : {}),
   });
 
-  return { queue, runner, bus, lock };
+  return { queue, runner, bus, lock, ...(reindex ? { reindex } : {}) };
 }
 
 const log = (line: string): void => void process.stderr.write(`${line}\n`);
@@ -124,12 +135,19 @@ function extractionFromEnv(db: JuneDb, tracer: Tracer): ExtractionDeps {
   };
 }
 
+const startupEnvelope = (): Envelope => ({
+  userId: "system",
+  sessionId: "worker:start",
+  traceId: crypto.randomUUID().replaceAll("-", ""),
+  principal: "scheduler",
+});
+
 async function main(): Promise<void> {
   const config = loadConfig();
   const db = JuneDb.open(config.dbPath);
   try {
     const exporter = new FileSpanExporter(config.workerTraceFile);
-    const { queue, runner, bus, lock } = createWorker({
+    const { queue, runner, bus, lock, reindex } = createWorker({
       db,
       exporter,
       jobLeaseMs: config.jobLeaseMs,
@@ -147,6 +165,7 @@ async function main(): Promise<void> {
     try {
       bus.subscribe("job.completed", (e) => log(`job ${e.payload.jobId} completed`));
       await queue.enqueue("noop");
+      await reindex?.schedule(startupEnvelope());
       // Extraction catches up on whatever the API queued while the worker was down, then keeps polling.
       while (!stopping) {
         const ran = await runner.drain();

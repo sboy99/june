@@ -80,8 +80,8 @@ export class Reindexer {
   }
 
   /** Embeds one batch of Memories missing `target`. Returns how many; 0 means none are missing. */
-  async embedBatch(target: EmbeddingVersion): Promise<number> {
-    const batch = await this.deps.repo.listMissingVectors(target, this.batchSize);
+  async embedBatch(target: EmbeddingVersion, limit = this.batchSize): Promise<number> {
+    const batch = await this.deps.repo.listMissingVectors(target, limit);
     if (batch.length === 0) return 0;
     const vectors = await this.deps.embedder.embed(
       batch.map((m) => m.content),

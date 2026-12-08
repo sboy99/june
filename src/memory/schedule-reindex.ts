@@ -1,11 +1,16 @@
 import { embeddingVersionKey, REINDEX_JOB, reindexJobId } from "@june/core";
-import type { EmbeddingVersion, Envelope, IMemoryRepository, ReindexPayload } from "@june/core";
-import type { JobQueue } from "@june/jobs";
+import type { EmbeddingVersion, Envelope, IMemoryRepository, JobRecord, ReindexPayload } from "@june/core";
 import type { Reindexer } from "./reindexer.ts";
+
+/** The part of `JobQueue` that scheduling needs (memory does not import `@june/jobs`). */
+export interface ReindexQueue {
+  get(id: string): Promise<JobRecord | null>;
+  enqueue(kind: string, options: { readonly id: string; readonly payload: unknown }): Promise<unknown>;
+}
 
 export interface ScheduleReindexDeps {
   readonly repo: IMemoryRepository;
-  readonly queue: JobQueue;
+  readonly queue: ReindexQueue;
   readonly reindexer: Reindexer;
 }
 
