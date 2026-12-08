@@ -1,7 +1,7 @@
 import type { Skill, SkillVersion } from "./skills.ts";
 
 /** What a person can do with a Skill. The model has none of these (ADR-0008). */
-export type SkillReviewAction = "promote" | "reject" | "rollback";
+export type SkillReviewAction = "promote" | "reject" | "rollback" | "deactivate";
 
 /** The Version an action applies to, or why it cannot run. */
 export type ReviewPlan = { readonly ok: true; readonly version: number } | { readonly ok: false; readonly reason: string };
@@ -19,9 +19,15 @@ export function planReview(action: SkillReviewAction, skill: Skill, versions: re
   const newest = newestOf(versions);
   if (newest === 0) return refuse("the Skill has no Versions");
   if (action === "rollback") return planRollback(skill, versions, requested);
+  if (action === "deactivate") return planDeactivate(skill);
   if (requested !== undefined && requested !== newest) return refuse(`only the newest Version (${newest}) can be ${action === "promote" ? "promoted" : "rejected"}`);
   if (action === "promote") return skill.status === "staged" ? { ok: true, version: newest } : refuse("only a staged Skill can be promoted");
   return skill.status === "staged" || skill.status === "draft" ? { ok: true, version: newest } : refuse("only a draft or staged Skill can be rejected");
+}
+
+function planDeactivate(skill: Skill): ReviewPlan {
+  if (skill.status !== "active" || skill.activeVersion === null) return refuse("only an active Skill can be deactivated");
+  return { ok: true, version: skill.activeVersion };
 }
 
 function planRollback(skill: Skill, versions: readonly SkillVersion[], requested: number | undefined): ReviewPlan {

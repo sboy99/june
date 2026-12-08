@@ -9,7 +9,7 @@ export interface SkillReviewerDeps {
 
 /** What a review action did. Only a person's `promote` or `rollback` makes a Version active. */
 export type ReviewOutcome =
-  | { readonly status: "promoted" | "rejected" | "rolled_back"; readonly version: number }
+  | { readonly status: "promoted" | "rejected" | "rolled_back" | "deactivated"; readonly version: number }
   | { readonly status: "not_found" }
   | { readonly status: "refused"; readonly reason: string };
 
@@ -41,6 +41,7 @@ export class SkillReviewer {
     if (!plan.ok) return { status: "refused", reason: plan.reason };
     if (action === "promote") return this.promote(skill, plan.version);
     if (action === "reject") return this.reject(skill, plan.version);
+    if (action === "deactivate") return this.deactivate(skill, plan.version);
     return this.rollback(skill, versions, plan.version);
   }
 
@@ -59,6 +60,12 @@ export class SkillReviewer {
     const status = skill.activeVersion === null ? "deprecated" : "active";
     await this.deps.skills.save({ ...skill, status, updatedAt: this.now() });
     return { status: "rejected", version };
+  }
+
+  /** The active Skill stops being injected: deprecated, no active Version. Its Versions stay for a later rollback by a person. */
+  private async deactivate(skill: Skill, version: number): Promise<ReviewOutcome> {
+    await this.deps.skills.save({ ...skill, status: "deprecated", activeVersion: null, updatedAt: this.now() });
+    return { status: "deactivated", version };
   }
 
   /** The earlier Version's content comes back as a new commit and a new Version with its eval score. */

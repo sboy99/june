@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
 import { planReview } from "./skill-review.ts";
+
+test("deactivate applies only to an active Skill and targets its active Version", () => {
+  const active = skill({ status: "active", activeVersion: 2 });
+  expect(planReview("deactivate", active, versions(2))).toEqual({ ok: true, version: 2 });
+  expect(planReview("deactivate", skill({ status: "staged" }), versions(2))).toMatchObject({ ok: false });
+});
 import type { Skill, SkillVersion } from "./skills.ts";
 
 const skill = (overrides: Partial<Skill> = {}): Skill => ({

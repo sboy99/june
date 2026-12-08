@@ -16,7 +16,7 @@ import type {
 import { InProcessEventBus } from "@june/events";
 import { FakeSandboxFactory, type FakeSandboxOptions } from "@june/sandbox";
 import { InMemoryApprovalRepository, InMemoryToolCallRepository } from "@june/store";
-import { createLoop } from "./loop.ts";
+import { createLoop, type LoopDeps } from "./loop.ts";
 
 const TEST_BUDGETS: Budgets = { maxSteps: 12, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 120_000, approvalTimeoutMs: 300_000 };
 const TEST_OUTPUT_MAX_CHARS = 8192;
@@ -37,6 +37,8 @@ export interface TestLoopOptions {
   readonly extraTools?: readonly ITool[];
   /** Turns on `cronjob` over these Schedules. */
   readonly schedules?: IScheduleRepository;
+  /** Turns on `skill_manage`. */
+  readonly skillManage?: LoopDeps["skillManage"];
   /** Replaces the default user Policy. */
   readonly policy?: Policy;
 }
@@ -69,6 +71,7 @@ export function createTestLoop({
   extraTools,
   policy: policyOverride,
   schedules,
+  skillManage,
 }: TestLoopOptions): TestLoop {
   const policy = policyOverride ?? defaultUserPolicy(budgets ?? TEST_BUDGETS);
   const sandboxes = new FakeSandboxFactory(sandbox);
@@ -85,6 +88,7 @@ export function createTestLoop({
     policies: { user: policy, subagent: unattendedPolicy("subagent", policy.budgets) },
     delegation: { toolCalls: rows },
     ...(schedules ? { schedules } : {}),
+    ...(skillManage ? { skillManage } : {}),
     outputMaxChars: outputMaxChars ?? TEST_OUTPUT_MAX_CHARS,
     prices: prices ?? {},
     warn: warn ?? (() => {}),

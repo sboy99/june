@@ -173,9 +173,11 @@ export async function createEvalApp({
       ? passThroughGates
       : createGates({ audit, events: new InProcessEventBus(), tracer, inputMaxChars: INPUT_MAX_CHARS });
   const schedules = new SqliteScheduleRepository(db);
+  const skillRepository = new SqliteSkillRepository(db);
   const runs = new SqliteRunRepository(db);
   const testLoop = createTestLoop({
     schedules,
+    skillManage: { skills: skillRepository, jobs: new SqliteJobStore(db) },
     gateway,
     audit,
     tracer,
@@ -191,7 +193,6 @@ export async function createEvalApp({
     ...(contextWindowTokens ? { contextWindowTokens } : {}),
   });
   const feedback = new SqliteFeedbackRepository(db);
-  const skillRepository = new SqliteSkillRepository(db);
   const app = createApp({
     jobs: new SqliteJobStore(db),
     skills: skillRepository,
