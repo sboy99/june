@@ -89,3 +89,11 @@ export interface IReflectionRunRepository {
   /** False when the run is unknown, another user's, or already finished. */
   finish(userId: string, id: string, outcome: ReflectionRunOutcome): Promise<boolean>;
 }
+
+/**
+ * What the Context builder reads: one short tone hint for the user, or null for a user with no
+ * Affect. The hint has no numbers. Never an input to Gate 2 or Policy.
+ */
+export interface IToneSource {
+  toneHint(userId: string): Promise<string | null>;
+}

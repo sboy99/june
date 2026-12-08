@@ -20,6 +20,7 @@ const message = (id: string, userId: string, sessionId: string, role: Message["r
 
 function setup(sessions: readonly Session[], messages: readonly Message[]) {
   const stored: Feedback[] = [];
+  const applied: string[] = [];
   const sessionRepo: ISessionRepository = {
     insert: async () => {},
     findById: async (userId, id) => sessions.find((s) => s.userId === userId && s.id === id) ?? null,
@@ -40,8 +41,9 @@ function setup(sessions: readonly Session[], messages: readonly Message[]) {
     feedback,
     clock: () => NOW,
     newId: () => "fb1",
+    affect: { applyFeedback: async (userId, kind, turnId) => void applied.push(`${userId}:${kind}:${turnId}`) },
   });
-  return { recorder, stored };
+  return { recorder, stored, applied };
 }
 
 const SEEDED = [session("s1", "me"), session("s2", "other")];
@@ -82,4 +84,20 @@ test("rejects an unknown Turn and an assistant message id", async () => {
   expect(unknown).toEqual({ ok: false, reason: "not_found" });
   expect(reply).toEqual({ ok: false, reason: "not_found" });
   expect(stored).toEqual([]);
+});
+
+test("moves Affect once per stored thumbs, with the Turn as cause", async () => {
+  const { recorder, applied } = setup(SEEDED, TURNS);
+
+  await recorder.record("me", "s1", "turn1", "thumbs_down");
+
+  expect(applied).toEqual(["me:thumbs_down:turn1"]);
+});
+
+test("a rejected Turn moves no Affect", async () => {
+  const { recorder, applied } = setup(SEEDED, TURNS);
+
+  await recorder.record("me", "s1", "turn2", "thumbs_up");
+
+  expect(applied).toEqual([]);
 });

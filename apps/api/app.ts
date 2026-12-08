@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { affectRoutes, type AffectDeps } from "./affect/index.ts";
 import { approvalRoutes, type ApprovalsDeps } from "./approvals/index.ts";
 import { echoRoutes } from "./echo/index.ts";
 import { feedbackRoutes, type FeedbackDeps } from "./feedback/index.ts";
@@ -8,7 +9,7 @@ import { scheduleRoutes, type SchedulesDeps } from "./schedules/index.ts";
 import { sessionRoutes, type SessionsDeps } from "./sessions/index.ts";
 import type { EchoDeps } from "./echo/index.ts";
 
-export type AppDeps = EchoDeps & SessionsDeps & ApprovalsDeps & MemoriesDeps & SchedulesDeps & RunsDeps & FeedbackDeps;
+export type AppDeps = EchoDeps & SessionsDeps & ApprovalsDeps & MemoriesDeps & SchedulesDeps & RunsDeps & FeedbackDeps & AffectDeps;
 
 /** Builds the Hono app from injected collaborators; the composition root supplies them. */
 export function createApp(deps: AppDeps): Hono {
@@ -19,5 +20,6 @@ export function createApp(deps: AppDeps): Hono {
     .route("/memories", memoryRoutes(deps))
     .route("/schedules", scheduleRoutes(deps))
     .route("/runs", runRoutes(deps))
-    .route("/feedback", feedbackRoutes(deps));
+    .route("/feedback", feedbackRoutes(deps))
+    .route("/affect", affectRoutes(deps));
 }

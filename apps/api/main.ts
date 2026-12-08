@@ -1,8 +1,10 @@
 // API composition root: the only place collaborators are constructed.
+import { AffectTracker } from "@june/affect";
 import { ApprovalPause } from "@june/approvals";
 import {
   COMPACTION_THRESHOLD,
   CONTEXT_WINDOW_TOKENS,
+  loadAffectConfig,
   loadConfig,
   loadEmbedConfig,
   loadLlmConfig,
@@ -28,6 +30,7 @@ import { loadMcpTools } from "@june/tools";
 import {
   JuneDb,
   SqliteApprovalRepository,
+  SqliteAffectRepository,
   SqliteAuditLog,
   SqliteFeedbackRepository,
   SqliteMemoryRepository,
@@ -74,6 +77,8 @@ const embedder = new OpenAiCompatEmbedder({
   tracer,
 });
 const memoryRepository = new SqliteMemoryRepository(db);
+// Affect changes tone only: the Context builder reads it for one hint; Gate 2 and the Policy never do.
+const affect = new AffectTracker({ affect: new SqliteAffectRepository(db), config: loadAffectConfig() });
 // ContextBuilder v2: recalls once per Turn with the active Embedding version (read from kv, cached briefly).
 const { context } = createContext({
   persona,
@@ -82,6 +87,7 @@ const { context } = createContext({
   memories: memoryRepository,
   embedder,
   tracer,
+  tone: affect,
 });
 const events = new InProcessEventBus();
 // Forget goes through the same Gate 3 and writer the worker uses, so the viewer is audited like any write.
@@ -136,7 +142,9 @@ const app = createApp({
     sessions: new SqliteSessionRepository(db),
     messages: new SqliteMessageRepository(db),
     feedback: new SqliteFeedbackRepository(db),
+    affect,
   }),
+  affect,
   admin,
   schedules,
   runs: new SqliteRunRepository(db),
