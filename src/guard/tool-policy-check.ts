@@ -1,0 +1,54 @@
+import { canonicalJson } from "@june/core";
+import type { GuardInput, Policy, Principal, ToolRule } from "@june/core";
+import { Check, type CheckResult } from "./check.ts";
+
+interface CompiledRule {
+  readonly rule: ToolRule;
+  readonly pattern: RegExp | null;
+}
+
+function compileGrant(policy: Policy): readonly CompiledRule[] {
+  return policy.grant.map((rule, index) => {
+    if (rule.argsPattern === undefined) return { rule, pattern: null };
+    try {
+      return { rule, pattern: new RegExp(rule.argsPattern) };
+    } catch {
+      throw new Error(`Invalid policy: grant[${index}].argsPattern is not a valid regular expression`);
+    }
+  });
+}
+
+const matches = ({ rule, pattern }: CompiledRule, tool: string, args: string): boolean =>
+  rule.tool === tool && (pattern === null || pattern.test(args));
+
+/**
+ * Gate 2: decides allow (pass), ask or deny for a Tool call from the Policy of the Envelope's Principal.
+ * Order: hard-deny patterns (deny rules with an args pattern), then the first matching rule,
+ * then deny for anything the Grant does not cover. Rules are never read from env.
+ */
+export class ToolPolicyCheck extends Check {
+  private readonly grants: ReadonlyMap<Principal, readonly CompiledRule[]>;
+
+  constructor(policies: Partial<Record<Principal, Policy>>) {
+    super();
+    const entries = Object.entries(policies) as [Principal, Policy][];
+    this.grants = new Map(entries.map(([principal, policy]) => [principal, compileGrant(policy)]));
+  }
+
+  check(_content: string, input?: GuardInput): CheckResult {
+    const call = input?.toolCall;
+    if (!call) return { action: "deny", reason: "no tool call to check" };
+    const grant = this.grants.get(input.envelope.principal);
+    if (!grant) return { action: "deny", reason: "no policy for this principal" };
+
+    const args = canonicalJson(call.args);
+    const hardDeny = grant.find((c) => c.rule.verdict === "deny" && c.pattern && matches(c, call.toolName, args));
+    if (hardDeny) return { action: "deny", reason: "tool call matches a hard-deny pattern" };
+
+    const match = grant.find((c) => matches(c, call.toolName, args));
+    if (!match) return { action: "deny", reason: "tool is not granted" };
+    if (match.rule.verdict === "allow") return { action: "pass" };
+    if (match.rule.verdict === "ask") return { action: "ask", reason: "tool call needs approval" };
+    return { action: "deny", reason: "tool call is denied by policy" };
+  }
+}

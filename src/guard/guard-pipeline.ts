@@ -1,6 +1,26 @@
-import { sha256Hex } from "@june/core";
-import type { GateId, GuardInput, GuardVerdict, IAuditLog, IEventBus, IGuard, Redaction } from "@june/core";
+import { canonicalToolCall, sha256Hex } from "@june/core";
+import type {
+  GateId,
+  GuardInput,
+  GuardVerdict,
+  IAuditLog,
+  IEventBus,
+  IGuard,
+  Redaction,
+  ToolArgs,
+  ToolCall,
+} from "@june/core";
 import type { Check } from "./check.ts";
+
+interface Run {
+  readonly content: string;
+  readonly redactions: readonly Redaction[];
+  /** Set when a Check denied (stops the run) or asked (the run carries on to finish redacting). */
+  readonly stop?: { readonly action: "ask" | "deny"; readonly reason: string };
+}
+
+const TOOL_AUDIT_ACTION = { allow: "tool.allowed", ask: "tool.asked", deny: "tool.denied" } as const;
+const UNPARSEABLE_ARGS: ToolArgs = { redacted: "[REDACTED:unparseable_args]" };
 
 /** One Gate: runs its Checks in order, audits any redaction or denial (hash only), publishes denials. */
 export class GuardPipeline implements IGuard {
@@ -11,8 +31,13 @@ export class GuardPipeline implements IGuard {
     private readonly events: IEventBus,
   ) {}
 
-  /** Runs the Checks and records any redaction or denial. */
+  /**
+   * Runs the Checks and records the outcome. A Tool call is canonicalised here, so the checked
+   * and hashed content has one source; its verdict always carries the redacted args.
+   */
   async check(input: GuardInput): Promise<GuardVerdict> {
+    const call = input.toolCall;
+    if (call) return this.checkToolCall({ ...input, content: canonicalToolCall(call) }, call);
     const verdict = this.inspect(input.content);
     await this.record(input, verdict);
     return verdict;
@@ -20,27 +45,53 @@ export class GuardPipeline implements IGuard {
 
   /** Pure: runs the Checks with no audit and no event, so a stream can probe a window repeatedly. */
   inspect(text: string): GuardVerdict {
+    const run = this.run(text);
+    if (run.stop?.action === "deny") return { action: "deny", reason: run.stop.reason };
+    if (run.stop) return { action: "ask", reason: run.stop.reason };
+    const { content, redactions } = run;
+    return redactions.length === 0 ? { action: "allow" } : { action: "redact", content, redactions };
+  }
+
+  /** Audits a verdict (hash of `input.content` only) and publishes denials. */
+  async record(input: GuardInput, verdict: GuardVerdict): Promise<void> {
+    if (input.toolCall) return this.recordToolVerdict(input, verdict);
+    if (verdict.action === "redact") await this.audit.append(await this.entry(input, "gate.redacted"));
+    if (verdict.action === "deny") await this.recordDeny(input, "gate.denied", verdict.reason);
+  }
+
+  private async checkToolCall(input: GuardInput, call: ToolCall): Promise<GuardVerdict> {
+    const run = this.run(input.content, input);
+    const redactedArgs = run.redactions.length === 0 ? call.args : parseArgs(run.content);
+    const verdict: GuardVerdict = run.stop ? { ...run.stop, redactedArgs } : { action: "allow", redactedArgs };
+    await this.record(input, verdict);
+    return verdict;
+  }
+
+  private run(text: string, input?: GuardInput): Run {
     let content = text;
     let redactions: readonly Redaction[] = [];
+    let ask: Run["stop"];
     for (const check of this.checks) {
-      const result = check.check(content);
-      if (result.action === "deny") return { action: "deny", reason: result.reason };
+      const result = check.check(content, input);
+      if (result.action === "deny") return { content, redactions, stop: { action: "deny", reason: result.reason } };
+      if (result.action === "ask") ask ??= { action: "ask", reason: result.reason };
       if (result.action === "redact") {
         content = result.content;
         redactions = mergeRedactions(redactions, result.redactions);
       }
     }
-    return redactions.length === 0 ? { action: "allow" } : { action: "redact", content, redactions };
+    return { content, redactions, stop: ask };
   }
 
-  /** Audits a redaction or denial (hash of `input.content` only) and publishes denials. */
-  async record(input: GuardInput, verdict: GuardVerdict): Promise<void> {
-    if (verdict.action === "redact") await this.audit.append(await this.entry(input, "gate.redacted"));
-    if (verdict.action === "deny") await this.recordDeny(input, verdict.reason);
+  /** Every Gate 2 verdict writes exactly one audit row. */
+  private async recordToolVerdict(input: GuardInput, verdict: GuardVerdict): Promise<void> {
+    if (verdict.action === "redact") return;
+    if (verdict.action === "deny") return this.recordDeny(input, "tool.denied", verdict.reason);
+    await this.audit.append(await this.entry(input, TOOL_AUDIT_ACTION[verdict.action]));
   }
 
-  private async recordDeny(input: GuardInput, reason: string): Promise<void> {
-    await this.audit.append(await this.entry(input, "gate.denied"));
+  private async recordDeny(input: GuardInput, action: "gate.denied" | "tool.denied", reason: string): Promise<void> {
+    await this.audit.append(await this.entry(input, action));
     await this.events.publish({
       type: "gate.denied",
       envelope: input.envelope,
@@ -49,13 +100,24 @@ export class GuardPipeline implements IGuard {
     });
   }
 
-  private async entry(input: GuardInput, action: "gate.redacted" | "gate.denied") {
+  private async entry(input: GuardInput, action: string) {
     return {
       envelope: input.envelope,
       action,
       payloadHash: await sha256Hex(input.content),
       occurredAt: new Date().toISOString(),
     };
+  }
+}
+
+/** Reads the args back out of redacted canonical JSON; a redaction that broke the JSON yields a placeholder. */
+function parseArgs(redactedCall: string): ToolArgs {
+  try {
+    const parsed: unknown = JSON.parse(redactedCall);
+    const args = typeof parsed === "object" && parsed !== null ? (parsed as { args?: unknown }).args : undefined;
+    return typeof args === "object" && args !== null && !Array.isArray(args) ? (args as ToolArgs) : UNPARSEABLE_ARGS;
+  } catch {
+    return UNPARSEABLE_ARGS;
   }
 }
 
