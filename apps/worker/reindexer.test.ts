@@ -3,7 +3,7 @@ import type { AuditEntry, Envelope, EmbeddingVersion, IEmbedder, Memory } from "
 import { FakeEmbedder } from "@june/gateway";
 import { LeaseLock } from "@june/jobs";
 import { JuneDb, SqliteLockStore, SqliteMemoryRepository } from "@june/store";
-import { REINDEX_LOCK, Reindexer, ReindexBusy } from "./reindexer.ts";
+import { REINDEX_LOCK, Reindexer, ReindexBusy } from "@june/memory";
 
 const OLD: EmbeddingVersion = { model: "old", dim: 8 };
 const NEW: EmbeddingVersion = { model: "new", dim: 16 };
