@@ -1,25 +1,8 @@
 import { z } from "zod";
+import type { AffectConfig, AffectDelta } from "@june/core";
 import type { Env } from "./config.ts";
 
-/** A Feedback kind's fixed change to trust and mood. Rapport moves only in Reflection, by `rapportDelta`. */
-export interface AffectDelta {
-  readonly trust: number;
-  readonly mood: number;
-}
-
-export interface AffectConfig {
-  /** Hours for the mood to fall halfway to neutral. */
-  readonly moodHalfLifeHours: number;
-  /** How far one Reflection cycle moves rapport (0..1). */
-  readonly rapportDelta: number;
-  readonly deltas: {
-    readonly thumbs_up: AffectDelta;
-    readonly thumbs_down: AffectDelta;
-    readonly correction: AffectDelta;
-    readonly re_ask: AffectDelta;
-    readonly abandon: AffectDelta;
-  };
-}
+export type { AffectConfig, AffectDelta };
 
 const DEFAULT_HALF_LIFE_HOURS = 6;
 const DEFAULT_THUMBS_TRUST = 0.02;

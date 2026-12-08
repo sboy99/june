@@ -1,5 +1,6 @@
 import type {
   Affect,
+  AffectFeedbackChange,
   Feedback,
   IAffectRepository,
   IFeedbackRepository,
@@ -8,7 +9,8 @@ import type {
   ReflectionRunOutcome,
 } from "@june/core";
 
-import { NEUTRAL_MOOD, NEUTRAL_RAPPORT, NEUTRAL_TRUST } from "@june/core";
+import { HALF_LIFE_BASE, neutralAffect } from "@june/core";
+const MS_PER_HOUR = 3_600_000;
 
 /** In-memory fake of the Feedback repository, for unit tests and hard Evals. */
 export class InMemoryFeedbackRepository implements IFeedbackRepository {
@@ -50,17 +52,26 @@ export class InMemoryAffectRepository implements IAffectRepository {
     this.records = [...this.records.filter((a) => a.userId !== affect.userId), affect];
   }
 
-  async moveRapport(userId: string, step: number, cycleKey: string, at: string): Promise<boolean> {
-    if (this.cycleKeys.get(userId) === cycleKey) return false;
-    const base: Affect = this.records.find((a) => a.userId === userId) ?? {
-      userId,
-      rapport: NEUTRAL_RAPPORT,
-      trust: NEUTRAL_TRUST,
-      mood: NEUTRAL_MOOD,
+  async applyFeedback(userId: string, change: AffectFeedbackChange): Promise<Affect> {
+    const { trustDelta, moodDelta, moodHalfLifeHours, turnId, at } = change;
+    const base = this.records.find((a) => a.userId === userId) ?? neutralAffect(userId, at);
+    const elapsedHours = Math.max(0, Date.parse(at) - Date.parse(base.moodAt)) / MS_PER_HOUR;
+    const decayedMood = base.mood * HALF_LIFE_BASE ** (elapsedHours / moodHalfLifeHours);
+    const next: Affect = {
+      ...base,
+      trust: Math.min(1, Math.max(0, base.trust + trustDelta)),
+      mood: Math.min(1, Math.max(-1, decayedMood + moodDelta)),
       moodAt: at,
-      causeTurnIds: [],
+      causeTurnIds: [turnId],
       updatedAt: at,
     };
+    await this.save(next);
+    return next;
+  }
+
+  async moveRapport(userId: string, step: number, cycleKey: string, at: string): Promise<boolean> {
+    if (this.cycleKeys.get(userId) === cycleKey) return false;
+    const base = this.records.find((a) => a.userId === userId) ?? neutralAffect(userId, at);
     await this.save({ ...base, rapport: Math.min(1, Math.max(0, base.rapport + step)), updatedAt: at });
     this.cycleKeys = new Map([...this.cycleKeys, [userId, cycleKey]]);
     return true;

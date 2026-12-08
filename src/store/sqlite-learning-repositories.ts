@@ -1,5 +1,6 @@
 import type {
   Affect,
+  AffectFeedbackChange,
   Feedback,
   IAffectRepository,
   IFeedbackRepository,
@@ -8,12 +9,14 @@ import type {
   ReflectionRun,
   ReflectionRunOutcome,
 } from "@june/core";
-import { NEUTRAL_MOOD, NEUTRAL_RAPPORT, NEUTRAL_TRUST } from "@june/core";
+import { HALF_LIFE_BASE, NEUTRAL_MOOD, NEUTRAL_RAPPORT, NEUTRAL_TRUST } from "@june/core";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { JuneDb } from "./june-db.ts";
 import { affect, feedback, reflectionRuns } from "./schema.ts";
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+const clampMood = (value: number): number => Math.min(1, Math.max(-1, value));
+const HOURS_PER_DAY = 24;
 
 export class SqliteFeedbackRepository implements IFeedbackRepository {
   constructor(private readonly db: JuneDb) {}
@@ -56,6 +59,36 @@ export class SqliteAffectRepository implements IAffectRepository {
   async save(record: Affect): Promise<void> {
     const row = { ...record, causeTurnIds: [...record.causeTurnIds] };
     this.db.orm.insert(affect).values(row).onConflictDoUpdate({ target: affect.userId, set: row }).run();
+  }
+
+  async applyFeedback(userId: string, change: AffectFeedbackChange): Promise<Affect> {
+    const { trustDelta, moodDelta, moodHalfLifeHours, turnId, at } = change;
+    const halfLivesElapsed = sql`((julianday(${at}) - julianday(${affect.moodAt})) * ${HOURS_PER_DAY} / ${moodHalfLifeHours})`;
+    const decayedMood = sql`(${affect.mood} * pow(${HALF_LIFE_BASE}, max(0, ${halfLivesElapsed})))`;
+    const { rapportCycleKey: _key, ...row } = this.db.orm
+      .insert(affect)
+      .values({
+        userId,
+        rapport: NEUTRAL_RAPPORT,
+        trust: clamp01(NEUTRAL_TRUST + trustDelta),
+        mood: clampMood(NEUTRAL_MOOD + moodDelta),
+        moodAt: at,
+        causeTurnIds: [turnId],
+        updatedAt: at,
+      })
+      .onConflictDoUpdate({
+        target: affect.userId,
+        set: {
+          trust: sql`min(1, max(0, ${affect.trust} + ${trustDelta}))`,
+          mood: sql`min(1, max(-1, ${decayedMood} + ${moodDelta}))`,
+          moodAt: at,
+          causeTurnIds: [turnId],
+          updatedAt: at,
+        },
+      })
+      .returning()
+      .get();
+    return row;
   }
 
   async moveRapport(userId: string, step: number, cycleKey: string, at: string): Promise<boolean> {

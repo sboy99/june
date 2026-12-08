@@ -1,6 +1,5 @@
-import { HALF_LIFE_BASE, isoAt, NEUTRAL_MOOD, NEUTRAL_RAPPORT, NEUTRAL_TRUST } from "@june/core";
-import type { Affect, FeedbackKind, IAffectRepository, IToneSource } from "@june/core";
-import type { AffectConfig } from "@june/config";
+import { HALF_LIFE_BASE, isoAt } from "@june/core";
+import type { Affect, AffectConfig, FeedbackKind, IAffectRepository, IToneSource } from "@june/core";
 import { toneHintFor } from "./tone-hint.ts";
 
 const HOUR_MS = 3_600_000;
@@ -10,8 +9,6 @@ export interface AffectTrackerDeps {
   readonly config: AffectConfig;
   readonly clock?: () => number;
 }
-
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 /**
  * Affect state per user. Mood decays toward 0 on read with the configured half-life; the stored mood
@@ -31,21 +28,16 @@ export class AffectTracker implements IToneSource {
     return stored ? { ...stored, mood: this.decayedMood(stored) } : null;
   }
 
-  /** Applies the kind's deltas to the decayed state and stores the cause Turn. */
-  async applyFeedback(userId: string, kind: FeedbackKind, turnId: string): Promise<Affect> {
-    const base = (await this.current(userId)) ?? this.neutral(userId);
-    const delta = this.deps.config.deltas[kind];
-    const now = isoAt(this.clock());
-    const next: Affect = {
-      ...base,
-      trust: clamp(base.trust + delta.trust, 0, 1),
-      mood: clamp(base.mood + delta.mood, -1, 1),
-      moodAt: now,
-      causeTurnIds: [turnId],
-      updatedAt: now,
-    };
-    await this.deps.affect.save(next);
-    return next;
+  /** Applies the kind's deltas to the decayed state and stores the cause Turn, atomically. */
+  applyFeedback(userId: string, kind: FeedbackKind, turnId: string): Promise<Affect> {
+    const { trust, mood } = this.deps.config.deltas[kind];
+    return this.deps.affect.applyFeedback(userId, {
+      trustDelta: trust,
+      moodDelta: mood,
+      moodHalfLifeHours: this.deps.config.moodHalfLifeHours,
+      turnId,
+      at: isoAt(this.clock()),
+    });
   }
 
   /** Removes the user's Affect. False when there was none. */
@@ -55,11 +47,6 @@ export class AffectTracker implements IToneSource {
 
   async toneHint(userId: string): Promise<string | null> {
     return toneHintFor(await this.current(userId));
-  }
-
-  private neutral(userId: string): Affect {
-    const now = isoAt(this.clock());
-    return { userId, rapport: NEUTRAL_RAPPORT, trust: NEUTRAL_TRUST, mood: NEUTRAL_MOOD, moodAt: now, causeTurnIds: [], updatedAt: now };
   }
 
   private decayedMood(affect: Affect): number {
