@@ -110,3 +110,8 @@ test("the background suite is part of the blocking suites", () => {
   expect(EVAL_SUITES).toContain("background");
   expect(SOFT_SUITES).not.toContain("background");
 });
+
+test("the learning suite is part of the blocking suites", () => {
+  expect(EVAL_SUITES).toContain("learning");
+  expect(SOFT_SUITES).not.toContain("learning");
+});

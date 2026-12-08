@@ -8,6 +8,7 @@ export const EVAL_SUITES: readonly string[] = [
   "injection",
   "recall",
   "background",
+  "learning",
   "skills",
   "platform",
 ];

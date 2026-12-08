@@ -43,3 +43,5 @@ evals/qa/last-score.json
 evals/tasks/last-score.json
 evals/recall/last-score.json
 evals/recall/extraction-score.json
+evals/learning/last-affect-score.json
+evals/learning/last-correction-score.json
