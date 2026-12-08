@@ -8,6 +8,9 @@ export type MemoryKind = "semantic" | "episodic";
 /** Where a Memory came from. */
 export type ProvenanceSource = "extraction" | "user" | "reflection";
 
+/** Who an audited Memory op acted for: a Provenance source, or the Lifecycle sweep, which writes no Memory. */
+export type MemoryOpSource = ProvenanceSource | "lifecycle";
+
 /** What a Reflection wrote a Memory as; the user model is superseded each cycle. */
 export type ReflectionTag = "fact" | "lesson" | "user_model";
 
@@ -90,7 +93,7 @@ export interface MemoryOpRecord {
   readonly op: MemoryOpName;
   readonly verdict: MemoryOpVerdict;
   readonly reason: string | null;
-  readonly source: ProvenanceSource;
+  readonly source: MemoryOpSource;
   readonly contentHash: string | null;
   readonly traceId: string;
   /** The op's idempotency key, unique per user when set. */
@@ -139,6 +142,12 @@ export interface MemoryVector {
   readonly embedding: Float32Array;
 }
 
+/** A Memory with its embedding under one version. */
+export interface MemoryWithVector {
+  readonly memory: Memory;
+  readonly embedding: Float32Array;
+}
+
 /** What `insertWithVectors` writes in its transaction besides the row itself. */
 export interface AtomicOp {
   readonly supersedes?: string;
@@ -170,6 +179,10 @@ export interface IMemoryRepository {
   keywordSearch(userId: string, text: string, k: number, now: string): Promise<readonly Memory[]>;
   /** Live Memories, newest first. */
   listLive(userId: string, now: string, kind?: MemoryKind): Promise<readonly Memory[]>;
+  /** Not-superseded Memories of the user whose expiry is at or before `now`, earliest expiry first (Lifecycle sweep). */
+  listExpired(userId: string, now: string): Promise<readonly Memory[]>;
+  /** Live Memories of the user that have a vector of `version`, with that vector (Lifecycle sweep). */
+  listLiveWithVectors(userId: string, now: string, version: EmbeddingVersion): Promise<readonly MemoryWithVector[]>;
   /** Records that Recall returned these Memories at `at`. Only the user's own rows change. */
   markRecalled(userId: string, memoryIds: readonly string[], at: string): Promise<void>;
   /** Not-superseded Memories of any user that have no vector of `version` (re-index). */

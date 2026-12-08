@@ -26,6 +26,7 @@ import { FileSpanExporter, Tracer, type ISpanExporter } from "@june/obs";
 import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
 import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore } from "@june/store";
 import { createExtractor, type ExtractionDeps } from "./extraction.ts";
+import { createLifecycle, LIFECYCLE_INTERVAL_MS } from "./lifecycle.ts";
 import { createReflection, type Reflection, type ReflectionDeps } from "./reflection.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
 import { createRuns, type Runs, type RunsDeps } from "./runs.ts";
@@ -248,7 +249,14 @@ async function main(): Promise<void> {
       // Extraction catches up on whatever the API queued while the worker was down, then keeps polling.
       let nextTickAt = 0;
       let nextReflectionAt = 0;
+      const lifecycle = createLifecycle({ db, lock, clock: Date.now });
+      let nextLifecycleAt = Date.now() + LIFECYCLE_INTERVAL_MS;
       while (!stopping) {
+        if (Date.now() >= nextLifecycleAt) {
+          nextLifecycleAt = Date.now() + LIFECYCLE_INTERVAL_MS;
+          const reports = await lifecycle.sweepAll({ dryRun: false });
+          log(`lifecycle swept ${reports.length} user(s)`);
+        }
         if (scheduler && Date.now() >= nextTickAt) {
           nextTickAt = Date.now() + TICK_INTERVAL_MS;
           const fired = await scheduler.tick();

@@ -151,7 +151,7 @@ export const memoryOps = sqliteTable(
     op: text("op", { enum: ["add", "supersede", "forget"] }).notNull(),
     verdict: text("verdict", { enum: ["written", "denied", "forgotten"] }).notNull(),
     reason: text("reason"),
-    source: text("source", { enum: ["extraction", "user", "reflection"] }).notNull(),
+    source: text("source", { enum: ["extraction", "user", "reflection", "lifecycle"] }).notNull(),
     contentHash: text("content_hash"),
     traceId: text("trace_id").notNull(),
     opKey: text("op_key"),

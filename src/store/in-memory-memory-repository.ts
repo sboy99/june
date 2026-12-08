@@ -8,6 +8,7 @@ import {
   type MemoryKind,
   type MemoryOpRecord,
   type MemoryVector,
+  type MemoryWithVector,
 } from "@june/core";
 import { assertVectorDim, isLive, keywordTokens } from "./memory-text.ts";
 
@@ -108,6 +109,20 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
       .reverse()
       .filter((m) => kind === undefined || m.kind === kind)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async listExpired(userId: string, now: string): Promise<readonly Memory[]> {
+    return this.memories
+      .filter((m) => m.userId === userId && m.supersededBy === null && m.expiresAt !== null && m.expiresAt <= now)
+      .sort((a, b) => a.expiresAt!.localeCompare(b.expiresAt!));
+  }
+
+  async listLiveWithVectors(userId: string, now: string, version: EmbeddingVersion): Promise<readonly MemoryWithVector[]> {
+    const key = embeddingVersionKey(version);
+    return this.liveOf(userId, now).flatMap((memory) => {
+      const stored = this.vectors.find((v) => v.memoryId === memory.id && v.versionKey === key);
+      return stored ? [{ memory, embedding: new Float32Array(stored.embedding) }] : [];
+    });
   }
 
   async listMissingVectors(version: EmbeddingVersion, limit: number): Promise<readonly Memory[]> {
