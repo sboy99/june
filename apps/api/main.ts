@@ -4,6 +4,7 @@ import {
   COMPACTION_THRESHOLD,
   CONTEXT_WINDOW_TOKENS,
   loadConfig,
+  loadEmbedConfig,
   loadLlmConfig,
   loadMcpServersFile,
   mcpSecretScope,
@@ -11,12 +12,13 @@ import {
   secretScopesWithMcp,
   loadPolicies,
   MODEL_SCOPE,
+  readEmbedApiKey,
   SecretStore,
 } from "@june/config";
 import { ContextBuilder, PersonaProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
 import { connectMcpClient, createHttpTransport } from "@june/mcp";
-import { ModelGateway, OpenAiCompatProvider } from "@june/gateway";
+import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { FileSpanExporter, Tracer } from "@june/obs";
 import { BunDockerCli, DockerSandboxFactory } from "@june/sandbox";
 import { SessionManager } from "@june/session";
@@ -36,6 +38,7 @@ import { createLoop } from "./shared/loop.ts";
 
 const config = loadConfig();
 const llm = loadLlmConfig();
+const embed = loadEmbedConfig();
 const mcpServers = config.mcpServersFile ? await loadMcpServersFile(config.mcpServersFile) : [];
 const secrets = new SecretStore(process.env, secretScopesWithMcp(mcpServers, DEFAULT_SECRET_SCOPES));
 const apiKey = secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE);
@@ -52,6 +55,13 @@ const gateway = new ModelGateway(
   tracer,
   { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit },
 );
+// Built at startup so missing or invalid embed config fails fast; memory (Stage 3) consumes it.
+const embedder = new OpenAiCompatEmbedder({
+  baseUrl: embed.baseUrl,
+  apiKey: readEmbedApiKey(secrets),
+  timeoutMs: embed.timeoutMs,
+  tracer,
+});
 const events = new InProcessEventBus();
 // Gate 2 policies are validated here, at startup. Env tunes budgets only; rules are checked in.
 const policies = loadPolicies(config);

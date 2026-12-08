@@ -4,7 +4,7 @@
 
 ```bash
 bun install         # install dependencies
-bun run dev:api     # run apps/api/main.ts (needs the JUNE_LLM_* variables below)
+bun run dev:api     # run apps/api/main.ts (needs the JUNE_LLM_* and JUNE_EMBED_* variables below)
 bun run cli         # chat REPL against a running API (JUNE_API_URL, default http://127.0.0.1:3000)
 bun run dev:worker  # run apps/worker/main.ts
 bun run typecheck   # type check (bun check)
@@ -28,6 +28,11 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_LLM_MODEL_SMALL` | model name for the `small` Tier | main model |
 | `JUNE_LLM_MODEL_FALLBACK` | Fallback model name, same endpoint | unset: no fallback |
 | `JUNE_LLM_TIMEOUT_MS` | time to first chunk before a Fallback attempt (also the failure limit when no Fallback is set) | 15000 |
+| `JUNE_EMBED_MODEL` | embedding model for memory | none, required to run the API |
+| `JUNE_EMBED_DIM` | that model's vector dimension (positive integer); a returned vector of another size is an error | none, required |
+| `JUNE_EMBED_BASE_URL` | OpenAI-compatible base URL for `/embeddings` | `JUNE_LLM_BASE_URL` |
+| `JUNE_EMBED_API_KEY` | embeddings key, read through `SecretStore` under scope `embed` | `JUNE_LLM_API_KEY` |
+| `JUNE_EMBED_TIMEOUT_MS` | limit for one embeddings request | 15000 |
 | `JUNE_USER_ID` | the single user's id | `local` |
 | `JUNE_HISTORY_TOKENS` | History window budget | 8000 |
 | `JUNE_INPUT_MAX_CHARS` | Gate 1 size cap | 20000 |
