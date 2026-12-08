@@ -1,15 +1,24 @@
 import type { Envelope } from "./envelope.ts";
+import type { ToolArgs, ToolCall, ToolSpec } from "./tool.ts";
 import type { ITraceSpan } from "./trace.ts";
 
-export interface ModelMessage {
-  readonly role: "system" | "user" | "assistant" | "tool";
-  readonly content: string;
-}
+export type ModelMessage =
+  | { readonly role: "system"; readonly content: string }
+  | { readonly role: "user"; readonly content: string }
+  | {
+      readonly role: "assistant";
+      readonly content: string;
+      /** Tool calls the model made in this Step. */
+      readonly toolCalls?: readonly ToolCall[];
+    }
+  | { readonly role: "tool"; readonly callId: string; readonly content: string };
 
 export interface ModelRequest {
   readonly envelope: Envelope;
   readonly messages: readonly ModelMessage[];
   readonly maxTokens?: number;
+  /** Tools the model may call. Omitted means a plain text request. */
+  readonly tools?: readonly ToolSpec[];
   /** Aborts the model request, e.g. when the client disconnects. */
   readonly signal?: AbortSignal;
   /** Parent for the gateway's `chat` spans, so they nest under the caller's model span. */
@@ -32,6 +41,8 @@ export type Tier = "main" | "small";
 
 export type Chunk =
   | { readonly type: "delta"; readonly text: string }
+  /** A whole tool call, emitted after the provider has accumulated its argument deltas. */
+  | { readonly type: "tool_call"; readonly callId: string; readonly toolName: string; readonly args: ToolArgs }
   | { readonly type: "usage"; readonly usage: ModelUsage; readonly model: string };
 
 /** Router with fallback in front of the language models. */
@@ -51,7 +62,7 @@ export async function completeText(
   for await (const chunk of gateway.stream(request, tier)) {
     if (chunk.type === "delta") {
       content += chunk.text;
-    } else {
+    } else if (chunk.type === "usage") {
       model = chunk.model;
       usage = chunk.usage;
     }

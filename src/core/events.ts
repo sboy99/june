@@ -15,6 +15,11 @@ export type MemoryWrittenEvent = DomainEvent<"memory.written", { memoryId: strin
 export type MemoryForgottenEvent = DomainEvent<"memory.forgotten", { memoryId: string }>;
 export type ToolCalledEvent = DomainEvent<"tool.called", { toolName: string }>;
 export type GateDeniedEvent = DomainEvent<"gate.denied", { gate: GateId; reason: string }>;
+/** A Tool call denied by Gate 2 is a `gate.denied` event with `gate: 2`. */
+export type ApprovalTimedOutEvent = DomainEvent<
+  "approval.timed_out",
+  { approvalId: string; toolCallId: string }
+>;
 export type JobCompletedEvent = DomainEvent<"job.completed", { jobId: string }>;
 export type JobFailedEvent = DomainEvent<"job.failed", { jobId: string; attempts: number }>;
 
@@ -23,6 +28,7 @@ export type JuneEvent =
   | MemoryForgottenEvent
   | ToolCalledEvent
   | GateDeniedEvent
+  | ApprovalTimedOutEvent
   | JobCompletedEvent
   | JobFailedEvent;
 

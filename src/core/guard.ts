@@ -1,6 +1,7 @@
 import type { Envelope } from "./envelope.ts";
 import type { GateId } from "./events.ts";
 import type { Redaction } from "./session.ts";
+import type { ToolCall } from "./tool.ts";
 
 export type GuardVerdict =
   | { readonly action: "allow" }
@@ -11,7 +12,10 @@ export type GuardVerdict =
 export interface GuardInput {
   readonly gate: GateId;
   readonly envelope: Envelope;
+  /** With `toolCall`, the canonical JSON of the call (sorted keys), so audit hashing stays one code path. */
   readonly content: string;
+  /** Present when the Gate checks a Tool call (Gate 2). */
+  readonly toolCall?: ToolCall;
 }
 
 /** One Gate: checks data where it crosses a trust boundary. */

@@ -1,6 +1,8 @@
 export { JuneDb } from "./june-db.ts";
 export { SqliteAuditLog } from "./sqlite-audit-log.ts";
-export { auditLog, jobs, locks, messages, sessions, users } from "./schema.ts";
+export { approvals, auditLog, jobs, locks, messages, sessions, toolCalls, users } from "./schema.ts";
+export { SqliteApprovalRepository, SqliteToolCallRepository } from "./sqlite-tool-call-repositories.ts";
+export { InMemoryApprovalRepository, InMemoryToolCallRepository } from "./in-memory-tool-call-repositories.ts";
 export {
   SqliteMessageRepository,
   SqliteSessionRepository,

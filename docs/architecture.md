@@ -35,8 +35,8 @@ Living document. Update it in the same change whenever the folder structure or t
 │   ├── support/         eval-app.ts: factory for the API app the evals drive (uses `createGates`)
 │   └── platform/        Smoke tests (sqlite-vec, MCP, OTel); soft suite, failures recorded with fallback (D10); excluded from root `bun test` via bunfig.toml
 └── src/                 Layers, imported as `@june/*`
-    ├── core/            Leaf: types and interfaces (envelope, events, audit, guard, jobs, memory, model, tool) plus import-free helpers `sha256Hex` and `safeErrorText`
-    ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores, user, session and message repositories
+    ├── core/            Leaf: types and interfaces (envelope, events, audit, guard, jobs, memory, model, tool, sandbox, policy, loop, tool-calls) plus import-free helpers `sha256Hex` and `safeErrorText`
+    ├── store/           SQLite via Drizzle: JuneDb, schema, migrations, audit log, job and lock stores, user, session and message repositories, tool call and approval repositories (SQLite and in-memory fakes; migration 0003 adds `tool_calls` and `approvals`)
     ├── session/         SessionManager (create, get, history, append messages) and SessionNotFound
     ├── context/         PersonaProvider (loaded once, fails fast) and ContextBuilder v1 (persona, history window of newest whole Turns within JUNE_HISTORY_TOKENS, new message)
     ├── guard/           Check (abstract), SecretPatternCheck, PiiPatternCheck, SizeCapCheck, GuardPipeline (Gate 1 = size cap, secrets, PII; Gate 4 = secrets over the reply via StreamGuard; audits hash only)

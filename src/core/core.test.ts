@@ -20,6 +20,12 @@ import type {
   IModelGateway,
   ITool,
   IToolRuntime,
+  ToolCall,
+  ModelMessage,
+  GuardInput,
+  StopReason,
+  Stage2AuditAction,
+  JuneEvent,
 } from "@june/core";
 
 const sources = [...new Glob("*.ts").scanSync(import.meta.dir)].filter(
@@ -124,4 +130,35 @@ test("session and message types and repositories are exported from @june/core", 
   expect(session.channel).toBe("api");
   expect(message.redactions[0]?.count).toBe(1);
   expect(repositories).toHaveLength(2);
+});
+
+test("Stage 2 contracts compose: tool calls travel in messages, chunks and guard input", () => {
+  const call: ToolCall = { callId: "c1", toolName: "files.read", args: { path: "/work/a" } };
+  const messages: ModelMessage[] = [
+    { role: "assistant", content: "", toolCalls: [call] },
+    { role: "tool", callId: "c1", content: "data" },
+  ];
+  const chunk: Chunk = { type: "tool_call", callId: "c1", toolName: "files.read", args: {} };
+  const guardInput: GuardInput = { gate: 2, envelope: testEnvelope, content: "{}", toolCall: call };
+  const stop: StopReason = "budget_steps";
+  const audit: Stage2AuditAction[] = ["tool.allowed", "tool.denied", "tool.asked", "approval.decided", "loop.stopped"];
+  const timedOut: JuneEvent = {
+    type: "approval.timed_out",
+    envelope: testEnvelope,
+    occurredAt: "now",
+    payload: { approvalId: "a", toolCallId: "t" },
+  };
+  const denied: JuneEvent = {
+    type: "gate.denied",
+    envelope: testEnvelope,
+    occurredAt: "now",
+    payload: { gate: 2, reason: "unknown tool" },
+  };
+
+  expect(messages).toHaveLength(2);
+  expect(chunk.type).toBe("tool_call");
+  expect(guardInput.toolCall?.callId).toBe("c1");
+  expect(stop).toBe("budget_steps");
+  expect(audit).toHaveLength(5);
+  expect([timedOut.type, denied.type]).toEqual(["approval.timed_out", "gate.denied"]);
 });
