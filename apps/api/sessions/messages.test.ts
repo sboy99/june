@@ -14,6 +14,7 @@ import {
   SqliteSessionRepository,
 } from "@june/store";
 import { createApp } from "../app.ts";
+import { emptyMemoryAdmin } from "../shared/empty-memory-admin.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { createTestLoop } from "../shared/test-loop.ts";
 import { TurnFailure, type TurnGates } from "./turn.ts";
@@ -47,6 +48,7 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
     tracer,
     sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
     userId: "local",
+    admin: emptyMemoryAdmin,
     ...createTestLoop({ gateway, audit, tracer }),
     context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
     gates: gates ?? passThroughGates,

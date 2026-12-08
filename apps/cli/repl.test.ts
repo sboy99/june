@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { runRepl } from "./repl.ts";
 
 interface Recorded {
+  method: string;
   path: string;
   body: unknown;
 }
@@ -39,7 +40,7 @@ describe("cli repl", () => {
   let sessionFile: string;
   let server: ReturnType<typeof Bun.serve>;
   let requests: Recorded[];
-  let handler: (path: string, body: unknown) => Response;
+  let handler: (path: string, body: unknown, method: string) => Response;
   let created: number;
   let output: string;
   const print = (text: string): void => {
@@ -60,12 +61,12 @@ describe("cli repl", () => {
       async fetch(req) {
         const path = new URL(req.url).pathname;
         const body: unknown = await req.json().catch(() => undefined);
-        requests.push({ path, body });
+        requests.push({ method: req.method, path, body });
         if (path === "/sessions") {
           created += 1;
           return Response.json({ sessionId: `sess-${created}` }, { status: 201 });
         }
-        return handler(path, body);
+        return handler(path, body, req.method);
       },
     });
   });
@@ -229,5 +230,57 @@ describe("cli repl", () => {
 
     expect(output).toContain("Cannot reach the June API");
     expect(output).not.toContain("    at ");
+  });
+
+  const MEMORIES = [
+    { id: "a1b2c3d4-0000", kind: "semantic", content: "likes green tea", importance: 0.8, createdAt: "2026-01-02T10:00:00.000Z", expiresAt: null },
+    { id: "ffee9988-1111", kind: "episodic", content: "had soup", importance: 0.3, createdAt: "2026-01-03T10:00:00.000Z", expiresAt: "2026-07-01T00:00:00.000Z" },
+  ];
+
+  test("/memories prints a numbered list with short ids, kind, importance and dates", async () => {
+    handler = () => Response.json(MEMORIES);
+
+    await run("/memories", "/exit");
+
+    expect(requests).toEqual([{ method: "GET", path: "/memories", body: undefined }]);
+    expect(output).toContain("1. [a1b2c3d4] semantic 0.8 likes green tea (2026-01-02)");
+    expect(output).toContain("2. [ffee9988] episodic 0.3 had soup (2026-01-03, expires 2026-07-01)");
+  });
+
+  test("/memories says so when there is nothing to show", async () => {
+    handler = () => Response.json([]);
+
+    await run("/memories", "/exit");
+
+    expect(output).toContain("No memories.");
+  });
+
+  test("/forget <short id> deletes the matching Memory and confirms", async () => {
+    handler = (_path, _body, method) => (method === "DELETE" ? new Response(null, { status: 204 }) : Response.json(MEMORIES));
+
+    await run("/forget ffee9988", "/exit");
+
+    expect(requests.at(-1)).toMatchObject({ method: "DELETE", path: "/memories/ffee9988-1111" });
+    expect(output).toContain("Forgot ffee9988.");
+  });
+
+  test("/forget with an unknown id or no id deletes nothing", async () => {
+    handler = () => Response.json(MEMORIES);
+
+    await run("/forget zzzz", "/forget", "/exit");
+
+    expect(requests.some((r) => r.method === "DELETE")).toBe(false);
+    expect(output).toContain("No memory with id zzzz.");
+    expect(output).toContain("Usage: /forget <id>");
+  });
+
+  test("/forget tells the person when the API says the Memory is gone", async () => {
+    handler = (_path, _body, method) =>
+      method === "DELETE" ? Response.json({ error: "memory not found" }, { status: 404 }) : Response.json(MEMORIES);
+
+    await run("/forget a1b2c3d4", "/exit");
+
+    expect(output).toContain("memory not found");
+    expect(output).not.toContain("Forgot");
   });
 });

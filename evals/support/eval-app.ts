@@ -4,7 +4,8 @@ import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { createTestLoop } from "@app/api/shared/test-loop.ts";
 import type { ApprovalPause } from "@june/approvals";
 import { createContext } from "@app/api/shared/context.ts";
-import { loadRecallConfig, type RecallConfig } from "@june/config";
+import { createMemoryWrite } from "@app/api/shared/memory.ts";
+import { loadMemoryWriteConfig, loadRecallConfig, type RecallConfig } from "@june/config";
 import { PersonaProvider } from "@june/context";
 import type {
   Budgets,
@@ -115,6 +116,14 @@ export async function createEvalApp({
   const persona = await PersonaProvider.load("persona", async () => "persona");
   const memories = new SqliteMemoryRepository(db);
   const embedder = memory.embedder ?? new FakeEmbedder();
+  const { admin } = createMemoryWrite({
+    repo: memories,
+    embedder,
+    wantedVersion: EVAL_EMBEDDING_VERSION,
+    audit,
+    events: new InProcessEventBus(),
+    config: loadMemoryWriteConfig({}),
+  });
   const { context, versions } = createContext({
     persona,
     historyTokens: HISTORY_TOKENS,
@@ -144,6 +153,7 @@ export async function createEvalApp({
     ...(contextWindowTokens ? { contextWindowTokens } : {}),
   });
   const app = createApp({
+    admin,
     audit,
     tracer,
     sessions,
