@@ -12,7 +12,7 @@ export type * from "./memory.ts";
 export { provenanceOf } from "./memory.ts";
 export type * from "./audit.ts";
 export type * from "./jobs.ts";
-export { TURN_EXTRACT_JOB } from "./jobs.ts";
+export { REINDEX_JOB, TURN_EXTRACT_JOB } from "./jobs.ts";
 export type * from "./embedding.ts";
 export { embeddingVersionKey, parseEmbeddingVersion } from "./embedding.ts";
 export type * from "./sandbox.ts";

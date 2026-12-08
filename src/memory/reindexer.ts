@@ -1,0 +1,120 @@
+import { canonicalJson, embeddingVersionKey, parseEmbeddingVersion, sha256Hex } from "@june/core";
+import type { EmbeddingVersion, Envelope, IAuditLog, IEmbedder, IMemoryRepository } from "@june/core";
+
+export const REINDEX_LOCK = "memory.reindex";
+export const REINDEX_BATCH_SIZE = 50;
+
+/** Another process holds the re-index lock; the job fails and retries with backoff. */
+export class ReindexBusy extends Error {
+  constructor() {
+    super("another re-index holds the memory.reindex lock");
+    this.name = "ReindexBusy";
+  }
+}
+
+/** The lock lease ran out mid re-index (renewal failed); stop before two runs overlap. */
+export class ReindexLockLost extends Error {
+  constructor() {
+    super("lost the memory.reindex lock");
+    this.name = "ReindexLockLost";
+  }
+}
+
+export interface ReindexResult {
+  /** `switched`: the target is now active; `current`: it already was. */
+  readonly status: "switched" | "current";
+  readonly embedded: number;
+}
+
+export interface ReindexLock {
+  tryAcquire(name: string): Promise<boolean>;
+  release(name: string): Promise<void>;
+}
+
+export interface ReindexerDeps {
+  readonly repo: IMemoryRepository;
+  readonly embedder: IEmbedder;
+  readonly lock: ReindexLock;
+  readonly audit: IAuditLog;
+  readonly batchSize?: number;
+  readonly clock?: () => number;
+}
+
+/**
+ * Re-embeds every not-superseded Memory under a target Embedding version without a gap (D8).
+ * The writer dual-writes while it runs, so Recall keeps using the old version until `switchTo`.
+ * Progress lives in the vectors themselves: a crashed run resumes with whatever is still missing.
+ */
+export class Reindexer {
+  private readonly batchSize: number;
+  private readonly clock: () => number;
+
+  constructor(private readonly deps: ReindexerDeps) {
+    this.batchSize = deps.batchSize ?? REINDEX_BATCH_SIZE;
+    this.clock = deps.clock ?? Date.now;
+  }
+
+  /** Job handler body: parses `{ version }` and runs. */
+  async handle(payload: string, envelope: Envelope): Promise<ReindexResult> {
+    return this.run(parseTarget(payload), envelope);
+  }
+
+  /** Under the lock: embed until nothing is missing, then switch. Throws `ReindexBusy` if locked. */
+  async run(target: EmbeddingVersion, envelope: Envelope): Promise<ReindexResult> {
+    if (!(await this.deps.lock.tryAcquire(REINDEX_LOCK))) throw new ReindexBusy();
+    try {
+      const active = await this.deps.repo.getActiveVersion();
+      if (active && embeddingVersionKey(active) === embeddingVersionKey(target)) {
+        return { status: "current", embedded: 0 };
+      }
+      let embedded = 0;
+      for (let batch = await this.embedBatch(target); batch > 0; batch = await this.embedBatch(target)) {
+        embedded += batch;
+        if (!(await this.deps.lock.tryAcquire(REINDEX_LOCK))) throw new ReindexLockLost();
+      }
+      await this.switchTo(target, envelope, embedded);
+      return { status: "switched", embedded };
+    } finally {
+      await this.deps.lock.release(REINDEX_LOCK);
+    }
+  }
+
+  /** Embeds one batch of Memories missing `target`. Returns how many; 0 means none are missing. */
+  async embedBatch(target: EmbeddingVersion): Promise<number> {
+    const batch = await this.deps.repo.listMissingVectors(target, this.batchSize);
+    if (batch.length === 0) return 0;
+    const vectors = await this.deps.embedder.embed(
+      batch.map((m) => m.content),
+      target,
+    );
+    if (vectors.length !== batch.length) throw new Error("embedder returned the wrong number of vectors");
+    for (const [i, memory] of batch.entries()) {
+      await this.deps.repo.putVector(memory.userId, memory.id, { version: target, embedding: vectors[i]! });
+    }
+    return batch.length;
+  }
+
+  /** Makes `target` active in one write, then deletes the previous version's vectors and audits. */
+  async switchTo(target: EmbeddingVersion, envelope: Envelope, embedded = 0): Promise<void> {
+    const previous = await this.deps.repo.getActiveVersion();
+    await this.deps.repo.setActiveVersion(target);
+    if (previous && embeddingVersionKey(previous) !== embeddingVersionKey(target)) {
+      await this.deps.repo.deleteVectors(previous);
+    }
+    const payload = { from: previous ? embeddingVersionKey(previous) : null, to: embeddingVersionKey(target), embedded };
+    await this.deps.audit.append({
+      envelope,
+      action: "memory.reindexed",
+      payloadHash: await sha256Hex(canonicalJson(payload)),
+      occurredAt: new Date(this.clock()).toISOString(),
+    });
+  }
+}
+
+function parseTarget(payload: string): EmbeddingVersion {
+  const parsed: unknown = JSON.parse(payload);
+  const key = typeof parsed === "object" && parsed !== null ? (parsed as { version?: unknown }).version : undefined;
+  const version = typeof key === "string" ? parseEmbeddingVersion(key) : null;
+  if (!version) throw new Error("memory.reindex job has no valid version");
+  return version;
+}

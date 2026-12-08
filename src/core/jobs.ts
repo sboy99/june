@@ -55,3 +55,11 @@ export interface TurnExtractPayload {
   readonly turnId: string;
   readonly traceId: string;
 }
+
+/** Job kind for a re-index to a new Embedding version. Payload: `{ version: "<model>@<dim>" }`. */
+export const REINDEX_JOB = "memory.reindex";
+
+export interface ReindexPayload {
+  /** `embeddingVersionKey` of the target version. */
+  readonly version: string;
+}

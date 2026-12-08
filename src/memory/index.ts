@@ -5,5 +5,9 @@ export { ACTIVE_VERSION_TTL_MS, ActiveVersionCache } from "./active-version-cach
 export type { ActiveVersionCacheOptions } from "./active-version-cache.ts";
 export { MemoryRecall, RECALL_SEARCH_K } from "./memory-recall.ts";
 export type { ActiveVersionSource, MemoryRecallDeps } from "./memory-recall.ts";
+export { REINDEX_BATCH_SIZE, REINDEX_LOCK, Reindexer, ReindexBusy, ReindexLockLost } from "./reindexer.ts";
+export type { ReindexLock, ReindexResult, ReindexerDeps } from "./reindexer.ts";
+export { scheduleReindex } from "./schedule-reindex.ts";
+export type { ScheduleOutcome, ScheduleReindexDeps } from "./schedule-reindex.ts";
 export { rankRecall, RRF_K } from "./recall-ranker.ts";
 export type { RankedCandidate, RecallCandidate, RecallRanking, RecallWeights } from "./recall-ranker.ts";
