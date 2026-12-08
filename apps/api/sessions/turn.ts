@@ -1,4 +1,4 @@
-import { safeErrorText, sha256Hex, TURN_EXTRACT_JOB, turnExtractJobId, withSpan } from "@june/core";
+import { FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, safeErrorText, sha256Hex, TURN_EXTRACT_JOB, turnExtractJobId, withSpan } from "@june/core";
 import type {
   Envelope,
   IAuditLog,
@@ -316,12 +316,12 @@ async function finish(
   reply: { content: string; redactions: readonly Redaction[]; partial: boolean },
 ): Promise<void> {
   try {
-    // The reply and its Extraction job commit together, so a crash cannot lose a Turn (ADR-0005).
+    // The reply and its Extraction and classification jobs commit together, so a crash cannot lose a Turn (ADR-0005).
     await deps.sessions.appendAssistant(
       envelope.userId,
       envelope.sessionId,
       { ...reply, traceId: envelope.traceId },
-      extractionJob(envelope, turnId),
+      turnJobs(envelope, turnId),
     );
     if (reply.partial) {
       await deps.audit.append({
@@ -338,7 +338,8 @@ async function finish(
 
 const EXTRACT_MAX_ATTEMPTS = 3;
 
-function extractionJob(envelope: Envelope, turnId: string): NewJob {
+/** The worker jobs of a finished Turn: Extraction and Feedback classification (ADR-0005). */
+function turnJobs(envelope: Envelope, turnId: string): readonly NewJob[] {
   const payload: TurnExtractPayload = {
     userId: envelope.userId,
     sessionId: envelope.sessionId,
@@ -347,14 +348,15 @@ function extractionJob(envelope: Envelope, turnId: string): NewJob {
     principal: envelope.principal,
   };
   const now = Date.now();
-  return {
-    id: turnExtractJobId(turnId),
-    kind: TURN_EXTRACT_JOB,
+  const job = (id: string, kind: string): NewJob => ({
+    id,
+    kind,
     payload: JSON.stringify(payload),
     maxAttempts: EXTRACT_MAX_ATTEMPTS,
     runAt: now,
     now,
-  };
+  });
+  return [job(turnExtractJobId(turnId), TURN_EXTRACT_JOB), job(feedbackClassifyJobId(turnId), FEEDBACK_CLASSIFY_JOB)];
 }
 
 function toFailure(error: unknown): TurnFailure {

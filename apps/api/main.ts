@@ -1,8 +1,10 @@
 // API composition root: the only place collaborators are constructed.
+import { AffectTracker } from "@june/affect";
 import { ApprovalPause } from "@june/approvals";
 import {
   COMPACTION_THRESHOLD,
   CONTEXT_WINDOW_TOKENS,
+  loadAffectConfig,
   loadConfig,
   loadEmbedConfig,
   loadLlmConfig,
@@ -19,6 +21,7 @@ import {
 } from "@june/config";
 import { PersonaProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
+import { FeedbackRecorder } from "@june/feedback";
 import { connectMcpClient, createHttpTransport } from "@june/mcp";
 import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { FileSpanExporter, Tracer } from "@june/obs";
@@ -27,7 +30,9 @@ import { loadMcpTools } from "@june/tools";
 import {
   JuneDb,
   SqliteApprovalRepository,
+  SqliteAffectRepository,
   SqliteAuditLog,
+  SqliteFeedbackRepository,
   SqliteMemoryRepository,
   SqliteMessageRepository,
   SqliteRunRepository,
@@ -72,6 +77,10 @@ const embedder = new OpenAiCompatEmbedder({
   tracer,
 });
 const memoryRepository = new SqliteMemoryRepository(db);
+// Affect changes tone only: the Context builder reads it for one hint; Gate 2 and the Policy never do.
+const affectRepository = new SqliteAffectRepository(db);
+const feedbackRepository = new SqliteFeedbackRepository(db);
+const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig() });
 // ContextBuilder v2: recalls once per Turn with the active Embedding version (read from kv, cached briefly).
 const { context } = createContext({
   persona,
@@ -80,6 +89,7 @@ const { context } = createContext({
   memories: memoryRepository,
   embedder,
   tracer,
+  tone: affect,
 });
 const events = new InProcessEventBus();
 // Forget goes through the same Gate 3 and writer the worker uses, so the viewer is audited like any write.
@@ -130,7 +140,15 @@ const loop = createLoop({
   compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
 });
 const app = createApp({
+  feedback: new FeedbackRecorder({
+    sessions: new SqliteSessionRepository(db),
+    messages: new SqliteMessageRepository(db),
+    feedback: feedbackRepository,
+    affect,
+  }),
+  affect,
   admin,
+  learning: { feedback: feedbackRepository, affect: affectRepository },
   schedules,
   runs: new SqliteRunRepository(db),
   audit,

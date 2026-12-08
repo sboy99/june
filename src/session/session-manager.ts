@@ -65,7 +65,7 @@ export class SessionManager {
   }
 
   /** With `job`, the reply and the job commit in one transaction (ADR-0005). */
-  appendAssistant(userId: string, sessionId: string, message: NewMessage, job?: NewJob): Promise<Message> {
+  appendAssistant(userId: string, sessionId: string, message: NewMessage, job?: NewJob | readonly NewJob[]): Promise<Message> {
     return this.append(userId, sessionId, "assistant", message, job);
   }
 
@@ -74,7 +74,7 @@ export class SessionManager {
     sessionId: string,
     role: Message["role"],
     input: NewMessage,
-    job?: NewJob,
+    job?: NewJob | readonly NewJob[],
   ): Promise<Message> {
     await this.get(userId, sessionId);
     const message: Message = {

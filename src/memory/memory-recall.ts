@@ -5,6 +5,7 @@ import type {
   IEmbedder,
   IMemoryReader,
   IMemoryRepository,
+  ITraceSpan,
   ITracer,
   Memory,
   MemoryHit,
@@ -30,7 +31,7 @@ export interface ActiveVersionSource {
 }
 
 export interface MemoryRecallDeps {
-  readonly repo: Pick<IMemoryRepository, "vectorSearch" | "keywordSearch">;
+  readonly repo: Pick<IMemoryRepository, "vectorSearch" | "keywordSearch" | "markRecalled">;
   readonly embedder: IEmbedder;
   readonly versions: ActiveVersionSource;
   readonly ranking: RecallRanking;
@@ -62,8 +63,16 @@ export class MemoryRecall implements IMemoryReader {
       span.setAttribute("recall.version", version ? embeddingVersionKey(version) : NO_VERSION);
       const hits = await this.search(query, envelope.userId, version, options.order);
       span.setAttribute("recall.hits", hits.length);
+      if (options.order !== "relevance") this.stampRecalled(envelope.userId, hits, span);
       return hits;
     });
+  }
+
+  /** Fire and forget: the reply never waits on `last_recalled_at`, and a failed write only marks the span. */
+  private stampRecalled(userId: string, hits: readonly MemoryHit[], span: ITraceSpan): void {
+    if (hits.length === 0) return;
+    const ids = hits.map((h) => h.memory.id);
+    this.deps.repo.markRecalled(userId, ids, this.now()).catch(() => span.setAttribute("recall.mark_failed", true));
   }
 
   private async search(query: MemoryQuery, userId: string, version: EmbeddingVersion | null, order: RecallOptions["order"]): Promise<readonly MemoryHit[]> {
@@ -112,6 +121,7 @@ const toCandidate = (m: Memory, vector: readonly Memory[], keyword: readonly Mem
   kind: m.kind,
   createdAt: m.createdAt,
   importance: m.importance,
+  lastRecalledAt: m.lastRecalledAt,
   vectorRank: rankIn(vector, m.id),
   keywordRank: rankIn(keyword, m.id),
 });

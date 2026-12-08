@@ -16,6 +16,7 @@ export const memoryRecord = (overrides: Partial<Memory> = {}): Memory => ({
   supersededBy: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   expiresAt: null,
+  lastRecalledAt: null,
   ...overrides,
 });
 
@@ -53,6 +54,28 @@ export function describeMemoryRepository(name: string, create: () => Promise<IMe
 
     await expect(repo.insertWithVectors(memoryRecord(), [at(V3, 1, 0)])).rejects.toThrow();
     expect(await repo.findById("local", "m1")).toBeNull();
+  });
+
+  test(`${name}: markRecalled stamps last_recalled_at on the owner's rows only and leaves Importance alone`, async () => {
+    const repo = await create();
+    await repo.insertWithVectors(memoryRecord({ id: "m1" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "m2" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "x1", userId: "other" }), []);
+
+    await repo.markRecalled("local", ["m1", "x1"], "2026-06-02T00:00:00.000Z");
+
+    expect(await repo.findById("local", "m1")).toEqual(memoryRecord({ id: "m1", lastRecalledAt: "2026-06-02T00:00:00.000Z" }));
+    expect((await repo.findById("local", "m2"))?.lastRecalledAt).toBeNull();
+    expect((await repo.findById("other", "x1"))?.lastRecalledAt).toBeNull();
+  });
+
+  test(`${name}: markRecalled with no ids does nothing`, async () => {
+    const repo = await create();
+    await repo.insertWithVectors(memoryRecord(), []);
+
+    await repo.markRecalled("local", [], "2026-06-02T00:00:00.000Z");
+
+    expect((await repo.findById("local", "m1"))?.lastRecalledAt).toBeNull();
   });
 
   test(`${name}: vector search returns the user's memories of that version, nearest first`, async () => {
@@ -137,6 +160,33 @@ export function describeMemoryRepository(name: string, create: () => Promise<IMe
 
     expect(ids(await repo.listLive("local", NOW))).toEqual(["b", "c"]);
     expect(ids(await repo.listLive("local", NOW, "semantic"))).toEqual(["c"]);
+  });
+
+  test(`${name}: listExpired returns the user's not-superseded Memories whose expiry has passed, oldest expiry first`, async () => {
+    const repo = await create();
+    await repo.insertWithVectors(memoryRecord({ id: "late", expiresAt: "2026-05-02T00:00:00.000Z" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "early", expiresAt: "2026-05-01T00:00:00.000Z" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "future", expiresAt: "2026-07-01T00:00:00.000Z" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "forever" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "replaced", expiresAt: "2026-05-01T00:00:00.000Z" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "theirs", userId: "other", expiresAt: "2026-05-01T00:00:00.000Z" }), []);
+    await repo.markSuperseded("local", "replaced", "forever");
+
+    expect(ids(await repo.listExpired("local", NOW))).toEqual(["early", "late"]);
+  });
+
+  test(`${name}: listLiveWithVectors pairs the user's live Memories with their vector of that version`, async () => {
+    const repo = await create();
+    await repo.insertWithVectors(memoryRecord({ id: "a", createdAt: "2026-01-01T00:00:00.000Z" }), [at(V3, 1, 0, 0)]);
+    await repo.insertWithVectors(memoryRecord({ id: "b", createdAt: "2026-01-02T00:00:00.000Z" }), [at(V3, 0, 1, 0)]);
+    await repo.insertWithVectors(memoryRecord({ id: "no-vector" }), [at(V3_NEXT, 0, 0, 1)]);
+    await repo.insertWithVectors(memoryRecord({ id: "expired", expiresAt: "2026-05-01T00:00:00.000Z" }), [at(V3, 1, 0, 0)]);
+    await repo.insertWithVectors(memoryRecord({ id: "theirs", userId: "other" }), [at(V3, 1, 0, 0)]);
+
+    const rows = await repo.listLiveWithVectors("local", NOW, V3);
+
+    expect(rows.map((r) => r.memory.id).sort()).toEqual(["a", "b"]);
+    expect(Array.from(rows.find((r) => r.memory.id === "b")!.embedding)).toEqual([0, 1, 0]);
   });
 
   test(`${name}: listMissingVectors finds not-superseded memories of any user lacking that version`, async () => {

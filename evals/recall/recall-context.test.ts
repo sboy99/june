@@ -25,6 +25,7 @@ const memory = (id: string, content: string, overrides: Partial<Memory> = {}): M
   supersededBy: null,
   createdAt: new Date(Date.now() - DAY_MS).toISOString(),
   expiresAt: null,
+  lastRecalledAt: null,
   ...overrides,
 });
 

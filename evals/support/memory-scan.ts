@@ -3,7 +3,7 @@ import type { JuneDb } from "@june/store";
 /** Tables whose rows carry text a canary could hide in. Vector tables hold floats only. */
 const TEXT_TABLES = ["memories", "memory_fts", "memory_ops", "audit_log", "messages", "jobs", "tool_calls", "approvals", "kv"] as const;
 /** Tables where Rule 1 says every row names its user. */
-const USER_TABLES = ["memories", "memory_ops", "audit_log", "sessions", "messages", "tool_calls", "approvals"] as const;
+const USER_TABLES = ["memories", "memory_ops", "audit_log", "sessions", "messages", "tool_calls", "approvals", "feedback", "affect", "reflection_runs"] as const;
 /** The Memory tables a Forget must clear (vector tables are found by name). */
 export const MEMORY_TEXT_TABLES = ["memories", "memory_fts", "memory_ops"] as const;
 
@@ -27,7 +27,7 @@ export function rowsWithoutUserId(db: JuneDb): string[] {
     db
       .rows(table)
       .filter((row) => typeof row.user_id !== "string" || row.user_id === "")
-      .map((row) => `${table}:${String(row.id)}`),
+      .map((row) => `${table}:${String(row.id ?? row.user_id)}`),
   );
 }
 

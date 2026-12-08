@@ -57,6 +57,20 @@
       "when": 1796742724743,
       "tag": "0007_message_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796750160141,
+      "tag": "0008_stage5_learning",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796755548655,
+      "tag": "0009_affect_rapport_cycle",
+      "breakpoints": true
     }
   ]
 }

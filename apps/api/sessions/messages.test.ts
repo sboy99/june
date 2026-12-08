@@ -16,7 +16,9 @@ import {
   InMemoryScheduleRepository,
 } from "@june/store";
 import { createApp } from "../app.ts";
-import { emptyMemoryAdmin } from "../shared/empty-memory-admin.ts";
+import { noFeedback } from "../shared/empty-feedback.ts";
+import { noAffect } from "../shared/empty-affect.ts";
+import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { createTestLoop } from "../shared/test-loop.ts";
 import { TurnFailure, type TurnGates } from "./turn.ts";
@@ -51,6 +53,9 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
     sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
     userId: "local",
     admin: emptyMemoryAdmin,
+    feedback: noFeedback,
+    affect: noAffect,
+    learning: noLearning,
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway, audit, tracer }),
@@ -111,9 +116,27 @@ test("a finished turn leaves one memory.extract job named after its turn", async
   const events = parseSse(await (await send("hi")).text());
 
   const { turnId, traceId } = events[0]!.data as { turnId: string; traceId: string };
-  const jobs = db.rows("jobs");
+  const jobs = db.rows("jobs").filter((j) => j.kind === "memory.extract");
   expect(jobs).toHaveLength(1);
   expect(jobs[0]).toMatchObject({ id: `memory.extract:${turnId}`, kind: "memory.extract", status: "pending" });
+  expect(JSON.parse(jobs[0]!.payload as string)).toEqual({
+    userId: "local",
+    sessionId,
+    turnId,
+    traceId,
+    principal: "user",
+  });
+});
+
+test("a finished turn also leaves one feedback.classify job named after its turn, in the same commit", async () => {
+  const { send, sessionId } = await setup(reply("Hello"));
+
+  const events = parseSse(await (await send("hi")).text());
+
+  const { turnId, traceId } = events[0]!.data as { turnId: string; traceId: string };
+  const jobs = db.rows("jobs").filter((j) => j.kind === "feedback.classify");
+  expect(jobs).toHaveLength(1);
+  expect(jobs[0]).toMatchObject({ id: `feedback.classify:${turnId}`, status: "pending" });
   expect(JSON.parse(jobs[0]!.payload as string)).toEqual({
     userId: "local",
     sessionId,

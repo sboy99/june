@@ -3,11 +3,13 @@ import {
   ApiError,
   ApiUnreachable,
   createSession,
+  deleteAllMemories,
   deleteMemory,
   deleteSchedule,
   listMemories,
   listRuns,
   listSchedules,
+  sendFeedback,
   sendMessage,
   setScheduleStatus,
 } from "./client.ts";
@@ -34,8 +36,10 @@ const EXIT_COMMAND = "/exit";
 const NEW_COMMAND = "/new";
 const MEMORIES_COMMAND = "/memories";
 const FORGET_COMMAND = "/forget";
+const FORGET_ALL_ARGUMENT = "all";
 const SCHEDULES_COMMAND = "/schedules";
 const RUNS_COMMAND = "/runs";
+const THUMBS_COMMANDS = { "/up": "thumbs_up", "/down": "thumbs_down" } as const;
 const SCHEDULES_USAGE = "Usage: /schedules [pause|resume|delete <id>]\n";
 const NOT_FOUND = 404;
 
@@ -63,6 +67,8 @@ function argsSummary(args: Record<string, unknown>): string {
 /** Reads lines, streams each reply to `print`, and keeps the current session id on disk. */
 export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOptions): Promise<void> {
   let sessionId = await readSessionId(sessionFile);
+  /** The latest Turn this process saw, the one `/up` and `/down` rate. */
+  let lastTurn: { readonly sessionId: string; readonly turnId: string } | undefined;
 
   const startSession = async (): Promise<string> => {
     const id = await createSession(apiUrl);
@@ -84,7 +90,8 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
 
   const stream = async (content: string, id: string): Promise<void> => {
     for await (const event of sendMessage(apiUrl, id, content)) {
-      if (event.event === "delta") print(event.data.text);
+      if (event.event === "meta") lastTurn = { sessionId: id, turnId: event.data.turnId };
+      else if (event.event === "delta") print(event.data.text);
       else if (event.event === "approval_required") await decide(id, event.data);
       else if (event.event === "tool_call") print(`\n[tool] ${event.data.tool} ${argsSummary(event.data.args)}\n`);
       else if (event.event === "tool_result") print(`[tool] ${event.data.ok ? "ok" : "failed"}\n`);
@@ -104,9 +111,23 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
     }
   };
 
+  const rate = async (kind: (typeof THUMBS_COMMANDS)[keyof typeof THUMBS_COMMANDS]): Promise<void> => {
+    if (!lastTurn) {
+      print("No reply to rate yet.\n");
+      return;
+    }
+    await sendFeedback(apiUrl, lastTurn.sessionId, lastTurn.turnId, kind);
+    print("Thanks for the feedback.\n");
+  };
+
   const forget = async (typedId: string): Promise<void> => {
     if (!typedId) {
-      print("Usage: /forget <id>\n");
+      print("Usage: /forget <id> | /forget all\n");
+      return;
+    }
+    if (typedId === FORGET_ALL_ARGUMENT) {
+      await deleteAllMemories(apiUrl);
+      print("Forgot every memory, and the feedback and mood tracked with them.\n");
       return;
     }
     const memoryId = resolveMemoryId(await listMemories(apiUrl), typedId);
@@ -160,6 +181,8 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
       if (line === NEW_COMMAND) {
         sessionId = await startSession();
         print("Started a new session.\n");
+      } else if (line in THUMBS_COMMANDS) {
+        await rate(THUMBS_COMMANDS[line as keyof typeof THUMBS_COMMANDS]);
       } else if (line === MEMORIES_COMMAND) {
         print(formatMemories(await listMemories(apiUrl)));
       } else if (line === FORGET_COMMAND || line.startsWith(`${FORGET_COMMAND} `)) {

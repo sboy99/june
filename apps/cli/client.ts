@@ -94,6 +94,11 @@ export async function deleteMemory(apiUrl: string, memoryId: string): Promise<vo
   await apiRequest(apiUrl, `/memories/${encodeURIComponent(memoryId)}`, "DELETE");
 }
 
+/** Forgets every Memory, and the Feedback and Affect, of the configured user. */
+export async function deleteAllMemories(apiUrl: string): Promise<void> {
+  await apiRequest(apiUrl, "/memories", "DELETE");
+}
+
 export interface ScheduleItem {
   readonly id: string;
   readonly cron: string;
@@ -148,6 +153,16 @@ export async function answerApproval(
   decision: "approve" | "deny",
 ): Promise<void> {
   await post(apiUrl, `/approvals/${encodeURIComponent(approvalId)}`, { decision, sessionId });
+}
+
+/** Gives thumbs up or down to one Turn of a Session. */
+export async function sendFeedback(
+  apiUrl: string,
+  sessionId: string,
+  turnId: string,
+  kind: "thumbs_up" | "thumbs_down",
+): Promise<void> {
+  await post(apiUrl, "/feedback", { sessionId, turnId, kind });
 }
 
 export async function createSession(apiUrl: string): Promise<string> {

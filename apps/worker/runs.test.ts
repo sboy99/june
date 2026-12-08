@@ -184,6 +184,7 @@ test("Recall is on and Extraction is off for a Run", async () => {
       supersededBy: null,
       createdAt: new Date(NOW - DAY_MS).toISOString(),
       expiresAt: null,
+      lastRecalledAt: null,
     },
     [{ version: VERSION, embedding: embedding! }],
   );

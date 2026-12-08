@@ -27,6 +27,8 @@ module.exports = {
   options: {
     doNotFollow: { path: "node_modules" },
     tsConfig: { fileName: "tsconfig.json" },
+    // typescript@7 lacks the compiler API dependency-cruiser needs, so parse with swc.
+    parser: "swc",
     tsPreCompilationDeps: true,
     includeOnly: undefined,
   },

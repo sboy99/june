@@ -9,6 +9,15 @@ export { REINDEX_BATCH_SIZE, REINDEX_LOCK, Reindexer, ReindexBusy, ReindexLockLo
 export type { ReindexLock, ReindexResult, ReindexerDeps } from "./reindexer.ts";
 export { scheduleReindex } from "./schedule-reindex.ts";
 export type { ScheduleOutcome, ScheduleReindexDeps } from "./schedule-reindex.ts";
+export { DUPLICATE_SIMILARITY, LifecycleBusy, LifecycleSweeper, lifecycleLockName } from "./lifecycle-sweeper.ts";
+export type {
+  ExpiredEntry,
+  LifecycleReport,
+  LifecycleSweeperDeps,
+  SupersededEntry,
+  SweepOptions,
+  SweepResult,
+} from "./lifecycle-sweeper.ts";
 export { rankRecall, RRF_K } from "./recall-ranker.ts";
 export type { RankedCandidate, RecallCandidate, RecallRanking, RecallWeights } from "./recall-ranker.ts";
 export { MemoryExtractor, EXTRACT_CANDIDATES, type MemoryExtractorDeps } from "./memory-extractor.ts";

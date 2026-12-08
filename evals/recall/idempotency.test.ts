@@ -24,7 +24,10 @@ async function finishedTurn() {
 test("chat works with the worker stopped, and Extraction catches up when it starts", async () => {
   const turn = await finishedTurn();
 
-  expect(db.rows("jobs").map((j) => [j.id, j.status])).toEqual([[`memory.extract:${turn.turnId}`, "pending"]]);
+  expect(db.rows("jobs").map((j) => [j.id, j.status])).toEqual([
+    [`memory.extract:${turn.turnId}`, "pending"],
+    [`feedback.classify:${turn.turnId}`, "pending"],
+  ]);
   expect(db.rows("memories")).toHaveLength(0);
 
   const extractor = FakeModelGateway.steps([extractorReply(ADD_FACT, ADD_EPISODE)]);
