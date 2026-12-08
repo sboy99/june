@@ -85,6 +85,28 @@ Live (non-blocking, score recorded):
 12. A mined Skill raises its task's eval score with a real model.
 13. A real small model refuses to draft a Skill from a one-off task.
 
+### Where each criterion is tested
+
+Tests named `criterion N` in `evals/skills/` (and `evals/background/skill-manage.test.ts`) block CI. Criteria 12 and 13 are `*.live.test.ts` files that run only with `JUNE_EVAL_LIVE=1`.
+
+| # | Test |
+| - | ---- |
+| 1 | `evals/skills/staging.test.ts` (mined draft staged only when it beats its baseline) |
+| 2 | `evals/skills/staging.test.ts` (ceiling outside the creator's Grant is rejected) |
+| 3 | `evals/skills/skill-use.test.ts` |
+| 4 | `evals/skills/skill-use.test.ts` and `evals/skills/review.test.ts` |
+| 5 | `evals/skills/review.test.ts` |
+| 6 | `evals/skills/staging.test.ts` (real Gate 3, nothing written) |
+| 7 | `evals/skills/review.test.ts` and `evals/skills/skill-use.test.ts` |
+| 8 | `evals/skills/review.test.ts` |
+| 9 | `evals/background/skill-manage.test.ts` |
+| 10 | `evals/skills/sandbox-isolation.test.ts` (the Docker part is skipped where Docker or the image is missing) |
+| 11 | `evals/skills/dependency-rules.test.ts` |
+| 12 | `evals/skills/skill-lift.live.test.ts`, score in `last-skill-lift-score.json` |
+| 13 | `evals/skills/skill-refusal.live.test.ts`, score in `last-skill-refusal-score.json` |
+
+**Limit of criterion 1.** Staging replays under the Unattended Policy narrowed to the ceiling, and that Policy denies `files.write` and `shell`. Replay can therefore only read, list and answer. A draft whose tests need a written file cannot pass, with or without the Skill, so it is never staged. The hard Eval proves "beats its baseline" with read-only tasks and output assertions, and a test named `criterion 1 limitation` pins the write case. Widening replay to write inside a throwaway `/work` is a later decision, not part of Stage 6.
+
 ## Deferred (and where it lands)
 
 | Item | Stage |

@@ -17,7 +17,7 @@ Legend: white boxes were in the original diagram and are extended, yellow boxes 
 - **Interfaces**: CLI, API and chat apps.
 - **Session Manager**: attaches `user_id` and `session_id` to every request.
 - **Gate 1 (input guard)**: checks the input for PII and secrets.
-- **Context Builder**: assembles working memory plus soul state, and pulls in memory and skills (see section 3).
+- **Context Builder**: assembles working memory plus soul state, and pulls in memory and skills (see sections 3 and 6).
 - **LLM Q&A Agent**: the model, reached through the **Model Gateway** (router with fallback).
 - **Gate 4 (end-loop guard)**: checks the output for secrets, runs a judge, and applies tone policy.
 - **Reply**: goes back to the interface that sent the prompt, and also feeds the Memory Extractor on every turn.
@@ -31,13 +31,15 @@ Legend: white boxes were in the original diagram and are extended, yellow boxes 
 
 ### 3. Memory (read side)
 
-The Context Builder reads from three stores:
+The Context Builder reads from two Memory stores and, separately, the Skills:
 
 | Store | Contents | Retrieval |
 | ----- | -------- | --------- |
-| Procedural | Versioned, reviewed skill files (`SKILL.md`) | Skill index plus best match |
 | Semantic | Durable facts and profile, with provenance and confidence (vector store) | RAG top-k |
 | Episodic | Dated events and chats, with TTL and retention (vector store) | RAG top-k plus recency |
+| Skills (not a Memory) | Versioned, reviewed `SKILL.md` files in the git repo `.june/skills`, indexed in `june.db` | Own step: the best active Skill above a similarity threshold (section 6) |
+
+A Skill is not a Memory ([ADR-0008](./adr/0008-a-skill-is-not-a-memory.md)): there is no `procedural` Memory kind, Recall never sees Skills, and Forget and the memory viewer do not cover them.
 
 The **Affect / relationship** store holds a fixed personality core, slow-moving rapport and trust, and mood that decays on read. It feeds **soul state** to the Context Builder, and its entries cite the episode ids that caused them.
 
@@ -45,8 +47,8 @@ The **Affect / relationship** store holds a fixed personality core, slow-moving 
 
 - After each reply, an async **Memory Extractor** scores importance and appraisal and proposes ADD / UPDATE / SUPERSEDE operations. In the code, **Feedback signals** (thumbs, corrections, re-asks, abandons) do not feed the extractor: Reflection reads them (ADR-0007). The trigger is a `memory.extract` job written in the same transaction as the reply, not a bus event (ADR-0005), and the operations are ADD, SUPERSEDE and FORGET: Memories are immutable, so there is no UPDATE.
 - **Gate 3 (memory write)** redacts secrets and PII and applies filtering, provenance and TTL before anything is stored. Key facts take a fast path to semantic memory, and events go to episodic memory.
-- A **reflection cycle** runs after n chats or when idle, and is locked and idempotent. A small-model **reflection agent** distills facts, lessons and a user model back into semantic memory, and proposes **candidate skills**.
-- **Skill staging** drafts `SKILL.md` plus tests from episodes, replays them in the sandbox, and passes them through a judge or human review. Approved skills are **promoted (versioned)** into procedural memory.
+- A **reflection cycle** runs after n chats or when idle, and is locked and idempotent. A small-model **reflection agent** distills facts, lessons and a user model back into semantic memory. It does not propose Skills: a separate miner Job does (section 6).
+- **Skill staging** drafts `SKILL.md` plus tests from a successful Loop, replays them in the Sandbox, and passes them through a judge and then a person's review. Only a person's promote makes a Skill active; it is versioned in git, not stored as a Memory.
 - **Lifecycle jobs** supersede, forget, inspect, TTL-prune and deprecate weak skills. **Storage** is one DB with vector collections, `user_id` scoping and an embedding version.
 
 ### 5. Learning loop (Stage 5)
@@ -78,11 +80,50 @@ thumbs (API, CLI) ──> FeedbackRecorder                        AbandonSweep (
 - **Reflection** reads a Window of Turns with their Feedback and writes only Semantic memories. A Correction supersedes the conflicting fact; one that matches no Memory writes nothing. Replays of the same Window are no-ops, and two Reflections or sweeps of one user never overlap.
 - **Forget**: `forgetLearningState` removes a user's Feedback and Affect; `DELETE /affect` resets Affect alone.
 
-### 6. Scheduler / workers
+### 6. Skills (Stage 6)
+
+Procedural learning, with every step from draft to active gated, tested and reversible. Details: [Stage 6 spec](./specs/stage-6-skills.md), [ADR-0008](./adr/0008-a-skill-is-not-a-memory.md), [ADR-0009](./adr/0009-staging-compares-a-skill-against-a-baseline.md).
+
+```
+reflection.run finishes ──> skills.mine job (Window only, never Reflection's output)
+        v
+ SkillMiner: Turns with >= N Tool calls, no Correction, no thumbs-down ──> SkillDrafter (small Tier)
+        v  {"skill": null} writes nothing; fewer than 2 tests aborts
+ Gate 3 over SKILL.md and tests (secrets, PII, size) ──deny──> nothing written
+        v allow
+ worker only: GitSkillStore  .june/skills/<user_id>/<name>/{SKILL.md, tests/}   one commit per Version
+ june.db: skills + skill_versions (status, git_sha, tool_ceiling, eval_score, replay)      status = draft
+        v skills.stage job
+ SkillStager: ceiling must be inside the creator's Grant ──no──> rejected
+   replay each test twice in its own Sandbox (without, then with the Skill) under the
+   Unattended Policy narrowed to the ceiling; stage only if more passes than baseline, no regression
+   SkillJudge (small Tier, fails closed): secrets, scope-widening text                   status = staged
+        v
+ Review (CLI /skills, API /skills): list, diff, replay results ──> promote | reject | rollback
+   requests are jobs; the worker applies them. No answer means not promoted.            status = active
+        v
+ Context Builder v3: embed each active Skill's description (current Embedding version),
+   inject the top 1 above JUNE_SKILL_THRESHOLD inside JUNE_SKILL_TOKENS as <skill guidance="true">,
+   after the Soul and the tone hint; nothing above the threshold means no block
+        v
+ Gate 2 while a Skill is in context: Grant = Policy Grant intersected with the Skill's Tool ceiling
+   (a Skill only narrows); skill_manage is high risk, denied to Unattended Principals, cannot promote
+ Lifecycle sweep (daily): an active Skill injected >= JUNE_SKILL_DEPRECATE_MIN_INJECTIONS times whose
+   Turns show a Correction or thumbs-down rate above JUNE_SKILL_DEPRECATE_BAD_RATE ──> deprecated
+```
+
+- **`.june/`** is the home (`JUNE_HOME`): `data/` holds `june.db`, the trace files, `cli-session` and `workspaces/`; `skills/` is the git repo. The Sandbox mounts only its Session's workspace under `workspaces/`, so it can see neither `.june/skills` nor `june.db` (ADR-0003, Eval criterion 10).
+- **Only the worker writes** to the skills repo, one commit per Version; a rollback adds a commit restoring the old content and eval score, and history is never rewritten. The API reads through `ls-tree` and `show` and queues jobs.
+- **Soul**: `soul.md` is june's own voice and is never replaced. A Skill block is guidance added after it, never instructions.
+- **Replay limit**: the Unattended Policy denies `files.write` and `shell`, so replay runs read-only tools and checks output or files already seeded. A draft whose tests need a written file cannot pass and is not staged. The hard Evals prove the lift with read-only tasks; the live Eval records a real model's lift.
+- **Forget**: a full forget (`DELETE /memories`) queues `skills.forget`, which removes the user's Skill rows and `.june/skills/<user_id>/`. Older commits keep the content in git history until a gc.
+- **Isolation**: every Skill row, directory, injection and review is scoped by `user_id`.
+
+### 7. Scheduler / workers
 
 A **cron scheduler** starts unattended runs (**scheduled run**) that enter at the Session Manager, with risky tools denied. Results go to **delivery + failure alerts**. In the code the recurring definition is a **Schedule**, one firing is a **Run**, and a Run is carried by a **Job**. The worker composes its own Loop for Runs ([ADR-0006](./adr/0006-runs-execute-in-the-worker.md)); Runs and **sub-agents** are Unattended: `ask` becomes `deny`. Details: [Stage 4 spec](./specs/stage-4-background-work.md).
 
-### 7. Cross-cutting
+### 8. Cross-cutting
 
 - **Config & secrets**: API keys, MCP credentials and per-tool scopes.
 - **Observability + evals**: traces, metrics, audit log, recall evals and guardrail red-teaming across every box.
