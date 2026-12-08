@@ -1,7 +1,8 @@
-import { canonicalToolCall } from "@june/core";
+import { canonicalToolCall, sha256Hex } from "@june/core";
 import type {
   Envelope,
   GuardVerdict,
+  IAuditLog,
   IGuard,
   ILoopRunner,
   IModelGateway,
@@ -17,11 +18,20 @@ import type {
   ToolResult,
   ToolVerdict,
 } from "@june/core";
+import { BudgetTracker, type BudgetStop } from "./budget-tracker.ts";
+import type { ContextCompactor } from "./context-compactor.ts";
+import { estimateMessagesTokens } from "./estimate-messages.ts";
 import { offeredTools } from "./offered-tools.ts";
+import type { PriceTable } from "./price-table.ts";
 import { wrapToolResult } from "./result-wrapper.ts";
 import type { StoredForm } from "./stored-form.ts";
 
-const STEP_LIMIT_TEXT = "I stopped because I reached the step limit for one turn.";
+const CLOSING_TEXT: Record<BudgetStop, string> = {
+  budget_steps: "I stopped because I reached the step limit for one turn.",
+  budget_tokens: "I stopped because I reached the token limit for one turn.",
+  budget_cost: "I stopped because I reached the cost limit for one turn.",
+  budget_time: "I stopped because I reached the time limit for one turn.",
+};
 const NOT_AVAILABLE_TEXT = "This call needs an approval, which is not available yet. It was not run.";
 
 /** A tool call as the model made it, before Gate 2. */
@@ -43,6 +53,23 @@ interface CallOutcome {
   readonly toolMessage: ModelMessage;
 }
 
+/** What a Loop needs beyond its collaborators for budgets, compaction and the audit trail. */
+export interface LoopSupport {
+  readonly audit: IAuditLog;
+  readonly prices: PriceTable;
+  readonly compactor: ContextCompactor;
+  /** Clock for the wall-clock budget; tests inject one. */
+  readonly now?: () => number;
+}
+
+/** Per-call facts `handleCall` needs from the running Loop. */
+interface CallContext {
+  /** Wall-clock and cost tracking. An Approval wait must run inside `budget.pausedDuring`. */
+  readonly budget: BudgetTracker;
+  /** This call's share of its Step's model cost, in USD. */
+  readonly costUsd: number;
+}
+
 const addUsage = (a: ModelUsage, b: ModelUsage): ModelUsage => ({
   inputTokens: a.inputTokens + b.inputTokens,
   outputTokens: a.outputTokens + b.outputTokens,
@@ -51,8 +78,8 @@ const addUsage = (a: ModelUsage, b: ModelUsage): ModelUsage => ({
 /**
  * Runs the Steps of a Turn: stream the model, pass each tool call through Gate 2, run allowed
  * calls, return wrapped results, repeat until the model answers with no tool calls or the step
- * budget trips. Events carry the stored form of args and output, never the raw values.
- * Approvals and the token, cost and time budgets arrive in later tickets: an `ask` is not run.
+ * budget trips (steps, tokens, cost or wall-clock; see `BudgetTracker`). Events carry the stored
+ * form of args and output, never the raw values. Approvals arrive in a later ticket: an `ask` is not run.
  */
 export class LoopRunner implements ILoopRunner {
   constructor(
@@ -61,6 +88,7 @@ export class LoopRunner implements ILoopRunner {
     private readonly toolGate: IGuard,
     private readonly tracer: ITracer,
     private readonly stored: StoredForm,
+    private readonly support: LoopSupport,
   ) {}
 
   async *run(
@@ -72,34 +100,49 @@ export class LoopRunner implements ILoopRunner {
   ): AsyncGenerator<LoopEvent> {
     const span = this.tracer.startSpan("loop", { traceId: envelope.traceId, ...(parentSpan ? { parent: parentSpan } : {}) });
     const specs = offeredTools(policy, this.tools.list());
-    const messages: ModelMessage[] = [...context];
+    const budget = new BudgetTracker(policy.budgets, this.support.prices, this.support.now);
+    let messages: readonly ModelMessage[] = context;
     let usage: ModelUsage = { inputTokens: 0, outputTokens: 0 };
     let model = "";
     let steps = 0;
-    let stopReason: StopReason = "budget_steps";
+    let stopReason: StopReason | undefined;
     try {
-      while (steps < policy.budgets.maxSteps) {
+      while (stopReason === undefined) {
         if (signal.aborted) return;
+        stopReason = budget.exceeded();
+        if (stopReason !== undefined) break;
+        budget.recordStep();
         steps += 1;
+        messages = this.support.compactor.compact(messages, context.length);
         const step: { outcome?: StepOutcome } = {};
         yield* this.streamStep(envelope, messages, specs, signal, span, step);
         const outcome = step.outcome;
         if (outcome === undefined) return;
         usage = addUsage(usage, outcome.usage);
         model = outcome.model || model;
+        const stepCost = budget.recordUsage(outcome.model, outcome.usage);
         if (outcome.calls.length === 0) {
           stopReason = "end";
           break;
         }
-        messages.push({ role: "assistant", content: outcome.text, toolCalls: outcome.calls.map((c) => c.call) });
+        stopReason = budget.exceeded();
+        if (stopReason !== undefined && stopReason !== "budget_steps") break;
+        stopReason = undefined;
+        const costUsd = stepCost / outcome.calls.length;
+        const next: ModelMessage[] = [
+          ...messages,
+          { role: "assistant", content: outcome.text, toolCalls: outcome.calls.map((c) => c.call) },
+        ];
         for (const pending of outcome.calls) {
-          const result = await this.handleCall(envelope, pending, span);
+          const result = await this.handleCall(envelope, pending, span, { budget, costUsd });
           yield* result.events;
-          messages.push(result.toolMessage);
+          next.push(result.toolMessage);
         }
+        messages = next;
       }
-      if (stopReason === "budget_steps") yield { type: "delta", text: STEP_LIMIT_TEXT };
-      yield { type: "done", stopReason, steps, model, usage };
+      if (stopReason !== "end") yield { type: "delta", text: CLOSING_TEXT[stopReason] };
+      await this.auditStop(envelope, stopReason);
+      yield { type: "done", stopReason, steps, model, usage, costUsd: budget.costUsd };
     } catch (error) {
       span.setError(error instanceof Error ? error.name : "UnknownError");
       throw error;
@@ -121,7 +164,7 @@ export class LoopRunner implements ILoopRunner {
     try {
       let text = "";
       let model = "";
-      let usage: ModelUsage = { inputTokens: 0, outputTokens: 0 };
+      let usage: ModelUsage | undefined;
       const calls: PendingCall[] = [];
       const request = {
         envelope,
@@ -142,7 +185,9 @@ export class LoopRunner implements ILoopRunner {
           usage = chunk.usage;
         }
       }
-      if (!signal.aborted) into.outcome = { text, calls, model, usage };
+      if (signal.aborted) return;
+      const reported = usage ?? estimateUsage(messages, text, calls);
+      into.outcome = { text, calls, model, usage: reported };
     } catch (error) {
       stepSpan.setError(error instanceof Error ? error.name : "UnknownError");
       throw error;
@@ -151,7 +196,12 @@ export class LoopRunner implements ILoopRunner {
     }
   }
 
-  private async handleCall(envelope: Envelope, pending: PendingCall, parent: ITraceSpan): Promise<CallOutcome> {
+  private async handleCall(
+    envelope: Envelope,
+    pending: PendingCall,
+    parent: ITraceSpan,
+    { costUsd }: CallContext,
+  ): Promise<CallOutcome> {
     const { call, argsError } = pending;
     const verdict = await this.gate2(envelope, call, argsError, parent);
     const action = verdict.action === "allow" || verdict.action === "ask" ? verdict.action : "deny";
@@ -169,11 +219,22 @@ export class LoopRunner implements ILoopRunner {
       callId: call.callId,
       result: { ok: result.ok, output: this.stored.text(result.output) },
       ran,
+      costUsd,
     };
     return {
       events: [callEvent, resultEvent],
       toolMessage: { role: "tool", callId: call.callId, content: wrapToolResult(call.toolName, result.output) },
     };
+  }
+
+  /** The audit row stores a hash only; the Stop reason is a small enum, so it can be checked against `sha256Hex(reason)`. */
+  private async auditStop(envelope: Envelope, stopReason: StopReason): Promise<void> {
+    await this.support.audit.append({
+      envelope,
+      action: "loop.stopped",
+      payloadHash: await sha256Hex(stopReason),
+      occurredAt: new Date().toISOString(),
+    });
   }
 
   private async gate2(
@@ -209,4 +270,10 @@ export class LoopRunner implements ILoopRunner {
     const reason = "reason" in verdict ? verdict.reason : "not allowed";
     return { ok: false, output: `Denied by policy: ${reason}. The call was not run.` };
   }
+}
+
+/** Token counts for a Step the provider reported no usage for: chars/4 over what was sent and received. */
+function estimateUsage(messages: readonly ModelMessage[], text: string, calls: readonly PendingCall[]): ModelUsage {
+  const output: ModelMessage = { role: "assistant", content: text, toolCalls: calls.map((c) => c.call) };
+  return { inputTokens: estimateMessagesTokens(messages), outputTokens: estimateMessagesTokens([output]) };
 }

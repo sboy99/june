@@ -1,6 +1,17 @@
-import type { IAuditLog, IEventBus, IGuard, ILoopRunner, IModelGateway, ISandboxFactory, ITracer, Policy, Principal } from "@june/core";
+import type {
+  IAuditLog,
+  IEventBus,
+  IGuard,
+  ILoopRunner,
+  IModelGateway,
+  ISandboxFactory,
+  ITracer,
+  ModelPriceTable,
+  Policy,
+  Principal,
+} from "@june/core";
 import { GuardPipeline, ArgsRedactionCheck, ToolPolicyCheck, redactSecretsAndPii } from "@june/guard";
-import { LoopRunner, createStoredForm } from "@june/loop";
+import { ContextCompactor, LoopRunner, PriceTable, createStoredForm, type ContextCompactorOptions } from "@june/loop";
 import { FilesListTool, FilesReadTool, ToolRegistry } from "@june/tools";
 
 export interface ToolGateDeps {
@@ -20,6 +31,12 @@ export interface LoopDeps extends ToolGateDeps {
   readonly tracer: ITracer;
   /** Cap for stored tool args and results (`JUNE_TOOL_OUTPUT_MAX_BYTES`). */
   readonly outputMaxChars: number;
+  /** Model prices; an unknown model costs zero and is logged once through `warn`. */
+  readonly prices: ModelPriceTable;
+  readonly warn: (message: string) => void;
+  readonly compaction: ContextCompactorOptions;
+  /** Clock for the wall-clock budget. Tests only. */
+  readonly now?: () => number;
 }
 
 /**
@@ -33,5 +50,11 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
     createToolGate(deps),
     deps.tracer,
     createStoredForm(redactSecretsAndPii, deps.outputMaxChars),
+    {
+      audit: deps.audit,
+      prices: new PriceTable(deps.prices, deps.warn),
+      compactor: new ContextCompactor(deps.compaction),
+      ...(deps.now ? { now: deps.now } : {}),
+    },
   );
 }

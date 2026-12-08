@@ -25,3 +25,12 @@ export interface Policy {
   readonly grant: readonly ToolRule[];
   readonly budgets: Budgets;
 }
+
+/** Price of one model, in USD per million tokens. */
+export interface ModelPrice {
+  readonly inputPerMillion: number;
+  readonly outputPerMillion: number;
+}
+
+/** Model name to price. A model missing from the table costs zero. */
+export type ModelPriceTable = Readonly<Record<string, ModelPrice>>;

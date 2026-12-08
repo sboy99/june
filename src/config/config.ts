@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { Budgets } from "@june/core";
+import type { Budgets, ModelPriceTable } from "@june/core";
+import { DEFAULT_MODEL_PRICES } from "./loop-defaults.ts";
 
 const DEFAULT_PORT = 3000;
 const DEFAULT_DB_PATH = "data/june.db";
@@ -74,6 +75,8 @@ export interface Config {
   readonly toolOutputMaxBytes: number;
   /** Loop budgets for the user Principal. Env may set these; it can never set rules. */
   readonly budgets: Budgets;
+  /** Model prices for the cost budget. Checked in, not set by env. */
+  readonly prices: ModelPriceTable;
 }
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -113,5 +116,6 @@ export function loadConfig(env: Env = process.env): Config {
       maxWallMs: d.JUNE_LOOP_MAX_WALL_MS,
       approvalTimeoutMs: d.JUNE_APPROVAL_TIMEOUT_MS,
     },
+    prices: DEFAULT_MODEL_PRICES,
   };
 }

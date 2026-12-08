@@ -3,7 +3,7 @@ import { createGates } from "@app/api/shared/gates.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { createTestLoop } from "@app/api/shared/test-loop.ts";
 import { ContextBuilder, PersonaProvider } from "@june/context";
-import type { IAuditLog, IModelGateway } from "@june/core";
+import type { Budgets, IAuditLog, IModelGateway, ModelPriceTable } from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { FakeSandboxFactory, type FakeSandboxOptions } from "@june/sandbox";
@@ -29,6 +29,11 @@ export interface EvalAppOptions {
   /** Files and scripted commands of the Sessions' FakeSandbox. */
   readonly sandbox?: FakeSandboxOptions;
   readonly outputMaxChars?: number;
+  /** Overrides the default Policy budgets, to drive a Loop into a cap. */
+  readonly budgets?: Budgets;
+  readonly prices?: ModelPriceTable;
+  readonly warn?: (message: string) => void;
+  readonly contextWindowTokens?: number;
   readonly onEcho?: (body: string) => void | Promise<void>;
 }
 
@@ -45,7 +50,7 @@ export interface EvalApp {
  * Factory for the API app the evals drive. Gates come from `createGates`, the same factory
  * `apps/api/main.ts` uses, so the evals exercise production guard wiring.
  */
-export async function createEvalApp({ db, userId, gateway, guards = "real", onEcho, sandbox, outputMaxChars }: EvalAppOptions): Promise<EvalApp> {
+export async function createEvalApp({ db, userId, gateway, guards = "real", onEcho, sandbox, outputMaxChars, budgets, prices, warn, contextWindowTokens }: EvalAppOptions): Promise<EvalApp> {
   const exporter = new InMemorySpanExporter();
   const tracer = new Tracer(exporter);
   const audit = new SqliteAuditLog(db);
@@ -63,6 +68,10 @@ export async function createEvalApp({ db, userId, gateway, guards = "real", onEc
     toolCalls: new SqliteToolCallRepository(db),
     ...(sandbox ? { sandbox } : {}),
     ...(outputMaxChars ? { outputMaxChars } : {}),
+    ...(budgets ? { budgets } : {}),
+    ...(prices ? { prices } : {}),
+    ...(warn ? { warn } : {}),
+    ...(contextWindowTokens ? { contextWindowTokens } : {}),
   });
   const app = createApp({
     audit,

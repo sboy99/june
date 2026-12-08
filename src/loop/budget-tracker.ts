@@ -1,0 +1,64 @@
+import type { Budgets, ModelUsage, StopReason } from "@june/core";
+import type { PriceTable } from "./price-table.ts";
+
+/** A reason the Loop must stop, or `end` is never returned: a tracker only reports budgets. */
+export type BudgetStop = Exclude<StopReason, "end">;
+
+/**
+ * Counts one Loop's steps, tokens, cost and wall-clock against its Policy budgets.
+ * Wall-clock stops while `pausedDuring` runs, so an Approval wait is free.
+ */
+export class BudgetTracker {
+  private steps = 0;
+  private tokens = 0;
+  private cost = 0;
+  private pausedMs = 0;
+  private readonly startedAt: number;
+
+  constructor(
+    private readonly budgets: Budgets,
+    private readonly prices: PriceTable,
+    private readonly now: () => number = Date.now,
+  ) {
+    this.startedAt = now();
+  }
+
+  get costUsd(): number {
+    return this.cost;
+  }
+
+  get elapsedMs(): number {
+    return this.now() - this.startedAt - this.pausedMs;
+  }
+
+  recordStep(): void {
+    this.steps += 1;
+  }
+
+  /** Adds one model call's usage and returns its cost in USD. */
+  recordUsage(model: string, usage: ModelUsage): number {
+    const stepCost = this.prices.costUsd(model, usage);
+    this.tokens += usage.inputTokens + usage.outputTokens;
+    this.cost += stepCost;
+    return stepCost;
+  }
+
+  /** Runs `wait` (an Approval wait) without its duration counting against the wall-clock budget. */
+  async pausedDuring<T>(wait: () => Promise<T>): Promise<T> {
+    const pausedAt = this.now();
+    try {
+      return await wait();
+    } finally {
+      this.pausedMs += this.now() - pausedAt;
+    }
+  }
+
+  /** The first budget that is used up, in the order tokens, cost, time, steps. */
+  exceeded(): BudgetStop | undefined {
+    if (this.tokens >= this.budgets.maxTokens) return "budget_tokens";
+    if (this.cost >= this.budgets.maxCostUsd) return "budget_cost";
+    if (this.elapsedMs >= this.budgets.maxWallMs) return "budget_time";
+    if (this.steps >= this.budgets.maxSteps) return "budget_steps";
+    return undefined;
+  }
+}

@@ -248,7 +248,7 @@ async function handleLoopEvent(
     case "tool_result": {
       const rowId = rowIds.get(event.callId);
       if (event.ran && rowId) {
-        await deps.toolCalls.recordOutcome(envelope.userId, rowId, { ...event.result, costUsd: 0 });
+        await deps.toolCalls.recordOutcome(envelope.userId, rowId, { ...event.result, costUsd: event.costUsd ?? 0 });
       }
       return { event: "tool_result", data: { callId: event.callId, ok: event.result.ok, output: event.result.output } };
     }
