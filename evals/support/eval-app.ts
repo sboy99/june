@@ -12,6 +12,7 @@ import type {
   EmbeddingVersion,
   IAuditLog,
   IEmbedder,
+  IFeedbackRepository,
   IMemoryRepository,
   IModelGateway,
   ITool,
@@ -20,6 +21,7 @@ import type {
   IScheduleRepository,
   Policy,
 } from "@june/core";
+import { FeedbackRecorder } from "@june/feedback";
 import { FakeEmbedder } from "@june/gateway";
 import type { ActiveVersionCache } from "@june/memory";
 import { InProcessEventBus } from "@june/events";
@@ -32,6 +34,7 @@ import {
   SqliteAuditLog,
   SqliteMemoryRepository,
   SqliteRunRepository,
+  SqliteFeedbackRepository,
   SqliteScheduleRepository,
   SqliteMessageRepository,
   SqliteSessionRepository,
@@ -91,6 +94,8 @@ export interface EvalApp {
   /** Seed Schedules and Runs here directly (Schedules are created by the cronjob tool, not the API). */
   readonly schedules: IScheduleRepository;
   readonly runs: IRunRepository;
+  /** Read stored Feedback here. */
+  readonly feedback: IFeedbackRepository;
   /** The app's active Embedding version cache. */
   readonly versions: ActiveVersionCache;
 }
@@ -162,7 +167,13 @@ export async function createEvalApp({
     ...(warn ? { warn } : {}),
     ...(contextWindowTokens ? { contextWindowTokens } : {}),
   });
+  const feedback = new SqliteFeedbackRepository(db);
   const app = createApp({
+    feedback: new FeedbackRecorder({
+      sessions: new SqliteSessionRepository(db),
+      messages: new SqliteMessageRepository(db),
+      feedback,
+    }),
     schedules,
     runs,
     admin,
@@ -175,5 +186,5 @@ export async function createEvalApp({
     gates,
     ...(onEcho ? { onEcho } : {}),
   });
-  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs };
+  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback };
 }

@@ -19,6 +19,7 @@ import {
 } from "@june/config";
 import { PersonaProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
+import { FeedbackRecorder } from "@june/feedback";
 import { connectMcpClient, createHttpTransport } from "@june/mcp";
 import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { FileSpanExporter, Tracer } from "@june/obs";
@@ -28,6 +29,7 @@ import {
   JuneDb,
   SqliteApprovalRepository,
   SqliteAuditLog,
+  SqliteFeedbackRepository,
   SqliteMemoryRepository,
   SqliteMessageRepository,
   SqliteRunRepository,
@@ -130,6 +132,11 @@ const loop = createLoop({
   compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
 });
 const app = createApp({
+  feedback: new FeedbackRecorder({
+    sessions: new SqliteSessionRepository(db),
+    messages: new SqliteMessageRepository(db),
+    feedback: new SqliteFeedbackRepository(db),
+  }),
   admin,
   schedules,
   runs: new SqliteRunRepository(db),
