@@ -1,0 +1,225 @@
+import { expect, test } from "bun:test";
+import type {
+  Chunk,
+  Envelope,
+  Feedback,
+  IMemoryWriter,
+  IModelGateway,
+  ITraceSpan,
+  ITracer,
+  JobRecord,
+  Memory,
+  MemoryOp,
+  MemoryOpResult,
+  Message,
+  ModelRequest,
+  ReflectionPayload,
+} from "@june/core";
+import { REFLECTION_JOB } from "@june/core";
+import { ReflectionBusy, Reflector } from "./reflector.ts";
+import { FakeRuns } from "./test-fakes.ts";
+
+const T0 = Date.parse("2026-01-01T00:00:00.000Z");
+const at = (seconds: number): string => new Date(T0 + seconds * 1000).toISOString();
+
+const message = (id: string, role: Message["role"], seconds: number): Message => ({
+  id,
+  sessionId: "s1",
+  userId: "local",
+  role,
+  kind: "chat",
+  content: `${role} ${id}`,
+  redactions: [],
+  partial: false,
+  traceId: "t",
+  createdAt: at(seconds),
+});
+
+const CHAT = [message("u1", "user", 0), message("a1", "assistant", 1), message("u2", "user", 2), message("a2", "assistant", 3)];
+
+const memory = (id: string, overrides: Partial<Memory> = {}): Memory => ({
+  id,
+  userId: "local",
+  kind: "semantic",
+  content: `content ${id}`,
+  importance: 0.5,
+  confidence: 0.8,
+  provenance: { source: "user", turnId: null, traceId: "t" },
+  supersededBy: null,
+  createdAt: at(0),
+  expiresAt: null,
+  lastRecalledAt: null,
+  ...overrides,
+});
+
+const PAYLOAD: ReflectionPayload = {
+  userId: "local",
+  turnIds: ["u1", "u2"],
+  since: null,
+  windowEnd: at(2),
+  inputMemoryIds: ["m1"],
+};
+
+const job = (payload: ReflectionPayload = PAYLOAD, attempts = 1): JobRecord => ({
+  id: "reflection.run:local:x",
+  kind: REFLECTION_JOB,
+  payload: JSON.stringify(payload),
+  status: "running",
+  attempts,
+  maxAttempts: 5,
+  runAt: 0,
+  leaseUntil: null,
+  lastError: null,
+});
+
+const ENVELOPE: Envelope = { userId: "system", sessionId: "job:x", traceId: "job-trace", principal: "scheduler" };
+
+const GOOD = JSON.stringify({
+  facts: [{ content: "Lives in Pune.", importance: 0.7, supportingTurns: ["t1"] }],
+  lessons: [{ content: "Prefers short answers.", importance: 0.6, supportingTurns: ["t1", "t2"] }],
+  userModel: { content: "A Pune engineer who likes brevity.", importance: 0.8, supportingTurns: ["t2"] },
+});
+
+class ScriptedGateway implements IModelGateway {
+  calls = 0;
+  constructor(private replies: string[]) {}
+  async *stream(_request: ModelRequest): AsyncGenerator<Chunk> {
+    this.calls += 1;
+    yield { type: "delta", text: this.replies[Math.min(this.calls, this.replies.length) - 1]! };
+    yield { type: "usage", model: "small", usage: { inputTokens: 1, outputTokens: 1 } };
+  }
+}
+
+class FakeWriter implements IMemoryWriter {
+  readonly applied: { ops: readonly MemoryOp[]; envelope: Envelope }[] = [];
+  private n = 0;
+  async apply(ops: readonly MemoryOp[], envelope: Envelope): Promise<readonly MemoryOpResult[]> {
+    this.applied.push({ ops, envelope });
+    return ops.map((op) =>
+      op.op === "forget"
+        ? { status: "forgotten", memoryId: op.targetId }
+        : { status: "written", memory: memory(`new${++this.n}`, { content: op.memory.content, provenance: op.memory.provenance }) },
+    );
+  }
+}
+
+class FakeLock {
+  held = new Set<string>();
+  async tryAcquire(name: string) {
+    if (this.held.has(name)) return false;
+    this.held.add(name);
+    return true;
+  }
+  async release(name: string) {
+    this.held.delete(name);
+  }
+}
+
+const tracer: ITracer = {
+  startSpan: (): ITraceSpan => ({ setAttribute() {}, setError() {}, end() {} }),
+};
+
+function setup(replies: string[], options: { memories?: Memory[]; feedback?: Feedback[] } = {}) {
+  const gateway = new ScriptedGateway(replies);
+  const writer = new FakeWriter();
+  const runs = new FakeRuns();
+  const lock = new FakeLock();
+  const memories = options.memories ?? [memory("m1")];
+  const reflector = new Reflector({
+    gateway,
+    messages: {
+      listChatSince: async (_u, since, limit) => CHAT.filter((m) => since === null || m.createdAt > since).slice(0, limit),
+      listUserIds: async () => ["local"],
+    },
+    feedback: { listSince: async () => options.feedback ?? [] },
+    memory: {
+      findById: async (_u, id) => memories.find((m) => m.id === id) ?? null,
+      listOpsByTrace: async () => [],
+    },
+    writer,
+    runs,
+    lock,
+    tracer,
+    clock: () => T0 + 10_000,
+    newId: (() => {
+      let n = 0;
+      return () => `run${++n}`;
+    })(),
+  });
+  return { reflector, gateway, writer, runs, lock };
+}
+
+test("writes a fact, a Lesson and a user model with Reflection provenance and records the diff as ids", async () => {
+  const { reflector, writer, runs } = setup([GOOD]);
+
+  await reflector.handle(job(), ENVELOPE);
+
+  const [{ ops, envelope }] = writer.applied as [{ ops: readonly MemoryOp[]; envelope: Envelope }];
+  expect(envelope.userId).toBe("local");
+  expect(ops.map((o) => (o.op === "forget" ? "forget" : o.memory.provenance.reflectionTag))).toEqual(["fact", "lesson", "user_model"]);
+  const lesson = ops[1] as Extract<MemoryOp, { op: "add" }>;
+  expect(lesson.memory.provenance).toMatchObject({
+    source: "reflection",
+    reflectionRunId: "run1",
+    supportingTurnIds: ["u1", "u2"],
+    turnId: null,
+  });
+  const [run] = await runs.listByUser("local");
+  expect(run).toMatchObject({ id: "run1", status: "done", error: null, startedAt: PAYLOAD.windowEnd });
+  expect(run?.diff).toEqual({ added: ["new1", "new2", "new3"], superseded: [], forgotten: [] });
+});
+
+test("running the same job twice gives the same result and writes nothing the second time", async () => {
+  const { reflector, writer, runs, gateway } = setup([GOOD]);
+
+  await reflector.handle(job(), ENVELOPE);
+  const first = await runs.listByUser("local");
+  await reflector.handle(job(), ENVELOPE);
+
+  expect(await runs.listByUser("local")).toEqual(first);
+  expect(writer.applied).toHaveLength(1);
+  expect(gateway.calls).toBe(1);
+});
+
+test("the user model supersedes the previous one", async () => {
+  const previous = memory("m1", { provenance: { source: "reflection", turnId: null, traceId: "k", reflectionRunId: "old", supportingTurnIds: ["x"], reflectionTag: "user_model" } });
+  const { reflector, writer, runs } = setup([GOOD], { memories: [previous] });
+
+  await reflector.handle(job(), ENVELOPE);
+
+  const ops = writer.applied[0]!.ops;
+  expect(ops.find((o) => o.op === "supersede")).toMatchObject({ op: "supersede", targetId: "m1" });
+  expect((await runs.listByUser("local"))[0]?.diff?.superseded).toEqual(["m1"]);
+});
+
+test("a second Reflection for the same user never runs while the first holds the lock", async () => {
+  const { reflector, lock, writer, gateway } = setup([GOOD]);
+  await lock.tryAcquire("reflection:local");
+
+  await expect(reflector.handle(job(), ENVELOPE)).rejects.toBeInstanceOf(ReflectionBusy);
+
+  expect(gateway.calls).toBe(0);
+  expect(writer.applied).toHaveLength(0);
+});
+
+test("the lock is released after a run, so the next one can start", async () => {
+  const { reflector, lock } = setup([GOOD]);
+
+  await reflector.handle(job(), ENVELOPE);
+
+  expect(lock.held.size).toBe(0);
+});
+
+test("invalid model output fails the run and writes nothing; a retry then completes it", async () => {
+  const { reflector, writer, runs, lock } = setup(["not json", GOOD]);
+
+  await expect(reflector.handle(job(PAYLOAD, 1), ENVELOPE)).rejects.toThrow("Reflection output invalid");
+  expect(writer.applied).toHaveLength(0);
+  expect((await runs.listByUser("local")).map((r) => r.status)).toEqual(["failed"]);
+  expect(lock.held.size).toBe(0);
+
+  await reflector.handle(job(PAYLOAD, 2), ENVELOPE);
+
+  expect((await runs.listByUser("local")).map((r) => r.status).sort()).toEqual(["done", "failed"]);
+  expect(writer.applied).toHaveLength(1);
+});

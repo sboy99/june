@@ -1,5 +1,5 @@
-import type { IMessageRepository, ISessionRepository, Message, NewJob, Session } from "@june/core";
-import { and, eq, sql } from "drizzle-orm";
+import type { IMessageLog, IMessageRepository, ISessionRepository, Message, NewJob, Session } from "@june/core";
+import { and, eq, gt, sql } from "drizzle-orm";
 import type { JuneDb } from "./june-db.ts";
 import { jobs, messages, sessions, users } from "./schema.ts";
 
@@ -29,7 +29,7 @@ export class SqliteSessionRepository implements ISessionRepository {
   }
 }
 
-export class SqliteMessageRepository implements IMessageRepository {
+export class SqliteMessageRepository implements IMessageRepository, IMessageLog {
   constructor(private readonly db: JuneDb) {}
 
   async insert(message: Message, job?: NewJob): Promise<void> {
@@ -63,5 +63,23 @@ export class SqliteMessageRepository implements IMessageRepository {
       .where(and(eq(messages.sessionId, sessionId), eq(messages.userId, userId)))
       .orderBy(messages.createdAt, sql`rowid`)
       .all();
+  }
+
+  async listChatSince(userId: string, since: string | null, limit: number): Promise<readonly Message[]> {
+    const scope = and(
+      eq(messages.userId, userId),
+      eq(messages.kind, "chat"),
+      since === null ? undefined : gt(messages.createdAt, since),
+    );
+    return this.db.orm.select().from(messages).where(scope).orderBy(messages.createdAt, sql`rowid`).limit(limit).all();
+  }
+
+  async listUserIds(): Promise<readonly string[]> {
+    return this.db.orm
+      .selectDistinct({ userId: messages.userId })
+      .from(messages)
+      .where(eq(messages.kind, "chat"))
+      .all()
+      .map((row) => row.userId);
   }
 }
