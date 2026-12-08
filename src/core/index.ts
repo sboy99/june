@@ -18,8 +18,13 @@ export {
   REFLECTION_JOB,
   REINDEX_JOB,
   reindexJobId,
+  SKILL_FORGET_JOB,
   SKILL_MINE_JOB,
+  SKILL_REVIEW_JOB,
+  SKILL_STAGE_JOB,
+  skillForgetJobId,
   skillMineJobId,
+  skillStageJobId,
   TURN_EXTRACT_JOB,
   turnExtractJobId,
 } from "./jobs.ts";
@@ -45,3 +50,5 @@ export { RUN_JOB, runJobId } from "./schedules.ts";
 export type * from "./learning.ts";
 export type { ILeaseLock } from "./lock.ts";
 export type * from "./skills.ts";
+export { planReview } from "./skill-review.ts";
+export type { ReviewPlan, SkillReviewAction } from "./skill-review.ts";

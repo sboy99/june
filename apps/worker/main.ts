@@ -1,5 +1,5 @@
 // Worker composition root: the only place the worker's collaborators are built and wired.
-import { FEEDBACK_CLASSIFY_JOB, REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, SKILL_MINE_JOB, TURN_EXTRACT_JOB } from "@june/core";
+import { FEEDBACK_CLASSIFY_JOB, REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
 import type { EmbeddingVersion, Envelope, ISandboxFactory, IEventBus, ITraceSpan, JobRecord } from "@june/core";
 import { createDockerSandboxes } from "@app/api/shared/sandboxes.ts";
 import {
@@ -35,9 +35,10 @@ import { createFeedback, type FeedbackDeps, type InferredFeedback } from "./feed
 import { createLifecycle, LIFECYCLE_INTERVAL_MS } from "./lifecycle.ts";
 import { createReflection, type Reflection, type ReflectionDeps } from "./reflection.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
-import { createRuns, type Runs, type RunsDeps } from "./runs.ts";
-import type { Skills, SkillMiningDeps } from "./skills.ts";
-import { createSkillMiner, createSkills } from "./skills.ts";
+import { createRunLoop, createRuns, type Runs, type RunsDeps } from "./runs.ts";
+import { createSkillHandlers } from "./skill-jobs.ts";
+import type { Skills, SkillMiningDeps, SkillStagingWiring } from "./skills.ts";
+import { createSkills } from "./skills.ts";
 
 const RUNNER_LOCK = "job-runner";
 
@@ -59,6 +60,8 @@ export interface WorkerDeps {
   readonly skills?: Skills;
   /** Turns on the Skill miner: a `skills.mine` job after each Reflection. Needs `skills` and `reflection`. */
   readonly skillMining?: SkillMiningDeps;
+  /** Turns on Skill staging: the miner queues a `skills.stage` job per Version it writes, and the worker runs it. Needs `skillMining`. */
+  readonly skillStaging?: SkillStagingWiring;
   readonly extraHandlers?: Readonly<Record<string, SpannedJobHandler>>;
   readonly onError?: (message: string, error: unknown) => void;
 }
@@ -149,9 +152,12 @@ function buildHandlers(
       if (mining) await enqueueSkillMine(queue, job);
     };
   }
-  if (deps.skillMining && deps.skills) {
-    const miner = createSkillMiner(deps.skillMining, deps.skills, { db: deps.db, audit, events: bus, clock });
-    raw[SKILL_MINE_JOB] = async (job, envelope) => void (await miner.handle(job, envelope));
+  if (deps.skills) {
+    const skillHandlers = createSkillHandlers(
+      { skills: deps.skills, ...(deps.skillMining ? { mining: deps.skillMining } : {}), ...(deps.skillStaging ? { staging: deps.skillStaging } : {}) },
+      { db: deps.db, audit, events: bus, queue, clock },
+    );
+    Object.assign(raw, skillHandlers);
   }
   const feedback = deps.feedback ? createFeedback(deps.feedback, { db: deps.db, clock }) : undefined;
   if (feedback) raw[FEEDBACK_CLASSIFY_JOB] = (job, envelope, span) => feedback.classifier.handle(job, envelope, span);
@@ -310,6 +316,18 @@ async function pollLoop(worker: Worker, sweeps: readonly Sweep[], isStopping: ()
   }
 }
 
+/**
+ * What staging needs: the worker's own Unattended Loop (same `createRunLoop` as Runs), its Sandboxes and judge model,
+ * the `scheduler` Policy for replay and the `user` Policy's Grant as the creator Grant of the mined Turns.
+ */
+function skillStagingFromEnv(db: JuneDb, exporter: FileSpanExporter, { gateway }: Models, runs: RunsDeps): SkillStagingWiring {
+  const unattendedPolicy = runs.policies.scheduler;
+  const userPolicy = runs.policies.user;
+  if (!unattendedPolicy || !userPolicy) throw new Error("Invalid policy: staging needs the scheduler and user policies");
+  const loop = createRunLoop(runs, { audit: new SqliteAuditLog(db), events: new InProcessEventBus(), tracer: new Tracer(exporter) });
+  return { loop, sandboxes: runs.sandboxes, gateway, unattendedPolicy, creatorGrant: userPolicy.grant };
+}
+
 function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExporter, models: Models, runs: RunsDeps): Worker {
   return createWorker({
     db,
@@ -320,6 +338,7 @@ function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExpor
     runs,
     skills: createSkills(db, config.skillsDir),
     skillMining: { gateway: models.gateway, config: loadSkillMinerConfig() },
+    skillStaging: skillStagingFromEnv(db, exporter, models, runs),
     reflection: reflectionFromEnv(models),
     feedback: feedbackFromEnv(models),
     onError: (message, error) => log(`${message}: ${safeErrorText(error)}`),

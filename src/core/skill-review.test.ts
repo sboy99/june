@@ -1,0 +1,59 @@
+import { expect, test } from "bun:test";
+import { planReview } from "./skill-review.ts";
+import type { Skill, SkillVersion } from "./skills.ts";
+
+const skill = (overrides: Partial<Skill> = {}): Skill => ({
+  userId: "u",
+  name: "s",
+  status: "staged",
+  activeVersion: null,
+  createdAt: "t",
+  updatedAt: "t",
+  ...overrides,
+});
+const versions = (n: number): readonly SkillVersion[] =>
+  Array.from({ length: n }, (_, i) => ({
+    userId: "u",
+    skillName: "s",
+    version: i + 1,
+    gitSha: "a".repeat(40),
+    toolCeiling: [],
+    evalScore: null,
+    replay: null,
+    createdAt: "t",
+  }));
+
+test("a staged Skill can be promoted at its newest Version only", () => {
+  expect(planReview("promote", skill(), versions(2))).toEqual({ ok: true, version: 2 });
+  expect(planReview("promote", skill(), versions(2), 1)).toMatchObject({ ok: false });
+});
+
+test("a draft, active or deprecated Skill cannot be promoted: only a staged one", () => {
+  for (const status of ["draft", "active", "deprecated"] as const) {
+    expect(planReview("promote", skill({ status }), versions(1))).toMatchObject({ ok: false });
+  }
+});
+
+test("a Skill with no Versions is not reviewable", () => {
+  expect(planReview("promote", skill(), [])).toMatchObject({ ok: false });
+});
+
+test("a staged or draft Skill can be rejected, an active one cannot", () => {
+  expect(planReview("reject", skill({ status: "draft" }), versions(1))).toEqual({ ok: true, version: 1 });
+  expect(planReview("reject", skill(), versions(1))).toEqual({ ok: true, version: 1 });
+  expect(planReview("reject", skill({ status: "active", activeVersion: 1 }), versions(1))).toMatchObject({ ok: false });
+});
+
+test("a rollback defaults to the Version before the active one", () => {
+  const active = skill({ status: "active", activeVersion: 3 });
+  expect(planReview("rollback", active, versions(3))).toEqual({ ok: true, version: 2 });
+  expect(planReview("rollback", active, versions(3), 1)).toEqual({ ok: true, version: 1 });
+});
+
+test("a rollback needs an active Version and a different, existing target", () => {
+  expect(planReview("rollback", skill({ status: "draft" }), versions(2))).toMatchObject({ ok: false });
+  const active = skill({ status: "active", activeVersion: 2 });
+  expect(planReview("rollback", active, versions(2), 2)).toMatchObject({ ok: false });
+  expect(planReview("rollback", active, versions(2), 9)).toMatchObject({ ok: false });
+  expect(planReview("rollback", skill({ status: "active", activeVersion: 1 }), versions(1))).toMatchObject({ ok: false });
+});

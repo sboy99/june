@@ -19,6 +19,7 @@ import {
 import { createApp } from "../app.ts";
 import { noFeedback } from "../shared/empty-feedback.ts";
 import { noAffect } from "../shared/empty-affect.ts";
+import { emptySkills } from "../shared/empty-skills.ts";
 import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
 import { inputGate } from "../shared/gates.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
@@ -65,6 +66,7 @@ async function setup() {
     feedback: noFeedback,
     affect: noAffect,
     learning: noLearning,
+    ...emptySkills,
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway, audit, tracer }),

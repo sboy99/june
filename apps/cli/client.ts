@@ -189,3 +189,49 @@ export async function* sendMessage(
     yield { event: frame.event, data } as ServerEvent;
   }
 }
+
+export type SkillStatus = "draft" | "staged" | "active" | "deprecated";
+
+export interface SkillItem {
+  readonly name: string;
+  readonly status: SkillStatus;
+  readonly activeVersion: number | null;
+  readonly latestVersion: number;
+  readonly evalScore: number | null;
+  readonly updatedAt: string;
+}
+
+export interface SkillDetailItem {
+  readonly name: string;
+  readonly status: SkillStatus;
+  readonly activeVersion: number | null;
+  readonly shown: {
+    readonly version: number;
+    readonly toolCeiling: readonly string[];
+    readonly evalScore: number | null;
+    readonly replay: {
+      readonly results: readonly { test: string; baselinePassed: boolean; withSkillPassed: boolean }[];
+      readonly baselinePassed: number;
+      readonly withSkillPassed: number;
+      readonly regressions: number;
+      readonly judge: { passed: boolean; reason: string } | null;
+    } | null;
+  };
+  readonly diff: { readonly base: number | null; readonly files: readonly { path: string; change: string; patch: string }[] };
+}
+
+/** Lists the caller's Skills, oldest first. */
+export async function listSkills(apiUrl: string): Promise<readonly SkillItem[]> {
+  return (await (await apiRequest(apiUrl, "/skills", "GET")).json()) as SkillItem[];
+}
+
+/** One Skill with its replay results and diff; `version` defaults to the newest. */
+export async function showSkill(apiUrl: string, name: string, version?: number): Promise<SkillDetailItem> {
+  const query = version === undefined ? "" : `?version=${version}`;
+  return (await (await apiRequest(apiUrl, `/skills/${encodeURIComponent(name)}${query}`, "GET")).json()) as SkillDetailItem;
+}
+
+/** Asks for a promote, reject or rollback. The API queues it for the worker, which applies it. */
+export async function reviewSkill(apiUrl: string, name: string, action: "promote" | "reject" | "rollback", version?: number): Promise<void> {
+  await post(apiUrl, `/skills/${encodeURIComponent(name)}/${action}`, version === undefined ? {} : { version });
+}

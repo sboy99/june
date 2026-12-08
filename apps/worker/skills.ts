@@ -1,9 +1,9 @@
 // Worker-only wiring of Skills: the one place a writable Skill store is built (the api never imports `@june/skills`).
 import { createSkillGate3 } from "@app/api/shared/gates.ts";
 import type { SkillMinerConfig } from "@june/config";
-import type { IAuditLog, IEventBus, ILoopRunner, IModelGateway, ISandboxFactory, ISkillRepository, ISkillStore, Policy } from "@june/core";
+import type { IAuditLog, IEventBus, ILoopRunner, IModelGateway, ISandboxFactory, ISkillRepository, ISkillStore, Policy, ToolRule } from "@june/core";
 import { intersectGrants } from "@june/guard";
-import { forgetSkills, GitSkillStore, SkillDrafter, SkillJudge, SkillMiner, SkillStager } from "@june/skills";
+import { forgetSkills, GitSkillStore, SkillDrafter, SkillJudge, SkillMiner, SkillReviewer, SkillStager } from "@june/skills";
 import type { JuneDb } from "@june/store";
 import { SqliteFeedbackRepository, SqliteMessageRepository, SqliteSkillRepository, SqliteToolCallRepository } from "@june/store";
 
@@ -64,6 +64,16 @@ export interface SkillStagingDeps {
   readonly gateway: IModelGateway;
   /** The `scheduler` Policy: Unattended rules and budgets. */
   readonly unattendedPolicy: Policy;
+}
+
+/** Staging deps plus the Grant the source Turns ran under (the `user` Policy's), which a Skill's ceiling must fit in. */
+export interface SkillStagingWiring extends SkillStagingDeps {
+  readonly creatorGrant: readonly ToolRule[];
+}
+
+/** Builds the `SkillReviewer`, which applies a person's promote, reject or rollback; worker only. */
+export function createSkillReviewer(skills: SkillsDeps, clock: () => number = Date.now): SkillReviewer {
+  return new SkillReviewer({ skills: skills.repository, store: skills.store, clock });
 }
 
 /** Builds the `SkillStager` over the real store; the worker and the evals share it. */

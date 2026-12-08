@@ -1,9 +1,12 @@
 import { forgetLearningState, type ForgetLearningDeps, type ForgetLearningResult } from "@june/affect";
-import type { Envelope, IMemoryAdmin, MemoryKind } from "@june/core";
+import { SKILL_FORGET_JOB, skillForgetJobId } from "@june/core";
+import type { Envelope, IJobStore, IMemoryAdmin, MemoryKind, SkillForgetPayload } from "@june/core";
 import { MemoryNotFound } from "@june/memory";
 
 export interface MemoriesDeps {
   readonly admin: IMemoryAdmin;
+  /** The job queue's store: a full forget queues the worker's Skill forget. */
+  readonly jobs: IJobStore;
   /** Feedback and Affect go with the Memories in a full forget. */
   readonly learning: ForgetLearningDeps;
   /** The single configured user (`JUNE_USER_ID`). */
@@ -51,14 +54,28 @@ export async function forgetMemory(deps: MemoriesDeps, memoryId: string): Promis
   }
 }
 
-/** What a full forget removed. */
+/** What a full forget removed, and what it queued for the worker. */
 export interface ForgetAllResult extends ForgetLearningResult {
   readonly memoriesRemoved: number;
+  /** The Skills (rows and directory) go through the worker, the only writer of the skills repo. */
+  readonly skillsForgetQueued: true;
 }
 
-/** Full forget (design decision 12): every Memory, and the Feedback and Affect, of the configured user only. */
+const SKILL_FORGET_MAX_ATTEMPTS = 5;
+
+/** Full forget (design decision 12): every Memory, and the Feedback, Affect and Skills, of the configured user only. */
 export async function forgetAllMemories(deps: MemoriesDeps): Promise<ForgetAllResult> {
   const memoriesRemoved = await deps.admin.forgetAll(viewerEnvelope(deps.userId));
   const learning = await forgetLearningState(deps.learning, deps.userId);
-  return { memoriesRemoved, ...learning };
+  const payload: SkillForgetPayload = { userId: deps.userId };
+  const now = Date.now();
+  await deps.jobs.insert({
+    id: skillForgetJobId(deps.userId, crypto.randomUUID()),
+    kind: SKILL_FORGET_JOB,
+    payload: JSON.stringify(payload),
+    maxAttempts: SKILL_FORGET_MAX_ATTEMPTS,
+    runAt: now,
+    now,
+  });
+  return { memoriesRemoved, ...learning, skillsForgetQueued: true };
 }

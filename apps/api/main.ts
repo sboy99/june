@@ -33,11 +33,13 @@ import {
   SqliteAffectRepository,
   SqliteAuditLog,
   SqliteFeedbackRepository,
+  SqliteJobStore,
   SqliteMemoryRepository,
   SqliteMessageRepository,
   SqliteRunRepository,
   SqliteScheduleRepository,
   SqliteSessionRepository,
+  SqliteSkillRepository,
   SqliteToolCallRepository,
   SqliteUserRepository,
 } from "@june/store";
@@ -47,6 +49,7 @@ import { createGates } from "./shared/gates.ts";
 import { createLoop } from "./shared/loop.ts";
 import { createMemoryWrite } from "./shared/memory.ts";
 import { createDockerSandboxes } from "./shared/sandboxes.ts";
+import { GitSkillReader } from "./shared/skill-reader.ts";
 
 const config = loadConfig();
 const llm = loadLlmConfig();
@@ -148,6 +151,9 @@ const app = createApp({
   }),
   affect,
   admin,
+  jobs: new SqliteJobStore(db),
+  skills: new SqliteSkillRepository(db),
+  skillFiles: new GitSkillReader(config.skillsDir),
   learning: { feedback: feedbackRepository, affect: affectRepository },
   schedules,
   runs: new SqliteRunRepository(db),

@@ -1,4 +1,6 @@
 import type { Principal } from "./envelope.ts";
+import type { ToolRule } from "./policy.ts";
+import type { SkillReviewAction } from "./skill-review.ts";
 
 export type JobStatus = "pending" | "running" | "done" | "failed";
 
@@ -114,4 +116,39 @@ export interface ReflectionPayload {
   readonly windowEnd: string;
   /** Ids of the user's live Semantic memories when the Window was fixed. */
   readonly inputMemoryIds: readonly string[];
+}
+
+/** Job kind for staging a freshly mined Skill Version. Job id: `skills.stage:<userId>:<name>:<version>`. */
+export const SKILL_STAGE_JOB = "skills.stage";
+
+/** The deterministic job id that makes enqueueing staging exactly-once per Version. */
+export const skillStageJobId = (userId: string, name: string, version: number): string => `${SKILL_STAGE_JOB}:${userId}:${name}:${version}`;
+
+export interface SkillStagePayload {
+  readonly userId: string;
+  readonly name: string;
+  readonly version: number;
+  /** The Grant the source Turns ran under; the Skill's Tool ceiling must fit inside it. */
+  readonly creatorGrant: readonly ToolRule[];
+}
+
+/** Job kind for a person's promote, reject or rollback of a Skill. The worker is the only writer of the skills repo. */
+export const SKILL_REVIEW_JOB = "skills.review";
+
+export interface SkillReviewPayload {
+  readonly userId: string;
+  readonly name: string;
+  readonly action: SkillReviewAction;
+  /** The Version the person named; promote and reject take the newest, rollback the one before the active. */
+  readonly version?: number;
+}
+
+/** Job kind for the Skill part of a full forget. */
+export const SKILL_FORGET_JOB = "skills.forget";
+
+/** Each full forget is its own job: a second forget later must run again. */
+export const skillForgetJobId = (userId: string, nonce: string): string => `${SKILL_FORGET_JOB}:${userId}:${nonce}`;
+
+export interface SkillForgetPayload {
+  readonly userId: string;
 }

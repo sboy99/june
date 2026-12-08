@@ -20,6 +20,8 @@ import type {
   ModelPriceTable,
   IRunRepository,
   IScheduleRepository,
+  ISkillRepository,
+  ISkillStore,
   Policy,
 } from "@june/core";
 import { AffectTracker } from "@june/affect";
@@ -35,6 +37,8 @@ import {
   SqliteApprovalRepository,
   SqliteAffectRepository,
   SqliteAuditLog,
+  SqliteJobStore,
+  SqliteSkillRepository,
   SqliteMemoryRepository,
   SqliteRunRepository,
   SqliteFeedbackRepository,
@@ -84,6 +88,8 @@ export interface EvalAppOptions {
   readonly affect?: "on" | "off";
   /** Clock for Affect decay and Feedback timestamps; defaults to `Date.now`. */
   readonly clock?: () => number;
+  /** The read-only Skill file reader behind `/skills`; defaults to one that finds nothing. */
+  readonly skillFiles?: Pick<ISkillStore, "read">;
 }
 
 export interface EvalApp {
@@ -107,6 +113,8 @@ export interface EvalApp {
   readonly affectRepository: IAffectRepository;
   /** The app's active Embedding version cache. */
   readonly versions: ActiveVersionCache;
+  /** The Skill index the `/skills` routes read; seed Skills here directly. */
+  readonly skillRepository: ISkillRepository;
 }
 
 /**
@@ -130,6 +138,7 @@ export async function createEvalApp({
   memory = {},
   affect: affectMode = "on",
   clock = Date.now,
+  skillFiles = { read: async () => null },
 }: EvalAppOptions): Promise<EvalApp> {
   const exporter = new InMemorySpanExporter();
   const tracer = new Tracer(exporter);
@@ -182,7 +191,11 @@ export async function createEvalApp({
     ...(contextWindowTokens ? { contextWindowTokens } : {}),
   });
   const feedback = new SqliteFeedbackRepository(db);
+  const skillRepository = new SqliteSkillRepository(db);
   const app = createApp({
+    jobs: new SqliteJobStore(db),
+    skills: skillRepository,
+    skillFiles,
     feedback: new FeedbackRecorder({
       sessions: new SqliteSessionRepository(db),
       messages: new SqliteMessageRepository(db),
@@ -204,5 +217,5 @@ export async function createEvalApp({
     gates,
     ...(onEcho ? { onEcho } : {}),
   });
-  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback, affectRepository };
+  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback, affectRepository, skillRepository };
 }

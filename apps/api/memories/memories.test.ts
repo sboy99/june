@@ -129,7 +129,7 @@ test("DELETE /memories forgets every Memory, live or expired, with the user's Fe
   const res = await app.request("/memories", { method: "DELETE" });
 
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ memoriesRemoved: 2, feedbackRemoved: 1, affectRemoved: true });
+  expect(await res.json()).toEqual({ memoriesRemoved: 2, feedbackRemoved: 1, affectRemoved: true, skillsForgetQueued: true });
   expect(await memories.findById(USER_ID, "m1")).toBeNull();
   expect(await memories.findById(USER_ID, "m2")).toBeNull();
   expect(await memories.findById("other", "m3")).not.toBeNull();
