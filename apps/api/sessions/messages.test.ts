@@ -12,6 +12,8 @@ import {
   SqliteAuditLog,
   SqliteMessageRepository,
   SqliteSessionRepository,
+  InMemoryRunRepository,
+  InMemoryScheduleRepository,
 } from "@june/store";
 import { createApp } from "../app.ts";
 import { emptyMemoryAdmin } from "../shared/empty-memory-admin.ts";
@@ -49,6 +51,8 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
     sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
     userId: "local",
     admin: emptyMemoryAdmin,
+    schedules: new InMemoryScheduleRepository(),
+    runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway, audit, tracer }),
     context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
     gates: gates ?? passThroughGates,

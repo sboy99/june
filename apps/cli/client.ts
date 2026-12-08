@@ -59,10 +59,18 @@ export interface MemoryItem {
   readonly expiresAt: string | null;
 }
 
-async function memoriesRequest(apiUrl: string, path: string, method: "GET" | "DELETE"): Promise<Response> {
+async function apiRequest(
+  apiUrl: string,
+  path: string,
+  method: "GET" | "DELETE" | "PATCH",
+  body?: unknown,
+): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`${apiUrl}${path}`, { method });
+    response = await fetch(`${apiUrl}${path}`, {
+      method,
+      ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+    });
   } catch {
     throw new ApiUnreachable(apiUrl);
   }
@@ -77,13 +85,59 @@ async function memoriesRequest(apiUrl: string, path: string, method: "GET" | "DE
 
 /** Lists the live Memories the API holds for the configured user. */
 export async function listMemories(apiUrl: string): Promise<readonly MemoryItem[]> {
-  const response = await memoriesRequest(apiUrl, "/memories", "GET");
+  const response = await apiRequest(apiUrl, "/memories", "GET");
   return (await response.json()) as MemoryItem[];
 }
 
 /** Forgets one Memory by its full id. */
 export async function deleteMemory(apiUrl: string, memoryId: string): Promise<void> {
-  await memoriesRequest(apiUrl, `/memories/${encodeURIComponent(memoryId)}`, "DELETE");
+  await apiRequest(apiUrl, `/memories/${encodeURIComponent(memoryId)}`, "DELETE");
+}
+
+export interface ScheduleItem {
+  readonly id: string;
+  readonly cron: string;
+  readonly timezone: string;
+  readonly prompt: string;
+  readonly status: "active" | "paused";
+  readonly nextRunAt: string;
+  readonly createdAt: string;
+}
+
+export interface RunItem {
+  readonly id: string;
+  readonly scheduleId: string;
+  readonly sessionId: string;
+  readonly fireTime: string;
+  readonly status: "running" | "succeeded" | "failed";
+  readonly error: string | null;
+  readonly startedAt: string;
+  readonly finishedAt: string | null;
+}
+
+/** Lists the caller's Schedules, oldest first. */
+export async function listSchedules(apiUrl: string): Promise<readonly ScheduleItem[]> {
+  return (await (await apiRequest(apiUrl, "/schedules", "GET")).json()) as ScheduleItem[];
+}
+
+/** Deletes one Schedule by its full id. */
+export async function deleteSchedule(apiUrl: string, scheduleId: string): Promise<void> {
+  await apiRequest(apiUrl, `/schedules/${encodeURIComponent(scheduleId)}`, "DELETE");
+}
+
+/** Pauses or resumes one Schedule by its full id. */
+export async function setScheduleStatus(
+  apiUrl: string,
+  scheduleId: string,
+  status: ScheduleItem["status"],
+): Promise<void> {
+  await apiRequest(apiUrl, `/schedules/${encodeURIComponent(scheduleId)}`, "PATCH", { status });
+}
+
+/** Lists the caller's Runs, newest first, optionally of one Schedule. */
+export async function listRuns(apiUrl: string, scheduleId?: string): Promise<readonly RunItem[]> {
+  const query = scheduleId ? `?scheduleId=${encodeURIComponent(scheduleId)}` : "";
+  return (await (await apiRequest(apiUrl, `/runs${query}`, "GET")).json()) as RunItem[];
 }
 
 /** Posts the person's answer to a pending Approval. Any failure surfaces as an ApiError or ApiUnreachable. */
