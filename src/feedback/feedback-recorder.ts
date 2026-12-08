@@ -13,6 +13,8 @@ export interface FeedbackRecorderDeps {
   readonly sessions: ISessionRepository;
   readonly messages: IMessageRepository;
   readonly feedback: IFeedbackRepository;
+  /** Moves the user's Affect for each stored Feedback (tone only). */
+  readonly affect?: { applyFeedback(userId: string, kind: FeedbackKind, turnId: string): Promise<unknown> };
   readonly clock?: () => number;
   readonly newId?: () => string;
 }
@@ -34,6 +36,7 @@ export class FeedbackRecorder {
     if (!messages.some((m) => m.id === turnId && m.role === "user")) return { ok: false, reason: "not_found" };
     const feedbackId = this.newId();
     await this.deps.feedback.insert({ id: feedbackId, userId, turnId, kind, createdAt: isoAt(this.clock()) });
+    await this.deps.affect?.applyFeedback(userId, kind, turnId);
     return { ok: true, feedbackId };
   }
 }

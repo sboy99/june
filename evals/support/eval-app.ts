@@ -5,13 +5,14 @@ import { createTestLoop } from "@app/api/shared/test-loop.ts";
 import type { ApprovalPause } from "@june/approvals";
 import { createContext } from "@app/api/shared/context.ts";
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
-import { loadMemoryWriteConfig, loadRecallConfig, type RecallConfig } from "@june/config";
+import { loadAffectConfig, loadMemoryWriteConfig, loadRecallConfig, type RecallConfig } from "@june/config";
 import { PersonaProvider } from "@june/context";
 import type {
   Budgets,
   EmbeddingVersion,
   IAuditLog,
   IEmbedder,
+  IAffectRepository,
   IFeedbackRepository,
   IMemoryRepository,
   IModelGateway,
@@ -21,6 +22,7 @@ import type {
   IScheduleRepository,
   Policy,
 } from "@june/core";
+import { AffectTracker } from "@june/affect";
 import { FeedbackRecorder } from "@june/feedback";
 import { FakeEmbedder } from "@june/gateway";
 import type { ActiveVersionCache } from "@june/memory";
@@ -31,6 +33,7 @@ import { SessionManager } from "@june/session";
 import {
   type JuneDb,
   SqliteApprovalRepository,
+  SqliteAffectRepository,
   SqliteAuditLog,
   SqliteMemoryRepository,
   SqliteRunRepository,
@@ -77,6 +80,10 @@ export interface EvalAppOptions {
   readonly contextWindowTokens?: number;
   readonly onEcho?: (body: string) => void | Promise<void>;
   readonly memory?: EvalMemoryOptions;
+  /** Affect on (default) puts the tone hint in the context; off builds the same app without it. */
+  readonly affect?: "on" | "off";
+  /** Clock for Affect decay and Feedback timestamps; defaults to `Date.now`. */
+  readonly clock?: () => number;
 }
 
 export interface EvalApp {
@@ -96,6 +103,8 @@ export interface EvalApp {
   readonly runs: IRunRepository;
   /** Read stored Feedback here. */
   readonly feedback: IFeedbackRepository;
+  /** Read and seed Affect here. */
+  readonly affectRepository: IAffectRepository;
   /** The app's active Embedding version cache. */
   readonly versions: ActiveVersionCache;
 }
@@ -119,6 +128,8 @@ export async function createEvalApp({
   warn,
   contextWindowTokens,
   memory = {},
+  affect: affectMode = "on",
+  clock = Date.now,
 }: EvalAppOptions): Promise<EvalApp> {
   const exporter = new InMemorySpanExporter();
   const tracer = new Tracer(exporter);
@@ -136,7 +147,10 @@ export async function createEvalApp({
     events: new InProcessEventBus(),
     config: loadMemoryWriteConfig({}),
   });
+  const affectRepository = new SqliteAffectRepository(db);
+  const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig({}), clock });
   const { context, versions } = createContext({
+    ...(affectMode === "on" ? { tone: affect } : {}),
     persona,
     historyTokens: HISTORY_TOKENS,
     recall: memory.recall ?? loadRecallConfig({}),
@@ -173,7 +187,10 @@ export async function createEvalApp({
       sessions: new SqliteSessionRepository(db),
       messages: new SqliteMessageRepository(db),
       feedback,
+      affect,
+      clock,
     }),
+    affect,
     schedules,
     runs,
     admin,
@@ -186,5 +203,5 @@ export async function createEvalApp({
     gates,
     ...(onEcho ? { onEcho } : {}),
   });
-  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback };
+  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback, affectRepository };
 }

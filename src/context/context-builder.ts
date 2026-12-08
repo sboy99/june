@@ -1,5 +1,5 @@
 import { estimateTokens, selectHistoryWindow } from "@june/core";
-import type { Envelope, IMemoryReader, ITraceSpan, Memory, Message, ModelMessage } from "@june/core";
+import type { Envelope, IMemoryReader, IToneSource, ITraceSpan, Memory, Message, ModelMessage } from "@june/core";
 import type { PersonaProvider } from "./persona-provider.ts";
 
 /** How many Memories one Recall asks for; the token budget decides how many are sent. */
@@ -48,6 +48,7 @@ export class ContextBuilder {
     private readonly persona: PersonaProvider,
     private readonly historyTokens: number,
     private readonly memory?: MemoryContext,
+    private readonly tone?: IToneSource,
   ) {}
 
   /**
@@ -56,13 +57,26 @@ export class ContextBuilder {
    */
   async build(history: readonly Message[], userMessage: string, turn?: ContextTurn): Promise<ModelMessage[]> {
     const block = turn ? await this.recallBlock(userMessage, turn) : null;
-    const historyBudget = Math.max(0, this.historyTokens - (block ? estimateTokens(block) : 0));
+    const hint = turn ? await this.toneHint(turn.envelope.userId) : null;
+    const spent = (block ? estimateTokens(block) : 0) + (hint ? estimateTokens(hint) : 0);
+    const historyBudget = Math.max(0, this.historyTokens - spent);
     return [
       { role: "system", content: this.persona.text },
+      ...(hint ? [{ role: "system" as const, content: hint }] : []),
       ...(block ? [{ role: "system" as const, content: block }] : []),
       ...selectHistoryWindow(history, historyBudget).map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: userMessage },
     ];
+  }
+
+  /** One tone hint after the Persona; an Affect failure means a Turn without it. Tone only. */
+  private async toneHint(userId: string): Promise<string | null> {
+    if (!this.tone) return null;
+    try {
+      return await this.tone.toneHint(userId);
+    } catch {
+      return null;
+    }
   }
 
   /** A Recall failure means a Turn without Memories; the reader's `recall` span records the failure. */
