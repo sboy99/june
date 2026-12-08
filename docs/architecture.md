@@ -41,7 +41,7 @@ Living document. Update it in the same change whenever the folder structure or t
     ├── context/         PersonaProvider (loaded once, fails fast) and ContextBuilder v1 (persona, history window of newest whole Turns within JUNE_HISTORY_TOKENS, new message)
     ├── guard/           Check (abstract), SecretPatternCheck, PiiPatternCheck, SizeCapCheck, GuardPipeline (Gate 1 = size cap, secrets, PII; Gate 4 = secrets over the reply via StreamGuard; audits hash only)
     ├── obs/             Tracer, spans, file and in-memory exporters
-    ├── gateway/         ModelGateway (Tier to model, GenAI spans via core `ITracer`), OpenAiCompatProvider (fetch + SSE), ModelProviderError, FakeModelGateway
+    ├── gateway/         ModelGateway (Tier to model, GenAI spans via core `ITracer`), OpenAiCompatProvider (fetch + SSE, native tool calls via ToolCallAssembler), ModelProviderError, FakeModelGateway (scripted per Step via `steps`)
     ├── config/          Config loading and SecretStore
     ├── jobs/            Job queue, runner, lease lock
     └── events/          In-process event bus

@@ -1,6 +1,14 @@
-import { estimateTokens, type Chunk, type ModelRequest, type ModelUsage } from "../core/index.ts";
+import {
+  estimateTokens,
+  type Chunk,
+  type ModelMessage,
+  type ModelRequest,
+  type ModelUsage,
+  type ToolSpec,
+} from "../core/index.ts";
 import { errorForStatus, ModelProviderError } from "./model-provider-error.ts";
 import { parseSseData } from "./sse-parser.ts";
+import { ToolCallAssembler, type ToolCallDelta } from "./tool-call-assembler.ts";
 
 export interface OpenAiCompatOptions {
   readonly baseUrl: string;
@@ -9,7 +17,9 @@ export interface OpenAiCompatOptions {
 }
 
 interface StreamPayload {
-  readonly choices?: readonly { readonly delta?: { readonly content?: string | null } }[];
+  readonly choices?: readonly {
+    readonly delta?: { readonly content?: string | null; readonly tool_calls?: readonly ToolCallDelta[] };
+  }[];
   readonly usage?: { readonly prompt_tokens?: number; readonly completion_tokens?: number } | null;
 }
 
@@ -27,11 +37,14 @@ export class OpenAiCompatProvider {
     const body = await this.open(request, model);
     let output = "";
     let usage: ModelUsage | undefined;
+    const toolCalls = new ToolCallAssembler();
     try {
       for await (const data of parseSseData(body)) {
         if (data === DONE_MARKER) break;
         const payload = parsePayload(data);
         const text = payload.choices?.[0]?.delta?.content;
+        const toolDeltas = payload.choices?.[0]?.delta?.tool_calls;
+        if (toolDeltas) toolCalls.add(toolDeltas);
         if (text) {
           output += text;
           yield { type: "delta", text };
@@ -47,6 +60,7 @@ export class OpenAiCompatProvider {
       if (error instanceof ModelProviderError) throw error;
       throw new ModelProviderError("Model provider stream was interrupted");
     }
+    yield* toolCalls.finish();
     const inputText = request.messages.map((m) => m.content).join("");
     yield {
       type: "usage",
@@ -66,7 +80,10 @@ export class OpenAiCompatProvider {
           model,
           stream: true,
           stream_options: { include_usage: true },
-          messages: request.messages,
+          messages: request.messages.map(toWireMessage),
+          ...(request.tools === undefined || request.tools.length === 0
+            ? {}
+            : { tools: request.tools.map(toWireTool) }),
           ...(request.maxTokens === undefined ? {} : { max_tokens: request.maxTokens }),
         }),
       });
@@ -85,4 +102,29 @@ function parsePayload(data: string): StreamPayload {
   } catch {
     throw new ModelProviderError("Model provider sent an unreadable chunk");
   }
+}
+
+function toWireTool(tool: ToolSpec) {
+  return {
+    type: "function",
+    function: { name: tool.name, description: tool.description, parameters: tool.parameters },
+  };
+}
+
+function toWireMessage(message: ModelMessage) {
+  if (message.role === "tool") {
+    return { role: "tool", tool_call_id: message.callId, content: message.content };
+  }
+  if (message.role === "assistant" && message.toolCalls !== undefined && message.toolCalls.length > 0) {
+    return {
+      role: "assistant",
+      content: message.content,
+      tool_calls: message.toolCalls.map((call) => ({
+        id: call.callId,
+        type: "function",
+        function: { name: call.toolName, arguments: JSON.stringify(call.args) },
+      })),
+    };
+  }
+  return message;
 }
