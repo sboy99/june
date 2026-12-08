@@ -3,6 +3,14 @@ import type { Envelope } from "./envelope.ts";
 /** Stage 1 audit actions; `AuditEntry.action` stays open for earlier stages. */
 export type Stage1AuditAction = "gate.redacted" | "gate.denied" | "model.fallback" | "turn.aborted";
 
+/** Stage 2 audit actions, written by Gate 2, the Approval pause and the Loop. */
+export type Stage2AuditAction =
+  | "tool.allowed"
+  | "tool.denied"
+  | "tool.asked"
+  | "approval.decided"
+  | "loop.stopped";
+
 export interface AuditEntry {
   readonly envelope: Envelope;
   readonly action: string;

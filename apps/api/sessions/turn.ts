@@ -201,6 +201,8 @@ async function* streamModel(
         draft.usage = chunk.usage;
         continue;
       }
+      // Stage 1 sends no tools, so a tool_call chunk is not expected; the Loop handles it later.
+      if (chunk.type !== "delta") continue;
       draft.content += chunk.text;
       yield { event: "delta", data: { text: chunk.text } };
     }

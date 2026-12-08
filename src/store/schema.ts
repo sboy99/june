@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const jobs = sqliteTable(
   "jobs",
@@ -71,4 +71,47 @@ export const messages = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (t) => [index("messages_session_created_idx").on(t.sessionId, t.createdAt)],
+);
+
+export const toolCalls = sqliteTable(
+  "tool_calls",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id),
+    messageId: text("message_id").notNull(),
+    callId: text("call_id").notNull(),
+    tool: text("tool").notNull(),
+    /** Redacted and capped. */
+    args: text("args", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    verdict: text("verdict", { enum: ["allow", "ask", "deny"] }).notNull(),
+    ok: integer("ok", { mode: "boolean" }),
+    /** Redacted and capped. */
+    output: text("output"),
+    costUsd: real("cost_usd").notNull().default(0),
+    traceId: text("trace_id").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("tool_calls_session_created_idx").on(t.sessionId, t.createdAt)],
+);
+
+export const approvals = sqliteTable(
+  "approvals",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id),
+    toolCallId: text("tool_call_id")
+      .notNull()
+      .references(() => toolCalls.id),
+    status: text("status", { enum: ["pending", "approved", "denied", "timed_out"] }).notNull(),
+    decidedBy: text("decided_by"),
+    decidedAt: text("decided_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("approvals_session_created_idx").on(t.sessionId, t.createdAt)],
 );
