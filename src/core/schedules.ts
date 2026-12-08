@@ -1,0 +1,95 @@
+export type ScheduleStatus = "active" | "paused";
+
+/** A recurring instruction owned by a user. Timestamps are ISO UTC strings. */
+export interface Schedule {
+  readonly id: string;
+  readonly userId: string;
+  readonly cron: string;
+  /** IANA timezone the cron expression is read in. */
+  readonly timezone: string;
+  /** Redacted by Gate 1 before it is stored. */
+  readonly prompt: string;
+  /** The Session the Schedule was created in; Run results are delivered there. */
+  readonly originSessionId: string;
+  readonly status: ScheduleStatus;
+  readonly nextRunAt: string;
+  readonly createdAt: string;
+}
+
+export type RunStatus = "running" | "succeeded" | "failed";
+
+/** One firing of a Schedule. It outlives the Schedule: deleting a Schedule keeps its Runs. */
+export interface Run {
+  readonly id: string;
+  readonly userId: string;
+  readonly scheduleId: string;
+  readonly sessionId: string;
+  /** The cron fire time this Run is for (ISO UTC). */
+  readonly fireTime: string;
+  readonly status: RunStatus;
+  readonly error: string | null;
+  readonly startedAt: string;
+  readonly finishedAt: string | null;
+}
+
+export interface RunOutcome {
+  readonly status: Exclude<RunStatus, "running">;
+  readonly error: string | null;
+  readonly finishedAt: string;
+}
+
+/** Data access for Schedules, scoped by `userId` except the scheduler's cross-user `listDue` and `advance`. */
+export interface IScheduleRepository {
+  insert(schedule: Schedule): Promise<void>;
+  findById(userId: string, id: string): Promise<Schedule | null>;
+  /** Oldest first. */
+  listByUser(userId: string): Promise<readonly Schedule[]>;
+  countActive(userId: string): Promise<number>;
+  /** Hard delete. Returns false when it is unknown or belongs to another user. Its Runs stay. */
+  delete(userId: string, id: string): Promise<boolean>;
+  /** Pause or resume. Returns false when it is unknown or belongs to another user. */
+  setStatus(userId: string, id: string, status: ScheduleStatus): Promise<boolean>;
+  /** Scheduler, across users: active Schedules with `nextRunAt <= now` (ISO UTC). */
+  listDue(now: string): Promise<readonly Schedule[]>;
+  /** Scheduler, across users: moves a Schedule's next fire time. Returns false when it is gone. */
+  advance(id: string, nextRunAt: string): Promise<boolean>;
+}
+
+/** Data access for Runs, scoped by `userId`. */
+export interface IRunRepository {
+  insert(run: Run): Promise<void>;
+  findById(userId: string, id: string): Promise<Run | null>;
+  /** Newest first; optionally one Schedule's Runs. */
+  listByUser(userId: string, scheduleId?: string): Promise<readonly Run[]>;
+  /** Returns false when the Run is unknown, belongs to another user, or already finished. */
+  finish(userId: string, id: string, outcome: RunOutcome): Promise<boolean>;
+}
+
+/** What an alert says. At most one is raised per Run. */
+export interface RunAlert {
+  readonly userId: string;
+  readonly scheduleId: string;
+  readonly runId: string;
+  readonly originSessionId: string;
+  readonly traceId: string;
+  readonly summary: string;
+}
+
+/** Tells the user a Run failed or was denied a risky Tool call. */
+export interface IAlerter {
+  alert(alert: RunAlert): Promise<void>;
+}
+
+/** Job kind for one firing of a Schedule. Job id: `schedule.run:<scheduleId>:<fireTimeUtc>`. */
+export const RUN_JOB = "schedule.run";
+
+/** The deterministic Job id that makes enqueueing a Run exactly-once per Schedule and fire time (epoch ms). */
+export const runJobId = (scheduleId: string, fireTime: number): string =>
+  `${RUN_JOB}:${scheduleId}:${new Date(fireTime).toISOString()}`;
+
+export interface RunPayload {
+  readonly userId: string;
+  readonly scheduleId: string;
+  /** ISO UTC fire time. */
+  readonly fireTime: string;
+}

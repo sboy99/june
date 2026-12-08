@@ -82,6 +82,8 @@ export const toolCalls = sqliteTable(
       .notNull()
       .references(() => sessions.id),
     messageId: text("message_id").notNull(),
+    /** Set when a sub-agent made the call: the parent's `delegate_task` call. */
+    parentToolCallId: text("parent_tool_call_id"),
     callId: text("call_id").notNull(),
     tool: text("tool").notNull(),
     /** Redacted and capped. */
@@ -159,3 +161,41 @@ export const kv = sqliteTable("kv", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 });
+
+/** Recurring instructions (Stage 4). Deleting one hard-deletes the row; its Runs stay. */
+export const schedules = sqliteTable(
+  "schedules",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    cron: text("cron").notNull(),
+    timezone: text("timezone").notNull(),
+    prompt: text("prompt").notNull(),
+    originSessionId: text("origin_session_id")
+      .notNull()
+      .references(() => sessions.id),
+    status: text("status", { enum: ["active", "paused"] }).notNull(),
+    nextRunAt: text("next_run_at").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("schedules_user_idx").on(t.userId, t.createdAt), index("schedules_due_idx").on(t.status, t.nextRunAt)],
+);
+
+/** One firing of a Schedule. `schedule_id` has no foreign key: Runs outlive their Schedule. */
+export const runs = sqliteTable(
+  "runs",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    scheduleId: text("schedule_id").notNull(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id),
+    fireTime: text("fire_time").notNull(),
+    status: text("status", { enum: ["running", "succeeded", "failed"] }).notNull(),
+    error: text("error"),
+    startedAt: text("started_at").notNull(),
+    finishedAt: text("finished_at"),
+  },
+  (t) => [index("runs_user_started_idx").on(t.userId, t.startedAt), index("runs_schedule_idx").on(t.scheduleId)],
+);

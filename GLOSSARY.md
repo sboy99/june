@@ -123,3 +123,23 @@ _Avoid_: Retrieval, search, lookup
 **Embedding version**:
 The embedding model and dimension a Memory's vector was made with. Recall only compares vectors of the same version.
 _Avoid_: Index version, model version
+
+**Job**:
+One row in the jobs table: a unit of background work claimed by the worker, with a lease and retries. Carries a Run, an Extraction or a re-index.
+_Avoid_: Task, cron job
+
+**Schedule**:
+A recurring instruction owned by a user: a cron expression, a timezone and a prompt. It fires Runs.
+_Avoid_: Cron job, timer, routine
+
+**Run**:
+One firing of a Schedule: one Loop, in its own Session, under the scheduler Principal. Its result is delivered to the Session the Schedule was created in.
+_Avoid_: Execution, scheduled job, occurrence
+
+**Unattended**:
+Describes a Loop with no person present to answer an Approval, such as a Run or a sub-agent under a Run. An "ask" verdict becomes "deny".
+_Avoid_: Headless, background, autonomous
+
+**Sub-agent**:
+A child Loop started by a Tool call (`delegate_task`) to do one task in an isolated context. It runs under the subagent Principal, is always Unattended, and can use only tools both its Policy and its parent's Grant allow. Whatever it spends is charged to its parent.
+_Avoid_: Child agent, worker (the worker is a process), delegate

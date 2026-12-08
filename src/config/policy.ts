@@ -30,6 +30,33 @@ export function defaultUserPolicy(budgets: Budgets): Policy {
   return { principal: "user", grant: DEFAULT_USER_RULES, budgets };
 }
 
+/** Checked-in rules shared by the Unattended Principals: read-only tools only; everything else is denied. */
+export const UNATTENDED_RULES: readonly ToolRule[] = [
+  { tool: "files.read", verdict: "allow" },
+  { tool: "files.list", verdict: "allow" },
+  { tool: "files.write", verdict: "deny" },
+  { tool: "shell", verdict: "deny" },
+  { tool: "browser", verdict: "deny" },
+  // MCP tools are not listed, so the Grant denies them.
+];
+
+const halve = (value: number): number => Math.max(1, Math.floor(value / 2));
+
+/** Unattended budgets are half the user budgets; env tunes the user budgets, never the rules. */
+export function unattendedPolicy(principal: "scheduler" | "subagent", userBudgets: Budgets): Policy {
+  return {
+    principal,
+    grant: UNATTENDED_RULES,
+    budgets: {
+      maxSteps: halve(userBudgets.maxSteps),
+      maxTokens: halve(userBudgets.maxTokens),
+      maxCostUsd: userBudgets.maxCostUsd / 2,
+      maxWallMs: halve(userBudgets.maxWallMs),
+      approvalTimeoutMs: userBudgets.approvalTimeoutMs,
+    },
+  };
+}
+
 const positive = z.number().positive();
 
 const policySchema = z.object({
@@ -107,5 +134,7 @@ export async function loadPolicyFile(path: string): Promise<Policy> {
 /** Policies by Principal, validated at startup. Env reaches budgets only; rules are checked in. */
 export function loadPolicies(config: Config): Partial<Record<Principal, Policy>> {
   const user = parsePolicy(defaultUserPolicy(config.budgets));
-  return { user };
+  const scheduler = parsePolicy(unattendedPolicy("scheduler", config.budgets));
+  const subagent = parsePolicy(unattendedPolicy("subagent", config.budgets));
+  return { user, scheduler, subagent };
 }

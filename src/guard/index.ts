@@ -2,6 +2,7 @@ export { Check } from "./check.ts";
 export type { CheckResult } from "./check.ts";
 export { ArgsRedactionCheck } from "./args-redaction-check.ts";
 export { ToolPolicyCheck } from "./tool-policy-check.ts";
+export { intersectGrants } from "./intersect-grants.ts";
 export { GuardPipeline } from "./guard-pipeline.ts";
 export { EmptyMemoryCheck } from "./empty-memory-check.ts";
 export { ProvenanceCheck } from "./provenance-check.ts";

@@ -51,7 +51,7 @@ The **Affect / relationship** store holds a fixed personality core, slow-moving 
 
 ### 5. Scheduler / workers
 
-A **cron scheduler** starts unattended runs (**scheduled run**) that enter at the Session Manager, with risky tools denied. Results go to **delivery + failure alerts**.
+A **cron scheduler** starts unattended runs (**scheduled run**) that enter at the Session Manager, with risky tools denied. Results go to **delivery + failure alerts**. In the code the recurring definition is a **Schedule**, one firing is a **Run**, and a Run is carried by a **Job**. The worker composes its own Loop for Runs ([ADR-0006](./adr/0006-runs-execute-in-the-worker.md)); Runs and **sub-agents** are Unattended: `ask` becomes `deny`. Details: [Stage 4 spec](./specs/stage-4-background-work.md).
 
 ### 6. Cross-cutting
 

@@ -13,6 +13,7 @@ export const toolCallRecord = (overrides: Partial<ToolCallRecord> = {}): ToolCal
   userId: "local",
   sessionId: "s1",
   messageId: "turn1",
+  parentToolCallId: null,
   callId: "call_1",
   tool: "files.read",
   args: { path: "/work/a.txt" },

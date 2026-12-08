@@ -1,4 +1,4 @@
-import { canonicalJson } from "@june/core";
+import { canonicalJson, isUnattended } from "@june/core";
 import type { GuardInput, Policy, Principal, ToolRule } from "@june/core";
 import { Check, type CheckResult } from "./check.ts";
 
@@ -48,7 +48,11 @@ export class ToolPolicyCheck extends Check {
     const match = grant.find((c) => matches(c, call.toolName, args));
     if (!match) return { action: "deny", reason: "tool is not granted" };
     if (match.rule.verdict === "allow") return { action: "pass" };
-    if (match.rule.verdict === "ask") return { action: "ask", reason: "tool call needs approval" };
+    if (match.rule.verdict === "ask") {
+      // Nobody is present to answer an Approval when the Principal is Unattended.
+      if (isUnattended(input.envelope.principal)) return { action: "deny", reason: "approval is not available unattended" };
+      return { action: "ask", reason: "tool call needs approval" };
+    }
     return { action: "deny", reason: "tool call is denied by policy" };
   }
 }
