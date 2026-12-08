@@ -3,7 +3,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { answerApproval, createSession, sendFeedback, sendMessage } from "@app/cli/client.ts";
 import { liveEnabled } from "../run.ts";
 import { createTaskRunner, hostWorkspaces, type TaskApi } from "../tasks/task-harness.ts";
-import { TASKS_THRESHOLD, loadTasks, scoreTasks, writeTaskScore } from "../tasks/task-suite.ts";
+import { loadTasks, scoreTasks, writeTaskScore } from "../tasks/task-suite.ts";
 
 const DEFAULT_API_URL = "http://127.0.0.1:3000";
 const DEFAULT_USER_ID = "local";
@@ -11,7 +11,12 @@ const DEFAULT_WORKSPACE_ROOT = "data/workspaces";
 const REPO_ROOT = resolve(import.meta.dir, "../..");
 const PER_TASK_TIMEOUT_MS = 180_000;
 const TASK_COUNT_UPPER_BOUND = 50;
-const TIMEOUT_MS = PER_TASK_TIMEOUT_MS * TASK_COUNT_UPPER_BOUND;
+const SUITE_RUNS = 2;
+const TIMEOUT_MS = PER_TASK_TIMEOUT_MS * TASK_COUNT_UPPER_BOUND * SUITE_RUNS;
+const DEFAULT_SCORE_TOLERANCE = 0.05;
+
+/** How far the score with Affect on may fall below the score with it off before the test fails. */
+const AFFECT_SCORE_TOLERANCE = Number(process.env.JUNE_AFFECT_SCORE_TOLERANCE ?? DEFAULT_SCORE_TOLERANCE);
 
 function cliApi(apiUrl: string): TaskApi {
   return {
@@ -34,20 +39,33 @@ async function seedAffect(apiUrl: string): Promise<void> {
   }
 }
 
-// Exit criterion 10. Needs a running API (`bun run dev:api`) with the real model, Affect on (the default) and the
-// built Sandbox image, as for the task suite. Records the score in last-affect-score.json; not part of the blocking tier.
+/** Removes the user's Affect, so the Context builder adds no tone hint: Affect off for the next run. */
+async function resetAffect(apiUrl: string): Promise<void> {
+  const response = await fetch(`${apiUrl}/affect`, { method: "DELETE" });
+  if (!response.ok) throw new Error(`Could not reset Affect: the API returned status ${response.status}.`);
+}
+
+// Exit criterion 10. Needs a running API (`bun run dev:api`) with the real model and the built Sandbox image, as for
+// the task suite. Runs the suite twice in one run, Affect off (reset) then on (seeded with a thumbs down), records
+// both in last-affect-score.json, and fails only when on scores below off by more than the tolerance.
+// Not part of the blocking tier.
 test.skipIf(!liveEnabled())(
-  `with Affect on, the live task suite still scores at least ${TASKS_THRESHOLD}`,
+  `with Affect on, the live task suite scores no more than ${AFFECT_SCORE_TOLERANCE} below Affect off`,
   async () => {
     const apiUrl = process.env.JUNE_API_URL ?? DEFAULT_API_URL;
     const userId = process.env.JUNE_USER_ID ?? DEFAULT_USER_ID;
-    await seedAffect(apiUrl);
     const tasks = await loadTasks(join(import.meta.dir, "../tasks/tasks.json"));
     const runner = createTaskRunner(cliApi(apiUrl), hostWorkspaces(workspaceRoot(), userId));
-    const result = await scoreTasks(tasks, runner);
-    await writeTaskScore(join(import.meta.dir, "last-affect-score.json"), result);
-    if (result.failed.length > 0) process.stderr.write(`task suite (Affect on) failed tasks: ${result.failed.join(", ")}\n`);
-    expect(result.score).toBeGreaterThanOrEqual(TASKS_THRESHOLD);
+
+    await resetAffect(apiUrl);
+    const off = await scoreTasks(tasks, runner);
+    await seedAffect(apiUrl);
+    const on = await scoreTasks(tasks, runner);
+
+    await writeTaskScore(join(import.meta.dir, "last-affect-score.json"), { affectOn: on, affectOff: off, tolerance: AFFECT_SCORE_TOLERANCE });
+    process.stderr.write(`task suite score: Affect off ${off.score}, Affect on ${on.score} (tolerance ${AFFECT_SCORE_TOLERANCE})\n`);
+    if (on.failed.length > 0) process.stderr.write(`task suite (Affect on) failed tasks: ${on.failed.join(", ")}\n`);
+    expect(on.score).toBeGreaterThanOrEqual(off.score - AFFECT_SCORE_TOLERANCE);
   },
   TIMEOUT_MS,
 );
