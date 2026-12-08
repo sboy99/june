@@ -9,7 +9,13 @@ import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { GuardPipeline, PiiPatternCheck, SecretPatternCheck, SizeCapCheck } from "@june/guard";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
-import { JuneDb, SqliteMessageRepository, SqliteSessionRepository } from "@june/store";
+import {
+  InMemoryRunRepository,
+  InMemoryScheduleRepository,
+  JuneDb,
+  SqliteMessageRepository,
+  SqliteSessionRepository,
+} from "@june/store";
 import { createApp } from "../app.ts";
 import { emptyMemoryAdmin } from "../shared/empty-memory-admin.ts";
 import { inputGate } from "../shared/gates.ts";
@@ -54,6 +60,8 @@ async function setup() {
     sessions,
     userId: "local",
     admin: emptyMemoryAdmin,
+    schedules: new InMemoryScheduleRepository(),
+    runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway, audit, tracer }),
     context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
     gates: { ...passThroughGates, input: inputGate(gate1) },

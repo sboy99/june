@@ -7,6 +7,8 @@ import {
   SqliteAuditLog,
   SqliteMessageRepository,
   SqliteSessionRepository,
+  InMemoryRunRepository,
+  InMemoryScheduleRepository,
 } from "@june/store";
 import { SessionManager } from "@june/session";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
@@ -32,6 +34,8 @@ beforeEach(async () => {
     sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
     userId: "local",
     admin: emptyMemoryAdmin,
+    schedules: new InMemoryScheduleRepository(),
+    runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway: new FakeModelGateway([]), audit: new SqliteAuditLog(db), tracer: new Tracer(exporter) }),
     context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "persona"), 1000),
     gates: passThroughGates,
