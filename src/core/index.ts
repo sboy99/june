@@ -17,6 +17,7 @@ export type * from "./embedding.ts";
 export { embeddingVersionKey, parseEmbeddingVersion } from "./embedding.ts";
 export type * from "./sandbox.ts";
 export type * from "./policy.ts";
+export { isUnattended } from "./unattended.ts";
 export type * from "./loop.ts";
 export type * from "./tool-calls.ts";
 export { sha256Hex } from "./hash.ts";

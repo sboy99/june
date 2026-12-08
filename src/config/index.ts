@@ -1,5 +1,6 @@
 export { loadConfig } from "./config.ts";
 export type { Config, Env } from "./config.ts";
+export { unattendedPolicy, UNATTENDED_RULES } from "./policy.ts";
 export { defaultUserPolicy, loadPolicies, loadPolicyFile, parsePolicy, PolicyError, DEFAULT_USER_RULES } from "./policy.ts";
 export { DEFAULT_MODEL_PRICES, CONTEXT_WINDOW_TOKENS, COMPACTION_THRESHOLD } from "./loop-defaults.ts";
 export { loadLlmConfig } from "./llm-config.ts";
