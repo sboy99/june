@@ -105,12 +105,28 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
 
   const stream = async (content: string, id: string): Promise<void> => {
     for await (const event of sendMessage(apiUrl, id, content)) {
-      if (event.event === "meta") lastTurn = { sessionId: id, turnId: event.data.turnId };
-      else if (event.event === "delta") print(event.data.text);
-      else if (event.event === "approval_required") await decide(id, event.data);
-      else if (event.event === "tool_call") print(`\n[tool] ${event.data.tool} ${argsSummary(event.data.args)}\n`);
-      else if (event.event === "tool_result") print(`[tool] ${event.data.ok ? "ok" : `failed: ${failureSummary(event.data.output)}`}\n`);
-      else if (event.event === "error") print(`\n[error] ${event.data.message}`);
+      switch (event.event) {
+        case "meta":
+          lastTurn = { sessionId: id, turnId: event.data.turnId };
+          break;
+        case "delta":
+          print(event.data.text);
+          break;
+        case "approval_required":
+          await decide(id, event.data);
+          break;
+        case "tool_call":
+          print(`\n[tool] ${event.data.tool} ${argsSummary(event.data.args)}\n`);
+          break;
+        case "tool_result":
+          print(`[tool] ${event.data.ok ? "ok" : `failed: ${failureSummary(event.data.output)}`}\n`);
+          break;
+        case "error":
+          print(`\n[error] ${event.data.message}`);
+          break;
+        case "done":
+          break;
+      }
     }
     print("\n");
   };
