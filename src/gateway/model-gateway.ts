@@ -1,15 +1,25 @@
+import { ModelError } from "@june/errors";
 import {
   safeErrorText,
   sha256Hex,
   type Chunk,
   type IAuditLog,
   type IClock,
+  type ICounter,
+  type ILogger,
   type IModelGateway,
   type ITracer,
   type ModelRequest,
   type Tier,
 } from "../core/index.ts";
+import { CallDeadline, DEADLINE_HIT } from "./call-deadline.ts";
+import { CircuitBreaker, type BreakerOptions, type BreakerState } from "./circuit-breaker.ts";
 import { ModelProviderError } from "./model-provider-error.ts";
+import { RetryPolicy, type RetryOptions } from "./retry-policy.ts";
+
+const DEFAULT_BREAKER: BreakerOptions = { failureThreshold: 3, cooldownMs: 30_000 };
+const NO_RETRIES: RetryOptions = { maxRetries: 0, baseDelayMs: 0, maxDelayMs: 0 };
+export const BREAKER_TRANSITION_COUNTER = "model.breaker.transition";
 
 export interface ModelStreamProvider {
   stream(request: ModelRequest, model: string): AsyncIterable<Chunk>;
@@ -24,22 +34,51 @@ export interface GatewayOptions {
   /** Retried once if the first attempt fails or is late; needs `audit` to record the switch. */
   readonly fallbackModel?: string | undefined;
   readonly audit?: IAuditLog | undefined;
+  /** Overall time limit of one call, including retries and the Fallback; unset means none. */
+  readonly deadlineMs?: number | undefined;
+  /** Per-model breaker thresholds; defaults to 3 failures and a 30 s cooldown. */
+  readonly breaker?: BreakerOptions | undefined;
+  /** Same-model retries on 429 and 5xx before the first chunk; defaults to none. */
+  readonly retry?: RetryOptions | undefined;
+  /** Receives breaker transitions. */
+  readonly logger?: ILogger | undefined;
+  /** Counts breaker transitions. */
+  readonly counter?: ICounter | undefined;
+  /** Jitter source for backoff, in [0, 1). Defaults to `Math.random`. */
+  readonly random?: (() => number) | undefined;
 }
 
 /** Resolves a Tier to its model, streams from the provider, and traces each call. */
 export class ModelGateway implements IModelGateway {
+  private readonly breakers = new Map<string, CircuitBreaker>();
+  private readonly retryPolicy: RetryPolicy;
+
   constructor(
     private readonly provider: ModelStreamProvider,
     private readonly models: TierModels,
     private readonly tracer: ITracer,
     private readonly clock: IClock,
     private readonly options: GatewayOptions = {},
-  ) {}
+  ) {
+    this.retryPolicy = new RetryPolicy(options.retry ?? NO_RETRIES, options.random);
+  }
 
   async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
-    const primaryModel = this.models[tier];
+    const deadline = new CallDeadline(this.options.deadlineMs, request.signal);
     try {
-      yield* this.attempt(request, primaryModel);
+      yield* this.streamWithFallback(request, deadline, this.models[tier]);
+    } finally {
+      deadline.clear();
+    }
+  }
+
+  private async *streamWithFallback(
+    request: ModelRequest,
+    deadline: CallDeadline,
+    primaryModel: string,
+  ): AsyncGenerator<Chunk> {
+    try {
+      yield* this.runModel(request, deadline, primaryModel);
       return;
     } catch (error) {
       if (!(error instanceof BeforeFirstChunk)) throw error;
@@ -49,15 +88,61 @@ export class ModelGateway implements IModelGateway {
       }
       await this.recordFallback(request, primaryModel, fallbackModel);
       try {
-        yield* this.attempt(request, fallbackModel);
+        yield* this.runModel(request, deadline, fallbackModel);
       } catch (fallbackError) {
         throw fallbackError instanceof BeforeFirstChunk ? fallbackError.cause : fallbackError;
       }
     }
   }
 
-  /** Streams one attempt. A failure before the first chunk is wrapped in `BeforeFirstChunk`, so the caller can retry. */
-  private async *attempt(request: ModelRequest, model: string): AsyncGenerator<Chunk> {
+  /** One model through its breaker, with same-model retries for failures before the first chunk. */
+  private async *runModel(request: ModelRequest, deadline: CallDeadline, model: string): AsyncGenerator<Chunk> {
+    const breaker = this.breakerFor(model);
+    let lastError: unknown;
+    for (let attemptNo = 0; ; attemptNo++) {
+      if (!breaker.tryAcquire()) {
+        throw new BeforeFirstChunk(lastError ?? new ModelError(`Circuit open for ${model}`, { retryable: true }));
+      }
+      try {
+        yield* this.attempt(request, deadline, model, breaker);
+        return;
+      } catch (error) {
+        if (!(error instanceof BeforeFirstChunk)) throw error;
+        lastError = error.cause;
+        if (!this.retryPolicy.shouldRetry(attemptNo, error.cause) || deadline.signal.aborted) throw error;
+        await sleepUnless(this.retryPolicy.delayMs(attemptNo), deadline.signal);
+        if (deadline.hasExpired) throw deadline.error();
+        if (deadline.signal.aborted) throw error;
+      }
+    }
+  }
+
+  private breakerFor(model: string): CircuitBreaker {
+    const existing = this.breakers.get(model);
+    if (existing) return existing;
+    const breaker = new CircuitBreaker(this.options.breaker ?? DEFAULT_BREAKER, this.clock, (from, to) =>
+      this.reportTransition(model, from, to),
+    );
+    this.breakers.set(model, breaker);
+    return breaker;
+  }
+
+  private reportTransition(model: string, from: BreakerState, to: BreakerState): void {
+    const log = to === "open" ? this.options.logger?.warn : this.options.logger?.info;
+    log?.call(this.options.logger, "model circuit breaker transition", { model, from, to });
+    this.options.counter?.increment(BREAKER_TRANSITION_COUNTER, { model, from, to });
+  }
+
+  /**
+   * Streams one attempt and reports its verdict to the breaker: a finished stream is a success, a failure before the
+   * first chunk (or the deadline at any point) a failure, anything else (a client abort, a mid-stream error) none. A failure before the first chunk is wrapped in `BeforeFirstChunk`.
+   */
+  private async *attempt(
+    request: ModelRequest,
+    deadline: CallDeadline,
+    model: string,
+    breaker: CircuitBreaker,
+  ): AsyncGenerator<Chunk> {
     const span = this.tracer.startSpan("chat", {
       traceId: request.envelope.traceId,
       ...(request.parentSpan === undefined ? {} : { parent: request.parentSpan }),
@@ -65,15 +150,20 @@ export class ModelGateway implements IModelGateway {
     });
     const { timeoutMs } = this.options;
     const controller = new AbortController();
-    const signal = request.signal ? AbortSignal.any([request.signal, controller.signal]) : controller.signal;
+    const signal = AbortSignal.any([deadline.signal, controller.signal]);
     const iterator = this.provider.stream({ ...request, signal }, model)[Symbol.asyncIterator]();
     let started = false;
+    let judged = false;
     try {
       while (true) {
-        const step = started || timeoutMs === undefined
-          ? await iterator.next()
-          : await nextWithTimeout(iterator, timeoutMs, controller);
-        if (step.done) return;
+        const pending = Promise.race([iterator.next(), deadline.expired]);
+        const step = started || timeoutMs === undefined ? await pending : await withTimeout(pending, timeoutMs, controller);
+        if (step === DEADLINE_HIT) throw deadline.error();
+        if (step.done) {
+          judged = true;
+          breaker.recordSuccess();
+          return;
+        }
         started = true;
         const chunk = step.value;
         if (chunk.type === "usage") {
@@ -84,9 +174,17 @@ export class ModelGateway implements IModelGateway {
       }
     } catch (error) {
       span.setError(safeErrorText(error));
+      if (deadline.hasExpired) {
+        breaker.recordFailure();
+        judged = true;
+        throw deadline.error();
+      }
       if (started || request.signal?.aborted) throw error;
+      judged = true;
+      breaker.recordFailure();
       throw new BeforeFirstChunk(error);
     } finally {
+      if (!judged) breaker.release();
       span.end();
       if (!controller.signal.aborted) controller.abort();
     }
@@ -109,11 +207,7 @@ class BeforeFirstChunk extends Error {
   }
 }
 
-async function nextWithTimeout(
-  iterator: AsyncIterator<Chunk>,
-  timeoutMs: number,
-  controller: AbortController,
-): Promise<IteratorResult<Chunk>> {
+async function withTimeout<T>(pending: Promise<T>, timeoutMs: number, controller: AbortController): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -122,8 +216,21 @@ async function nextWithTimeout(
     }, timeoutMs);
   });
   try {
-    return await Promise.race([iterator.next(), timeout]);
+    return await Promise.race([pending, timeout]);
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Waits `ms`, or less when the signal aborts. */
+function sleepUnless(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
+    function done(): void {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+  });
 }
