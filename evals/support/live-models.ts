@@ -21,6 +21,7 @@ export function liveEmbedder(env: NodeJS.ProcessEnv = process.env): { embedder: 
     baseUrl: embed.baseUrl,
     apiKey: readEmbedApiKey(secrets),
     timeoutMs: embed.timeoutMs,
+    type: embed.type,
     tracer: new Tracer(new InMemorySpanExporter(), clock),
   });
   return { embedder, version: embed.version };

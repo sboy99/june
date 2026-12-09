@@ -71,6 +71,7 @@ export function createModels({ config, env, secrets, tracer, clock, audit, logge
     baseUrl: embed.baseUrl,
     apiKey: readEmbedApiKey(secrets, env),
     timeoutMs: embed.timeoutMs,
+    type: embed.type,
     tracer,
   });
   return { gateway, embedder, embedVersion: embed.version };

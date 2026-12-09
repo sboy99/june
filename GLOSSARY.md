@@ -124,6 +124,10 @@ _Avoid_: Retrieval, search, lookup
 The embedding model and dimension a Memory's vector was made with. Recall only compares vectors of the same version.
 _Avoid_: Index version, model version
 
+**Asymmetric embedding**:
+An embedding model that embeds a query differently from the text it is searched against, so each embed says which of the two it is for. Set by the embed type; the Embedding version does not record it.
+_Avoid_: Dual encoder, two-tower
+
 **Job**:
 One row in the jobs table: a unit of background work claimed by the worker, with a lease and retries. Carries a Run, an Extraction or a re-index.
 _Avoid_: Task, cron job

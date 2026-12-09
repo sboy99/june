@@ -13,7 +13,17 @@ test("defaults the base URL to the LLM one and builds the Embedding version", ()
     baseUrl: "https://llm.example.com/v1",
     version: { model: "text-embedding-3-small", dim: 1536 },
     timeoutMs: 15_000,
+    type: "symmetric",
   });
+});
+
+test("reads JUNE_EMBED_TYPE=asymmetric and treats a blank type as symmetric", () => {
+  expect(loadEmbedConfig({ ...required, JUNE_EMBED_TYPE: "asymmetric" }).type).toBe("asymmetric");
+  expect(loadEmbedConfig({ ...required, JUNE_EMBED_TYPE: "" }).type).toBe("symmetric");
+});
+
+test("fails naming JUNE_EMBED_TYPE when it is neither symmetric nor asymmetric", () => {
+  expect(() => loadEmbedConfig({ ...required, JUNE_EMBED_TYPE: "bidirectional" })).toThrow(/JUNE_EMBED_TYPE/);
 });
 
 test("reads its own base URL and timeout", () => {

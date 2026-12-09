@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { withSpan, type EmbeddingVersion, type IEmbedder, type ITracer } from "../core/index.ts";
+import { withSpan, type EmbedRole, type EmbedType, type EmbeddingVersion, type IEmbedder, type ITracer } from "../core/index.ts";
 import { EmbedderError, embedderErrorForStatus } from "./embedder-error.ts";
 
 /** Most texts sent in one `/embeddings` request. */
@@ -10,6 +10,8 @@ export interface OpenAiCompatEmbedderOptions {
   readonly apiKey: string;
   /** Limit for each request; a slower one fails with `EmbedderError`. */
   readonly timeoutMs: number;
+  /** `asymmetric` adds `input_type` to each request; default `symmetric`. */
+  readonly type?: EmbedType;
   readonly tracer: ITracer;
   readonly fetch?: typeof fetch;
 }
@@ -31,33 +33,37 @@ export class OpenAiCompatEmbedder implements IEmbedder {
     this.url = `${options.baseUrl.replace(/\/+$/, "")}/embeddings`;
   }
 
-  async embed(texts: readonly string[], version: EmbeddingVersion): Promise<readonly Float32Array[]> {
+  async embed(
+    texts: readonly string[],
+    version: EmbeddingVersion,
+    role: EmbedRole = "document",
+  ): Promise<readonly Float32Array[]> {
     if (texts.length === 0) return [];
     const attributes = { "embed.model": version.model, "embed.count": texts.length, "embed.dim": version.dim };
     return withSpan(this.options.tracer, "embed", { attributes }, async () => {
       const vectors: Float32Array[] = [];
       for (let start = 0; start < texts.length; start += EMBED_BATCH_SIZE) {
-        vectors.push(...(await this.embedBatch(texts.slice(start, start + EMBED_BATCH_SIZE), version)));
+        vectors.push(...(await this.embedBatch(texts.slice(start, start + EMBED_BATCH_SIZE), version, role)));
       }
       return vectors;
     });
   }
 
-  private async embedBatch(batch: readonly string[], version: EmbeddingVersion): Promise<Float32Array[]> {
-    const response = await this.post(batch, version.model);
+  private async embedBatch(batch: readonly string[], version: EmbeddingVersion, role: EmbedRole): Promise<Float32Array[]> {
+    const response = await this.post(batch, version.model, role);
     if (!response.ok) throw embedderErrorForStatus(response.status);
     const parsed = responseSchema.safeParse(await readJson(response));
     if (!parsed.success) throw new EmbedderError("Embedding provider sent an unreadable response");
     return toOrderedVectors(parsed.data.data, batch.length, version.dim);
   }
 
-  private async post(batch: readonly string[], model: string): Promise<Response> {
+  private async post(batch: readonly string[], model: string, role: EmbedRole): Promise<Response> {
     try {
       return await this.doFetch(this.url, {
         method: "POST",
         signal: AbortSignal.timeout(this.options.timeoutMs),
         headers: { "content-type": "application/json", authorization: `Bearer ${this.options.apiKey}` },
-        body: JSON.stringify({ model, input: batch }),
+        body: JSON.stringify(this.options.type === "asymmetric" ? { model, input: batch, input_type: role } : { model, input: batch }),
       });
     } catch (error) {
       if (error instanceof Error && error.name === "TimeoutError") {

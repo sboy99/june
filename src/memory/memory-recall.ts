@@ -106,7 +106,7 @@ export class MemoryRecall implements IMemoryReader {
   }
 
   private async vectorSearch(text: string, userId: string, version: EmbeddingVersion, now: string): Promise<readonly Memory[]> {
-    const [embedding] = await this.deps.embedder.embed([text], version);
+    const [embedding] = await this.deps.embedder.embed([text], version, "query");
     if (!embedding) return [];
     return this.deps.repo.vectorSearch(userId, embedding, version, RECALL_SEARCH_K, now);
   }

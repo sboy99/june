@@ -35,6 +35,7 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_EMBED_DIM` | that model's vector dimension (positive integer); a returned vector of another size is an error | none, required |
 | `JUNE_EMBED_BASE_URL` | OpenAI-compatible base URL for `/embeddings` | `JUNE_LLM_BASE_URL` |
 | `JUNE_EMBED_API_KEY` | embeddings key, read through `SecretStore` under scope `embed` | `JUNE_LLM_API_KEY` |
+| `JUNE_EMBED_TYPE` | `symmetric` or `asymmetric`; an asymmetric model gets `input_type: "query" \| "document"` on each embeddings request. Changing it does not re-index, so re-index by hand | `symmetric` |
 | `JUNE_EMBED_TIMEOUT_MS` | limit for one embeddings request | 15000 |
 | `JUNE_EPISODIC_TTL_DAYS` | days until an Episodic memory expires (Semantic memories never expire unless marked temporary, capped at one year) | 180 |
 | `JUNE_MEMORY_MAX_CHARS` | Gate 3 size cap per Memory | 500 |

@@ -4,10 +4,19 @@ export interface EmbeddingVersion {
   readonly dim: number;
 }
 
+/** How `JUNE_EMBED_TYPE` says the model treats queries and stored text: the same way, or differently. */
+export type EmbedType = "symmetric" | "asymmetric";
+
+/** What a text is for: a `query` is searched with; a `document` is stored and searched against. */
+export type EmbedRole = "query" | "document";
+
 /** Turns texts into vectors. Separate from `IModelGateway`. */
 export interface IEmbedder {
-  /** One vector per text, in order, each of length `version.dim`. */
-  embed(texts: readonly string[], version: EmbeddingVersion): Promise<readonly Float32Array[]>;
+  /**
+   * One vector per text, in order, each of length `version.dim`. An asymmetric model embeds by
+   * `role`; a symmetric one ignores it. Defaults to `document`.
+   */
+  embed(texts: readonly string[], version: EmbeddingVersion, role?: EmbedRole): Promise<readonly Float32Array[]>;
 }
 
 /** Canonical string form: `<model>@<dim>`. */

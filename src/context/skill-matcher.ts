@@ -70,7 +70,7 @@ export class SkillMatcher {
     if (!version) return null;
     const candidates = await this.candidates(userId);
     if (candidates.length === 0) return null;
-    const [query] = await this.context.embedder.embed([text], version);
+    const [query] = await this.context.embedder.embed([text], version, "query");
     if (!query) return null;
     const scored = await Promise.all(
       candidates.map(async (c) => ({ c, similarity: cosineSimilarity(query, await this.descriptionVector(c, version)) })),
