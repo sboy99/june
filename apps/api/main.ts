@@ -57,7 +57,6 @@ import { createMemoryWrite } from "./shared/memory.ts";
 import { createInboundDeduper } from "@app/api/shared/idempotency.ts";
 import { createSecretStore, validateStartupWithDefaults } from "@app/api/shared/startup.ts";
 import { createModels } from "./shared/models.ts";
-import { serverOptions } from "./shared/server-options.ts";
 import { registerApiShutdown } from "./shared/shutdown.ts";
 import { createDockerSandboxes } from "./shared/sandboxes.ts";
 import { GitSkillReader } from "./shared/skill-reader.ts";
@@ -235,7 +234,7 @@ const app = createApp({
   gates: createGates({ audit, events, clock, tracer, inputMaxChars: config.inputMaxChars, metrics }),
 });
 
-const server = Bun.serve(serverOptions({ hostname: config.host, port: config.port }, app.fetch));
+const server = Bun.serve({ hostname: config.host, port: config.port, fetch: app.fetch });
 
 // SIGINT and SIGTERM both run these hooks in order; nothing else in the API handles signals.
 const lifecycle = new Lifecycle({

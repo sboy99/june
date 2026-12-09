@@ -18,12 +18,18 @@ interface Tracked {
   readonly key: string | undefined;
 }
 
+/** Under Bun's 10s idle timeout, so a Turn waiting on an Approval or a slow tool keeps its connection. */
+const HEARTBEAT_INTERVAL_MS = 5_000;
+/** An SSE comment: clients skip it, and it counts as traffic on the socket. */
+const HEARTBEAT_FRAME = ": ping\n\n";
+
 /** Streams events as SSE. A `tracked` Turn is registered as in flight and settles its Idempotency key when the stream ends. */
 function sse(c: Context, deps: SessionsDeps, events: AsyncIterable<SseEvent>, tracked?: Tracked): Response {
   return streamSSE(c, async (stream) => {
     const abort = tracked?.abort ?? new AbortController();
     stream.onAbort(() => abort.abort());
     let turnId: string | undefined;
+    const heartbeat = setInterval(() => void stream.write(HEARTBEAT_FRAME).catch(() => undefined), HEARTBEAT_INTERVAL_MS);
     const run = async (): Promise<void> => {
       for await (const { event, data } of events) {
         if (event === "meta") turnId = (data as { turnId: string }).turnId;
@@ -33,6 +39,7 @@ function sse(c: Context, deps: SessionsDeps, events: AsyncIterable<SseEvent>, tr
     try {
       await (tracked && deps.inFlight ? deps.inFlight.track(abort, run) : run());
     } finally {
+      clearInterval(heartbeat);
       if (tracked?.key !== undefined) await deps.deduper?.finish(deps.userId, tracked.key, turnId);
     }
   });

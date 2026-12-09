@@ -357,3 +357,34 @@ test("an invalid body gets 400 even when the session does not exist", async () =
   expect(res.status).toBe(400);
   expect(gateway.calls).toHaveLength(0);
 });
+
+/** Well past Bun's default 10s idle timeout, which fires a little late. */
+const SILENT_TURN_MS = 13_000;
+const SILENT_TURN_TEST_TIMEOUT_MS = 25_000;
+
+test(
+  "keeps the stream open while a Turn is silent for longer than Bun's default idle timeout",
+  async () => {
+    // Arrange: a Turn that waits (as it does for an Approval or a slow tool) between two deltas.
+    const { app, sessionId } = await setup([
+      { type: "delta", text: "before" },
+      { delayMs: SILENT_TURN_MS },
+      { type: "delta", text: "after" },
+      { type: "usage", model: "m", usage: { inputTokens: 1, outputTokens: 1 } },
+    ]);
+    const server = Bun.serve({ port: 0, fetch: app.fetch });
+
+    // Act
+    const res = await fetch(`http://127.0.0.1:${server.port}/sessions/${sessionId}/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content: "hi" }),
+    });
+    const text = await res.text();
+    await server.stop(true);
+
+    // Assert
+    expect(text).toContain("event: done");
+  },
+  SILENT_TURN_TEST_TIMEOUT_MS,
+);
