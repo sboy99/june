@@ -6,6 +6,8 @@ import { auditLog, kv } from "./schema.ts";
 const KEY_NAME = "audit.tombstone_key";
 const KEY_BYTES = 32;
 export const TOMBSTONE_PREFIX = "tombstone:";
+/** Tables whose user rows are tombstoned instead of deleted; no `IUserDataSource` claims them, and the schema walk Eval allows them. */
+export const TOMBSTONED_TABLES: readonly string[] = ["audit_log"];
 
 const toHex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 

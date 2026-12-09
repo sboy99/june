@@ -205,5 +205,5 @@ A client-chosen token sent with a message so that a retried request runs the Tur
 _Avoid_: Request id, dedupe id, nonce
 
 **Tombstone**:
-The one-way token that replaces a deleted user's id in their audit rows. The rows stay, but nothing in them identifies the user.
+The one-way token that replaces a deleted user's id in their audit rows: `tombstone:` plus a keyed hash (HMAC-SHA-256) of the id. The same user always gets the same Tombstone, so their rows still line up with each other, but the id cannot be recovered from it. The rows stay (timestamp, action, payload hash), and nothing in them identifies the user. Only the audit log is tombstoned; every other user row is deleted. A user delete leaves one `user.deleted` audit row under the Tombstone.
 _Avoid_: Anonymisation, soft delete

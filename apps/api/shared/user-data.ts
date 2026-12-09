@@ -12,7 +12,7 @@ import {
   toolCallDataSource,
   type JuneDb,
 } from "@june/store";
-import { SkillFilesSource, UserDataService } from "@june/userdata";
+import { SkillFilesSource, UserDataService, WorkspaceSource } from "@june/userdata";
 
 const DELETE_SESSION_ID = "user-delete";
 
@@ -26,6 +26,8 @@ export interface UserDataDeps {
   /** Read only: the api never writes the skills repo. */
   readonly skillFiles: Pick<ISkillStore, "read">;
   readonly skillsDir: string;
+  /** `<JUNE_WORKSPACE_ROOT>`: the Sandbox workspaces, one directory per user. */
+  readonly workspaceRoot: string;
   readonly clock: IClock;
   readonly ids: IIdGenerator;
 }
@@ -36,7 +38,7 @@ export interface UserDataDeps {
  * because Tool calls, Approvals, Schedules and Runs point at them.
  */
 export function createUserDataSources(deps: UserDataDeps): readonly IUserDataSource[] {
-  const { db, admin, memories, skills, skillFiles, skillsDir, ids } = deps;
+  const { db, admin, memories, skills, skillFiles, skillsDir, workspaceRoot, ids } = deps;
   return [
     new MemoryUserDataSource({
       admin,
@@ -49,6 +51,7 @@ export function createUserDataSources(deps: UserDataDeps): readonly IUserDataSou
     learningDataSource(db),
     skillDataSource(db),
     new SkillFilesSource({ skillsDir, skills, files: skillFiles }),
+    new WorkspaceSource(workspaceRoot),
     inboundDataSource(db),
     conversationDataSource(db),
   ];

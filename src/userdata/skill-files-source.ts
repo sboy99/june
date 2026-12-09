@@ -1,9 +1,5 @@
-import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
-import { join } from "node:path";
 import type { ISkillRepository, ISkillStore, IUserDataSource } from "@june/core";
-
-const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+import { removeUserDirectory } from "./user-directory.ts";
 
 export interface SkillFilesSourceDeps {
   /** The skills git repo's working tree: `<home>/skills`, one directory per user. */
@@ -30,10 +26,6 @@ export class SkillFilesSource implements IUserDataSource {
   }
 
   async delete(userId: string): Promise<number> {
-    if (!SEGMENT.test(userId) || userId.includes("..")) throw new Error("invalid user id for a skill directory");
-    const dir = join(this.deps.skillsDir, userId);
-    if (!existsSync(dir)) return 0;
-    await rm(dir, { recursive: true, force: true });
-    return 1;
+    return removeUserDirectory(this.deps.skillsDir, userId);
   }
 }

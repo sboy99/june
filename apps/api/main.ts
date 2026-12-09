@@ -192,6 +192,7 @@ const userData = createUserData({
   skills: skillRepository,
   skillFiles: skillReader,
   skillsDir: config.skillsDir,
+  workspaceRoot: config.workspaceRoot,
   clock,
   ids,
 });
