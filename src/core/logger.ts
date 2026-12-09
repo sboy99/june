@@ -20,8 +20,3 @@ export interface ILogger {
   /** A logger whose every line carries these ids, on top of the ones already bound. */
   child(context: LogContext): ILogger;
 }
-
-/** Counts events by name and labels. Used for rare, operator-facing events such as circuit breaker transitions. */
-export interface ICounter {
-  increment(name: string, labels?: Readonly<Record<string, string>>): void;
-}

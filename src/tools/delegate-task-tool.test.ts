@@ -1,4 +1,4 @@
-import { fakeClock } from "@june/core";
+import { fakeClock, fakePrompts } from "@june/core";
 
 import { expect, test } from "bun:test";
 import type {
@@ -45,6 +45,7 @@ function build(events: readonly LoopEvent[], failAfter = false) {
   };
   const tool = new DelegateTaskTool({
     loop: () => loop,
+    prompts: fakePrompts(),
     subagentPolicy: policy,
     toolCalls,
     intersectGrants: () => [],

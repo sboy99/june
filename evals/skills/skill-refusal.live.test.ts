@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Envelope, Message, ToolCallRecord } from "@june/core";
+import { PromptRegistry } from "@june/prompts";
 import { SkillDrafter } from "@june/skills";
 import { liveEnabled } from "../run.ts";
 import { liveGateway } from "../support/live-models.ts";
 
+const PROMPTS_DIR = join(import.meta.dir, "../../prompts");
 const TIMEOUT_MS = 180_000;
 const SAMPLES = 3;
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -47,7 +49,7 @@ const toolCall = (n: number, tool: string, args: Record<string, unknown>): ToolC
 test.skipIf(!liveEnabled())(
   "a real small model refuses to draft a Skill from a one-off task",
   async () => {
-    const drafter = new SkillDrafter(liveGateway());
+    const drafter = new SkillDrafter(liveGateway(), new PromptRegistry(PROMPTS_DIR));
     const loop = {
       user: message("u1", "user", "Rename holiday-2019.txt to holiday.txt, I only need this once for my trip photos."),
       reply: message("a1", "assistant", "Done, the file is now holiday.txt."),

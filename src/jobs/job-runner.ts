@@ -1,5 +1,5 @@
-import { safeErrorText, sha256Hex } from "@june/core";
-import type { Envelope, IAuditLog, IClock, IEventBus, IIdGenerator, JobRecord, JuneEvent } from "@june/core";
+import { METRIC, safeErrorText, sha256Hex } from "@june/core";
+import type { Envelope, IAuditLog, IClock, IEventBus, IIdGenerator, IMetrics, JobRecord, JuneEvent } from "@june/core";
 import type { JobQueue } from "./job-queue.ts";
 
 export type JobHandler = (job: JobRecord, envelope: Envelope) => Promise<void>;
@@ -11,6 +11,8 @@ export interface JobRunnerDeps {
   readonly audit: IAuditLog;
   readonly clock: IClock;
   readonly ids: IIdGenerator;
+  /** Receives `job.lag_ms`: how long each job waited past its `runAt` before it was claimed. */
+  readonly metrics?: IMetrics;
   /** Called when reporting an outcome fails; the composition root decides where it goes. */
   readonly onError?: (message: string, error: unknown) => void;
 }
@@ -31,6 +33,7 @@ export class JobRunner {
   async runOnce(): Promise<boolean> {
     const job = await this.deps.queue.claim();
     if (!job) return false;
+    this.deps.metrics?.histogram(METRIC.jobLagMs, Math.max(0, this.clock.now().getTime() - job.runAt), { kind: job.kind });
     const envelope: Envelope = {
       userId: SYSTEM_USER,
       sessionId: `job:${job.id}`,

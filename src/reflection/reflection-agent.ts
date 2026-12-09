@@ -1,7 +1,7 @@
-import { completeText } from "@june/core";
-import type { Envelope, Feedback, IModelGateway, ITraceSpan, Memory } from "@june/core";
+import { completeText, fillPrompt } from "@june/core";
+import type { Envelope, Feedback, IModelGateway, IPromptRegistry, ITraceSpan, Memory } from "@june/core";
 import type { FinishedTurn } from "./reflection-trigger.ts";
-import { parseReflection, REFLECTION_SYSTEM_PROMPT } from "./reflection-output.ts";
+import { MAX_REFLECTION_CORRECTIONS, MAX_REFLECTION_FACTS, MAX_REFLECTION_LESSONS, parseReflection } from "./reflection-output.ts";
 import type { ReflectionOutput } from "./reflection-output.ts";
 
 const TAG_CLOSE = /<\/(turns|feedback|memories|user_model)/gi;
@@ -28,18 +28,23 @@ export const turnRef = (index: number): string => `t${index + 1}`;
  * `ReflectionOutputInvalid`.
  */
 export class ReflectionAgent {
-  /** `gateway` is used with the `small` Tier. */
-  constructor(private readonly gateway: IModelGateway) {}
+  /** `gateway` is used with the `small` Tier; `prompts` holds the `reflection` prompt. */
+  constructor(
+    private readonly gateway: IModelGateway,
+    private readonly prompts: IPromptRegistry,
+  ) {}
 
   async reflect(input: ReflectionInput, envelope: Envelope, parentSpan?: ITraceSpan): Promise<ReflectionOutput> {
+    const system = this.prompts.get("reflection");
     const response = await completeText(
       this.gateway,
       {
         envelope,
         messages: [
-          { role: "system", content: REFLECTION_SYSTEM_PROMPT },
+          { role: "system", content: fillPrompt(system.text, { MAX_REFLECTION_FACTS, MAX_REFLECTION_LESSONS, MAX_REFLECTION_CORRECTIONS }) },
           { role: "user", content: this.prompt(input) },
         ],
+        promptVersionId: system.versionId,
         ...(parentSpan ? { parentSpan } : {}),
       },
       "small",

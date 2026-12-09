@@ -8,6 +8,7 @@ import type {
   IEmbedder,
   IEventBus,
   IModelGateway,
+  IPromptRegistry,
   ITracer,
 } from "@june/core";
 import { ActiveVersionCache, MemoryExtractor, MemoryRecall } from "@june/memory";
@@ -17,6 +18,7 @@ import { SqliteMemoryRepository, SqliteMessageRepository, type JuneDb } from "@j
 export interface ExtractionDeps {
   /** Its `small` Tier reads the Turn. */
   readonly gateway: IModelGateway;
+  readonly prompts: IPromptRegistry;
   readonly embedder: IEmbedder;
   /** `loadEmbedConfig().version`. */
   readonly wantedVersion: EmbeddingVersion;
@@ -56,6 +58,7 @@ export function createExtractor(deps: ExtractionDeps, { db, audit, events, trace
   });
   return new MemoryExtractor({
     gateway: deps.gateway,
+    prompts: deps.prompts,
     reader,
     writer,
     messages: new SqliteMessageRepository(db),

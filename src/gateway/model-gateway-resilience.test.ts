@@ -23,7 +23,8 @@ function harness(scripts: Record<string, Script | (() => Script)>, options: Gate
   const clock = fakeClock();
   const calls: string[] = [];
   const logs: { message: string; fields: LogFields | undefined }[] = [];
-  const counts: { name: string; labels: Readonly<Record<string, string>> | undefined }[] = [];
+  const counts: { name: string; labels: Readonly<Record<string, string>> | undefined; by?: number | undefined }[] = [];
+  const observed: { name: string; value: number; labels: Readonly<Record<string, string>> | undefined }[] = [];
   const provider: ModelStreamProvider = {
     async *stream(_req, model) {
       calls.push(model);
@@ -50,10 +51,13 @@ function harness(scripts: Record<string, Script | (() => Script)>, options: Gate
     fallbackModel: "backup",
     audit: { append: async () => {} },
     logger,
-    counter: { increment: (name, labels) => void counts.push({ name, labels }) },
+    metrics: {
+      counter: (name, labels, by) => void counts.push({ name, labels, by }),
+      histogram: (name, value, labels) => void observed.push({ name, value, labels }),
+    },
     ...options,
   });
-  return { gateway, calls, clock, logs, counts };
+  return { gateway, calls, clock, logs, counts, observed };
 }
 
 async function collect(it: AsyncIterable<Chunk>): Promise<Chunk[]> {
@@ -65,7 +69,7 @@ async function collect(it: AsyncIterable<Chunk>): Promise<Chunk[]> {
 const backupOk: Chunk[] = [hello, usage("backup")];
 
 test("a dead primary trips the breaker: the next call skips it and goes straight to the fallback", async () => {
-  const { gateway, calls, counts } = harness({ big: [{ fail: down }], backup: backupOk });
+  const { gateway, calls, counts, observed } = harness({ big: [{ fail: down }], backup: backupOk });
 
   for (let i = 0; i < 3; i++) await collect(gateway.stream(request, "main"));
   expect(calls.filter((m) => m === "big")).toHaveLength(3);
@@ -73,7 +77,24 @@ test("a dead primary trips the breaker: the next call skips it and goes straight
 
   expect(fourth).toEqual(backupOk);
   expect(calls.filter((m) => m === "big")).toHaveLength(3);
-  expect(counts).toEqual([{ name: "model.breaker.transition", labels: { model: "big", from: "closed", to: "open" } }]);
+  expect(counts.filter((c) => c.name === "model.breaker.transition")).toEqual([
+    { name: "model.breaker.transition", labels: { model: "big", from: "closed", to: "open" }, by: undefined },
+  ]);
+  // The breaker state is observed on each transition: open is 2.
+  expect(observed.filter((o) => o.name === "model.breaker.state")).toEqual([
+    { name: "model.breaker.state", value: 2, labels: { model: "big" } },
+  ]);
+});
+
+test("each call's token usage is counted by model and direction", async () => {
+  const { gateway, counts } = harness({ big: [hello, usage("big")] });
+
+  await collect(gateway.stream(request, "main"));
+
+  expect(counts.filter((c) => c.name === "model.tokens")).toEqual([
+    { name: "model.tokens", labels: { model: "big", direction: "input" }, by: 1 },
+    { name: "model.tokens", labels: { model: "big", direction: "output" }, by: 1 },
+  ]);
 });
 
 test("retries on the same model count toward the breaker, so one call can trip it", async () => {

@@ -72,6 +72,24 @@ test("streams deltas in order then reports server usage", async () => {
   ]);
 });
 
+test("the chat span carries the prompt version id of the request", async () => {
+  server = startLocalLlmServer({ body: await fixture("with-usage.sse") });
+  const { gateway, exporter } = build(server);
+
+  await collect(gateway.stream({ ...request, promptVersionId: "abc123" }, "main"));
+
+  expect(exporter.spans[0]!.attributes["prompt.version_id"]).toBe("abc123");
+});
+
+test("the chat span has no prompt version attribute when the request names none", async () => {
+  server = startLocalLlmServer({ body: await fixture("with-usage.sse") });
+  const { gateway, exporter } = build(server);
+
+  await collect(gateway.stream(request, "main"));
+
+  expect(exporter.spans[0]!.attributes).not.toHaveProperty("prompt.version_id");
+});
+
 test("sends bearer key, stream flag and include_usage", async () => {
   server = startLocalLlmServer({ body: await fixture("with-usage.sse") });
   await collect(build(server).gateway.stream(request, "main"));

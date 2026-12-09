@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { DEFAULT_AFFECT_CONFIG } from "@june/config";
-import { FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, fakeClock, fakeIds } from "@june/core";
+import { FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, fakeClock, fakeIds, fakePrompts } from "@june/core";
 import type { Message } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -53,7 +53,7 @@ async function setup(replies: readonly (readonly FakeStep[])[]) {
     lockLeaseMs: 30_000,
     clock,
     onError: () => {},
-    feedback: { gateway, config: CONFIG, affect: DEFAULT_AFFECT_CONFIG },
+    feedback: { gateway, prompts: fakePrompts(), config: CONFIG, affect: DEFAULT_AFFECT_CONFIG },
   });
   const enqueue = (turnId: string, id = feedbackClassifyJobId(turnId)) =>
     worker.queue.enqueue(FEEDBACK_CLASSIFY_JOB, {

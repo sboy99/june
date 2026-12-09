@@ -1,6 +1,6 @@
 import { AffectTracker } from "@june/affect";
 import type { AffectConfig, FeedbackConfig } from "@june/config";
-import type { IClock, IIdGenerator, IModelGateway } from "@june/core";
+import type { IClock, IIdGenerator, IModelGateway, IPromptRegistry } from "@june/core";
 import { AbandonSweep, FeedbackClassifier, InferredFeedbackRecorder } from "@june/feedback";
 import { JuneDb, SqliteAffectRepository, SqliteFeedbackRepository, SqliteMessageRepository } from "@june/store";
 
@@ -8,6 +8,7 @@ import { JuneDb, SqliteAffectRepository, SqliteFeedbackRepository, SqliteMessage
 export interface FeedbackDeps {
   /** Its `small` Tier classifies the Turn. */
   readonly gateway: IModelGateway;
+  readonly prompts: IPromptRegistry;
   readonly config: FeedbackConfig;
   readonly affect: AffectConfig;
 }
@@ -35,7 +36,7 @@ export function createFeedback(deps: FeedbackDeps, { db, clock, ids }: Collabora
     ids,
   });
   return {
-    classifier: new FeedbackClassifier({ gateway: deps.gateway, messages, recorder, config: deps.config }),
+    classifier: new FeedbackClassifier({ gateway: deps.gateway, messages, recorder, config: deps.config, prompts: deps.prompts }),
     abandon: new AbandonSweep({ messages, recorder, config: deps.config, clock }),
   };
 }

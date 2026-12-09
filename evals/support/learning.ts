@@ -1,6 +1,6 @@
 import { createWorker } from "@app/worker/main.ts";
 import { DEFAULT_AFFECT_CONFIG, loadMemoryWriteConfig } from "@june/config";
-import { type IModelGateway, type Memory, fakeClock, type FakeClock } from "@june/core";
+import { type IModelGateway, type Memory, fakeClock, type FakeClock, fakePrompts } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { FakeEmbedder, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -50,13 +50,14 @@ export function createLearningWorker({ db, reflection, classifier, clock = fakeC
     onError: () => {},
     reflection: {
       gateway: reflection,
+      prompts: fakePrompts(),
       embedder: new FakeEmbedder(),
       wantedVersion: EVAL_EMBEDDING_VERSION,
       writeConfig: loadMemoryWriteConfig({}),
       config: { windowTurns: WINDOW_TURNS, idleMs: 10 * MINUTE_MS },
       rapportDelta: DEFAULT_AFFECT_CONFIG.rapportDelta,
     },
-    ...(classifier ? { feedback: { gateway: classifier, config: FEEDBACK_CONFIG, affect: DEFAULT_AFFECT_CONFIG } } : {}),
+    ...(classifier ? { feedback: { gateway: classifier, prompts: fakePrompts(), config: FEEDBACK_CONFIG, affect: DEFAULT_AFFECT_CONFIG } } : {}),
   });
   return { ...worker, clock };
 }

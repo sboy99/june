@@ -1,6 +1,6 @@
 import { completeText } from "@june/core";
-import type { Envelope, IMessageRepository, IModelGateway, ITraceSpan, JobRecord, Message, TurnExtractPayload } from "@june/core";
-import { CLASSIFICATION_SYSTEM_PROMPT, parseVerdict } from "./classification-output.ts";
+import type { Envelope, IMessageRepository, IModelGateway, IPromptRegistry, ITraceSpan, JobRecord, Message, TurnExtractPayload } from "@june/core";
+import { parseVerdict } from "./classification-output.ts";
 import type { InferredFeedbackRecorder } from "./inferred-feedback-recorder.ts";
 
 const TAG_CLOSE = /<\/(turn|previous)/gi;
@@ -12,6 +12,8 @@ export interface FeedbackClassifierDeps {
   readonly messages: Pick<IMessageRepository, "listBySession">;
   readonly recorder: InferredFeedbackRecorder;
   readonly config: { readonly minConfidence: number };
+  /** Holds the `classifier` prompt. */
+  readonly prompts: IPromptRegistry;
 }
 
 interface Exchange {
@@ -56,14 +58,16 @@ export class FeedbackClassifier {
       `User: ${escapeTags(text)}`,
       "</turn>",
     ].join("\n");
+    const system = this.deps.prompts.get("classifier");
     const response = await completeText(
       this.deps.gateway,
       {
         envelope,
         messages: [
-          { role: "system", content: CLASSIFICATION_SYSTEM_PROMPT },
+          { role: "system", content: system.text },
           { role: "user", content: prompt },
         ],
+        promptVersionId: system.versionId,
         ...(span ? { parentSpan: span } : {}),
       },
       "small",

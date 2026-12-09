@@ -1,3 +1,4 @@
+import { fakePrompts } from "@june/core";
 import { expect, test } from "bun:test";
 import type { Envelope, JobRecord, Message, TurnExtractPayload } from "@june/core";
 import { FeedbackClassifier } from "./feedback-classifier.ts";
@@ -43,6 +44,7 @@ function setup(replies: readonly string[], messages: readonly Message[] = SESSIO
   const { recorder, feedback, applied } = recorderWith();
   const classifier = new FeedbackClassifier({
     gateway,
+    prompts: fakePrompts(),
     messages: { listBySession: async (userId, sessionId) => messages.filter((m) => m.userId === userId && m.sessionId === sessionId) },
     recorder,
     config: { minConfidence },

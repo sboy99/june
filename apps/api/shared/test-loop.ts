@@ -1,4 +1,4 @@
-import { fakeClock, fakeIds } from "@june/core";
+import { fakeClock, fakeIds, fakePrompts } from "@june/core";
 import { ApprovalPause } from "@june/approvals";
 import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy, unattendedPolicy } from "@june/config";
 import type {
@@ -46,6 +46,7 @@ export interface TestLoopOptions {
   readonly skillManage?: LoopDeps["skillManage"];
   /** Replaces the default user Policy. */
   readonly policy?: Policy;
+  readonly metrics?: LoopDeps["metrics"];
 }
 
 export interface TestLoop {
@@ -80,6 +81,7 @@ export function createTestLoop({
   policy: policyOverride,
   schedules,
   skillManage,
+  metrics,
 }: TestLoopOptions): TestLoop {
   const policy = policyOverride ?? defaultUserPolicy(budgets ?? TEST_BUDGETS);
   const sandboxes = new FakeSandboxFactory(sandbox);
@@ -94,7 +96,7 @@ export function createTestLoop({
     tracer,
     approvals,
     policies: { user: policy, subagent: unattendedPolicy("subagent", policy.budgets) },
-    delegation: { toolCalls: rows },
+    delegation: { toolCalls: rows, prompts: fakePrompts() },
     ...(schedules ? { schedules } : {}),
     ...(skillManage ? { skillManage } : {}),
     outputMaxChars: outputMaxChars ?? TEST_OUTPUT_MAX_CHARS,
@@ -104,6 +106,7 @@ export function createTestLoop({
     clock,
     ids,
     ...(extraTools ? { extraTools } : {}),
+    ...(metrics ? { metrics } : {}),
   });
   return { loop, policy, toolCalls: rows, sandboxes, approvals, clock, ids };
 }

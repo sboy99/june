@@ -1,6 +1,6 @@
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import type { MemoryWriteConfig, ReflectionConfig } from "@june/config";
-import type { EmbeddingVersion, IAuditLog, IClock, IEmbedder, IEventBus, IIdGenerator, IModelGateway, ITracer } from "@june/core";
+import type { EmbeddingVersion, IAuditLog, IClock, IEmbedder, IEventBus, IIdGenerator, IModelGateway, IPromptRegistry, ITracer } from "@june/core";
 import type { JobQueue, LeaseLock } from "@june/jobs";
 import { ReflectionAgent, Reflector, ReflectionTrigger } from "@june/reflection";
 import {
@@ -16,6 +16,7 @@ import {
 export interface ReflectionDeps {
   /** Its `small` Tier reads the Window. */
   readonly gateway: IModelGateway;
+  readonly prompts: IPromptRegistry;
   readonly embedder: IEmbedder;
   /** `loadEmbedConfig().version`. */
   readonly wantedVersion: EmbeddingVersion;
@@ -59,7 +60,7 @@ export function createReflection(deps: ReflectionDeps, { db, audit, events, trac
     ids,
   });
   const reflector = new Reflector({
-    agent: new ReflectionAgent(deps.gateway),
+    agent: new ReflectionAgent(deps.gateway, deps.prompts),
     messages,
     feedback: new SqliteFeedbackRepository(db),
     memory: repo,

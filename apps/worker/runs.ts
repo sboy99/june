@@ -10,6 +10,7 @@ import type {
   IEventBus,
   IIdGenerator,
   ILoopRunner,
+  IMetrics,
   IModelGateway,
   ISandboxFactory,
   ITool,
@@ -52,6 +53,8 @@ export interface RunsDeps {
   readonly warn: (message: string) => void;
   /** Tools registered after the built-ins. The scheduler Policy decides whether any is offered. */
   readonly extraTools?: readonly ITool[];
+  /** Counts the Run Loop's Gate 2 verdicts and model cost. */
+  readonly metrics?: IMetrics;
 }
 
 interface Collaborators {
@@ -87,6 +90,7 @@ export function createRunLoop(deps: RunsDeps, { audit, events, tracer, clock, id
     warn: deps.warn,
     compaction: deps.compaction,
     ...(deps.extraTools ? { extraTools: deps.extraTools } : {}),
+    ...(deps.metrics ? { metrics: deps.metrics } : {}),
     clock,
     ids,
   });

@@ -1,4 +1,4 @@
-import type { IAuditLog, IClock, IEventBus, IGuard, ITracer } from "@june/core";
+import type { IAuditLog, IClock, IEventBus, IGuard, IMetrics, ITracer } from "@june/core";
 import { safeErrorText } from "@june/core";
 import {
   EmptyMemoryCheck,
@@ -54,21 +54,24 @@ export interface GateDeps {
   readonly tracer: ITracer;
   /** Gate 1 size cap. */
   readonly inputMaxChars: number;
+  /** Counts Gate 1 and Gate 4 verdicts. */
+  readonly metrics?: IMetrics;
 }
 
 /**
  * Factory for the production Gate 1 and Gate 4 wiring. The API and the red-team evals both call
  * this, so an eval cannot run against guards that differ from production.
  */
-export function createGates({ audit, events, clock, tracer, inputMaxChars }: GateDeps): TurnGates {
+export function createGates({ audit, events, clock, tracer, inputMaxChars, metrics }: GateDeps): TurnGates {
   const gate1 = new GuardPipeline(
     1,
     [new SizeCapCheck(inputMaxChars), new SecretPatternCheck(), new PiiPatternCheck()],
     audit,
     events,
     clock,
+    metrics,
   );
-  const gate4 = new GuardPipeline(4, [new SecretPatternCheck()], audit, events, clock);
+  const gate4 = new GuardPipeline(4, [new SecretPatternCheck()], audit, events, clock, metrics);
   return { input: inputGate(gate1), reply: replyGate(new StreamGuard(gate4), tracer) };
 }
 

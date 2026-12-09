@@ -1,4 +1,4 @@
-import type { IAuditLog, IClock, ILogger, ILoopRunner, ISkillInjectionRepository, IToolCallRepository, Policy } from "@june/core";
+import type { IAuditLog, IClock, ILogger, ILoopRunner, IMetrics, ISkillInjectionRepository, IToolCallRepository, Policy } from "@june/core";
 import type { InFlight } from "@june/lifecycle";
 import type { ContextBuilder } from "@june/context";
 import type { Tracer } from "@june/obs";
@@ -22,6 +22,8 @@ export interface SessionsDeps extends Pick<InboundDeps, "limiter" | "deduper"> {
   readonly gates: TurnGates;
   /** One line per Turn start, end and failure, bound to the Turn's ids. Omit and nothing is logged. */
   readonly logger?: ILogger;
+  /** Receives turn latency. Omit and nothing is measured. */
+  readonly metrics?: IMetrics;
   /** Tracks running Turns so shutdown can let them finish or abort them. Omit and none are tracked. */
   readonly inFlight?: InFlight;
 }
