@@ -17,6 +17,8 @@ Living document. Update it in the same change whenever the folder structure or t
 ├── drizzle.config.ts    Drizzle Kit config (migrations)
 ├── .dependency-cruiser.cjs   Module boundary rules
 ├── .github/workflows/ci.yml  CI: bun check, bun test, evals, depcruise
+├── .github/workflows/docker.yml    Builds the images on pull requests (size budget, sqlite-vec smoke test); pushes multi-arch images to GHCR on main and `v*` tags
+├── .github/workflows/release.yml   GitHub release for a `v*` tag
 ├── docs/
 │   ├── architecture.md  This file
 │   ├── diagram.md       Detailed diagram explanations

@@ -42,3 +42,7 @@ First run:
 Where data lives: workspaces and Skills are in `JUNE_HOST_DIR` on your disk, so files a Tool writes show up there. `june.db`, snapshots, traces and metrics are in the `june-state` volume (SQLite WAL is not safe on a macOS bind mount). Back up the database with `docker run --rm -v june_june-state:/state -v "$PWD":/out alpine cp /state/june.db /out/` while the stack is stopped, or with `docker compose run --rm cli export`.  Migration snapshots are in the same volume under `snapshots/`; to restore one, copy it over `june.db` with the stack stopped.
 
 Other commands: `docker compose run --rm cli` (REPL), `docker compose --profile seed run --rm seed` (sample data), `docker compose logs -f worker`. Container logs rotate at 14 files of 10 MB.
+
+## CI and releases
+
+`ci.yml` checks every pull request. `docker.yml` builds each image on pull requests, fails when an image passes its size budget (api 260 MB, worker 290 MB, cli 220 MB, sandbox 150 MB) or cannot load `sqlite-vec`, and on `main` and `v*` tags pushes multi-arch images to `ghcr.io/sboy99/june-<name>`. `release.yml` creates the GitHub release for a tag.
