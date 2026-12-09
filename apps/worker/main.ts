@@ -385,7 +385,7 @@ async function main(): Promise<void> {
     const workerId = ids.next();
     let polling: Promise<void> = Promise.resolve();
     // The running job finishes, the loop stops, then leases and the runner lock are handed back.
-    registerWorkerShutdown(lifecycle, { polling: () => polling, queue, releaseRunnerLock: () => lock.release(RUNNER_LOCK), sandboxes, db });
+    registerWorkerShutdown(lifecycle, { polling: () => polling, queue, releaseLocks: () => lock.releaseAll(), sandboxes, db });
     lifecycle.listen(process);
     if (!(await lock.tryAcquire(RUNNER_LOCK))) {
       log("another worker holds the job-runner lock; exiting");

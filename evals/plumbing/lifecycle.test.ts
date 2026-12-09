@@ -170,7 +170,7 @@ test("a worker SIGTERM mid-job finishes the job, releases a claimed-but-unfinish
   registerWorkerShutdown(lifecycle, {
     polling: () => polling,
     queue,
-    releaseRunnerLock: async () => {},
+    releaseLocks: async () => {},
     sandboxes: { disposeAll: async () => {} },
     db: recordedDb(db, dbCalls),
   });
