@@ -28,3 +28,5 @@ export { validateStartup, systemProbes } from "./startup.ts";
 export type { SecretRead, StartupProbes, StartupInput } from "./startup.ts";
 export { loadSkillLifecycleConfig } from "./skill-lifecycle-config.ts";
 export type { SkillLifecycleConfig } from "./skill-lifecycle-config.ts";
+export { loadGatewayResilienceConfig } from "./gateway-resilience-config.ts";
+export type { GatewayResilienceConfig } from "./gateway-resilience-config.ts";
