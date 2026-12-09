@@ -1,4 +1,4 @@
-import type { IAuditLog, IClock, ILoopRunner, ISkillInjectionRepository, IToolCallRepository, Policy } from "@june/core";
+import type { IAuditLog, IClock, ILogger, ILoopRunner, ISkillInjectionRepository, IToolCallRepository, Policy } from "@june/core";
 import type { ContextBuilder } from "@june/context";
 import type { Tracer } from "@june/obs";
 import type { SessionManager } from "@june/session";
@@ -18,6 +18,8 @@ export interface SessionsDeps {
   readonly toolCalls: IToolCallRepository;
   readonly context: ContextBuilder;
   readonly gates: TurnGates;
+  /** One line per Turn start, end and failure, bound to the Turn's ids. Omit and nothing is logged. */
+  readonly logger?: ILogger;
 }
 
 const API_CHANNEL = "api";

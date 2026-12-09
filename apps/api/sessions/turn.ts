@@ -3,6 +3,7 @@ import type {
   Envelope,
   IAuditLog,
   IClock,
+  ILogger,
   ILoopRunner,
   ISkillInjectionRepository,
   IToolCallRepository,
@@ -19,7 +20,7 @@ import type {
 } from "@june/core";
 import type { ContextBuilder, SkillMatch } from "@june/context";
 import { narrowToCeiling } from "@june/guard";
-import { ModelProviderError } from "@june/gateway";
+import { ModelError } from "@june/errors";
 import { LoopFailure } from "@june/loop";
 import type { ActiveSpan, Tracer } from "@june/obs";
 import { SessionNotFound, type SessionManager } from "@june/session";
@@ -87,6 +88,7 @@ export interface TurnDeps {
   readonly audit: IAuditLog;
   readonly tracer: Tracer;
   readonly clock: IClock;
+  readonly logger?: ILogger;
 }
 
 export type StartedTurn =
@@ -177,6 +179,8 @@ async function* stream(
   };
   let turnId = "";
   let skill: SkillMatch | undefined;
+  const log = deps.logger?.child({ ...envelope, spanId: root.spanId });
+  log?.info("turn.start");
   try {
     const messages = await traced(deps, root, "context.build", async () =>
       deps.context.build(prepared.history, prepared.text, { envelope, parent: root, onSkill: (match) => (skill = match) }),
@@ -193,6 +197,7 @@ async function* stream(
   } catch (error) {
     draft.failure = toFailure(error);
     root.setError(draft.failure.code);
+    log?.error("turn.failed", { code: draft.failure.code, error: safeErrorText(error) });
   } finally {
     if (turnId) {
       await finish(deps, envelope, root, turnId, {
@@ -204,6 +209,7 @@ async function* stream(
       root.end();
     }
   }
+  log?.info("turn.end", { completed: draft.completed, steps: draft.steps });
   if (draft.failure) {
     yield { event: "error", data: { code: draft.failure.code, message: SAFE_MESSAGES[draft.failure.code] } };
   } else if (draft.completed) {
@@ -387,7 +393,7 @@ function turnJobs(deps: TurnDeps, envelope: Envelope, turnId: string): readonly 
 
 function toFailure(error: unknown): TurnFailure {
   if (error instanceof TurnFailure) return error;
-  if (error instanceof ModelProviderError) return new TurnFailure("model_unavailable", error.message);
+  if (error instanceof ModelError) return new TurnFailure("model_unavailable", error.message);
   if (error instanceof LoopFailure) return new TurnFailure("tool_failed", error.message);
   return new TurnFailure("internal", "internal error");
 }

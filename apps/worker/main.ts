@@ -374,7 +374,7 @@ async function main(): Promise<void> {
   try {
     const exporter = new FileSpanExporter(config.workerTraceFile);
     const models = modelsFromEnv(db, new Tracer(exporter, clock), clock);
-    const sandboxes = createDockerSandboxes(config);
+    const sandboxes = createDockerSandboxes(config, log);
     const worker = createWorkerFromEnv(config, db, exporter, models, await runsFromEnv(config, models, sandboxes), clock, ids);
     const { queue, bus, lock, reindex } = worker;
     if (!(await lock.tryAcquire(RUNNER_LOCK))) {

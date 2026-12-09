@@ -66,6 +66,11 @@ test("the default suites include the platform smoke tests", () => {
   expect(EVAL_SUITES).toContain("platform");
 });
 
+test("the default suites include the plumbing hard Evals", () => {
+  expect(EVAL_SUITES).toContain("plumbing");
+  expect(SOFT_SUITES).not.toContain("plumbing");
+});
+
 const LIVE_MARKER = `import {test} from "bun:test"; test("live ran",()=>{ throw new Error("live suite must not run"); });`;
 
 function makeLiveRoot(): string {
