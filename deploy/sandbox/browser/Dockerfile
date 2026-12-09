@@ -2,12 +2,18 @@
 # Built separately from the base image (deploy/sandbox/Dockerfile); the base image stays small.
 # Build: docker build -t june-sandbox-browser:latest deploy/sandbox/browser
 # Name it with JUNE_BROWSER_IMAGE. Playwright runs as its own Node process here, not under Bun.
-# Keep the tag and the npm version in step.
-FROM mcr.microsoft.com/playwright:v1.49.0-noble
+# Only the headless Chromium shell is installed (not the full Playwright image with three browsers).
+FROM node:22-bookworm-slim
+
+# Fixed path: at runtime HOME=/tmp and the uid is the host's, so the default ~/.cache would not be found.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 WORKDIR /opt/june-browser
 COPY package.json browse.mjs ./
 RUN npm install --omit=dev --no-audit --no-fund \
+ && npx playwright install --with-deps --only-shell chromium \
+ && chmod -R a+rX /ms-playwright \
+ && rm -rf /var/lib/apt/lists/* /root/.npm \
  && mkdir -p /work \
  && chmod 777 /work
 
