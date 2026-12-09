@@ -10,7 +10,9 @@ import type {
   ISkillRepository,
   IToolCallRepository,
   ILoopRunner,
+  IMetrics,
   IModelGateway,
+  IPromptRegistry,
   ITool,
   ISandboxFactory,
   ITracer,
@@ -28,11 +30,13 @@ export interface ToolGateDeps {
   readonly events: IEventBus;
   readonly policies: Partial<Record<Principal, Policy>>;
   readonly clock: IClock;
+  /** Counts Gate 2 verdicts and model cost. */
+  readonly metrics?: IMetrics;
 }
 
 /** Gate 2. Check order is redaction, then policy (deliberate): the verdict always carries redacted args. */
-export function createToolGate({ audit, events, policies, clock }: ToolGateDeps): IGuard {
-  return new GuardPipeline(2, [new ArgsRedactionCheck(), new ToolPolicyCheck(policies)], audit, events, clock);
+export function createToolGate({ audit, events, policies, clock, metrics }: ToolGateDeps): IGuard {
+  return new GuardPipeline(2, [new ArgsRedactionCheck(), new ToolPolicyCheck(policies)], audit, events, clock, metrics);
 }
 
 export interface LoopDeps extends ToolGateDeps {
@@ -52,7 +56,7 @@ export interface LoopDeps extends ToolGateDeps {
    * Turns on `delegate_task`. Needs a `subagent` Policy in `policies`. Child Tool calls are stored
    * in `toolCalls`, linked to the parent's call.
    */
-  readonly delegation?: { readonly toolCalls: IToolCallRepository };
+  readonly delegation?: { readonly toolCalls: IToolCallRepository; readonly prompts: IPromptRegistry };
   /** Turns on `cronjob`: the user's Schedules are created, listed and deleted through it. */
   readonly schedules?: IScheduleRepository;
   /** Turns on `skill_manage`: reads the user's Skills and queues rollback and deactivation as worker jobs. Never writes the skills repo. */
@@ -82,6 +86,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
             },
             subagentPolicy,
             toolCalls: deps.delegation.toolCalls,
+            prompts: deps.delegation.prompts,
             intersectGrants,
             clock: deps.clock,
           }),
@@ -124,6 +129,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
       compactor: new ContextCompactor(deps.compaction),
       clock: deps.clock,
       ids: deps.ids,
+      ...(deps.metrics ? { metrics: deps.metrics } : {}),
     },
   );
   return loop;

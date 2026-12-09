@@ -1,4 +1,4 @@
-import { canonicalToolCall, sha256Hex } from "@june/core";
+import { canonicalToolCall, METRIC, sha256Hex } from "@june/core";
 import type {
   GateId,
   GuardInput,
@@ -7,6 +7,7 @@ import type {
   IClock,
   IEventBus,
   IGuard,
+  IMetrics,
   Redaction,
   ToolArgs,
   ToolCall,
@@ -31,6 +32,8 @@ export class GuardPipeline implements IGuard {
     private readonly audit: IAuditLog,
     private readonly events: IEventBus,
     private readonly clock: IClock,
+    /** Counts every verdict as `gate.verdict` by gate and action. */
+    private readonly metrics?: IMetrics,
   ) {}
 
   /**
@@ -41,7 +44,7 @@ export class GuardPipeline implements IGuard {
     const call = input.toolCall;
     if (call) return this.checkToolCall({ ...input, content: canonicalToolCall(call) }, call);
     // Gate 3: the Memory writer records every verdict itself (one `memory_ops` row and one audit row).
-    if (input.memoryOp) return verdictOf(this.run(input.content, input));
+    if (input.memoryOp) return this.counted(verdictOf(this.run(input.content, input)));
     const verdict = this.inspect(input.content);
     await this.record(input, verdict);
     return verdict;
@@ -54,9 +57,15 @@ export class GuardPipeline implements IGuard {
 
   /** Audits a verdict (hash of `input.content` only) and publishes denials. */
   async record(input: GuardInput, verdict: GuardVerdict): Promise<void> {
+    this.counted(verdict);
     if (input.toolCall) return this.recordToolVerdict(input, verdict);
     if (verdict.action === "redact") await this.audit.append(await this.entry(input, "gate.redacted"));
     if (verdict.action === "deny") await this.recordDeny(input, "gate.denied", verdict.reason);
+  }
+
+  private counted(verdict: GuardVerdict): GuardVerdict {
+    this.metrics?.counter(METRIC.gateVerdict, { gate: String(this.gate), verdict: verdict.action });
+    return verdict;
   }
 
   private async checkToolCall(input: GuardInput, call: ToolCall): Promise<GuardVerdict> {

@@ -1,3 +1,4 @@
+import { fakePrompts } from "@june/core";
 import { createWorker } from "@app/worker/main.ts";
 import { loadMemoryWriteConfig, loadRecallConfig } from "@june/config";
 import type { EmbeddingVersion, IClock, IModelGateway } from "@june/core";
@@ -40,6 +41,7 @@ export function createExtractionWorker({ db, gateway, clock = new SystemClock(),
     onError: () => {},
     extraction: {
       gateway,
+      prompts: fakePrompts(),
       embedder: new FakeEmbedder(),
       wantedVersion: wantedVersion ?? EVAL_EMBEDDING_VERSION,
       writeConfig: loadMemoryWriteConfig({}),

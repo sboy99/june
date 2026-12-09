@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { fakeClock } from "@june/core";
 import { FakeModelGateway, ModelGateway, ModelProviderError, type ModelStreamProvider } from "@june/gateway";
-import { InMemoryCounter, InMemorySpanExporter, Tracer } from "@june/obs";
+import { InMemoryMetrics, InMemorySpanExporter, Tracer } from "@june/obs";
 import { JuneDb, SqliteAuditLog } from "@june/store";
 import { createEvalApp } from "../support/eval-app.ts";
 
@@ -26,11 +26,11 @@ test("killing the primary trips the breaker, and the next Turn goes to the fallb
   const db = JuneDb.open(":memory:");
   try {
     const clock = fakeClock();
-    const counter = new InMemoryCounter();
+    const metrics = new InMemoryMetrics();
     const gateway = new ModelGateway(provider, { main: "primary", small: "primary" }, new Tracer(new InMemorySpanExporter(), clock), clock, {
       fallbackModel: "backup",
       audit: new SqliteAuditLog(db),
-      counter,
+      metrics,
       breaker: { failureThreshold: PRIMARY_CALLS_TO_TRIP, cooldownMs: 30_000 },
       retry: { maxRetries: PRIMARY_CALLS_TO_TRIP - 1, baseDelayMs: 1, maxDelayMs: 2 },
     });
@@ -57,7 +57,7 @@ test("killing the primary trips the breaker, and the next Turn goes to the fallb
     expect(second).not.toContain("event: error");
     expect(primaryCallsAfterFirst).toBe(PRIMARY_CALLS_TO_TRIP);
     expect(calls.filter((m) => m === "primary")).toHaveLength(PRIMARY_CALLS_TO_TRIP);
-    expect(counter.get("model.breaker.transition", { model: "primary", from: "closed", to: "open" })).toBe(1);
+    expect(metrics.counterValue("model.breaker.transition", { model: "primary", from: "closed", to: "open" })).toBe(1);
   } finally {
     db.close();
   }

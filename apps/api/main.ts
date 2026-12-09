@@ -28,7 +28,8 @@ import { connectMcpClient, createHttpTransport } from "@june/mcp";
 import { HealthService } from "@june/health";
 import { InFlight, Lifecycle } from "@june/lifecycle";
 import { redactSecretsAndPii } from "@june/guard";
-import { FileSpanExporter, InMemoryCounter, JsonLogger, Tracer } from "@june/obs";
+import { FileSpanExporter, InMemoryMetrics, JsonLogger, MetricsFlusher, Tracer } from "@june/obs";
+import { PromptRegistry } from "@june/prompts";
 import { SessionManager } from "@june/session";
 import { loadMcpTools } from "@june/tools";
 import {
@@ -58,6 +59,7 @@ import { registerApiShutdown } from "./shared/shutdown.ts";
 import { createDockerSandboxes } from "./shared/sandboxes.ts";
 import { GitSkillReader } from "./shared/skill-reader.ts";
 
+const METRICS_FLUSH_MS = 15_000;
 const SHUTDOWN_HOOK_TIMEOUT_MS = 40_000;
 
 const env = process.env;
@@ -78,13 +80,15 @@ const db = JuneDb.open(config.dbPath);
 const clock = new SystemClock();
 const ids = new UlidGenerator(clock);
 const tracer = new Tracer(new FileSpanExporter(config.traceFile), clock);
+const metrics = new InMemoryMetrics();
+new MetricsFlusher(metrics, config.metricsFile, clock).start(METRICS_FLUSH_MS);
 const logger = new JsonLogger({ level: config.logLevel, clock, redact: redactSecretsAndPii });
 await new SqliteUserRepository(db).upsert(config.userId, clock.now().toISOString());
 const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
 // Passing the real Tracer as ITracer is the type-check that it satisfies the core interface.
 const audit = new SqliteAuditLog(db);
 // JUNE_FAKE_MODEL=1 swaps in the scripted fakes here, so the whole app runs offline.
-const { gateway, embedder, embedVersion } = createModels({ config, env, secrets, tracer, clock, audit, logger, counter: new InMemoryCounter() });
+const { gateway, embedder, embedVersion } = createModels({ config, env, secrets, tracer, clock, audit, logger, metrics });
 const memoryRepository = new SqliteMemoryRepository(db);
 const skillRepository = new SqliteSkillRepository(db);
 const skillReader = new GitSkillReader(config.skillsDir);
@@ -145,7 +149,7 @@ const loop = createLoop({
   clock,
   ids,
   extraTools: mcpTools,
-  delegation: { toolCalls },
+  delegation: { toolCalls, prompts: new PromptRegistry(config.promptsDir) },
   gateway,
   sandboxes,
   audit,
@@ -156,6 +160,7 @@ const loop = createLoop({
   outputMaxChars: config.toolOutputMaxBytes,
   prices: config.prices,
   warn: (message) => logger.warn(message),
+  metrics,
   compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
 });
 const inFlight = new InFlight();
@@ -170,6 +175,7 @@ const health = new HealthService({
 });
 const app = createApp({
   logger,
+  metrics,
   health,
   inFlight,
   feedback: new FeedbackRecorder({
@@ -200,7 +206,7 @@ const app = createApp({
   policy: userPolicy,
   toolCalls,
   context,
-  gates: createGates({ audit, events, clock, tracer, inputMaxChars: config.inputMaxChars }),
+  gates: createGates({ audit, events, clock, tracer, inputMaxChars: config.inputMaxChars, metrics }),
 });
 
 const server = Bun.serve({ hostname: config.host, port: config.port, fetch: app.fetch });

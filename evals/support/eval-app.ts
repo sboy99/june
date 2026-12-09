@@ -25,6 +25,7 @@ import type {
   IScheduleRepository,
   IClock,
   ILogger,
+  IMetrics,
   IIdGenerator,
   ISkillInjectionRepository,
   ISkillRepository,
@@ -92,6 +93,8 @@ export interface EvalAppOptions {
   readonly onEcho?: (body: string) => void | Promise<void>;
   /** Where request log lines go; omit and nothing is logged. */
   readonly logger?: ILogger;
+  /** Receives the app's measurements; omit and nothing is measured. */
+  readonly metrics?: IMetrics;
   /** Tracks running Turns, as the API does, so a shutdown can drain them. */
   readonly inFlight?: InFlight;
   /** Mounts `/healthz` and `/readyz`. */
@@ -143,6 +146,7 @@ export async function createEvalApp({
   guards = "real",
   onEcho,
   logger,
+  metrics,
   inFlight,
   health,
   sandbox,
@@ -195,7 +199,7 @@ export async function createEvalApp({
   const gates =
     guards === "none"
       ? passThroughGates
-      : createGates({ audit, events: new InProcessEventBus(), clock, tracer, inputMaxChars: INPUT_MAX_CHARS });
+      : createGates({ audit, events: new InProcessEventBus(), clock, tracer, inputMaxChars: INPUT_MAX_CHARS, ...(metrics ? { metrics } : {}) });
   const schedules = new SqliteScheduleRepository(db);
   const runs = new SqliteRunRepository(db);
   const testLoop = createTestLoop({
@@ -214,6 +218,7 @@ export async function createEvalApp({
     ...(extraTools ? { extraTools } : {}),
     ...(policy ? { policy } : {}),
     ...(prices ? { prices } : {}),
+    ...(metrics ? { metrics } : {}),
     ...(warn ? { warn } : {}),
     ...(contextWindowTokens ? { contextWindowTokens } : {}),
   });
@@ -245,6 +250,7 @@ export async function createEvalApp({
     gates,
     ...(onEcho ? { onEcho } : {}),
     ...(logger ? { logger } : {}),
+    ...(metrics ? { metrics } : {}),
     ...(inFlight ? { inFlight } : {}),
     ...(health ? { health } : {}),
   });

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadMemoryWriteConfig } from "@june/config";
-import { SKILL_MINE_JOB, skillMineJobId, fakeClock, fakeIds } from "@june/core";
+import { SKILL_MINE_JOB, skillMineJobId, fakeClock, fakeIds, fakePrompts } from "@june/core";
 import type { Message } from "@june/core";
 import { FakeEmbedder, FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -69,9 +69,10 @@ async function setup(minerReply: readonly FakeStep[], toolCallCount = 3) {
     clock: fakeClock(T0 + 3_600_000),
     onError: () => {},
     skills,
-    skillMining: { gateway, config: { minToolCalls: 3 } },
+    skillMining: { gateway, prompts: fakePrompts(), config: { minToolCalls: 3 } },
     reflection: {
       gateway,
+      prompts: fakePrompts(),
       embedder: new FakeEmbedder(),
       wantedVersion: { model: "fake-embed", dim: 32 },
       writeConfig: loadMemoryWriteConfig({}),

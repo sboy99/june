@@ -1,7 +1,7 @@
 // Worker-only wiring of Skills: the one place a writable Skill store is built (the api never imports `@june/skills`).
 import { createSkillGate3 } from "@app/api/shared/gates.ts";
 import type { SkillMinerConfig } from "@june/config";
-import type { IAuditLog, IClock, IEventBus, IIdGenerator, ILoopRunner, IModelGateway, ISandboxFactory, ISkillRepository, ISkillStore, Policy, ToolRule } from "@june/core";
+import type { IAuditLog, IClock, IEventBus, IIdGenerator, ILoopRunner, IModelGateway, IPromptRegistry, ISandboxFactory, ISkillRepository, ISkillStore, Policy, ToolRule } from "@june/core";
 import { intersectGrants } from "@june/guard";
 import { forgetSkills, GitSkillStore, SkillDrafter, SkillJudge, SkillMiner, SkillReviewer, SkillStager } from "@june/skills";
 import type { JuneDb } from "@june/store";
@@ -31,6 +31,7 @@ export function withForget(deps: SkillsDeps): Skills {
 export interface SkillMiningDeps {
   /** Its `small` Tier reads a Loop and drafts a Skill. */
   readonly gateway: IModelGateway;
+  readonly prompts: IPromptRegistry;
   readonly config: SkillMinerConfig;
 }
 
@@ -44,7 +45,7 @@ interface MinerCollaborators {
 /** Builds the `SkillMiner` over the real store, with Gate 3 for Skill content; the worker and the evals share it. */
 export function createSkillMiner(deps: SkillMiningDeps, skills: SkillsDeps, { db, audit, events, clock }: MinerCollaborators): SkillMiner {
   return new SkillMiner({
-    drafter: new SkillDrafter(deps.gateway),
+    drafter: new SkillDrafter(deps.gateway, deps.prompts),
     messages: new SqliteMessageRepository(db),
     feedback: new SqliteFeedbackRepository(db),
     toolCalls: new SqliteToolCallRepository(db),
@@ -62,6 +63,7 @@ export interface SkillStagingDeps {
   readonly sandboxes: ISandboxFactory;
   /** Its `small` Tier judges a body for secrets and scope-widening text. */
   readonly gateway: IModelGateway;
+  readonly prompts: IPromptRegistry;
   /** The `scheduler` Policy: Unattended rules and budgets. */
   readonly unattendedPolicy: Policy;
 }
@@ -83,10 +85,11 @@ export function createSkillStager(deps: SkillStagingDeps, skills: SkillsDeps, cl
     store: skills.store,
     loop: deps.loop,
     sandboxes: deps.sandboxes,
-    judge: new SkillJudge(deps.gateway),
+    judge: new SkillJudge(deps.gateway, deps.prompts),
     unattendedPolicy: deps.unattendedPolicy,
     intersectGrants,
     clock,
     ids,
+    prompts: deps.prompts,
   });
 }

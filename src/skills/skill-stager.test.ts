@@ -1,4 +1,4 @@
-import { fakeClock, fakeIds } from "@june/core";
+import { fakeClock, fakeIds, fakePrompts } from "@june/core";
 
 import { expect, test } from "bun:test";
 import type {
@@ -178,7 +178,7 @@ async function setup(options: SetupOptions = {}) {
   const sandboxes = new MemorySandboxes();
   const loop = new ScriptedLoop(sandboxes, options.behaviour ?? skillHelps);
   const judged: string[] = [];
-  const stager = new SkillStager({ ids: fakeIds(),
+  const stager = new SkillStager({ ids: fakeIds(), prompts: fakePrompts(),
     skills,
     store: new FakeStore({ local: files }),
     loop,

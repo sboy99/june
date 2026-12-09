@@ -1,8 +1,8 @@
 // Worker composition root: the only place the worker's collaborators are built and wired.
 import { FEEDBACK_CLASSIFY_JOB, REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
-import type { EmbeddingVersion, Envelope, IClock, IEventBus, IIdGenerator, ISandboxFactory, ITraceSpan, JobRecord } from "@june/core";
+import type { EmbeddingVersion, Envelope, IClock, IEventBus, IIdGenerator, IMetrics, IPromptRegistry, ISandboxFactory, ITraceSpan, JobRecord } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
-import { createModels, type Models } from "@app/api/shared/models.ts";
+import { createModels, type Models as ModelServices } from "@app/api/shared/models.ts";
 import { createDockerSandboxes } from "@app/api/shared/sandboxes.ts";
 import {
   COMPACTION_THRESHOLD,
@@ -23,11 +23,12 @@ import {
   validateStartup,
 } from "@june/config";
 import { SoulProvider } from "@june/context";
+import { PromptRegistry } from "@june/prompts";
 import { Lifecycle } from "@june/lifecycle";
 import { InProcessEventBus } from "@june/events";
 import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
 import { enqueueSkillMine } from "@june/skills";
-import { FileSpanExporter, Tracer, type ISpanExporter } from "@june/obs";
+import { FileSpanExporter, InMemoryMetrics, MetricsFlusher, Tracer, type ISpanExporter } from "@june/obs";
 import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
 import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore, SqliteWorkerHeartbeat } from "@june/store";
 import { every } from "./every.ts";
@@ -65,6 +66,8 @@ export interface WorkerDeps {
   readonly skillMining?: SkillMiningDeps;
   /** Turns on Skill staging: the miner queues a `skills.stage` job per Version it writes, and the worker runs it. Needs `skillMining`. */
   readonly skillStaging?: SkillStagingWiring;
+  /** Receives job lag. */
+  readonly metrics?: IMetrics;
   readonly extraHandlers?: Readonly<Record<string, SpannedJobHandler>>;
   readonly onError?: (message: string, error: unknown) => void;
 }
@@ -190,6 +193,7 @@ export function createWorker(deps: WorkerDeps): Worker {
     audit,
     clock,
     ids,
+    ...(deps.metrics ? { metrics: deps.metrics } : {}),
     ...(deps.onError ? { onError: deps.onError } : {}),
   });
   return { queue, runner, bus, lock, ...(deps.skills ? { skills: deps.skills } : {}), ...(reindex ? { reindex } : {}), ...(runs ? { scheduler: runs.scheduler } : {}), ...(reflection ? { reflection } : {}), ...(feedback ? { feedback } : {}) };
@@ -198,16 +202,24 @@ export function createWorker(deps: WorkerDeps): Worker {
 const log = (line: string): void => void process.stderr.write(`${line}\n`);
 
 const POLL_MS = 2_000;
+const METRICS_FLUSH_MS = 15_000;
+
+/** The shared model services plus what the worker's handlers read from them. */
+interface Models extends ModelServices {
+  readonly prompts: IPromptRegistry;
+  readonly metrics: IMetrics;
+}
 
 /** Builds what inferred Feedback needs from the environment: the small-Tier gateway and the thresholds. */
-function feedbackFromEnv({ gateway }: Models): FeedbackDeps {
-  return { gateway, config: loadFeedbackConfig(), affect: loadAffectConfig() };
+function feedbackFromEnv({ gateway, prompts }: Models): FeedbackDeps {
+  return { gateway, prompts, config: loadFeedbackConfig(), affect: loadAffectConfig() };
 }
 
 /** Builds what Reflection needs from the environment: the small-Tier gateway and the embedder. */
-function reflectionFromEnv({ gateway, embedder, embedVersion }: Models): ReflectionDeps {
+function reflectionFromEnv({ gateway, prompts, embedder, embedVersion }: Models): ReflectionDeps {
   return {
     gateway,
+    prompts,
     embedder,
     wantedVersion: embedVersion,
     writeConfig: loadMemoryWriteConfig(),
@@ -217,9 +229,10 @@ function reflectionFromEnv({ gateway, embedder, embedVersion }: Models): Reflect
 }
 
 /** Builds what Extraction needs from the environment: the small-Tier gateway and the embedder. */
-function extractionFromEnv({ gateway, embedder, embedVersion }: Models): ExtractionDeps {
+function extractionFromEnv({ gateway, prompts, embedder, embedVersion }: Models): ExtractionDeps {
   return {
     gateway,
+    prompts,
     embedder,
     wantedVersion: embedVersion,
     writeConfig: loadMemoryWriteConfig(),
@@ -232,9 +245,10 @@ function extractionFromEnv({ gateway, embedder, embedVersion }: Models): Extract
  * same config the API reads: the checked-in Policies, Docker Sandboxes and the shared gateway.
  * MCP tools are not loaded: the scheduler Policy denies every tool it does not list.
  */
-async function runsFromEnv(config: Config, { gateway, embedder }: Models, sandboxes: ISandboxFactory): Promise<RunsDeps> {
+async function runsFromEnv(config: Config, { gateway, embedder, metrics }: Models, sandboxes: ISandboxFactory): Promise<RunsDeps> {
   return {
     gateway,
+    metrics,
     embedder,
     soul: await SoulProvider.load(config.soulFile, (path) => Bun.file(path).text()),
     recall: loadRecallConfig(),
@@ -313,12 +327,12 @@ async function pollLoop(worker: Worker, sweeps: readonly Sweep[], isStopping: ()
  * What staging needs: the worker's own Unattended Loop (same `createRunLoop` as Runs), its Sandboxes and judge model,
  * the `scheduler` Policy for replay and the `user` Policy's Grant as the creator Grant of the mined Turns.
  */
-function skillStagingFromEnv(db: JuneDb, exporter: FileSpanExporter, { gateway }: Models, runs: RunsDeps, clock: IClock, ids: IIdGenerator): SkillStagingWiring {
+function skillStagingFromEnv(db: JuneDb, exporter: FileSpanExporter, { gateway, prompts }: Models, runs: RunsDeps, clock: IClock, ids: IIdGenerator): SkillStagingWiring {
   const unattendedPolicy = runs.policies.scheduler;
   const userPolicy = runs.policies.user;
   if (!unattendedPolicy || !userPolicy) throw new Error("Invalid policy: staging needs the scheduler and user policies");
   const loop = createRunLoop(runs, { audit: new SqliteAuditLog(db), events: new InProcessEventBus(), tracer: new Tracer(exporter, clock), clock, ids });
-  return { loop, sandboxes: runs.sandboxes, gateway, unattendedPolicy, creatorGrant: userPolicy.grant };
+  return { loop, sandboxes: runs.sandboxes, gateway, prompts, unattendedPolicy, creatorGrant: userPolicy.grant };
 }
 
 function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExporter, models: Models, runs: RunsDeps, clock: IClock, ids: IIdGenerator): Worker {
@@ -327,12 +341,13 @@ function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExpor
     exporter,
     clock,
     ids,
+    metrics: models.metrics,
     jobLeaseMs: config.jobLeaseMs,
     lockLeaseMs: config.lockLeaseMs,
     extraction: extractionFromEnv(models),
     runs,
     skills: createSkills(db, config.skillsDir),
-    skillMining: { gateway: models.gateway, config: loadSkillMinerConfig() },
+    skillMining: { gateway: models.gateway, prompts: models.prompts, config: loadSkillMinerConfig() },
     skillStaging: skillStagingFromEnv(db, exporter, models, runs, clock, ids),
     reflection: reflectionFromEnv(models),
     feedback: feedbackFromEnv(models),
@@ -357,8 +372,11 @@ async function main(): Promise<void> {
   });
   try {
     const exporter = new FileSpanExporter(config.workerTraceFile);
+    const metrics = new InMemoryMetrics();
+    new MetricsFlusher(metrics, config.workerMetricsFile, clock).start(METRICS_FLUSH_MS);
     const secrets = new SecretStore(env, { ...DEFAULT_SECRET_SCOPES });
-    const models = createModels({ config, env, secrets, tracer: new Tracer(exporter, clock), clock, audit: new SqliteAuditLog(db) });
+    const services = createModels({ config, env, secrets, tracer: new Tracer(exporter, clock), clock, audit: new SqliteAuditLog(db), metrics });
+    const models: Models = { ...services, prompts: new PromptRegistry(config.promptsDir), metrics };
     const sandboxes = createDockerSandboxes(config, log);
     const worker = createWorkerFromEnv(config, db, exporter, models, await runsFromEnv(config, models, sandboxes), clock, ids);
     const { queue, bus, lock, reindex } = worker;

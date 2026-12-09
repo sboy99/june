@@ -1,10 +1,11 @@
-import { FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, safeErrorText, sha256Hex, TURN_EXTRACT_JOB, turnExtractJobId, withSpan } from "@june/core";
+import { FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, METRIC, safeErrorText, sha256Hex, TURN_EXTRACT_JOB, turnExtractJobId, withSpan } from "@june/core";
 import type {
   Envelope,
   IAuditLog,
   IClock,
   ILogger,
   ILoopRunner,
+  IMetrics,
   ISkillInjectionRepository,
   IToolCallRepository,
   ITraceSpan,
@@ -89,6 +90,8 @@ export interface TurnDeps {
   readonly tracer: Tracer;
   readonly clock: IClock;
   readonly logger?: ILogger;
+  /** Receives `turn.latency_ms`. */
+  readonly metrics?: IMetrics;
 }
 
 export type StartedTurn =
@@ -177,6 +180,7 @@ async function* stream(
     failure: undefined,
     redactionBatches: [],
   };
+  const startedAtMs = deps.clock.now().getTime();
   let turnId = "";
   let skill: SkillMatch | undefined;
   const log = deps.logger?.child({ ...envelope, spanId: root.spanId });
@@ -208,6 +212,9 @@ async function* stream(
     } else {
       root.end();
     }
+    deps.metrics?.histogram(METRIC.turnLatencyMs, deps.clock.now().getTime() - startedAtMs, {
+      outcome: draft.failure ? "failed" : draft.completed ? "completed" : "partial",
+    });
   }
   log?.info("turn.end", { completed: draft.completed, steps: draft.steps });
   if (draft.failure) {

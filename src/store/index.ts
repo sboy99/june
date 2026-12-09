@@ -1,4 +1,6 @@
-export { JuneDb } from "./june-db.ts";
+export { JuneDb, type JuneDbOptions } from "./june-db.ts";
+export { MigrationRunner, SNAPSHOTS_KEPT } from "./migration-runner.ts";
+export { latestSnapshot, restoreSnapshot } from "./snapshots.ts";
 export { SqliteAuditLog } from "./sqlite-audit-log.ts";
 export { affect, approvals, auditLog, feedback, reflectionRuns, jobs, kv, locks, memories, memoryOps, messages, runs, schedules, sessions, toolCalls, users } from "./schema.ts";
 export { SqliteMemoryRepository } from "./sqlite-memory-repository.ts";

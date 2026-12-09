@@ -8,7 +8,7 @@ import {
   type Env,
   type SecretStore,
 } from "@june/config";
-import type { EmbeddingVersion, IAuditLog, IClock, ICounter, IEmbedder, ILogger, IModelGateway, ITracer } from "@june/core";
+import type { EmbeddingVersion, IAuditLog, IClock, IEmbedder, ILogger, IMetrics, IModelGateway, ITracer } from "@june/core";
 import { FakeEmbedder, FakeModelGateway, ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 
 /** What the fake gateway says to every request. */
@@ -26,7 +26,7 @@ export interface ModelsDeps {
   readonly clock: IClock;
   readonly audit: IAuditLog;
   readonly logger?: ILogger;
-  readonly counter?: ICounter;
+  readonly metrics?: IMetrics;
 }
 
 export interface Models {
@@ -40,7 +40,7 @@ export interface Models {
  * The model gateway and embedder both composition roots share. With `JUNE_FAKE_MODEL=1` they are
  * the scripted fakes, so the whole app runs offline; otherwise they are built from the environment.
  */
-export function createModels({ config, env, secrets, tracer, clock, audit, logger, counter }: ModelsDeps): Models {
+export function createModels({ config, env, secrets, tracer, clock, audit, logger, metrics }: ModelsDeps): Models {
   if (config.fakeModel) {
     return {
       gateway: new FakeModelGateway([
@@ -64,7 +64,7 @@ export function createModels({ config, env, secrets, tracer, clock, audit, logge
       audit,
       ...loadGatewayResilienceConfig(env),
       ...(logger ? { logger } : {}),
-      ...(counter ? { counter } : {}),
+      ...(metrics ? { metrics } : {}),
     },
   );
   const embedder = new OpenAiCompatEmbedder({
