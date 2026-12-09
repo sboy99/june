@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { loadRecallConfig } from "@june/config";
 import { FakeEmbedder } from "@june/gateway";
 import { EVAL_EMBEDDING_VERSION } from "../support/eval-app.ts";
 import { createSeededRecall } from "./recall-harness.ts";
@@ -12,6 +13,7 @@ import {
   RECALL_THRESHOLD,
   loadRecallSuite,
   scoreRecall,
+  sweepFloors,
   writeRecallScore,
   type RecallSuite,
 } from "./recall-suite.ts";
@@ -111,4 +113,36 @@ test("the seeded harness answers queries from the real Recall path, scoped to th
   } finally {
     harness.close();
   }
+});
+
+test("the default relevance floor keeps every expected Memory the unfloored Recall finds, and sends less noise", async () => {
+  const suite = await loadRecallSuite(SUITE_PATH);
+  const harness = await createSeededRecall({ suite, embedder: new FakeEmbedder(), version: EVAL_EMBEDDING_VERSION });
+  try {
+    const [unfloored, floored] = await sweepFloors(suite, harness.hits, [0, loadRecallConfig({}).minRelevance]);
+
+    expect(floored!.recall).toBe(unfloored!.recall);
+    expect(floored!.noise).toBeLessThanOrEqual(unfloored!.noise);
+  } finally {
+    harness.close();
+  }
+});
+
+test("a floor sweep reports, per floor, the expected ids still sent and the unexpected hits still sent", async () => {
+  const hits = async (query: string) =>
+    query === "fruit"
+      ? [
+          { id: "a", relevance: 0.9 },
+          { id: "x", relevance: 0.3 },
+        ]
+      : [{ id: "b", relevance: 0.45 }];
+
+  const rows = await sweepFloors(tiny, hits, [0, 0.4, 0.5, 0.95]);
+
+  expect(rows).toEqual([
+    { floor: 0, recall: 1, noise: 0.5 },
+    { floor: 0.4, recall: 1, noise: 0 },
+    { floor: 0.5, recall: 0.5, noise: 0 },
+    { floor: 0.95, recall: 0, noise: 0 },
+  ]);
 });

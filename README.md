@@ -42,6 +42,7 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_EPISODIC_TTL_DAYS` | days until an Episodic memory expires (Semantic memories never expire unless marked temporary, capped at one year) | 180 |
 | `JUNE_MEMORY_MAX_CHARS` | Gate 3 size cap per Memory | 500 |
 | `JUNE_MEMORY_TOKENS` | token budget for the `<memories>` block in each Turn's context (taken out of the history budget) | 800 |
+| `JUNE_MEMORY_MIN_RELEVANCE` | relevance floor for the `<memories>` block, 0 to 1: a recalled Memory whose fused search relevance is below it is not sent, even with budget left (1 = top of both searches; a hit only one search finds is at most 0.5) | 0.45 |
 | `JUNE_RECALL_WEIGHTS` | Recall score weights `relevance,recency,importance`, each 0 to 1; startup fails unless they sum to 1 | `0.6,0.2,0.2` |
 | `JUNE_RECALL_HALF_LIFE_DAYS` | half-life of the recency term for Episodic memories (Semantic ones always score full recency) | 30 |
 | `JUNE_SKILL_TOKENS` | token budget for the `<skill>` block in a Turn's context (taken out of the history budget) | 400 |

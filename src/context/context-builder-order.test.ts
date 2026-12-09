@@ -38,6 +38,7 @@ const memories: IMemoryReader = {
         lastRecalledAt: null,
       },
       score: 1,
+      relevance: 1,
     },
   ],
 };

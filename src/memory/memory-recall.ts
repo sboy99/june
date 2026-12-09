@@ -90,7 +90,7 @@ export class MemoryRecall implements IMemoryReader {
     const candidates = [...byId.values()].map((m) => toCandidate(m, vector, keyword));
     return rankRecall(candidates, now, order === "relevance" ? RELEVANCE_ONLY : this.deps.ranking)
       .slice(0, query.limit)
-      .map(({ id, score }) => ({ memory: byId.get(id)!, score }));
+      .map(({ id, score, relevance }) => ({ memory: byId.get(id)!, score, relevance }));
   }
 
   /**
