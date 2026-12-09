@@ -2,12 +2,13 @@
 import { FEEDBACK_CLASSIFY_JOB, REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
 import type { EmbeddingVersion, Envelope, IClock, IEventBus, IIdGenerator, IMetrics, IPromptRegistry, ISandboxFactory, ITraceSpan, JobRecord } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
+import { createInboundDeduper } from "@app/api/shared/idempotency.ts";
+import { validateStartupWithDefaults } from "@app/api/shared/startup.ts";
 import { createModels, type Models as ModelServices } from "@app/api/shared/models.ts";
 import { createDockerSandboxes } from "@app/api/shared/sandboxes.ts";
 import {
   COMPACTION_THRESHOLD,
   CONTEXT_WINDOW_TOKENS,
-  DEFAULT_SECRET_SCOPES,
   loadAffectConfig,
   loadConfig,
   loadFeedbackConfig,
@@ -19,12 +20,8 @@ import {
   loadInboundConfig,
   loadSkillLifecycleConfig,
   loadSkillMinerConfig,
-  SecretStore,
-  systemProbes,
-  validateStartup,
 } from "@june/config";
 import { SoulProvider } from "@june/context";
-import { InboundDeduper } from "@june/inbound";
 import { PromptRegistry } from "@june/prompts";
 import { Lifecycle } from "@june/lifecycle";
 import { InProcessEventBus } from "@june/events";
@@ -32,7 +29,7 @@ import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
 import { enqueueSkillMine } from "@june/skills";
 import { FileSpanExporter, InMemoryMetrics, MetricsFlusher, Tracer, type ISpanExporter } from "@june/obs";
 import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
-import { JuneDb, SqliteAuditLog, SqliteIdempotencyStore, SqliteJobStore, SqliteLockStore, SqliteWorkerHeartbeat } from "@june/store";
+import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore, SqliteWorkerHeartbeat } from "@june/store";
 import { every } from "./every.ts";
 import { createExtractor, type ExtractionDeps } from "./extraction.ts";
 import { createFeedback, type FeedbackDeps, type InferredFeedback } from "./feedback.ts";
@@ -291,7 +288,7 @@ function buildSweeps(worker: Pick<Worker, "scheduler" | "reflection" | "feedback
     ),
   ];
   // Idempotency keys past their TTL are already ignored when claimed; this daily sweep only deletes them.
-  const dedupe = new InboundDeduper(new SqliteIdempotencyStore(db), clock, { ttlMs: loadInboundConfig().idempotencyTtlMs });
+  const dedupe = createInboundDeduper(db, clock, loadInboundConfig().idempotencyTtlMs);
   sweeps.push(every(LIFECYCLE_INTERVAL_MS, async () => logCount("idempotency keys pruned:", await dedupe.prune()), { clock, firstAfterMs: LIFECYCLE_INTERVAL_MS }));
   if (skills) {
     const skillLifecycle = createSkillLifecycle({ db, lock, clock, ids, skills, config: loadSkillLifecycleConfig() });
@@ -364,7 +361,7 @@ const SHUTDOWN_HOOK_TIMEOUT_MS = 40_000;
 
 async function main(): Promise<void> {
   const env = process.env;
-  await validateStartup({ env, secrets: new SecretStore(env, { ...DEFAULT_SECRET_SCOPES }), probes: systemProbes });
+  const secrets = await validateStartupWithDefaults(env);
   const config = loadConfig(env);
   const clock = new SystemClock();
   const ids = new UlidGenerator(clock);
@@ -379,7 +376,6 @@ async function main(): Promise<void> {
     const exporter = new FileSpanExporter(config.workerTraceFile);
     const metrics = new InMemoryMetrics();
     new MetricsFlusher(metrics, config.workerMetricsFile, clock).start(METRICS_FLUSH_MS);
-    const secrets = new SecretStore(env, { ...DEFAULT_SECRET_SCOPES });
     const services = createModels({ config, env, secrets, tracer: new Tracer(exporter, clock), clock, audit: new SqliteAuditLog(db), metrics });
     const models: Models = { ...services, prompts: new PromptRegistry(config.promptsDir), metrics };
     const sandboxes = createDockerSandboxes(config, log);

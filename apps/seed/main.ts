@@ -1,5 +1,5 @@
 // Seed composition root: `bun run seed` loads sample data into june.db. With JUNE_FAKE_MODEL=1 it needs no network.
-import { DEFAULT_SECRET_SCOPES, loadConfig, loadMemoryWriteConfig, SecretStore, systemProbes, validateStartup } from "@june/config";
+import { loadConfig, loadMemoryWriteConfig } from "@june/config";
 import { InProcessEventBus } from "@june/events";
 import { FileSpanExporter, Tracer } from "@june/obs";
 import { SystemClock, UlidGenerator } from "@june/platform";
@@ -7,11 +7,11 @@ import { SessionManager } from "@june/session";
 import { JuneDb, SqliteAuditLog, SqliteMemoryRepository, SqliteMessageRepository, SqliteSessionRepository, SqliteUserRepository } from "@june/store";
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import { createModels } from "@app/api/shared/models.ts";
+import { validateStartupWithDefaults } from "@app/api/shared/startup.ts";
 import { seedSampleData } from "./seed.ts";
 
 const env = process.env;
-const secrets = new SecretStore(env, { ...DEFAULT_SECRET_SCOPES });
-await validateStartup({ env, secrets, probes: systemProbes });
+const secrets = await validateStartupWithDefaults(env);
 const config = loadConfig(env);
 const clock = new SystemClock();
 const ids = new UlidGenerator(clock);

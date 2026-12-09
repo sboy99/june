@@ -1,4 +1,4 @@
-import type { IClock } from "@june/core";
+import { toHex, type IClock } from "@june/core";
 import type { Attributes, AttributeValue, ISpanExporter, SpanStatus } from "./span.ts";
 
 export interface StartSpanOptions {
@@ -7,8 +7,7 @@ export interface StartSpanOptions {
   readonly attributes?: Attributes;
 }
 
-const randomHex = (bytes: number): string =>
-  Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+const randomHex = (bytes: number): string => toHex(crypto.getRandomValues(new Uint8Array(bytes)));
 
 const TRACE_ID_BYTES = 16;
 const SPAN_ID_BYTES = 8;
