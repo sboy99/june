@@ -65,7 +65,7 @@ export function createContext({
     tokens: skills.config.tokens,
     threshold: skills.config.threshold,
   });
-  const context = new ContextBuilder(soul, window, { reader, tokens: recall.memoryTokens, minRelevance: recall.minRelevance }, tone, skillMatcher, summary?.summaries);
+  const context = new ContextBuilder({ soul, window, memory: { reader, tokens: recall.memoryTokens, minRelevance: recall.minRelevance }, tone, skillMatcher, summaries: summary?.summaries });
   const summaryTrigger = summary && new SessionSummaryTrigger({ summaries: summary.summaries, summaryTokens: summary.tokens, clock });
   return { context, reader, versions, ...(summaryTrigger ? { summaryTrigger } : {}) };
 }

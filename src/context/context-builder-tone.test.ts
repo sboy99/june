@@ -18,7 +18,7 @@ const toneFor = (hint: string | null, asked: string[] = []): IToneSource => ({
 
 test("the tone hint is one system message right after the Soul", async () => {
   const asked: string[] = [];
-  const builder = new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }, { reader: emptyReader, tokens: 800 }, toneFor(HINT, asked));
+  const builder = new ContextBuilder({ soul: await soul(), window: { windowTokens: 1000, reserveTokens: 0 }, memory: { reader: emptyReader, tokens: 800 }, tone: toneFor(HINT, asked) });
 
   const { messages } = await builder.build([], "hi", { envelope, parent });
 
@@ -28,15 +28,15 @@ test("the tone hint is one system message right after the Soul", async () => {
 });
 
 test("a user with no Affect gets the same messages as no tone source at all", async () => {
-  const withNone = new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }, { reader: emptyReader, tokens: 800 }, toneFor(null));
-  const without = new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }, { reader: emptyReader, tokens: 800 });
+  const withNone = new ContextBuilder({ soul: await soul(), window: { windowTokens: 1000, reserveTokens: 0 }, memory: { reader: emptyReader, tokens: 800 }, tone: toneFor(null) });
+  const without = new ContextBuilder({ soul: await soul(), window: { windowTokens: 1000, reserveTokens: 0 }, memory: { reader: emptyReader, tokens: 800 } });
 
   expect((await withNone.build([], "hi", { envelope, parent })).messages).toEqual((await without.build([], "hi", { envelope, parent })).messages);
 });
 
 test("with Affect on, the only difference is the hint message", async () => {
-  const on = new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }, { reader: emptyReader, tokens: 800 }, toneFor(HINT));
-  const off = new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }, { reader: emptyReader, tokens: 800 });
+  const on = new ContextBuilder({ soul: await soul(), window: { windowTokens: 1000, reserveTokens: 0 }, memory: { reader: emptyReader, tokens: 800 }, tone: toneFor(HINT) });
+  const off = new ContextBuilder({ soul: await soul(), window: { windowTokens: 1000, reserveTokens: 0 }, memory: { reader: emptyReader, tokens: 800 } });
 
   const { messages: withHint } = await on.build([], "hi", { envelope, parent });
   const { messages: withoutHint } = await off.build([], "hi", { envelope, parent });
@@ -50,7 +50,7 @@ test("a failing tone source means a Turn without a hint", async () => {
       throw new Error("db down");
     },
   };
-  const builder = new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }, { reader: emptyReader, tokens: 800 }, broken);
+  const builder = new ContextBuilder({ soul: await soul(), window: { windowTokens: 1000, reserveTokens: 0 }, memory: { reader: emptyReader, tokens: 800 }, tone: broken });
 
   const { messages } = await builder.build([], "hi", { envelope, parent });
 
@@ -58,7 +58,7 @@ test("a failing tone source means a Turn without a hint", async () => {
 });
 
 test("without a Turn there is no user to read, so no hint", async () => {
-  const builder = new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }, undefined, toneFor(HINT));
+  const builder = new ContextBuilder({ soul: await soul(), window: { windowTokens: 1000, reserveTokens: 0 }, tone: toneFor(HINT) });
 
   const { messages } = await builder.build([], "hi");
 

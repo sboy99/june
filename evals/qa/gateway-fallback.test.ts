@@ -55,7 +55,7 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
     learning: noLearning,
     ...emptySkills,
     schedules: new InMemoryScheduleRepository(),
-    runs: new InMemoryRunRepository(), audit, tracer, sessions, userId: USER_ID, ...createTestLoop({ gateway, audit, tracer }), context: new ContextBuilder(soul, { windowTokens: 1000, reserveTokens: 0 }), gates: passThroughGates });
+    runs: new InMemoryRunRepository(), audit, tracer, sessions, userId: USER_ID, ...createTestLoop({ gateway, audit, tracer }), context: new ContextBuilder({ soul, window: { windowTokens: 1000, reserveTokens: 0 } }), gates: passThroughGates });
 
     // Act
     const created = await app.request("/sessions", { method: "POST" });
