@@ -53,3 +53,5 @@ export type { ILeaseLock } from "./lock.ts";
 export type * from "./skills.ts";
 export { planReview } from "./skill-review.ts";
 export type { ReviewPlan, SkillReviewAction } from "./skill-review.ts";
+export type * from "./clock.ts";
+export { FakeClock, FakeIdGenerator } from "./fakes.ts";
