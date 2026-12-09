@@ -1,0 +1,23 @@
+# Keep the build context to what the app Dockerfiles copy: package files, src, apps, prompts, SOUL.md.
+.git
+.github
+.serena
+.claude
+.june
+.hidden
+.env
+.env.*
+!.env.example
+node_modules
+coverage
+dist
+out
+evals
+test
+docs
+scripts
+deploy
+**/*.test.ts
+**/*.md
+!prompts/**/*.md
+!SOUL.md

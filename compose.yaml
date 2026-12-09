@@ -1,0 +1,116 @@
+# june on one Docker host. First time: `scripts/compose-preflight.sh`, then
+#   docker compose --profile sandbox-images build        (the two Sandbox images)
+#   docker compose run --rm cli token create              (the API refuses to start on 0.0.0.0 without a token)
+#   docker compose up -d --build
+# See docs/operations.md. Needs HOST_UID, HOST_GID, DOCKER_GID and JUNE_HOST_DIR in .env.
+
+x-app: &app
+  user: "${HOST_UID:?set HOST_UID in .env (id -u)}:${HOST_GID:?set HOST_GID in .env (id -g)}"
+  # Access to the Docker socket for creating Sandboxes (ADR-0011): Linux `stat -c %g /var/run/docker.sock`, Docker Desktop 0.
+  group_add: ["${DOCKER_GID:?set DOCKER_GID in .env}"]
+  env_file:
+    - path: .env
+      required: false
+  restart: unless-stopped
+  init: true
+  volumes:
+    # Your June home, mounted at the SAME absolute path as on the host: the path handed to
+    # `docker run -v` is resolved by the host's Docker daemon, so workspaces and Skills land in your June home.
+    - "${JUNE_HOST_DIR:?set JUNE_HOST_DIR in .env (absolute path)}:${JUNE_HOST_DIR}"
+    # june.db, snapshots, traces and metrics: SQLite WAL needs a real filesystem, not a macOS bind mount.
+    - june-state:/var/lib/june
+    - /var/run/docker.sock:/var/run/docker.sock
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "14" }
+
+x-env: &env
+  JUNE_HOME: "${JUNE_HOST_DIR}"
+  JUNE_WORKSPACE_ROOT: "${JUNE_HOST_DIR}/data/workspaces"
+  JUNE_DB_PATH: /var/lib/june/june.db
+  JUNE_TRACE_FILE: /var/lib/june/traces.jsonl
+  JUNE_WORKER_TRACE_FILE: /var/lib/june/worker-traces.jsonl
+  JUNE_METRICS_FILE: /var/lib/june/metrics.jsonl
+  JUNE_WORKER_METRICS_FILE: /var/lib/june/worker-metrics.jsonl
+  JUNE_SANDBOX_IMAGE: "${JUNE_SANDBOX_IMAGE:-june-sandbox:latest}"
+  JUNE_BROWSER_IMAGE: "${JUNE_BROWSER_IMAGE:-june-sandbox-browser:latest}"
+
+x-after-init: &after-init
+  init-state: { condition: service_completed_successfully }
+
+services:
+  # One-shot, as root: hands the june-state volume to the host user the apps run as.
+  init-state:
+    image: "ghcr.io/sboy99/june-api:${JUNE_TAG:-dev}"
+    user: "0:0"
+    entrypoint: ["chown", "${HOST_UID:?}:${HOST_GID:?}", "/var/lib/june"]
+    volumes: [june-state:/var/lib/june]
+    restart: "no"
+
+  api:
+    <<: *app
+    depends_on: *after-init
+    image: "ghcr.io/sboy99/june-api:${JUNE_TAG:-dev}"
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment:
+      <<: *env
+      HOST: 0.0.0.0
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+
+  worker:
+    <<: *app
+    image: "ghcr.io/sboy99/june-worker:${JUNE_TAG:-dev}"
+    build: { context: ., dockerfile: apps/worker/Dockerfile }
+    environment: *env
+    depends_on:
+      init-state: { condition: service_completed_successfully }
+      api: { condition: service_healthy }
+
+  # One-shot: `docker compose run --rm cli` (REPL), `run --rm cli token create`, `run --rm cli export`.
+  cli:
+    <<: *app
+    profiles: [cli]
+    depends_on: *after-init
+    restart: "no"
+    image: "ghcr.io/sboy99/june-cli:${JUNE_TAG:-dev}"
+    build: { context: ., dockerfile: apps/cli/Dockerfile }
+    environment:
+      <<: *env
+      JUNE_API_URL: http://api:3000
+    stdin_open: true
+    tty: true
+
+  # One-shot: sample data for JUNE_USER_ID. `docker compose --profile seed run --rm seed`
+  seed:
+    <<: *app
+    profiles: [seed]
+    depends_on: *after-init
+    restart: "no"
+    image: "ghcr.io/sboy99/june-api:${JUNE_TAG:-dev}"
+    command: ["bun", "/app/seed.js"]
+    environment: *env
+
+  # Build-only: `docker compose --profile sandbox-images build`. They never run as services; the API creates containers from them.
+  sandbox:
+    profiles: [sandbox-images]
+    image: "${JUNE_SANDBOX_IMAGE:-june-sandbox:latest}"
+    build: { context: deploy/sandbox }
+    command: ["true"]
+    restart: "no"
+  sandbox-browser:
+    profiles: [sandbox-images]
+    image: "${JUNE_BROWSER_IMAGE:-june-sandbox-browser:latest}"
+    build: { context: deploy/sandbox/browser }
+    command: ["true"]
+    restart: "no"
+
+volumes:
+  june-state:

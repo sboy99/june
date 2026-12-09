@@ -1,0 +1,12 @@
+# Overlay for the nightly live evals (.github/workflows/nightly.yaml):
+#   docker compose -f compose.yaml -f compose.evals.yaml up -d --build
+# The API shares the runner's network and listens on loopback, which keeps it in open auth mode,
+# the mode the eval harness expects. JUNE_API_URL is then http://127.0.0.1:3000.
+services:
+  api:
+    network_mode: host
+    ports: !reset []
+    environment:
+      HOST: 127.0.0.1
+  worker:
+    network_mode: host
