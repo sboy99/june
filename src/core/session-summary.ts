@@ -35,5 +35,7 @@ export interface SessionSummarizePayload {
   readonly sessionId: string;
   /** The Turn whose reply pushed older Turns out of the window. */
   readonly turnId: string;
+  /** The newest Turn that fell out of the window: the summary folds in every Turn through it. */
+  readonly throughTurnId: string;
   readonly traceId: string;
 }

@@ -44,6 +44,18 @@ function splitAtWindow(messages: readonly Message[], budgetTokens: number): { dr
 }
 
 /**
+ * The Turns after `afterTurnId` (null: from the start) up to and including `throughTurnId`, oldest
+ * first. Empty when `throughTurnId` is unknown or not later than `afterTurnId`.
+ */
+export function turnsBetween(messages: readonly Message[], afterTurnId: string | null, throughTurnId: string): Message[][] {
+  const turns = groupTurns(messages);
+  const indexOf = (id: string): number => turns.findIndex((turn) => turn[0]!.id === id);
+  const through = indexOf(throughTurnId);
+  if (through < 0) return [];
+  return turns.slice(afterTurnId === null ? 0 : indexOf(afterTurnId) + 1, through + 1);
+}
+
+/**
  * The Turns that fell out of the window of `budgetTokens` and are newer than `throughTurnId`, the
  * last Turn a Session summary already covers (null: none yet). Oldest first; a Turn's id is the id
  * of its first message (the user message).

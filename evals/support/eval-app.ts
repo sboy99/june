@@ -56,6 +56,7 @@ import {
   SqliteScheduleRepository,
   SqliteMessageRepository,
   SqliteSessionRepository,
+  SqliteSessionSummaryRepository,
   SqliteToolCallRepository,
   SqliteUserRepository,
 } from "@june/store";
@@ -113,6 +114,10 @@ export interface EvalAppOptions {
   readonly ids?: IIdGenerator;
   /** The read-only Skill file reader behind `/skills`; defaults to one that finds nothing. */
   readonly skillFiles?: Pick<ISkillStore, "read">;
+  /** History budget of the Context Builder; defaults to 1000 tokens. */
+  readonly historyTokens?: number;
+  /** Turns on Session summaries with this cap (`JUNE_SUMMARY_TOKENS`): the block is read from the db and replies queue `session.summarize`. */
+  readonly summaryTokens?: number;
   /** Mounts `POST /user/export` and `DELETE /user` over the production sources, with this Skill directory. */
   readonly userData?: { readonly skillsDir: string; readonly workspaceRoot: string };
 }
@@ -172,6 +177,8 @@ export async function createEvalApp({
   clock = new SystemClock(),
   ids = new UlidGenerator(clock),
   skillFiles = { read: async () => null },
+  historyTokens = HISTORY_TOKENS,
+  summaryTokens,
   userData: userDataOptions,
 }: EvalAppOptions): Promise<EvalApp> {
   const exporter = new InMemorySpanExporter();
@@ -195,11 +202,12 @@ export async function createEvalApp({
   const affectRepository = new SqliteAffectRepository(db);
   const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig({}), clock });
   const skillRepository = new SqliteSkillRepository(db);
-  const { context, versions } = createContext({
+  const { context, versions, summaryTrigger } = createContext({
     skills: { repository: skillRepository, files: skillFiles, config: loadSkillUseConfig({}) },
     ...(affectMode === "on" ? { tone: affect } : {}),
     soul,
-    historyTokens: HISTORY_TOKENS,
+    historyTokens,
+    ...(summaryTokens === undefined ? {} : { summary: { summaries: new SqliteSessionSummaryRepository(db), tokens: summaryTokens } }),
     recall: memory.recall ?? loadRecallConfig({}),
     memories,
     embedder,
@@ -262,6 +270,7 @@ export async function createEvalApp({
     userId,
     ...testLoop,
     context,
+    ...(summaryTrigger ? { summaryTrigger } : {}),
     gates,
     ...(onEcho ? { onEcho } : {}),
     ...(logger ? { logger } : {}),

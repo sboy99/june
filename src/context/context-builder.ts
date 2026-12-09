@@ -52,6 +52,8 @@ function memoryLine(m: Memory): string {
 export interface BuiltContext {
   readonly messages: readonly ModelMessage[];
   readonly budget: ContextBudget;
+  /** Tokens the Session summary and the history had together: `historyTokens` less the other blocks. */
+  readonly historyBudget: number;
 }
 
 const tokensOf = (text: string | null): number => (text ? estimateTokens(text) : 0);
@@ -95,8 +97,8 @@ export class ContextBuilder {
     const hint = turn ? await this.toneHint(turn.envelope.userId) : null;
     const skill = turn ? await this.skillBlock(userMessage, turn) : null;
     const summary = turn ? await this.sessionSummary(turn.envelope) : null;
-    const spent = tokensOf(block) + tokensOf(hint) + tokensOf(skill) + tokensOf(summary);
-    const kept = selectHistoryWindow(history, Math.max(0, this.historyTokens - spent));
+    const historyBudget = Math.max(0, this.historyTokens - tokensOf(block) - tokensOf(hint) - tokensOf(skill));
+    const kept = selectHistoryWindow(history, Math.max(0, historyBudget - tokensOf(summary)));
     // Stable first (a cacheable prefix), query-specific last, next to the question (ADR-0012).
     const messages: ModelMessage[] = [
       { role: "system", content: this.soul.text },
@@ -117,7 +119,7 @@ export class ContextBuilder {
       history: kept.reduce((sum, m) => sum + estimateTokens(m.content), 0),
       user_message: estimateTokens(userMessage),
     });
-    return { messages, budget };
+    return { messages, budget, historyBudget };
   }
 
   /** The Session's summary block; none yet, or a failed read, means a Turn without it. */

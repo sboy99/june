@@ -15,7 +15,7 @@ export {
   type ContextComponent,
   type ContextTokens,
 } from "./context-budget.ts";
-export { selectHistoryWindow, turnsToSummarize } from "./history-window.ts";
+export { selectHistoryWindow, turnsBetween, turnsToSummarize } from "./history-window.ts";
 export type * from "./session.ts";
 export type * from "./tool.ts";
 export type * from "./trace.ts";

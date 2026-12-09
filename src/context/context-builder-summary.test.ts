@@ -90,3 +90,11 @@ test("the summary's tokens come out of the history budget and are reported", asy
   expect(messages.map((m) => m.content).slice(2)).toEqual(["cccccccc", "dddddddd", "next"]);
   expect(budget.tokens.session_summary).toBe(blockTokens);
 });
+
+test("reports what the Session summary and the history had together, after the other blocks", async () => {
+  const builder = new ContextBuilder(await soul(), 1000, undefined, tone, undefined, reader("summary"));
+
+  const built = await builder.build([], "next", { envelope });
+
+  expect(built.historyBudget).toBe(1000 - estimateTokens(HINT));
+});

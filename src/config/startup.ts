@@ -14,6 +14,7 @@ import { loadReflectionConfig } from "./reflection-config.ts";
 import { EMBED_SCOPE, MODEL_SCOPE, type SecretStore } from "./secret-store.ts";
 import { loadSkillLifecycleConfig } from "./skill-lifecycle-config.ts";
 import { loadSkillMinerConfig } from "./skill-miner-config.ts";
+import { loadSessionSummaryConfig } from "./session-summary-config.ts";
 import { loadSkillUseConfig } from "./skill-use-config.ts";
 
 const IN_MEMORY_DB = ":memory:";
@@ -83,6 +84,7 @@ const ENV_LOADERS: readonly Loader[] = [
   loadSkillMinerConfig,
   loadSkillLifecycleConfig,
   loadSkillUseConfig,
+  loadSessionSummaryConfig,
 ];
 const MODEL_LOADERS: readonly Loader[] = [loadLlmConfig, loadEmbedConfig];
 

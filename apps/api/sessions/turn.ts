@@ -31,7 +31,7 @@ import { narrowToCeiling } from "@june/guard";
 import { ModelError } from "@june/errors";
 import { LoopFailure } from "@june/loop";
 import type { ActiveSpan, Tracer } from "@june/obs";
-import { SessionNotFound, type SessionManager } from "@june/session";
+import { SessionNotFound, type SessionManager, type SessionSummaryTrigger } from "@june/session";
 
 export type TurnErrorCode = "model_unavailable" | "gate4_blocked" | "tool_failed" | "internal";
 
@@ -92,6 +92,8 @@ export interface TurnDeps {
   readonly policy: Policy;
   readonly toolCalls: IToolCallRepository;
   readonly context: ContextBuilder;
+  /** Queues a `session.summarize` job with the reply when it pushes Turns out of the window. Omit for no summaries. */
+  readonly summaryTrigger?: SessionSummaryTrigger;
   /** Stores each Skill injection against its Turn. */
   readonly skillInjections?: ISkillInjectionRepository;
   readonly gates: TurnGates;
@@ -190,7 +192,8 @@ async function* stream(
     redactionBatches: [],
   };
   const startedAtMs = deps.clock.now().getTime();
-  let turnId = "";
+  let userMessage: Message | undefined;
+  let historyBudget = 0;
   let skill: SkillMatch | undefined;
   const log = deps.logger?.child({ ...envelope, spanId: root.spanId });
   log?.info("turn.start");
@@ -203,14 +206,15 @@ async function* stream(
       });
       const tools = estimateToolSpecsTokens(deps.loop.offeredSpecs(policyFor(deps.policy, skill)));
       recordBudget(span, deps.metrics, withToolTokens(built.budget, tools));
+      historyBudget = built.historyBudget;
       return built.messages;
     });
-    const userMessage = await deps.sessions.appendUser(envelope.userId, envelope.sessionId, {
+    userMessage = await deps.sessions.appendUser(envelope.userId, envelope.sessionId, {
       content: prepared.text,
       redactions: prepared.redactions,
       traceId: envelope.traceId,
     });
-    turnId = userMessage.id;
+    const turnId = userMessage.id;
     yield { event: "meta", data: { sessionId: envelope.sessionId, turnId, traceId: envelope.traceId } };
     if (skill) await recordInjection(deps, envelope, turnId, skill);
     yield* streamLoop(deps, envelope, root, messages, turnId, signal, draft, policyFor(deps.policy, skill));
@@ -219,8 +223,8 @@ async function* stream(
     root.setError(draft.failure.code);
     log?.error("turn.failed", { code: draft.failure.code, error: safeErrorText(error) });
   } finally {
-    if (turnId) {
-      await finish(deps, envelope, root, turnId, {
+    if (userMessage) {
+      await finish(deps, envelope, root, { history: prepared.history, user: userMessage, historyBudget }, {
         content: draft.content,
         redactions: mergeRedactions(draft.redactionBatches),
         partial: !draft.completed,
@@ -373,20 +377,28 @@ function mergeRedactions(batches: readonly (readonly Redaction[])[]): readonly R
   return [...counts].map(([kind, count]) => ({ kind, count }));
 }
 
+/** The Session before this Turn, the Turn's stored user message, and what its context gave summary and history. */
+interface FinishedTurn {
+  readonly history: readonly Message[];
+  readonly user: Message;
+  readonly historyBudget: number;
+}
+
 async function finish(
   deps: TurnDeps,
   envelope: Envelope,
   root: ActiveSpan,
-  turnId: string,
+  turn: FinishedTurn,
   reply: { content: string; redactions: readonly Redaction[]; partial: boolean },
 ): Promise<void> {
   try {
-    // The reply and its Extraction and classification jobs commit together, so a crash cannot lose a Turn (ADR-0005).
+    const summaryJob = await summaryJobFor(deps, envelope, turn, reply.content);
+    // The reply and its Extraction, classification and summary jobs commit together, so a crash cannot lose a Turn (ADR-0005).
     await deps.sessions.appendAssistant(
       envelope.userId,
       envelope.sessionId,
       { ...reply, traceId: envelope.traceId },
-      turnJobs(deps, envelope, turnId),
+      [...turnJobs(deps, envelope, turn.user.id), ...(summaryJob ? [summaryJob] : [])],
     );
     if (reply.partial) {
       await deps.audit.append({
@@ -398,6 +410,21 @@ async function finish(
     }
   } finally {
     root.end();
+  }
+}
+
+/**
+ * The `session.summarize` job when this reply pushes Turns out of the window, else null. Reads the
+ * summary row only, never calls a model; a failed read means no job, never a lost reply.
+ */
+async function summaryJobFor(deps: TurnDeps, envelope: Envelope, turn: FinishedTurn, reply: string): Promise<NewJob | null> {
+  if (!deps.summaryTrigger) return null;
+  const replyMessage: Message = { ...turn.user, id: `${turn.user.id}:reply`, role: "assistant", content: reply };
+  try {
+    return await deps.summaryTrigger.job(envelope, turn.user.id, [...turn.history, turn.user, replyMessage], turn.historyBudget);
+  } catch (error) {
+    deps.logger?.warn("session_summary.trigger_failed", { error: safeErrorText(error) });
+    return null;
   }
 }
 

@@ -15,6 +15,7 @@ import {
   loadPolicies,
   loadRecallConfig,
   loadSkillUseConfig,
+  loadSessionSummaryConfig,
   assertSecretsReadable,
 } from "@june/config";
 import { safeErrorText } from "@june/core";
@@ -44,6 +45,7 @@ import {
   SqliteRunRepository,
   SqliteScheduleRepository,
   SqliteSessionRepository,
+  SqliteSessionSummaryRepository,
   SqliteSkillRepository,
   SqliteToolCallRepository,
   SqliteUserRepository,
@@ -100,7 +102,8 @@ const affectRepository = new SqliteAffectRepository(db);
 const feedbackRepository = new SqliteFeedbackRepository(db);
 const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig(), clock });
 // ContextBuilder v2: recalls once per Turn with the active Embedding version (read from kv, cached briefly).
-const { context } = createContext({
+// The Session summary sits before the history; a reply that pushes Turns out of the window queues its refresh.
+const { context, summaryTrigger } = createContext({
   soul,
   historyTokens: config.historyTokens,
   recall,
@@ -109,6 +112,7 @@ const { context } = createContext({
   tracer,
   tone: affect,
   skills: { repository: skillRepository, files: skillReader, config: skillUse },
+  summary: { summaries: new SqliteSessionSummaryRepository(db), tokens: loadSessionSummaryConfig().tokens },
   clock,
 });
 const events = new InProcessEventBus();
@@ -231,6 +235,7 @@ const app = createApp({
   policy: userPolicy,
   toolCalls,
   context,
+  ...(summaryTrigger ? { summaryTrigger } : {}),
   gates: createGates({ audit, events, clock, tracer, inputMaxChars: config.inputMaxChars, metrics }),
 });
 
