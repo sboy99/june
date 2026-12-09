@@ -130,14 +130,18 @@ test("a toolset outside the Grant is never selected, even when called before or 
   expect(selection.toolsets).toEqual(["files"]);
 });
 
-test("with the embedder down every granted tool is offered and the span says fallback", async () => {
+test("with the embedder down every granted tool is offered, and the span and a warning say why", async () => {
   const failing: IEmbedder = { embed: async () => Promise.reject(new Error("down")) };
-  const { selector: s, exporter } = selector({ embedder: failing });
+  const warnings: string[] = [];
+  const { selector: s, exporter } = selector({ embedder: failing, warn: (message) => warnings.push(message) });
 
   const selection = await s.select(POLICY, TOOLS, { text: "browse the web" }, {});
 
   expect(selection).toEqual({ mode: "fallback", toolsets: null });
-  expect(exporter.spans.find((sp) => sp.name === "tools.select")?.attributes["tools.selection"]).toBe("fallback");
+  const span = exporter.spans.find((sp) => sp.name === "tools.select");
+  expect(span?.attributes["tools.selection"]).toBe("fallback");
+  expect(span?.attributes["tools.select.error"]).toBe("Error: down");
+  expect(warnings).toEqual(["tools.select fell back to every granted tool: Error: down"]);
 });
 
 test("with no active Embedding version every granted tool is offered as a fallback", async () => {
