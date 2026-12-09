@@ -72,14 +72,22 @@ export class BudgetExceededError extends JuneError {
   }
 }
 
-/** The configuration is invalid. */
+export interface ConfigErrorOptions extends TypedErrorOptions {
+  /** Every variable (or resource) found bad. Names only, never values. */
+  readonly variables?: readonly string[];
+}
+
+/** The configuration is invalid. `variables` lists every bad variable at once. */
 export class ConfigError extends JuneError {
-  constructor(message: string, options: TypedErrorOptions = {}) {
+  readonly variables: readonly string[];
+
+  constructor(message: string, options: ConfigErrorOptions = {}) {
     super(message, {
       code: "config_error",
       retryable: options.retryable ?? false,
       userMessage: options.userMessage ?? "June is misconfigured.",
     });
     this.name = "ConfigError";
+    this.variables = options.variables ?? [];
   }
 }

@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { invalidConfig } from "./config-error.ts";
 import { z } from "zod";
 import type { Budgets, ModelPriceTable } from "@june/core";
 import { DEFAULT_MODEL_PRICES } from "./loop-defaults.ts";
@@ -55,6 +56,7 @@ const envSchema = z.object({
   JUNE_LOOP_MAX_WALL_MS: z.coerce.number().int().positive().default(DEFAULT_MAX_WALL_MS),
   JUNE_APPROVAL_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_APPROVAL_TIMEOUT_MS),
   JUNE_MCP_SERVERS_FILE: z.string().min(1).optional(),
+  JUNE_FAKE_MODEL: z.preprocess((value) => (value === "" ? undefined : value), z.enum(["0", "1"]).default("0")),
   JUNE_TOOL_OUTPUT_MAX_BYTES: z.coerce.number().int().positive().default(DEFAULT_TOOL_OUTPUT_MAX_BYTES),
 });
 
@@ -93,6 +95,8 @@ export interface Config {
   readonly mcpServersFile: string | undefined;
   /** Cap for stored tool args and results; applied as a character count. */
   readonly toolOutputMaxBytes: number;
+  /** `JUNE_FAKE_MODEL=1`: wire the scripted fake gateway and embedder so the app runs offline. */
+  readonly fakeModel: boolean;
   /** Loop budgets for the user Principal. Env may set these; it can never set rules. */
   readonly budgets: Budgets;
   /** Model prices for the cost budget. Checked in, not set by env. */
@@ -105,8 +109,7 @@ export type Env = Readonly<Record<string, string | undefined>>;
 export function loadConfig(env: Env = process.env): Config {
   const result = envSchema.safeParse(env);
   if (!result.success) {
-    const names = [...new Set(result.error.issues.map((i) => String(i.path[0])))];
-    throw new Error(`Invalid configuration: ${names.join(", ")}`);
+    throw invalidConfig(result.error.issues);
   }
   const d = result.data;
   const dataPath = (name: string): string => join(d.JUNE_HOME, DATA_DIR, name);
@@ -138,6 +141,7 @@ export function loadConfig(env: Env = process.env): Config {
     sandboxMemory: d.JUNE_SANDBOX_MEMORY,
     mcpServersFile: d.JUNE_MCP_SERVERS_FILE,
     toolOutputMaxBytes: d.JUNE_TOOL_OUTPUT_MAX_BYTES,
+    fakeModel: d.JUNE_FAKE_MODEL === "1",
     budgets: {
       maxSteps: d.JUNE_LOOP_MAX_STEPS,
       maxTokens: d.JUNE_LOOP_MAX_TOKENS,

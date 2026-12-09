@@ -6,8 +6,6 @@ import {
   CONTEXT_WINDOW_TOKENS,
   loadAffectConfig,
   loadConfig,
-  loadEmbedConfig,
-  loadLlmConfig,
   loadMcpServersFile,
   loadMemoryWriteConfig,
   mcpSecretScope,
@@ -15,18 +13,20 @@ import {
   secretScopesWithMcp,
   loadPolicies,
   loadRecallConfig,
-  loadGatewayResilienceConfig,
   loadSkillUseConfig,
-  MODEL_SCOPE,
-  readEmbedApiKey,
+  systemProbes,
+  validateStartup,
+  assertSecretsReadable,
   SecretStore,
 } from "@june/config";
+import { safeErrorText } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { SoulProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
 import { FeedbackRecorder } from "@june/feedback";
 import { connectMcpClient, createHttpTransport } from "@june/mcp";
-import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
+import { HealthService } from "@june/health";
+import { InFlight, Lifecycle } from "@june/lifecycle";
 import { redactSecretsAndPii } from "@june/guard";
 import { FileSpanExporter, InMemoryMetrics, JsonLogger, MetricsFlusher, Tracer } from "@june/obs";
 import { PromptRegistry } from "@june/prompts";
@@ -47,26 +47,34 @@ import {
   SqliteSkillRepository,
   SqliteToolCallRepository,
   SqliteUserRepository,
+  SqliteWorkerHeartbeat,
 } from "@june/store";
 import { createApp } from "./app.ts";
 import { createContext } from "./shared/context.ts";
 import { createGates } from "./shared/gates.ts";
 import { createLoop } from "./shared/loop.ts";
 import { createMemoryWrite } from "./shared/memory.ts";
+import { createModels } from "./shared/models.ts";
+import { registerApiShutdown } from "./shared/shutdown.ts";
 import { createDockerSandboxes } from "./shared/sandboxes.ts";
 import { GitSkillReader } from "./shared/skill-reader.ts";
 
 const METRICS_FLUSH_MS = 15_000;
-const config = loadConfig();
-const llm = loadLlmConfig();
-const embed = loadEmbedConfig();
-// Weights that do not sum to 1 fail startup here.
-const recall = loadRecallConfig();
-const skillUse = loadSkillUseConfig();
-const resilience = loadGatewayResilienceConfig();
+const SHUTDOWN_HOOK_TIMEOUT_MS = 40_000;
+
+const env = process.env;
+// Every bad variable, unreadable resource and out-of-scope secret is reported at once, before anything starts.
+await validateStartup({ env, secrets: new SecretStore(env, DEFAULT_SECRET_SCOPES), probes: systemProbes });
+const config = loadConfig(env);
+// Weights that do not sum to 1 fail startup in validateStartup above.
+const recall = loadRecallConfig(env);
+const skillUse = loadSkillUseConfig(env);
 const mcpServers = config.mcpServersFile ? await loadMcpServersFile(config.mcpServersFile) : [];
-const secrets = new SecretStore(process.env, secretScopesWithMcp(mcpServers, DEFAULT_SECRET_SCOPES));
-const apiKey = secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE);
+const secrets = new SecretStore(env, secretScopesWithMcp(mcpServers, DEFAULT_SECRET_SCOPES));
+assertSecretsReadable(
+  secrets,
+  mcpServers.flatMap(({ name, secret }) => (secret ? [{ name: secret, scope: mcpSecretScope(name) }] : [])),
+);
 const soul = await SoulProvider.load(config.soulFile, (path) => Bun.file(path).text());
 const db = JuneDb.open(config.dbPath);
 const clock = new SystemClock();
@@ -79,20 +87,8 @@ await new SqliteUserRepository(db).upsert(config.userId, clock.now().toISOString
 const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
 // Passing the real Tracer as ITracer is the type-check that it satisfies the core interface.
 const audit = new SqliteAuditLog(db);
-const gateway = new ModelGateway(
-  new OpenAiCompatProvider({ baseUrl: llm.baseUrl, apiKey }),
-  { main: llm.mainModel, small: llm.smallModel },
-  tracer,
-  clock,
-  { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit, ...resilience, logger, metrics },
-);
-// Built at startup so missing or invalid embed config fails fast.
-const embedder = new OpenAiCompatEmbedder({
-  baseUrl: embed.baseUrl,
-  apiKey: readEmbedApiKey(secrets),
-  timeoutMs: embed.timeoutMs,
-  tracer,
-});
+// JUNE_FAKE_MODEL=1 swaps in the scripted fakes here, so the whole app runs offline.
+const { gateway, embedder, embedVersion } = createModels({ config, env, secrets, tracer, clock, audit, logger, metrics });
 const memoryRepository = new SqliteMemoryRepository(db);
 const skillRepository = new SqliteSkillRepository(db);
 const skillReader = new GitSkillReader(config.skillsDir);
@@ -117,7 +113,7 @@ const events = new InProcessEventBus();
 const { admin } = createMemoryWrite({
   repo: memoryRepository,
   embedder,
-  wantedVersion: embed.version,
+  wantedVersion: embedVersion,
   audit,
   events,
   config: loadMemoryWriteConfig(),
@@ -167,9 +163,21 @@ const loop = createLoop({
   metrics,
   compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
 });
+const inFlight = new InFlight();
+const health = new HealthService({
+  clock,
+  ids,
+  gateway,
+  heartbeat: new SqliteWorkerHeartbeat(db),
+  checkDb: () => db.ping(),
+  checkVec: () => void db.vecVersion(),
+  logger,
+});
 const app = createApp({
   logger,
   metrics,
+  health,
+  inFlight,
   feedback: new FeedbackRecorder({
     sessions: new SqliteSessionRepository(db),
     messages: new SqliteMessageRepository(db),
@@ -201,11 +209,13 @@ const app = createApp({
   gates: createGates({ audit, events, clock, tracer, inputMaxChars: config.inputMaxChars, metrics }),
 });
 
-Bun.serve({ hostname: config.host, port: config.port, fetch: app.fetch });
+const server = Bun.serve({ hostname: config.host, port: config.port, fetch: app.fetch });
 
-// Containers are removed on shutdown; workspaces stay on disk.
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => {
-    void sandboxes.disposeAll().finally(() => process.exit(0));
-  });
-}
+// SIGINT and SIGTERM both run these hooks in order; nothing else in the API handles signals.
+const lifecycle = new Lifecycle({
+  exit: (code) => process.exit(code),
+  hookTimeoutMs: SHUTDOWN_HOOK_TIMEOUT_MS,
+  onHookError: (name, error) => logger.error("shutdown.hook_failed", { hook: name, error: safeErrorText(error) }),
+});
+registerApiShutdown(lifecycle, { server, inFlight, sandboxes, db });
+lifecycle.listen(process);

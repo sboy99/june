@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
 const DEFAULT_MIN_TOOL_CALLS = 3;
@@ -22,8 +23,7 @@ export interface SkillMinerConfig {
 export function loadSkillMinerConfig(env: Env = process.env): SkillMinerConfig {
   const result = skillMinerEnvSchema.safeParse(env);
   if (!result.success) {
-    const names = [...new Set(result.error.issues.map((i) => String(i.path[0])))];
-    throw new Error(`Invalid configuration: ${names.join(", ")}`);
+    throw invalidConfig(result.error.issues);
   }
   return { minToolCalls: result.data.JUNE_SKILL_MIN_TOOL_CALLS };
 }

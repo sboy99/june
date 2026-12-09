@@ -81,7 +81,7 @@ test("the migration applies on an existing june.db that already holds Stage 1 da
   // Roll back to Stage 1: forget migration 0003 and every later one, and drop their tables.
   first.exec("DELETE FROM __drizzle_migrations WHERE created_at NOT IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at LIMIT 3)");
   first.exec("ALTER TABLE messages DROP COLUMN kind");
-  for (const table of ["skill_injections", "skills", "skill_versions", "feedback", "affect", "reflection_runs", "approvals", "tool_calls", "schedules", "runs", "memory_fts", "memory_ops", "kv", "memories"]) first.exec(`DROP TABLE ${table}`);
+  for (const table of ["worker_heartbeat", "skill_injections", "skills", "skill_versions", "feedback", "affect", "reflection_runs", "approvals", "tool_calls", "schedules", "runs", "memory_fts", "memory_ops", "kv", "memories"]) first.exec(`DROP TABLE ${table}`);
   first.close();
 
   const reopened = JuneDb.open(path);

@@ -32,6 +32,7 @@ test("applies defaults when optional env is absent", () => {
     sandboxMemory: "512m",
     mcpServersFile: undefined,
     toolOutputMaxBytes: 8192,
+    fakeModel: false,
     budgets: {
       maxSteps: 12,
       maxTokens: 60_000,
@@ -83,6 +84,7 @@ test("reads sandbox variables from env", () => {
     sandboxMemory: "1g",
     mcpServersFile: undefined,
     toolOutputMaxBytes: 8192,
+    fakeModel: false,
   });
 });
 

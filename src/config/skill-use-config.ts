@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
 const DEFAULT_SKILL_TOKENS = 400;
@@ -23,8 +24,7 @@ export interface SkillUseConfig {
 export function loadSkillUseConfig(env: Env = process.env): SkillUseConfig {
   const result = skillUseEnvSchema.safeParse(env);
   if (!result.success) {
-    const names = [...new Set(result.error.issues.map((i) => String(i.path[0])))];
-    throw new Error(`Invalid configuration: ${names.join(", ")}`);
+    throw invalidConfig(result.error.issues);
   }
   return { tokens: result.data.JUNE_SKILL_TOKENS, threshold: result.data.JUNE_SKILL_THRESHOLD };
 }

@@ -160,6 +160,12 @@ export const memoryOps = sqliteTable(
   (t) => [index("memory_ops_user_trace_idx").on(t.userId, t.traceId), uniqueIndex("memory_ops_user_key_idx").on(t.userId, t.opKey)],
 );
 
+/** One row per worker, overwritten each poll; `/readyz` reads the newest `beat_at` (epoch ms). */
+export const workerHeartbeat = sqliteTable("worker_heartbeat", {
+  workerId: text("worker_id").primaryKey(),
+  beatAt: integer("beat_at").notNull(),
+});
+
 export const kv = sqliteTable("kv", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),

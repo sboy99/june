@@ -10,6 +10,7 @@
     "dev:api": "bun run apps/api/main.ts",
     "cli": "bun run apps/cli/main.ts",
     "dev:worker": "bun run apps/worker/main.ts",
+    "seed": "bun run apps/seed/main.ts",
     "typecheck": "bun check",
     "evals": "bun evals/run.ts",
     "restore": "bun run scripts/restore-snapshot.ts",
