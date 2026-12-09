@@ -1,5 +1,5 @@
 import { isoAt } from "@june/core";
-import type { FeedbackKind, IFeedbackRepository, IMessageRepository, ISessionRepository } from "@june/core";
+import type { FeedbackKind, IClock, IFeedbackRepository, IIdGenerator, IMessageRepository, ISessionRepository } from "@june/core";
 
 /** The kinds a user gives directly; the rest are inferred by the worker. */
 export type ThumbsKind = Extract<FeedbackKind, "thumbs_up" | "thumbs_down">;
@@ -15,18 +15,18 @@ export interface FeedbackRecorderDeps {
   readonly feedback: IFeedbackRepository;
   /** Moves the user's Affect for each stored Feedback (tone only). */
   readonly affect?: { applyFeedback(userId: string, kind: FeedbackKind, turnId: string): Promise<unknown> };
-  readonly clock?: () => number;
-  readonly newId?: () => string;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 /** Records the user's thumbs against one Turn (the Turn id is its user message id). */
 export class FeedbackRecorder {
-  private readonly clock: () => number;
-  private readonly newId: () => string;
+  private readonly clock: IClock;
+  private readonly ids: IIdGenerator;
 
   constructor(private readonly deps: FeedbackRecorderDeps) {
-    this.clock = deps.clock ?? Date.now;
-    this.newId = deps.newId ?? (() => crypto.randomUUID());
+    this.clock = deps.clock;
+    this.ids = deps.ids;
   }
 
   async record(userId: string, sessionId: string, turnId: string, kind: ThumbsKind): Promise<RecordFeedbackResult> {
@@ -34,8 +34,8 @@ export class FeedbackRecorder {
     if (!session) return { ok: false, reason: "not_found" };
     const messages = await this.deps.messages.listBySession(userId, sessionId);
     if (!messages.some((m) => m.id === turnId && m.role === "user")) return { ok: false, reason: "not_found" };
-    const feedbackId = this.newId();
-    await this.deps.feedback.insert({ id: feedbackId, userId, turnId, kind, createdAt: isoAt(this.clock()) });
+    const feedbackId = this.ids.next();
+    await this.deps.feedback.insert({ id: feedbackId, userId, turnId, kind, createdAt: this.clock.now().toISOString() });
     await this.deps.affect?.applyFeedback(userId, kind, turnId);
     return { ok: true, feedbackId };
   }

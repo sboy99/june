@@ -3,6 +3,7 @@ import {
   sha256Hex,
   type Chunk,
   type IAuditLog,
+  type IClock,
   type IModelGateway,
   type ITracer,
   type ModelRequest,
@@ -31,6 +32,7 @@ export class ModelGateway implements IModelGateway {
     private readonly provider: ModelStreamProvider,
     private readonly models: TierModels,
     private readonly tracer: ITracer,
+    private readonly clock: IClock,
     private readonly options: GatewayOptions = {},
   ) {}
 
@@ -95,7 +97,7 @@ export class ModelGateway implements IModelGateway {
       envelope: request.envelope,
       action: "model.fallback",
       payloadHash: await sha256Hex(`${from}->${to}`),
-      occurredAt: new Date().toISOString(),
+      occurredAt: this.clock.now().toISOString(),
     });
   }
 }

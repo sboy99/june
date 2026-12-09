@@ -4,6 +4,8 @@ import type {
   Budgets,
   IApprovalRepository,
   IAuditLog,
+  IClock,
+  IIdGenerator,
   IModelGateway,
   ITool,
   ITracer,
@@ -13,6 +15,7 @@ import type {
   ModelPriceTable,
   Policy,
 } from "@june/core";
+import { FakeClock, FakeIdGenerator } from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { FakeSandboxFactory, type FakeSandboxOptions } from "@june/sandbox";
 import { InMemoryApprovalRepository, InMemoryToolCallRepository } from "@june/store";
@@ -33,7 +36,8 @@ export interface TestLoopOptions {
   readonly prices?: ModelPriceTable;
   readonly warn?: (message: string) => void;
   readonly contextWindowTokens?: number;
-  readonly now?: () => number;
+  readonly clock?: IClock;
+  readonly ids?: IIdGenerator;
   readonly extraTools?: readonly ITool[];
   /** Turns on `cronjob` over these Schedules. */
   readonly schedules?: IScheduleRepository;
@@ -67,7 +71,8 @@ export function createTestLoop({
   prices,
   warn,
   contextWindowTokens,
-  now,
+  clock = new FakeClock(),
+  ids = new FakeIdGenerator(),
   extraTools,
   policy: policyOverride,
   schedules,
@@ -76,7 +81,7 @@ export function createTestLoop({
   const policy = policyOverride ?? defaultUserPolicy(budgets ?? TEST_BUDGETS);
   const sandboxes = new FakeSandboxFactory(sandbox);
   const events = new InProcessEventBus();
-  const approvals = new ApprovalPause(approvalRepository ?? new InMemoryApprovalRepository(), audit, events);
+  const approvals = new ApprovalPause(approvalRepository ?? new InMemoryApprovalRepository(), audit, events, clock, ids);
   const rows = toolCalls ?? new InMemoryToolCallRepository();
   const loop = createLoop({
     gateway,
@@ -93,7 +98,8 @@ export function createTestLoop({
     prices: prices ?? {},
     warn: warn ?? (() => {}),
     compaction: { windowTokens: contextWindowTokens ?? CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
-    ...(now ? { now } : {}),
+    clock,
+    ids,
     ...(extraTools ? { extraTools } : {}),
   });
   return { loop, policy, toolCalls: rows, sandboxes, approvals };

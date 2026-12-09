@@ -4,6 +4,7 @@ import type {
   GuardInput,
   GuardVerdict,
   IAuditLog,
+  IClock,
   IEventBus,
   IGuard,
   Redaction,
@@ -29,6 +30,7 @@ export class GuardPipeline implements IGuard {
     private readonly checks: readonly Check[],
     private readonly audit: IAuditLog,
     private readonly events: IEventBus,
+    private readonly clock: IClock,
   ) {}
 
   /**
@@ -98,7 +100,7 @@ export class GuardPipeline implements IGuard {
     await this.events.publish({
       type: "gate.denied",
       envelope: input.envelope,
-      occurredAt: new Date().toISOString(),
+      occurredAt: this.clock.now().toISOString(),
       payload: { gate: this.gate, reason },
     });
   }
@@ -108,7 +110,7 @@ export class GuardPipeline implements IGuard {
       envelope: input.envelope,
       action,
       payloadHash: await sha256Hex(input.content),
-      occurredAt: new Date().toISOString(),
+      occurredAt: this.clock.now().toISOString(),
     };
   }
 }

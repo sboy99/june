@@ -3,6 +3,7 @@ import { createToolCallRecorder, isUnattended } from "@june/core";
 import type {
   ChildSpend,
   Envelope,
+  IClock,
   ILoopRunner,
   IToolCallRepository,
   ModelMessage,
@@ -33,8 +34,8 @@ export interface DelegateTaskDeps {
   /** Child Tool calls are stored here, linked to the parent's call. */
   readonly toolCalls: IToolCallRepository;
   /** `intersectGrants` from `src/guard`; injected because a module imports only core. */
-  /** Epoch ms; stamps the child's stored Tool calls. */
-  readonly now: () => number;
+  /** Stamps the child's stored Tool calls. */
+  readonly clock: IClock;
   readonly intersectGrants: (a: readonly ToolRule[], b: readonly ToolRule[]) => readonly ToolRule[];
 }
 
@@ -77,7 +78,7 @@ export class DelegateTaskTool extends BaseTool<DelegateTaskArgs> {
     const signal = ctx.signal ?? new AbortController().signal;
     const events = this.deps.loop().run(child, context, policy, signal, delegation.span);
 
-    const recorder = createToolCallRecorder(this.deps.toolCalls, this.deps.now, {
+    const recorder = createToolCallRecorder(this.deps.toolCalls, this.deps.clock, {
       envelope: child,
       messageId: parentRow.messageId,
       parentToolCallId: delegation.toolCallId,

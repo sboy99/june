@@ -3,14 +3,16 @@ import type {
   Envelope,
   Feedback,
   IAffectRepository,
-  ILeaseLock,
+  IClock,
   IFeedbackRepository,
+  IIdGenerator,
+  ILeaseLock,
   IMemoryRepository,
   IMemoryWriter,
   IMessageLog,
   IReflectionRunRepository,
-  ITraceSpan,
   ITracer,
+  ITraceSpan,
   JobRecord,
   Memory,
   MemoryOp,
@@ -56,8 +58,8 @@ export interface ReflectorDeps {
   readonly tracer: ITracer;
   /** Moves rapport once per cycle. Without it Reflection leaves Affect alone. */
   readonly rapport?: RapportDeps;
-  readonly clock?: () => number;
-  readonly newId?: () => string;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 export interface RapportDeps {
@@ -93,12 +95,12 @@ const EPOCH = "1970-01-01T00:00:00.000Z";
  * A failed attempt leaves a `failed` row and throws; the retry runs under `<key>#<attempt>`.
  */
 export class Reflector {
-  private readonly clock: () => number;
-  private readonly newId: () => string;
+  private readonly clock: IClock;
+  private readonly ids: IIdGenerator;
 
   constructor(private readonly deps: ReflectorDeps) {
-    this.clock = deps.clock ?? Date.now;
-    this.newId = deps.newId ?? (() => crypto.randomUUID());
+    this.clock = deps.clock;
+    this.ids = deps.ids;
   }
 
   /** The diff of the run that did the work: this one, or the earlier `done` run of the same Window. */
@@ -153,7 +155,7 @@ export class Reflector {
   /** `startedAt` is the Window's end: it is the cursor the next Window starts after. */
   private async startRun(payload: ReflectionPayload, key: string, attempt: number): Promise<ReflectionRun> {
     const base: ReflectionRun = {
-      id: this.newId(),
+      id: this.ids.next(),
       userId: payload.userId,
       key,
       status: "running",
@@ -282,7 +284,7 @@ export class Reflector {
   }
 
   private now(): string {
-    return new Date(this.clock()).toISOString();
+    return this.clock.now().toISOString();
   }
 }
 

@@ -3,6 +3,8 @@ import type { MemoryWriteConfig, RecallConfig } from "@june/config";
 import type {
   EmbeddingVersion,
   IAuditLog,
+  IClock,
+  IIdGenerator,
   IEmbedder,
   IEventBus,
   IModelGateway,
@@ -27,11 +29,12 @@ interface Collaborators {
   readonly audit: IAuditLog;
   readonly events: IEventBus;
   readonly tracer: ITracer;
-  readonly clock: () => number;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 /** Builds the `MemoryExtractor` over the real store; the worker and the evals share it. */
-export function createExtractor(deps: ExtractionDeps, { db, audit, events, tracer, clock }: Collaborators): MemoryExtractor {
+export function createExtractor(deps: ExtractionDeps, { db, audit, events, tracer, clock, ids }: Collaborators): MemoryExtractor {
   const repo = new SqliteMemoryRepository(db);
   const { writer } = createMemoryWrite({
     repo,
@@ -41,14 +44,15 @@ export function createExtractor(deps: ExtractionDeps, { db, audit, events, trace
     events,
     config: deps.writeConfig,
     clock,
+    ids,
   });
   const reader = new MemoryRecall({
     repo,
     embedder: deps.embedder,
-    versions: new ActiveVersionCache(repo),
+    versions: new ActiveVersionCache(repo, { clock }),
     ranking: deps.recall.ranking,
     tracer,
-    now: () => new Date(clock()).toISOString(),
+    clock,
   });
   return new MemoryExtractor({
     gateway: deps.gateway,

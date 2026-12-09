@@ -4,12 +4,13 @@ import type {
   Envelope,
   IAlerter,
   IAuditLog,
+  IClock,
   ILoopRunner,
   IRunRepository,
   IScheduleRepository,
   IToolCallRepository,
-  ITraceSpan,
   ITracer,
+  ITraceSpan,
   JobRecord,
   LoopEvent,
   Message,
@@ -79,7 +80,7 @@ export interface RunJobHandlerDeps {
   readonly policy: Policy;
   readonly context: RunContext;
   readonly gates: RunGates;
-  readonly clock?: () => number;
+  readonly clock: IClock;
   /** Aborts an in-flight Run when the worker stops. */
   readonly signal?: AbortSignal;
 }
@@ -149,10 +150,10 @@ function conclusionOf(outcome: Outcome, traceId: string): Conclusion {
  * scheduler Policy, and the result appended to the Schedule's origin Session as a scheduled result.
  */
 export class RunJobHandler {
-  private readonly clock: () => number;
+  private readonly clock: IClock;
 
   constructor(private readonly deps: RunJobHandlerDeps) {
-    this.clock = deps.clock ?? Date.now;
+    this.clock = deps.clock;
   }
 
   async handle(job: JobRecord, envelope: Envelope, span: ITraceSpan): Promise<void> {
@@ -212,7 +213,7 @@ export class RunJobHandler {
       fireTime: payload.fireTime,
       status: "running",
       error: null,
-      startedAt: isoAt(this.clock()),
+      startedAt: this.clock.now().toISOString(),
       finishedAt: null,
     };
     await this.deps.runs.insert(run);
@@ -241,7 +242,7 @@ export class RunJobHandler {
     );
     let content = "";
     let stopReason: StopReason = "end";
-    const recorder = createToolCallRecorder(this.deps.toolCalls, this.clock, {
+    const recorder = createToolCallRecorder(this.deps.toolCalls, this.deps.clock, {
       envelope,
       messageId: turn.id,
       parentToolCallId: null,
@@ -285,7 +286,7 @@ export class RunJobHandler {
   }
 
   private async finish(run: Run, status: "succeeded" | "failed", error: string | null): Promise<void> {
-    await this.deps.runs.finish(run.userId, run.id, { status, error, finishedAt: isoAt(this.clock()) });
+    await this.deps.runs.finish(run.userId, run.id, { status, error, finishedAt: this.clock.now().toISOString() });
   }
 
   private async auditSkipped(payload: RunPayload, envelope: Envelope, reason: "deleted" | "paused"): Promise<void> {
@@ -293,7 +294,7 @@ export class RunJobHandler {
       envelope: { ...envelope, userId: payload.userId },
       action: "run.skipped",
       payloadHash: await sha256Hex(JSON.stringify({ ...payload, reason })),
-      occurredAt: isoAt(this.clock()),
+      occurredAt: this.clock.now().toISOString(),
     });
   }
 }

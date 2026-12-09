@@ -1,4 +1,4 @@
-import type { IClock, IIdGenerator } from "@june/core/index";
+import type { IClock, IIdGenerator } from "@june/core";
 
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const RANDOM_BITS = 80n;

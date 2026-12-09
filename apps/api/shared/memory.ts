@@ -1,4 +1,4 @@
-import type { EmbeddingVersion, IAuditLog, IEmbedder, IEventBus, IMemoryRepository } from "@june/core";
+import type { EmbeddingVersion, IAuditLog, IClock, IEmbedder, IEventBus, IIdGenerator, IMemoryRepository } from "@june/core";
 import type { MemoryWriteConfig } from "@june/config";
 import { MemoryAdmin, MemoryWriter, TtlPolicy } from "@june/memory";
 import { createGate3 } from "./gates.ts";
@@ -11,8 +11,8 @@ export interface MemoryWriteDeps {
   readonly audit: IAuditLog;
   readonly events: IEventBus;
   readonly config: MemoryWriteConfig;
-  readonly clock?: () => number;
-  readonly newId?: () => string;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 export interface MemoryWrite {
@@ -25,17 +25,17 @@ export interface MemoryWrite {
  * The API (viewer), the worker (Extraction) and the evals share it, so none runs a different Gate 3.
  */
 export function createMemoryWrite(deps: MemoryWriteDeps): MemoryWrite {
-  const { repo, embedder, wantedVersion, audit, events, config, clock, newId } = deps;
+  const { repo, embedder, wantedVersion, audit, events, config, clock, ids } = deps;
   const writer = new MemoryWriter({
     repo,
-    gate3: createGate3({ audit, events, maxChars: config.maxChars }),
+    gate3: createGate3({ audit, events, clock, maxChars: config.maxChars }),
     embedder,
     wantedVersion,
     ttl: new TtlPolicy(config.episodicTtlDays),
     audit,
     events,
-    ...(clock ? { clock } : {}),
-    ...(newId ? { newId } : {}),
+    clock,
+    ids,
   });
-  return { writer, admin: new MemoryAdmin({ repo, writer, ...(clock ? { clock } : {}) }) };
+  return { writer, admin: new MemoryAdmin({ repo, writer, clock }) };
 }

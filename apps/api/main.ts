@@ -20,6 +20,7 @@ import {
   readEmbedApiKey,
   SecretStore,
 } from "@june/config";
+import { SystemClock, UlidGenerator } from "@june/platform";
 import { SoulProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
 import { FeedbackRecorder } from "@june/feedback";
@@ -63,15 +64,18 @@ const secrets = new SecretStore(process.env, secretScopesWithMcp(mcpServers, DEF
 const apiKey = secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE);
 const soul = await SoulProvider.load(config.soulFile, (path) => Bun.file(path).text());
 const db = JuneDb.open(config.dbPath);
-const tracer = new Tracer(new FileSpanExporter(config.traceFile));
-await new SqliteUserRepository(db).upsert(config.userId, new Date().toISOString());
-const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
+const clock = new SystemClock();
+const ids = new UlidGenerator(clock);
+const tracer = new Tracer(new FileSpanExporter(config.traceFile), clock);
+await new SqliteUserRepository(db).upsert(config.userId, clock.now().toISOString());
+const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
 // Passing the real Tracer as ITracer is the type-check that it satisfies the core interface.
 const audit = new SqliteAuditLog(db);
 const gateway = new ModelGateway(
   new OpenAiCompatProvider({ baseUrl: llm.baseUrl, apiKey }),
   { main: llm.mainModel, small: llm.smallModel },
   tracer,
+  clock,
   { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit },
 );
 // Built at startup so missing or invalid embed config fails fast.
@@ -87,7 +91,7 @@ const skillReader = new GitSkillReader(config.skillsDir);
 // Affect changes tone only: the Context builder reads it for one hint; Gate 2 and the Policy never do.
 const affectRepository = new SqliteAffectRepository(db);
 const feedbackRepository = new SqliteFeedbackRepository(db);
-const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig() });
+const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig(), clock });
 // ContextBuilder v2: recalls once per Turn with the active Embedding version (read from kv, cached briefly).
 const { context } = createContext({
   soul,
@@ -98,6 +102,7 @@ const { context } = createContext({
   tracer,
   tone: affect,
   skills: { repository: skillRepository, files: skillReader, config: skillUse },
+  clock,
 });
 const events = new InProcessEventBus();
 // Forget goes through the same Gate 3 and writer the worker uses, so the viewer is audited like any write.
@@ -108,13 +113,15 @@ const { admin } = createMemoryWrite({
   audit,
   events,
   config: loadMemoryWriteConfig(),
+  clock,
+  ids,
 });
 // Gate 2 policies are validated here, at startup. Env tunes budgets only; rules are checked in.
 const policies = loadPolicies(config);
 const userPolicy = policies.user;
 if (!userPolicy) throw new Error("Invalid policy: no policy for the user principal");
 const sandboxes = createDockerSandboxes(config);
-const approvals = new ApprovalPause(new SqliteApprovalRepository(db), audit, events);
+const approvals = new ApprovalPause(new SqliteApprovalRepository(db), audit, events, clock, ids);
 // A restart loses every waiting Loop, so whatever the last process left pending is denied (ADR-0004).
 await approvals.recover();
 // Each server's token is read under its own scope and goes only into that server's transport.
@@ -135,6 +142,8 @@ const jobStore = new SqliteJobStore(db);
 const loop = createLoop({
   schedules,
   skillManage: { skills: skillRepository, jobs: jobStore },
+  clock,
+  ids,
   extraTools: mcpTools,
   delegation: { toolCalls },
   gateway,
@@ -155,6 +164,8 @@ const app = createApp({
     messages: new SqliteMessageRepository(db),
     feedback: feedbackRepository,
     affect,
+    clock,
+    ids,
   }),
   affect,
   admin,
@@ -169,12 +180,14 @@ const app = createApp({
   tracer,
   sessions,
   userId: config.userId,
+  clock,
+  ids,
   approvals,
   loop,
   policy: userPolicy,
   toolCalls,
   context,
-  gates: createGates({ audit, events, tracer, inputMaxChars: config.inputMaxChars }),
+  gates: createGates({ audit, events, clock, tracer, inputMaxChars: config.inputMaxChars }),
 });
 
 Bun.serve({ hostname: config.host, port: config.port, fetch: app.fetch });

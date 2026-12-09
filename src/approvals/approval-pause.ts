@@ -9,7 +9,9 @@ import type {
   IApprovalPause,
   IApprovalRepository,
   IAuditLog,
+  IClock,
   IEventBus,
+  IIdGenerator,
   OpenApprovalOptions,
   PendingApproval,
   ToolCall,
@@ -36,10 +38,12 @@ export class ApprovalPause implements IApprovalPause {
     private readonly approvals: IApprovalRepository,
     private readonly audit: IAuditLog,
     private readonly events: IEventBus,
+    private readonly clock: IClock,
+    private readonly ids: IIdGenerator,
   ) {}
 
   async open(envelope: Envelope, call: ToolCall, options: OpenApprovalOptions): Promise<PendingApproval> {
-    const approvalId = crypto.randomUUID();
+    const approvalId = this.ids.next();
     await this.approvals.insert({
       id: approvalId,
       userId: envelope.userId,
@@ -48,7 +52,7 @@ export class ApprovalPause implements IApprovalPause {
       status: "pending",
       decidedBy: null,
       decidedAt: null,
-      createdAt: new Date().toISOString(),
+      createdAt: this.clock.now().toISOString(),
     });
     const decision = new Promise<ApprovalDecision>((resolve) => {
       const finish = (status: Decided): void => void this.finish(approvalId, status);
@@ -76,7 +80,7 @@ export class ApprovalPause implements IApprovalPause {
 
   /** Startup: denies every Approval a previous process left pending. Returns how many. */
   async recover(): Promise<number> {
-    const decidedAt = new Date().toISOString();
+    const decidedAt = this.clock.now().toISOString();
     const denied = await this.approvals.denyAllPending(decidedAt);
     for (const record of denied) await this.auditDecision(record, "denied", decidedAt);
     return denied.length;
@@ -90,7 +94,7 @@ export class ApprovalPause implements IApprovalPause {
     this.waiting.delete(approvalId);
     entry.stop();
     const { envelope } = entry;
-    const decidedAt = new Date().toISOString();
+    const decidedAt = this.clock.now().toISOString();
     let result: ApprovalDecision = "denied";
     try {
       const stored = await this.approvals.decide(envelope.userId, approvalId, { status, decidedBy, decidedAt });

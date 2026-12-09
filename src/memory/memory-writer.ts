@@ -4,9 +4,11 @@ import type {
   Envelope,
   GuardVerdict,
   IAuditLog,
+  IClock,
   IEmbedder,
   IEventBus,
   IGuard,
+  IIdGenerator,
   IMemoryRepository,
   IMemoryWriter,
   Memory,
@@ -35,9 +37,9 @@ export interface MemoryWriterDeps {
   readonly ttl: TtlPolicy;
   readonly audit: IAuditLog;
   readonly events: IEventBus;
-  readonly clock?: () => number;
+  readonly clock: IClock;
   /** Memory ids; `memory_ops` rows always get a random UUID. */
-  readonly newId?: () => string;
+  readonly ids: IIdGenerator;
 }
 
 /** An op after Gate 3: denied, or allowed with the (possibly redacted) content to store. */
@@ -60,12 +62,12 @@ const AUDIT_ACTION = { written: "memory.written", denied: "memory.denied", forgo
  * forgotten, its domain event. A denied op does not stop the others.
  */
 export class MemoryWriter implements IMemoryWriter {
-  private readonly clock: () => number;
-  private readonly newId: () => string;
+  private readonly clock: IClock;
+  private readonly ids: IIdGenerator;
 
   constructor(private readonly deps: MemoryWriterDeps) {
-    this.clock = deps.clock ?? Date.now;
-    this.newId = deps.newId ?? (() => crypto.randomUUID());
+    this.clock = deps.clock;
+    this.ids = deps.ids;
   }
 
   async apply(ops: readonly MemoryOp[], envelope: Envelope): Promise<readonly MemoryOpResult[]> {
@@ -106,7 +108,7 @@ export class MemoryWriter implements IMemoryWriter {
   }
 
   private async applyOne(item: Checked, envelope: Envelope): Promise<MemoryOpResult> {
-    const now = new Date(this.clock()).toISOString();
+    const now = this.clock.now().toISOString();
     const outcome = await this.execute(item, envelope, now);
     await this.announce(item.op, outcome, envelope, now);
     return outcome.result;
@@ -157,7 +159,7 @@ export class MemoryWriter implements IMemoryWriter {
 
   private newMemory(memory: NewMemory, content: string, userId: string, now: string): Memory {
     return {
-      id: this.newId(),
+      id: this.ids.next(),
       userId,
       kind: memory.kind,
       content,
@@ -174,7 +176,7 @@ export class MemoryWriter implements IMemoryWriter {
   private opRecord(op: MemoryOp, outcome: Outcome, envelope: Envelope, now: string): MemoryOpRecord {
     const { result, memoryId, contentHash } = outcome;
     return {
-      id: crypto.randomUUID(),
+      id: this.ids.next(),
       userId: envelope.userId,
       memoryId,
       op: op.op,

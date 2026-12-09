@@ -1,4 +1,4 @@
-import type { IClock } from "@june/core/index";
+import type { IClock } from "@june/core";
 
 /** The wall clock. */
 export class SystemClock implements IClock {

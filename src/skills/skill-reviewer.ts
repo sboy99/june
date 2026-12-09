@@ -1,10 +1,10 @@
 import { planReview } from "@june/core";
-import type { ISkillRepository, ISkillStore, Skill, SkillReviewAction, SkillVersion } from "@june/core";
+import type { IClock, ISkillRepository, ISkillStore, Skill, SkillReviewAction, SkillVersion } from "@june/core";
 
 export interface SkillReviewerDeps {
   readonly skills: ISkillRepository;
   readonly store: Pick<ISkillStore, "rollback">;
-  readonly clock?: () => number;
+  readonly clock: IClock;
 }
 
 /** What a review action did. Only a person's `promote` or `rollback` makes a Version active. */
@@ -27,10 +27,10 @@ export interface ReviewRequest {
  * write is scoped to the request's user.
  */
 export class SkillReviewer {
-  private readonly clock: () => number;
+  private readonly clock: IClock;
 
   constructor(private readonly deps: SkillReviewerDeps) {
-    this.clock = deps.clock ?? Date.now;
+    this.clock = deps.clock;
   }
 
   async apply({ userId, name, action, version }: ReviewRequest): Promise<ReviewOutcome> {
@@ -46,7 +46,7 @@ export class SkillReviewer {
   }
 
   private now(): string {
-    return new Date(this.clock()).toISOString();
+    return this.clock.now().toISOString();
   }
 
   /** The staged Version becomes the one active Version; the previous one stops being active. */

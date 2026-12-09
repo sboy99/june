@@ -1,5 +1,5 @@
 import { planReview, SKILL_REVIEW_JOB } from "@june/core";
-import type { IJobStore, ISkillRepository, ISkillStore, SkillReplayReport, SkillReviewAction, SkillReviewPayload, SkillStatus } from "@june/core";
+import type { IClock, IIdGenerator, IJobStore, ISkillRepository, ISkillStore, SkillReplayReport, SkillReviewAction, SkillReviewPayload, SkillStatus } from "@june/core";
 import { diffFiles, type FileDiff } from "./diff.ts";
 
 /**
@@ -12,6 +12,8 @@ export interface SkillsDeps {
   readonly jobs: IJobStore;
   /** The single configured user (`JUNE_USER_ID`). Every read and every queued job is scoped to it. */
   readonly userId: string;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 export interface SkillSummary {
@@ -91,7 +93,7 @@ export async function requestReview(deps: SkillsDeps, name: string, action: Skil
   const plan = planReview(action, skill, await deps.skills.listVersions(deps.userId, name), version);
   if (!plan.ok) return { status: "refused", reason: plan.reason };
   const payload: SkillReviewPayload = { userId: deps.userId, name, action, ...(version === undefined ? {} : { version }) };
-  const now = Date.now();
-  const job = await deps.jobs.insert({ id: crypto.randomUUID(), kind: SKILL_REVIEW_JOB, payload: JSON.stringify(payload), maxAttempts: REVIEW_MAX_ATTEMPTS, runAt: now, now });
+  const now = deps.clock.now().getTime();
+  const job = await deps.jobs.insert({ id: deps.ids.next(), kind: SKILL_REVIEW_JOB, payload: JSON.stringify(payload), maxAttempts: REVIEW_MAX_ATTEMPTS, runAt: now, now });
   return { status: "queued", jobId: job.id };
 }

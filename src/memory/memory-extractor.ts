@@ -1,13 +1,14 @@
 import { canonicalJson, completeText, DAY_MS, sha256Hex, withSpan } from "@june/core";
 import type {
   Envelope,
+  IClock,
   IMemoryReader,
   IMemoryRepository,
   IMemoryWriter,
   IMessageRepository,
   IModelGateway,
-  ITraceSpan,
   ITracer,
+  ITraceSpan,
   JobRecord,
   Memory,
   MemoryOp,
@@ -31,7 +32,7 @@ export interface MemoryExtractorDeps {
   /** Idempotency: an operation whose key already has a `memory_ops` row under the Turn's trace was applied. */
   readonly ops: Pick<IMemoryRepository, "listOpsByTrace">;
   readonly tracer: ITracer;
-  readonly clock?: () => number;
+  readonly clock: IClock;
 }
 
 type KeyedOp = MemoryOp & { readonly key: string };
@@ -50,10 +51,10 @@ const escapeTags = (text: string): string => text.replace(TAG_CLOSE, "&lt;/$1");
  * so the job is retried and nothing is written.
  */
 export class MemoryExtractor {
-  private readonly clock: () => number;
+  private readonly clock: IClock;
 
   constructor(private readonly deps: MemoryExtractorDeps) {
-    this.clock = deps.clock ?? Date.now;
+    this.clock = deps.clock;
   }
 
   async handle(job: JobRecord, jobEnvelope: Envelope, parent?: ITraceSpan): Promise<void> {
@@ -148,7 +149,7 @@ export class MemoryExtractor {
     provenance: Provenance,
   ): NewMemory {
     const expiresAt =
-      o.expiresInDays === undefined ? undefined : new Date(this.clock() + o.expiresInDays * DAY_MS).toISOString();
+      o.expiresInDays === undefined ? undefined : new Date(this.clock.now().getTime() + o.expiresInDays * DAY_MS).toISOString();
     return {
       kind: o.kind,
       content: o.content,

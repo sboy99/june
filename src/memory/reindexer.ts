@@ -1,5 +1,5 @@
 import { canonicalJson, embeddingVersionKey, parseEmbeddingVersion, sha256Hex } from "@june/core";
-import type { EmbeddingVersion, Envelope, IAuditLog, IEmbedder, IMemoryRepository } from "@june/core";
+import type { EmbeddingVersion, Envelope, IAuditLog, IClock, IEmbedder, IMemoryRepository } from "@june/core";
 
 export const REINDEX_LOCK = "memory.reindex";
 export const REINDEX_BATCH_SIZE = 50;
@@ -37,7 +37,7 @@ export interface ReindexerDeps {
   readonly lock: ReindexLock;
   readonly audit: IAuditLog;
   readonly batchSize?: number;
-  readonly clock?: () => number;
+  readonly clock: IClock;
 }
 
 /**
@@ -47,11 +47,11 @@ export interface ReindexerDeps {
  */
 export class Reindexer {
   private readonly batchSize: number;
-  private readonly clock: () => number;
+  private readonly clock: IClock;
 
   constructor(private readonly deps: ReindexerDeps) {
     this.batchSize = deps.batchSize ?? REINDEX_BATCH_SIZE;
-    this.clock = deps.clock ?? Date.now;
+    this.clock = deps.clock;
   }
 
   /** Job handler body: parses `{ version }` and runs. */
@@ -108,7 +108,7 @@ export class Reindexer {
       envelope,
       action: "memory.reindexed",
       payloadHash: await sha256Hex(canonicalJson(payload)),
-      occurredAt: new Date(this.clock()).toISOString(),
+      occurredAt: this.clock.now().toISOString(),
     });
   }
 }

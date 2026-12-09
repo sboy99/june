@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isUnattended, planReview, SKILL_REVIEW_JOB } from "@june/core";
-import type { Envelope, IJobStore, ISkillRepository, SkillReviewPayload, ToolRisk } from "@june/core";
+import type { Envelope, IClock, IIdGenerator, IJobStore, ISkillRepository, SkillReviewPayload, ToolRisk } from "@june/core";
 import { BaseTool } from "./base-tool.ts";
 import { ToolError } from "./tool-error.ts";
 
@@ -18,9 +18,8 @@ export interface SkillManageDeps {
   /** Read-only index of Skills. Writes go through the worker `skills.review` job, never from here. */
   readonly skills: Pick<ISkillRepository, "find" | "listByUser" | "listVersions">;
   readonly jobs: Pick<IJobStore, "insert">;
-  /** Epoch ms. */
-  readonly now: () => number;
-  readonly newId: () => string;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 /**
@@ -67,8 +66,8 @@ export class SkillManageTool extends BaseTool<SkillManageArgs> {
     const plan = planReview(action, skill, await this.deps.skills.listVersions(userId, name), version);
     if (!plan.ok) throw new ToolError(`Cannot ${action} ${name}: ${plan.reason}.`);
     const payload: SkillReviewPayload = { userId, name, action, ...(version === undefined ? {} : { version }) };
-    const now = this.deps.now();
-    await this.deps.jobs.insert({ id: this.deps.newId(), kind: SKILL_REVIEW_JOB, payload: JSON.stringify(payload), maxAttempts: REVIEW_MAX_ATTEMPTS, runAt: now, now });
+    const now = this.deps.clock.now().getTime();
+    await this.deps.jobs.insert({ id: this.deps.ids.next(), kind: SKILL_REVIEW_JOB, payload: JSON.stringify(payload), maxAttempts: REVIEW_MAX_ATTEMPTS, runAt: now, now });
     return `Queued ${action} of ${name}; the worker applies it shortly.`;
   }
 }
