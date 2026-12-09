@@ -199,3 +199,11 @@ _Avoid_: Revision, draft (a draft is a Version that has not yet been staged)
 **Tool ceiling**:
 The tools a Skill declares it needs. A Skill can only narrow a Grant, never widen it.
 _Avoid_: Permissions, scope
+
+**Idempotency key**:
+A client-chosen token sent with a message so that a retried request runs the Turn once. A replay returns the first Turn's result.
+_Avoid_: Request id, dedupe id, nonce
+
+**Tombstone**:
+The one-way token that replaces a deleted user's id in their audit rows. The rows stay, but nothing in them identifies the user.
+_Avoid_: Anonymisation, soft delete
