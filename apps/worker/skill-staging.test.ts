@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -54,7 +56,7 @@ async function setup(ceiling: string[], judgeReply: string) {
   const sandboxes = new FakeSandboxFactory();
   const loop = new NotesLoop(sandboxes);
   const gateway = new FakeModelGateway([{ type: "delta", text: judgeReply }, { type: "usage", model: "small", usage: { inputTokens: 1, outputTokens: 1 } }]);
-  const stager = createSkillStager({ loop, sandboxes, gateway, unattendedPolicy: unattendedPolicy("scheduler", BUDGETS) }, skills, () => Date.parse(NOW));
+  const stager = createSkillStager({ loop, sandboxes, gateway, unattendedPolicy: unattendedPolicy("scheduler", BUDGETS) }, skills, fakeClock(NOW), fakeIds());
   return { skills, loop, stager };
 }
 

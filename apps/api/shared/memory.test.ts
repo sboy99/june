@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -57,8 +59,8 @@ function setup(options: SetupOptions = {}) {
     },
     events: bus,
     config: { episodicTtlDays: 180, maxChars: 200 },
-    clock: () => NOW_MS,
-    newId: () => `m${++next}`,
+    clock: fakeClock(NOW_MS),
+    ids: fakeIds(() => `m${++next}`),
   });
   return { repo, writer, admin, audits, events };
 }
@@ -129,10 +131,10 @@ test("supersede writes a new row and links the old one, which is no longer live"
 
   const [result] = await writer.apply([supersede("m1", "likes black tea")], me);
 
-  expect(result).toMatchObject({ status: "written", memory: { id: "m2", content: "likes black tea" } });
-  expect((await repo.findById("u1", "m1"))?.supersededBy).toBe("m2");
-  expect((await repo.listLive("u1", NOW)).map((m) => m.id)).toEqual(["m2"]);
-  expect(events.map((e) => e.payload)).toEqual([{ memoryId: "m1" }, { memoryId: "m2" }]);
+  expect(result).toMatchObject({ status: "written", memory: { id: "m3", content: "likes black tea" } });
+  expect((await repo.findById("u1", "m1"))?.supersededBy).toBe("m3");
+  expect((await repo.listLive("u1", NOW)).map((m) => m.id)).toEqual(["m3"]);
+  expect(events.map((e) => e.payload)).toEqual([{ memoryId: "m1" }, { memoryId: "m3" }]);
 });
 
 test("forget hard-deletes the Memory and records only its id and hash", async () => {

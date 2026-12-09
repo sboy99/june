@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { SKILL_MINE_JOB } from "@june/core";
+import { SKILL_MINE_JOB, fakeClock } from "@june/core";
 import type {
   Chunk,
   Envelope,
@@ -189,7 +189,7 @@ function setup(replies: string[], options: Options = {}) {
     store,
     gate3,
     config: { minToolCalls: options.minToolCalls ?? 3 },
-    clock: () => T0,
+    clock: fakeClock(T0),
   });
   return { miner, gateway, skills, store, gate3, listed };
 }

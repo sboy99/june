@@ -1,4 +1,5 @@
-import { FakeClock } from "@june/core";
+import { fakeClock } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeModelGateway } from "@june/gateway";
 import { JuneDb, SqliteScheduleRepository } from "@june/store";
@@ -18,7 +19,7 @@ const delivered = (originSessionId: string) =>
   db.rows("messages").filter((m) => m.session_id === originSessionId && m.kind === "scheduled_result");
 
 test("a Schedule fires within one minute of its time across a restart, exactly once", async () => {
-  const clock = new FakeClock(FIRE_MS - 40_000);
+  const clock = fakeClock(FIRE_MS - 40_000);
   const gateway = FakeModelGateway.steps(answer("Inbox: 3 new mails."));
   const schedule = await seedSchedule(db, USER);
   let env = await createRunWorker({ db, gateway, clock, userId: USER });
@@ -42,7 +43,7 @@ test("a Schedule fires within one minute of its time across a restart, exactly o
 });
 
 test("a worker that restarts between the tick and the Run still delivers once", async () => {
-  const clock = new FakeClock(FIRE_MS + 5_000);
+  const clock = fakeClock(FIRE_MS + 5_000);
   const gateway = FakeModelGateway.steps(answer("done"));
   const schedule = await seedSchedule(db, USER);
   const first = await createRunWorker({ db, gateway, clock, userId: USER });
@@ -60,7 +61,7 @@ test("a worker that restarts between the tick and the Run still delivers once", 
 });
 
 test("a Run's result reaches the origin Session, tagged as a scheduled result, from a fresh scheduler Session", async () => {
-  const clock = new FakeClock(FIRE_MS + 1_000);
+  const clock = fakeClock(FIRE_MS + 1_000);
   const schedule = await seedSchedule(db, USER);
   const env = await createRunWorker({ db, gateway: FakeModelGateway.steps(answer("Inbox: 3 new mails.")), clock, userId: USER });
 
@@ -76,7 +77,7 @@ test("a Run's result reaches the origin Session, tagged as a scheduled result, f
 });
 
 test("a deleted Schedule's queued Job skips itself with no Run and no delivery", async () => {
-  const clock = new FakeClock(FIRE_MS + 1_000);
+  const clock = fakeClock(FIRE_MS + 1_000);
   const schedule = await seedSchedule(db, USER);
   const gateway = FakeModelGateway.steps(answer("never"));
   const env = await createRunWorker({ db, gateway, clock, userId: USER });
@@ -92,7 +93,7 @@ test("a deleted Schedule's queued Job skips itself with no Run and no delivery",
 });
 
 test("a paused Schedule's queued Job skips itself with no Run and no delivery", async () => {
-  const clock = new FakeClock(FIRE_MS + 1_000);
+  const clock = fakeClock(FIRE_MS + 1_000);
   const schedule = await seedSchedule(db, USER);
   const gateway = FakeModelGateway.steps(answer("never"));
   const env = await createRunWorker({ db, gateway, clock, userId: USER });

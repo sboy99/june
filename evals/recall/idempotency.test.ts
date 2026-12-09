@@ -1,5 +1,6 @@
+import { fakeClock } from "@june/core";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { FakeClock } from "@june/core";
+
 import { FakeModelGateway } from "@june/gateway";
 import { JuneDb, SqliteMessageRepository } from "@june/store";
 import { createEvalApp } from "../support/eval-app.ts";
@@ -123,7 +124,7 @@ test("Rule 1: every Memory, op, audit and job-written row of an extracted Turn h
 
 test("invalid model output fails the job, is retried, and after 3 attempts nothing is written", async () => {
   await finishedTurn();
-  const clock = new FakeClock(Date.now());
+  const clock = fakeClock(Date.now());
   const bad = [{ type: "delta", text: "I will remember that!" }, { type: "usage", model: "m", usage: { inputTokens: 1, outputTokens: 1 } }] as const;
   const extractor = FakeModelGateway.steps([bad, bad, bad]);
   const worker = createExtractionWorker({ db, gateway: extractor, clock });

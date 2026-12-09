@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,11 +49,11 @@ const reply = (...texts: string[]): FakeStep[] => [
 async function setup(script: readonly FakeStep[], gates?: TurnGates) {
   const gateway = new FakeModelGateway(script);
   const audit = new SqliteAuditLog(db);
-  const tracer = new Tracer(exporter);
+  const tracer = new Tracer(exporter, fakeClock());
   const app = createApp({
     audit,
     tracer,
-    sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
+    sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), fakeIds(), fakeClock()),
     userId: "local",
     admin: emptyMemoryAdmin,
     feedback: noFeedback,

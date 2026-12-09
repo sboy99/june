@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { test, expect } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +9,7 @@ import { FileSpanExporter } from "./file-exporter.ts";
 
 test("appends one JSON line per ended span, creating directories", () => {
   const path = join(mkdtempSync(join(tmpdir(), "june-obs-")), "nested", "traces.jsonl");
-  const tracer = new Tracer(new FileSpanExporter(path));
+  const tracer = new Tracer(new FileSpanExporter(path), fakeClock());
 
   tracer.startSpan("a", { traceId: "t1" }).end();
   tracer.startSpan("b", { traceId: "t1" }).end();

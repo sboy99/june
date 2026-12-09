@@ -1,4 +1,5 @@
-import { FakeClock } from "@june/core";
+import { fakeClock } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb } from "@june/store";
@@ -22,7 +23,7 @@ test("a risky Tool call in a Run is denied, alerts once, and the Run still finis
     [call("c1", "shell", { command: "rm -rf hidden-arg" }), RUN_USAGE],
     [{ type: "delta", text: "could not do it" }, RUN_USAGE],
   ]);
-  const clock = new FakeClock(FIRE_MS + 1_000);
+  const clock = fakeClock(FIRE_MS + 1_000);
   const schedule = await seedSchedule(db, USER);
   const env = await createRunWorker({ db, gateway, clock, userId: USER });
 
@@ -40,7 +41,7 @@ test("a risky Tool call in a Run is denied, alerts once, and the Run still finis
 
 test("a Run that fails on every attempt produces one alert, not one per retry", async () => {
   const fail = [{ fail: new Error("model down") }] as const;
-  const clock = new FakeClock(FIRE_MS + 1_000);
+  const clock = fakeClock(FIRE_MS + 1_000);
   const schedule = await seedSchedule(db, USER);
   const env = await createRunWorker({ db, gateway: FakeModelGateway.steps([fail, fail, fail]), clock, userId: USER });
   await env.scheduler.tick(clock.ms);
@@ -58,7 +59,7 @@ test("a Run that fails on every attempt produces one alert, not one per retry", 
 
 test("a failure that a retry recovers from raises no alert", async () => {
   const gateway = FakeModelGateway.steps([[{ fail: new Error("blip") }], ...answer("back")]);
-  const clock = new FakeClock(FIRE_MS + 1_000);
+  const clock = fakeClock(FIRE_MS + 1_000);
   await seedSchedule(db, USER);
   const env = await createRunWorker({ db, gateway, clock, userId: USER });
   await env.scheduler.tick(clock.ms);
@@ -72,7 +73,7 @@ test("a failure that a retry recovers from raises no alert", async () => {
 
 test("a budget stop alerts once and is not retried", async () => {
   const loopForever = Array.from({ length: 40 }, (_, i) => [call(`c${i}`, "files.list", { path: "." }), RUN_USAGE]);
-  const clock = new FakeClock(FIRE_MS + 1_000);
+  const clock = fakeClock(FIRE_MS + 1_000);
   await seedSchedule(db, USER);
   const env = await createRunWorker({ db, gateway: FakeModelGateway.steps(loopForever), clock, userId: USER });
   await env.scheduler.tick(clock.ms);

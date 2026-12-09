@@ -1,6 +1,6 @@
 import { createWorker } from "@app/worker/main.ts";
 import { DEFAULT_AFFECT_CONFIG, loadMemoryWriteConfig } from "@june/config";
-import { FakeClock, type IModelGateway, type Memory } from "@june/core";
+import { type IModelGateway, type Memory, fakeClock, type FakeClock } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { FakeEmbedder, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -39,7 +39,7 @@ export interface LearningWorkerOptions {
  * The production worker wiring (`createWorker` with Reflection and inferred Feedback) over the eval
  * database. The clock starts an hour after the real now, so Turns made through the API are idle.
  */
-export function createLearningWorker({ db, reflection, classifier, clock = new FakeClock(new SystemClock().now().getTime() + HOUR_MS) }: LearningWorkerOptions) {
+export function createLearningWorker({ db, reflection, classifier, clock = fakeClock(new SystemClock().now().getTime() + HOUR_MS) }: LearningWorkerOptions) {
   const worker = createWorker({
     db,
     exporter: new InMemorySpanExporter(),

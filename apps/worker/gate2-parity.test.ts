@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { createLoop } from "@app/api/shared/loop.ts";
 import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy, unattendedPolicy } from "@june/config";
 import type { Budgets, Envelope, LoopEvent, Principal, ToolVerdict } from "@june/core";
@@ -46,13 +48,13 @@ async function verdicts(loop: ReturnType<typeof createLoop>, principal: Principa
 function apiLoop() {
   const audit = { append: async () => {} };
   const events = new InProcessEventBus();
-  return createLoop({
+  return createLoop({ clock: fakeClock(), ids: fakeIds(),
     gateway: FakeModelGateway.steps(script()),
     sandboxes: new FakeSandboxFactory({}),
     audit,
     events,
-    tracer: new Tracer(new InMemorySpanExporter()),
-    approvals: new ApprovalPause(new InMemoryApprovalRepository(), audit, events),
+    tracer: new Tracer(new InMemorySpanExporter(), fakeClock()),
+    approvals: new ApprovalPause(new InMemoryApprovalRepository(), audit, events, fakeClock(), fakeIds()),
     policies,
     outputMaxChars: 8192,
     prices: {},
@@ -71,10 +73,10 @@ function workerLoop() {
     warn: () => {},
     compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
   } as unknown as RunsDeps;
-  return createRunLoop(deps, {
+  return createRunLoop(deps, { clock: fakeClock(), ids: fakeIds(),
     audit: { append: async () => {} },
     events: new InProcessEventBus(),
-    tracer: new Tracer(new InMemorySpanExporter()),
+    tracer: new Tracer(new InMemorySpanExporter(), fakeClock()),
   });
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { runJobId, type Schedule } from "@june/core";
+import { runJobId, type Schedule, fakeClock, fakeIds } from "@june/core";
 import { CATCH_UP_GRACE_MS, Scheduler } from "@june/scheduler";
 import {
   JuneDb,
@@ -38,7 +38,7 @@ async function setup(overrides: Partial<Schedule> = {}) {
   await schedules.insert({ ...everyQuarterHour, ...overrides });
   // A restart is a new Scheduler over the same database.
   const scheduler = () =>
-    new Scheduler({ schedules, firer: new SqliteScheduleFirer(db), audit: new SqliteAuditLog(db) });
+    new Scheduler({ clock: fakeClock(), ids: fakeIds(), schedules, firer: new SqliteScheduleFirer(db), audit: new SqliteAuditLog(db) });
   return { db, schedules, scheduler };
 }
 
@@ -126,7 +126,7 @@ test("a paused Schedule does not fire", async () => {
 
 test("a tick without the lease does nothing", async () => {
   const { db, schedules } = await setup();
-  const locked = new Scheduler({
+  const locked = new Scheduler({ clock: fakeClock(), ids: fakeIds(),
     schedules,
     firer: new SqliteScheduleFirer(db),
     audit: new SqliteAuditLog(db),

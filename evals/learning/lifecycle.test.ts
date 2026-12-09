@@ -1,4 +1,5 @@
-import { FakeClock } from "@june/core";
+import { fakeClock, fakeIds } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createLifecycle } from "@app/worker/lifecycle.ts";
 import { FakeModelGateway } from "@june/gateway";
@@ -24,7 +25,7 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-const lockFor = (owner: string, clock = new FakeClock(NOW)) => new LeaseLock(new SqliteLockStore(db), owner, { leaseMs: LEASE_MS, clock: clock });
+const lockFor = (owner: string, clock = fakeClock(NOW)) => new LeaseLock(new SqliteLockStore(db), owner, { leaseMs: LEASE_MS, clock: clock });
 
 async function seeded(): Promise<{ evalApp: EvalApp; lifecycle: ReturnType<typeof createLifecycle> }> {
   const evalApp = await createEvalApp({ db, userId: USER_ID, gateway: FakeModelGateway.steps([]) });
@@ -33,7 +34,7 @@ async function seeded(): Promise<{ evalApp: EvalApp; lifecycle: ReturnType<typeo
   await seedSemantic(evalApp, USER_ID, "newer", DUPLICATE_TEXT, { createdAt: "2026-05-01T00:00:00.000Z" });
   await seedSemantic(evalApp, USER_ID, "unrelated", "The user keeps a pet axolotl", { createdAt: "2026-05-02T00:00:00.000Z" });
   await seedSemantic(evalApp, OTHER_ID, "theirs-stale", EXPIRED_TEXT, { expiresAt: "2026-05-15T00:00:00.000Z" });
-  return { evalApp, lifecycle: createLifecycle({ db, lock: lockFor("w1"), clock: new FakeClock(NOW).read }) };
+  return { evalApp, lifecycle: createLifecycle({ db, lock: lockFor("w1"), clock: fakeClock(NOW), ids: fakeIds() }) };
 }
 
 const idsOf = (rows: readonly Record<string, unknown>[]): string[] => rows.map((r) => String(r.id)).sort();

@@ -1,4 +1,5 @@
-import { FakeClock } from "@june/core";
+import { fakeClock } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { defaultUserPolicy, DEFAULT_USER_RULES } from "@june/config";
 import type { Budgets, Policy } from "@june/core";
@@ -89,7 +90,7 @@ test("`cronjob` is denied to the scheduler Principal: a Run cannot create a Sche
     [call("c1", "cronjob", { action: "create", cron: "0 * * * *", prompt: "more" }), RUN_USAGE],
     [text("could not"), RUN_USAGE],
   ]);
-  const clock = new FakeClock(FIRE_MS + 1_000);
+  const clock = fakeClock(FIRE_MS + 1_000);
   await seedSchedule(db, USER);
   const env = await createRunWorker({ db, gateway, clock, userId: USER });
 

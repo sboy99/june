@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type { Envelope, IScheduleRepository, Schedule } from "@june/core";
 import { CronjobTool, type CronjobDeps } from "./cronjob-tool.ts";
@@ -36,8 +38,8 @@ function build(overrides: Partial<CronjobDeps> = {}) {
     // Fires on the hour in UTC, whatever the expression; the interval check is tested separately.
     nextFireAfter: (cron, _tz, after) => (cron === "bad" ? null : (Math.floor(after / HOUR) + 1) * HOUR),
     redact: (text) => text.replaceAll("sk-secret", "[REDACTED]"),
-    now: () => NOW,
-    newId: () => `id${++n}`,
+    clock: fakeClock(NOW),
+    ids: fakeIds(() => `id${++n}`),
     ...overrides,
   });
   return { tool, schedules };

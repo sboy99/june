@@ -1,4 +1,5 @@
-import { FakeClock } from "@june/core";
+import { fakeClock } from "@june/core";
+
 import type { Chunk, Feedback, FeedbackKind, IClock, IFeedbackRepository, IModelGateway, ModelRequest } from "@june/core";
 import { InferredFeedbackRecorder } from "./inferred-feedback-recorder.ts";
 
@@ -31,7 +32,7 @@ export class ScriptedGateway implements IModelGateway {
   }
 }
 
-export function recorderWith(clock: IClock = new FakeClock("2026-01-01T01:00:00.000Z")) {
+export function recorderWith(clock: IClock = fakeClock("2026-01-01T01:00:00.000Z")) {
   const feedback = new FakeFeedback();
   const applied: string[] = [];
   let next = 0;

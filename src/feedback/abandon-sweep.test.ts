@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type { IMessageLog, Message } from "@june/core";
 import { AbandonSweep } from "./abandon-sweep.ts";
@@ -35,7 +37,7 @@ const CONFIG = { abandonMs: 30 * MINUTE, abandonLookbackMs: 24 * 60 * MINUTE };
 
 function setup(messages: readonly Message[], nowMinutes: number) {
   const { recorder, feedback, applied } = recorderWith();
-  const sweep = new AbandonSweep({ messages: new Log(messages), recorder, config: CONFIG, clock: () => T0 + nowMinutes * MINUTE });
+  const sweep = new AbandonSweep({ messages: new Log(messages), recorder, config: CONFIG, clock: fakeClock(T0 + nowMinutes * MINUTE) });
   return { sweep, feedback, applied };
 }
 

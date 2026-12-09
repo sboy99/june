@@ -1,4 +1,5 @@
-import { FakeClock } from "@june/core";
+import { fakeClock } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb } from "@june/store";
@@ -88,7 +89,7 @@ function allowCronjob() {
 }
 
 test("Rule 1: every schedules, runs and child tool_calls row has a user_id", async () => {
-  const clock = new FakeClock(FIRE_MS + 1_000);
+  const clock = fakeClock(FIRE_MS + 1_000);
   await seedSchedule(db, ALICE);
   const worker = await createRunWorker({
     db,

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { EmbeddingVersion } from "@june/core";
+import { type EmbeddingVersion, fakeClock } from "@june/core";
 import { ActiveVersionCache } from "./active-version-cache.ts";
 
 const V1: EmbeddingVersion = { model: "a", dim: 3 };
@@ -8,7 +8,7 @@ const V2: EmbeddingVersion = { model: "b", dim: 3 };
 function setup(ttlMs = 1000) {
   let stored: EmbeddingVersion | null = V1;
   let reads = 0;
-  let clock = 0;
+  const clock = fakeClock(0);
   const cache = new ActiveVersionCache(
     {
       getActiveVersion: async () => {
@@ -16,13 +16,13 @@ function setup(ttlMs = 1000) {
         return stored;
       },
     },
-    { ttlMs, nowMs: () => clock },
+    { ttlMs, clock },
   );
   return {
     cache,
     reads: () => reads,
     store: (v: EmbeddingVersion | null) => (stored = v),
-    advance: (ms: number) => (clock += ms),
+    advance: (ms: number) => clock.advance(ms),
   };
 }
 
@@ -69,7 +69,7 @@ test("a failed read is not cached", async () => {
   let fail = true;
   const cache = new ActiveVersionCache(
     { getActiveVersion: async () => (fail ? Promise.reject(new Error("db")) : V1) },
-    { ttlMs: 1000, nowMs: () => 0 },
+    { ttlMs: 1000, clock: fakeClock(0) },
   );
 
   await expect(cache.get()).rejects.toThrow("db");

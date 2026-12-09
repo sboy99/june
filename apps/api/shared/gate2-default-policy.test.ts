@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Envelope, IAuditLog, IEventBus, ToolCall } from "@june/core";
-import { canonicalToolCall } from "@june/core";
+import { canonicalToolCall, fakeClock } from "@june/core";
 import { defaultUserPolicy, loadConfig } from "@june/config";
 import { ArgsRedactionCheck, GuardPipeline, ToolPolicyCheck } from "@june/guard";
 
@@ -12,8 +12,7 @@ const gate2 = new GuardPipeline(
   2,
   [new ArgsRedactionCheck(), new ToolPolicyCheck({ user: defaultUserPolicy(loadConfig({}).budgets) })],
   audit,
-  bus,
-);
+  bus, fakeClock());
 
 async function decide(toolName: string, args: Record<string, unknown>): Promise<string> {
   const toolCall: ToolCall = { callId: "c", toolName, args };

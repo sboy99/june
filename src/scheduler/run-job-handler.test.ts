@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type {
   Envelope,
@@ -140,7 +142,7 @@ function build({ events, failLoopAfter = false, failFinishOnce = false, failAler
       input: async (content) => ({ action: "allow", text: content, redactions: [] }),
       reply: (stream) => stream,
     },
-    clock: () => NOW,
+    clock: fakeClock(NOW),
   });
   return { handler, messages, alerts, runs };
 }

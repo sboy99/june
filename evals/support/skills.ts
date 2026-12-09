@@ -12,7 +12,7 @@ import {
   unattendedPolicy,
 } from "@june/config";
 import { SoulProvider } from "@june/context";
-import { FakeClock, type Budgets, type Chunk, type IModelGateway, type ModelMessage, type ModelRequest, type Policy, type ToolRule } from "@june/core";
+import { type Budgets, type Chunk, type IModelGateway, type ModelMessage, type ModelRequest, type Policy, type ToolRule, fakeClock } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { InProcessEventBus } from "@june/events";
 import { FakeEmbedder, FakeModelGateway, type FakeStep } from "@june/gateway";
@@ -121,7 +121,7 @@ export async function createSkillPipeline({ db, dir, creatorGrant, mining, judge
     warn: () => {},
   };
   const exporter = new InMemorySpanExporter();
-  const clock = new FakeClock(new SystemClock().now().getTime() + HOUR_MS);
+  const clock = fakeClock(new SystemClock().now().getTime() + HOUR_MS);
   const ids = new UlidGenerator(clock);
   const loop = createRunLoop(runsDeps, { audit: new SqliteAuditLog(db), events: new InProcessEventBus(), tracer: new Tracer(exporter, clock), clock, ids });
   const worker = createWorker({

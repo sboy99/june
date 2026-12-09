@@ -1,30 +1,32 @@
+import { fakeClock } from "@june/core";
+
 import { expect, test } from "bun:test";
 import { every } from "./every.ts";
 
 test("runs at once, then at most once per interval", async () => {
-  let now = 1_000;
+  const clock = fakeClock(1_000);
   let runs = 0;
-  const poll = every(100, async () => void (runs += 1), { clock: () => now });
+  const poll = every(100, async () => void (runs += 1), { clock });
 
   await poll();
   await poll();
-  now += 99;
+  clock.advance(99);
   await poll();
-  now += 1;
+  clock.advance(1);
   await poll();
 
   expect(runs).toBe(2);
 });
 
 test("firstAfterMs delays the first run", async () => {
-  let now = 0;
+  const clock = fakeClock(0);
   let runs = 0;
-  const poll = every(100, async () => void (runs += 1), { firstAfterMs: 500, clock: () => now });
+  const poll = every(100, async () => void (runs += 1), { firstAfterMs: 500, clock });
 
   await poll();
-  now = 499;
+  clock.set(499);
   await poll();
-  now = 500;
+  clock.set(500);
   await poll();
 
   expect(runs).toBe(1);

@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type {
   Delegation,
@@ -46,7 +48,7 @@ function build(events: readonly LoopEvent[], failAfter = false) {
     subagentPolicy: policy,
     toolCalls,
     intersectGrants: () => [],
-    now: () => CLOCK_MS,
+    clock: fakeClock(CLOCK_MS),
   });
   const run = () => tool.execute({ task: "t" }, envelope, { delegation });
   return { run, charged, inserted };

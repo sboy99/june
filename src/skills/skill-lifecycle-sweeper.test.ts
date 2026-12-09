@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type { ILeaseLock, ISkillOutcomeRepository, ISkillRepository, Skill, SkillOutcome, SkillVersion } from "@june/core";
 import { SkillLifecycleBusy, SkillLifecycleSweeper, skillLifecycleLockName } from "./skill-lifecycle-sweeper.ts";
@@ -59,8 +61,8 @@ async function setup(outcomes: readonly (SkillOutcome & { userId?: string })[], 
     listOutcomes: async (userId) => outcomes.filter((o) => (o.userId ?? "u") === userId),
   };
   const lock = new FakeLock();
-  const reviewer = new SkillReviewer({ skills: repo as unknown as ISkillRepository, store: { rollback: async () => "b".repeat(40) }, clock: () => NOW });
-  const sweeper = new SkillLifecycleSweeper({ skills: repo, outcomes: source, reviewer, lock, config: CONFIG, clock: () => NOW });
+  const reviewer = new SkillReviewer({ skills: repo as unknown as ISkillRepository, store: { rollback: async () => "b".repeat(40) }, clock: fakeClock(NOW) });
+  const sweeper = new SkillLifecycleSweeper({ skills: repo, outcomes: source, reviewer, lock, config: CONFIG, clock: fakeClock(NOW) });
   return { repo, lock, sweeper };
 }
 
@@ -119,7 +121,7 @@ test("the dry-run report equals the applied one and changes nothing", async () =
 test("a deprecated Skill can be rolled back to active by a person", async () => {
   const { repo, sweeper } = await setup([outcome("weak", 6, 6)], [skill("weak")]);
   await sweeper.sweep("u", { dryRun: false });
-  const reviewer = new SkillReviewer({ skills: repo as unknown as ISkillRepository, store: { rollback: async () => "c".repeat(40) }, clock: () => NOW });
+  const reviewer = new SkillReviewer({ skills: repo as unknown as ISkillRepository, store: { rollback: async () => "c".repeat(40) }, clock: fakeClock(NOW) });
 
   const outcomeOfRollback = await reviewer.apply({ userId: "u", name: "weak", action: "rollback" });
 

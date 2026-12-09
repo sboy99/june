@@ -54,4 +54,5 @@ export type * from "./skills.ts";
 export { planReview } from "./skill-review.ts";
 export type { ReviewPlan, SkillReviewAction } from "./skill-review.ts";
 export type * from "./clock.ts";
-export { FakeClock, FakeIdGenerator } from "./fakes.ts";
+export { fakeClock, fakeIds } from "./fakes.ts";
+export type { FakeClock } from "./fakes.ts";

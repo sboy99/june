@@ -1,3 +1,4 @@
+import { fakeClock, fakeIds } from "@june/core";
 import { ApprovalPause } from "@june/approvals";
 import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy, unattendedPolicy } from "@june/config";
 import type {
@@ -15,7 +16,7 @@ import type {
   ModelPriceTable,
   Policy,
 } from "@june/core";
-import { FakeClock, FakeIdGenerator } from "@june/core";
+
 import { InProcessEventBus } from "@june/events";
 import { FakeSandboxFactory, type FakeSandboxOptions } from "@june/sandbox";
 import { InMemoryApprovalRepository, InMemoryToolCallRepository } from "@june/store";
@@ -53,6 +54,8 @@ export interface TestLoop {
   readonly toolCalls: IToolCallRepository;
   readonly sandboxes: FakeSandboxFactory;
   readonly approvals: ApprovalPause;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 /**
@@ -71,8 +74,8 @@ export function createTestLoop({
   prices,
   warn,
   contextWindowTokens,
-  clock = new FakeClock(),
-  ids = new FakeIdGenerator(),
+  clock = fakeClock(),
+  ids = fakeIds(),
   extraTools,
   policy: policyOverride,
   schedules,
@@ -102,5 +105,5 @@ export function createTestLoop({
     ids,
     ...(extraTools ? { extraTools } : {}),
   });
-  return { loop, policy, toolCalls: rows, sandboxes, approvals };
+  return { loop, policy, toolCalls: rows, sandboxes, approvals, clock, ids };
 }

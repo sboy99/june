@@ -228,8 +228,6 @@ export async function createEvalApp({
     tracer,
     sessions,
     userId,
-    clock,
-    ids,
     ...testLoop,
     context,
     gates,

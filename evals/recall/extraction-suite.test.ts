@@ -1,4 +1,5 @@
-import { FakeClock } from "@june/core";
+import { fakeClock } from "@june/core";
+
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -104,7 +105,7 @@ test("the score file carries the result and a timestamp", async () => {
   const dir = mkdtempSync(join(tmpdir(), "extraction-score-"));
   dirs.push(dir);
   const path = join(dir, "extraction-score.json");
-  await writeExtractionScore(path, await scoreExtraction([noneCase], async () => outcome(row("s1", "x"))), new FakeClock(0));
+  await writeExtractionScore(path, await scoreExtraction([noneCase], async () => outcome(row("s1", "x"))), fakeClock(0));
   const written = JSON.parse(readFileSync(path, "utf8"));
   expect(written).toMatchObject({ score: 1, passed: 1, total: 1 });
   expect(typeof written.writtenAt).toBe("string");
