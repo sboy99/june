@@ -4,7 +4,7 @@ export type * from "./guard.ts";
 export type * from "./model.ts";
 export { completeText } from "./model.ts";
 export { cosineSimilarity } from "./cosine.ts";
-export { estimateTokens } from "./estimate-tokens.ts";
+export { estimateTokens, truncateToTokens } from "./estimate-tokens.ts";
 export {
   CONTEXT_COMPONENTS,
   contextBudget,

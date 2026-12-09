@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { type Budgets, type ModelMessage, type StopReason, sha256Hex } from "@june/core";
+import { type Budgets, estimateTokens, estimateToolSpecsTokens, type ModelMessage, type StopReason, sha256Hex } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb } from "@june/store";
 import { createEvalApp } from "../support/eval-app.ts";
@@ -168,7 +168,34 @@ test("old tool results are elided once the context passes the threshold, the new
   expect(toolContents).toHaveLength(3);
   expect(toolContents[0]).toMatch(/^\[result elided, \d+ chars\]$/);
   expect(toolContents[1]).toMatch(/^\[result elided, \d+ chars\]$/);
-  expect(toolContents[2]).toContain(bigFile);
+  expect(toolContents[2]).toContain("y".repeat(1000));
+});
+
+test("exit criterion 2: one tool result larger than the window is truncated, so the input never exceeds window − reserve", async () => {
+  const hugeFile = "z".repeat(12_000);
+  const window = { windowTokens: 6000, reserveTokens: 4000 };
+  const gateway = FakeModelGateway.steps([
+    [{ type: "tool_call", callId: "r1", toolName: "files.read", args: { path: "huge.txt" } }, usage(1, 1)],
+    [{ type: "delta", text: "done" }, usage(1, 1)],
+  ]);
+  const evalApp = await createEvalApp({ db, userId: USER_ID, gateway, sandbox: { files: { "/work/huge.txt": hugeFile } }, budgets: BASE_BUDGETS, window });
+  const created = await evalApp.app.request("/sessions", { method: "POST" });
+  const { sessionId } = (await created.json()) as { sessionId: string };
+  const res = await evalApp.app.request(`/sessions/${sessionId}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content: "go" }),
+  });
+  await res.text();
+
+  expect(gateway.calls).toHaveLength(2);
+  for (const { request } of gateway.calls) {
+    const input = request.messages.reduce((sum, m) => sum + estimateTokens(m.content + (m.role === "assistant" && m.toolCalls ? JSON.stringify(m.toolCalls) : "")), 0);
+    expect(input + estimateToolSpecsTokens(request.tools ?? [])).toBeLessThanOrEqual(window.windowTokens - window.reserveTokens);
+  }
+  const result = gateway.calls[1]!.request.messages.find((m) => m.role === "tool")!.content;
+  expect(result).toContain("[result truncated, ");
+  expect(result).toEndWith("</tool_result>");
 });
 
 test("a tool execution that keeps failing comes back to the model as ok:false with safe text", async () => {
