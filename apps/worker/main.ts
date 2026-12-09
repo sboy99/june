@@ -13,6 +13,7 @@ import {
   loadPolicies,
   type Config,
   loadEmbedConfig,
+  loadGatewayResilienceConfig,
   loadLlmConfig,
   loadMemoryWriteConfig,
   loadRecallConfig,
@@ -208,6 +209,7 @@ interface Models {
 /** The model gateway and embedder Extraction and Runs share, from the environment. */
 function modelsFromEnv(db: JuneDb, tracer: Tracer, clock: IClock): Models {
   const llm = loadLlmConfig();
+  const resilience = loadGatewayResilienceConfig();
   const embed = loadEmbedConfig();
   const secrets = new SecretStore(process.env, { ...DEFAULT_SECRET_SCOPES });
   const gateway = new ModelGateway(
@@ -215,7 +217,7 @@ function modelsFromEnv(db: JuneDb, tracer: Tracer, clock: IClock): Models {
     { main: llm.mainModel, small: llm.smallModel },
     tracer,
     clock,
-    { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit: new SqliteAuditLog(db) },
+    { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit: new SqliteAuditLog(db), ...resilience },
   );
   const embedder = new OpenAiCompatEmbedder({
     baseUrl: embed.baseUrl,

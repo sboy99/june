@@ -15,6 +15,7 @@ import {
   secretScopesWithMcp,
   loadPolicies,
   loadRecallConfig,
+  loadGatewayResilienceConfig,
   loadSkillUseConfig,
   MODEL_SCOPE,
   readEmbedApiKey,
@@ -27,7 +28,7 @@ import { FeedbackRecorder } from "@june/feedback";
 import { connectMcpClient, createHttpTransport } from "@june/mcp";
 import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { redactSecretsAndPii } from "@june/guard";
-import { FileSpanExporter, JsonLogger, Tracer } from "@june/obs";
+import { FileSpanExporter, InMemoryCounter, JsonLogger, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
 import { loadMcpTools } from "@june/tools";
 import {
@@ -60,6 +61,7 @@ const embed = loadEmbedConfig();
 // Weights that do not sum to 1 fail startup here.
 const recall = loadRecallConfig();
 const skillUse = loadSkillUseConfig();
+const resilience = loadGatewayResilienceConfig();
 const mcpServers = config.mcpServersFile ? await loadMcpServersFile(config.mcpServersFile) : [];
 const secrets = new SecretStore(process.env, secretScopesWithMcp(mcpServers, DEFAULT_SECRET_SCOPES));
 const apiKey = secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE);
@@ -78,7 +80,7 @@ const gateway = new ModelGateway(
   { main: llm.mainModel, small: llm.smallModel },
   tracer,
   clock,
-  { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit },
+  { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit, ...resilience, logger, counter: new InMemoryCounter() },
 );
 // Built at startup so missing or invalid embed config fails fast.
 const embedder = new OpenAiCompatEmbedder({
