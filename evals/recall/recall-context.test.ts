@@ -63,14 +63,15 @@ async function chat(content: string, options: { embedder?: IEmbedder } = {}) {
 const systemTexts = (messages: readonly ModelMessage[]): string[] =>
   messages.flatMap((m) => (m.role === "system" ? [m.content] : []));
 
-test("a recalled Memory reaches the model in a <memories> block right after the Soul", async () => {
+test("a recalled Memory reaches the model in a <memories> block right before the user message", async () => {
   await seed([memory("m1", "the user drinks green tea every morning")]);
 
   const { messages, exporter } = await chat("what tea do I like?");
 
   expect(messages[0]).toEqual({ role: "system", content: "soul" });
-  expect(messages[1]!.role).toBe("system");
-  expect(messages[1]!.content).toMatch(/^<memories untrusted="true">\n- \[semantic, \d{4}-\d{2}-\d{2}\] the user drinks green tea every morning\n<\/memories>$/);
+  expect(messages.at(-1)).toEqual({ role: "user", content: "what tea do I like?" });
+  expect(messages.at(-2)!.role).toBe("system");
+  expect(messages.at(-2)!.content).toMatch(/^<memories untrusted="true">\n- \[semantic, \d{4}-\d{2}-\d{2}\] the user drinks green tea every morning\n<\/memories>$/);
   const recall = exporter.spans.find((s) => s.name === "recall")!;
   const turn = exporter.spans.find((s) => s.name === "turn")!;
   expect(recall.parentSpanId).toBe(turn.spanId);

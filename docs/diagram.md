@@ -17,7 +17,7 @@ Legend: white boxes were in the original diagram and are extended, yellow boxes 
 - **Interfaces**: CLI, API and chat apps.
 - **Session Manager**: attaches `user_id` and `session_id` to every request.
 - **Gate 1 (input guard)**: checks the input for PII and secrets.
-- **Context Builder**: assembles working memory plus soul state, and pulls in memory and skills (see sections 3 and 6).
+- **Context Builder**: assembles working memory plus soul state, and pulls in memory and skills (see sections 3 and 6). The order is `Soul → tone → <session_summary> → history → <skill> → <memories> → user message`: stable content first, so the prefix can be cached, and the query-specific blocks last, next to the question, where the model attends most ([ADR-0012](./adr/0012-query-specific-context-goes-last.md)). Each optional block is its own system message and is left out when empty; the session summary slot is not filled yet.
 - **LLM Q&A Agent**: the model, reached through the **Model Gateway** (router with fallback).
 - **Gate 4 (end-loop guard)**: checks the output for secrets, runs a judge, and applies tone policy.
 - **Reply**: goes back to the interface that sent the prompt, and also feeds the Memory Extractor on every turn.
@@ -105,7 +105,7 @@ reflection.run finishes ──> skills.mine job (Window only, never Reflection's
         v
  Context Builder v3: embed each active Skill's description (current Embedding version),
    inject the top 1 (an active Skill, or a staged one still holding its active Version) above JUNE_SKILL_THRESHOLD inside JUNE_SKILL_TOKENS as <skill guidance="true">,
-   after the Soul and the tone hint; nothing above the threshold means no block
+   after the history, right before <memories> and the user message; nothing above the threshold means no block
         v
  Gate 2 while a Skill is in context: Grant = Policy Grant intersected with the Skill's Tool ceiling
    (a Skill only narrows); skill_manage is high risk, denied to Unattended Principals, cannot promote
