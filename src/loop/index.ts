@@ -4,6 +4,7 @@ export { BudgetTracker, type BudgetStop } from "./budget-tracker.ts";
 export { ContextCompactor } from "./context-compactor.ts";
 export { PriceTable } from "./price-table.ts";
 export { isGranted, offeredTools } from "./offered-tools.ts";
+export { MAX_TOOL_LOADS, TOOLS_LOAD } from "./tools-load.ts";
 export { pickToolsets, type PickLimits, type ToolsetCandidate } from "./pick-toolsets.ts";
 export { ToolsetSelector, type SelectScope, type ToolsetSelectorDeps } from "./toolset-selector.ts";
 export { wrapToolResult } from "./result-wrapper.ts";

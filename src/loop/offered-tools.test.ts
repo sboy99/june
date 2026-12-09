@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { ALL_TOOLS } from "@june/core";
 import type { ITool, Policy, ToolRule } from "@june/core";
-import { offeredTools } from "./offered-tools.ts";
+import { isGranted, offeredTools } from "./offered-tools.ts";
 
 const tool = (name: string, toolset: string): ITool => ({
   name,
@@ -40,4 +40,15 @@ test("a spec carries only what the model is told: name, description, parameters"
   const [spec] = offeredTools(policy(allow("shell")), TOOLS, ALL_TOOLS);
 
   expect(spec).toEqual({ name: "shell", description: "shell", parameters: {} });
+});
+
+test("a deny rule ahead of an allow rule withholds the tool, as Gate 2's first match does; a pattern deny does not", () => {
+  const grant = policy([
+    { tool: "shell", verdict: "deny" },
+    { tool: "browser", argsPattern: "evil", verdict: "deny" },
+    ...allow("shell", "browser"),
+  ]);
+
+  expect(isGranted(grant, TOOLS[0]!)).toBe(false);
+  expect(offeredTools(grant, TOOLS, ALL_TOOLS).map((s) => s.name)).toEqual(["browser"]);
 });
