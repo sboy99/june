@@ -79,6 +79,7 @@ const embedder = new OpenAiCompatEmbedder({
   baseUrl: embed.baseUrl,
   apiKey: readEmbedApiKey(secrets),
   timeoutMs: embed.timeoutMs,
+  type: embed.type,
   tracer,
 });
 const memoryRepository = new SqliteMemoryRepository(db);

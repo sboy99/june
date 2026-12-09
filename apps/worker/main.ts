@@ -216,6 +216,7 @@ function modelsFromEnv(db: JuneDb, tracer: Tracer): Models {
     baseUrl: embed.baseUrl,
     apiKey: readEmbedApiKey(secrets),
     timeoutMs: embed.timeoutMs,
+    type: embed.type,
     tracer,
   });
   return { gateway, embedder, embedVersion: embed.version };

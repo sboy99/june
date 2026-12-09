@@ -33,7 +33,7 @@ function recordingTracer() {
 interface SeenRequest {
   url: string;
   headers: Headers;
-  body: { model: string; input: string[] };
+  body: { model: string; input: string[]; input_type?: string };
 }
 
 type Responder = (body: SeenRequest["body"], signal: AbortSignal | undefined) => Response | Promise<Response>;
@@ -58,13 +58,14 @@ const echoVectors =
     return Response.json({ data: data.reverse() });
   };
 
-function build(respond: Responder, timeoutMs = 1000) {
+function build(respond: Responder, timeoutMs = 1000, type?: "symmetric" | "asymmetric") {
   const { spans, tracer } = recordingTracer();
   const { seen, doFetch } = fakeFetch(respond);
   const embedder = new OpenAiCompatEmbedder({
     baseUrl: "http://embed.test/v1/",
     apiKey: API_KEY,
     timeoutMs,
+    type,
     tracer,
     fetch: doFetch,
   });
@@ -85,6 +86,30 @@ test("posts texts to /embeddings with the version's model and the key, and retur
   expect(seen[0]!.url).toBe("http://embed.test/v1/embeddings");
   expect(seen[0]!.body).toEqual({ model: "embed-small", input: ["a", "b"] });
   expect(seen[0]!.headers.get("authorization")).toBe(`Bearer ${API_KEY}`);
+});
+
+test("symmetric sends no input_type, whatever the role", async () => {
+  const { embedder, seen } = build(echoVectors(3), 1000, "symmetric");
+
+  await embedder.embed(["a"], version, "query");
+
+  expect(seen[0]!.body).toEqual({ model: "embed-small", input: ["a"] });
+});
+
+test.each(["query", "document"] as const)("asymmetric sends input_type %s", async (role) => {
+  const { embedder, seen } = build(echoVectors(3), 1000, "asymmetric");
+
+  await embedder.embed(["a"], version, role);
+
+  expect(seen[0]!.body).toEqual({ model: "embed-small", input: ["a"], input_type: role });
+});
+
+test("asymmetric embeds as a document when no role is given", async () => {
+  const { embedder, seen } = build(echoVectors(3), 1000, "asymmetric");
+
+  await embedder.embed(["a"], version);
+
+  expect(seen[0]!.body).toMatchObject({ input_type: "document" });
 });
 
 test("batches at most 64 texts per request and keeps the overall order", async () => {

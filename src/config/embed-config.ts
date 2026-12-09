@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { EmbeddingVersion } from "@june/core";
+import type { EmbedType, EmbeddingVersion } from "@june/core";
 import type { Env } from "./config.ts";
 import { EMBED_SCOPE, type SecretStore } from "./secret-store.ts";
 
@@ -12,6 +12,7 @@ const embedEnvSchema = z.object({
   JUNE_EMBED_BASE_URL: z.preprocess(blankAsUnset, z.string().url()),
   JUNE_EMBED_MODEL: z.string().min(1),
   JUNE_EMBED_DIM: z.string().regex(/^[1-9]\d*$/).transform(Number),
+  JUNE_EMBED_TYPE: z.preprocess(blankAsUnset, z.enum(["symmetric", "asymmetric"]).default("symmetric")),
   JUNE_EMBED_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_EMBED_TIMEOUT_MS),
 });
 
@@ -21,6 +22,8 @@ export interface EmbedConfig {
   /** The wanted Embedding version: `JUNE_EMBED_MODEL` at `JUNE_EMBED_DIM`. */
   readonly version: EmbeddingVersion;
   readonly timeoutMs: number;
+  /** `JUNE_EMBED_TYPE`: whether the model embeds queries and documents differently. Default `symmetric`. */
+  readonly type: EmbedType;
 }
 
 /**
@@ -39,6 +42,7 @@ export function loadEmbedConfig(env: Env = process.env): EmbedConfig {
     baseUrl: d.JUNE_EMBED_BASE_URL,
     version: { model: d.JUNE_EMBED_MODEL, dim: d.JUNE_EMBED_DIM },
     timeoutMs: d.JUNE_EMBED_TIMEOUT_MS,
+    type: d.JUNE_EMBED_TYPE,
   };
 }
 
