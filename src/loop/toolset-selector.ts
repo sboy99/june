@@ -1,4 +1,4 @@
-import { cosineSimilarity, embeddingVersionKey, estimateToolSpecsTokens, PINNED_TOOLSETS, safeErrorText, withSpan } from "@june/core";
+import { cosineSimilarity, embeddingCacheKey, estimateToolSpecsTokens, PINNED_TOOLSETS, safeErrorText, withSpan } from "@june/core";
 import type { EmbeddingVersion, EmbedRole, IEmbedder, ITool, ITraceSpan, ITracer, Policy, ToolQuery, ToolSelection } from "@june/core";
 import { describeToolset, grantedToolsets, offeredTools } from "./offered-tools.ts";
 import { pickToolsets, type ToolsetCandidate } from "./pick-toolsets.ts";
@@ -55,7 +55,7 @@ async function embedEach(embedder: IEmbedder, texts: readonly string[], version:
  * it is never a security control. Selection only narrows what the Grant already offers.
  */
 export class ToolsetSelector {
-  /** Description vectors by Embedding version, toolset and description. */
+  /** Description vectors by `embeddingCacheKey` (version and text); queries are cached by `QueryEmbeddingCache`, bounded, so these never compete with them. */
   private readonly vectors = new Map<string, Float32Array>();
 
   constructor(private readonly deps: ToolsetSelectorDeps) {}
@@ -108,7 +108,7 @@ export class ToolsetSelector {
 
   /** One embed call for every description not cached for this version yet. */
   private async descriptionVectors(toolsets: readonly Toolset[], version: EmbeddingVersion): Promise<readonly Float32Array[]> {
-    const keyOf = (t: Toolset): string => `${embeddingVersionKey(version)}:${t.name}:${t.description}`;
+    const keyOf = (t: Toolset): string => embeddingCacheKey(version, t.description);
     const missing = toolsets.filter((t) => !this.vectors.has(keyOf(t)));
     if (missing.length > 0) {
       const vectors = await embedEach(this.deps.embedder, missing.map((t) => t.description), version);

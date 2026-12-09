@@ -24,6 +24,11 @@ export function embeddingVersionKey(version: EmbeddingVersion): string {
   return `${version.model}@${version.dim}`;
 }
 
+/** The key a cached vector is stored under: its Embedding version and the embedded text. */
+export function embeddingCacheKey(version: EmbeddingVersion, text: string): string {
+  return `${embeddingVersionKey(version)}\n${text}`;
+}
+
 /** Inverse of `embeddingVersionKey`; null when the text is not `<model>@<positive integer>`. */
 export function parseEmbeddingVersion(key: string): EmbeddingVersion | null {
   const at = key.lastIndexOf("@");

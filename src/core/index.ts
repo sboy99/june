@@ -51,7 +51,7 @@ export {
 export type * from "./session-summary.ts";
 export { SESSION_SUMMARIZE_JOB, sessionSummarizeJobId, sessionSummaryBlock } from "./session-summary.ts";
 export type * from "./embedding.ts";
-export { embeddingVersionKey, parseEmbeddingVersion } from "./embedding.ts";
+export { embeddingCacheKey, embeddingVersionKey, parseEmbeddingVersion } from "./embedding.ts";
 export type * from "./sandbox.ts";
 export type * from "./policy.ts";
 export { isUnattended } from "./unattended.ts";
