@@ -130,6 +130,23 @@ describe("cli repl", () => {
     expect(output).toContain("The model is unavailable right now.");
   });
 
+  test("shows why a tool failed, on one capped line", async () => {
+    const reason = "Browser failed (exit code 125): pull access denied";
+    handler = () =>
+      sse([
+        META,
+        ["tool_call", { callId: "c1", tool: "browser", args: { url: "https://example.com/" } }],
+        ["tool_result", { callId: "c1", ok: false, output: `${reason}\n${"x".repeat(500)}` }],
+        ["done", { model: "m", partial: false, stopReason: "end", steps: 1 }],
+      ]);
+
+    await run("open it", "/exit");
+
+    expect(output).toContain(`[tool] failed: ${reason} xxx`);
+    expect(output).toContain("...");
+    expect(output).not.toContain("x".repeat(300));
+  });
+
   test("prints tool calls and results as short status lines", async () => {
     handler = () =>
       sse([
