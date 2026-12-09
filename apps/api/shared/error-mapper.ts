@@ -1,4 +1,4 @@
-import { BudgetExceededError, GuardDeniedError, JuneError, ModelError } from "@june/errors";
+import { BudgetExceededError, ConfigError, GuardDeniedError, JuneError, ModelError, ToolError } from "@june/errors";
 
 export interface ApiError {
   readonly status: 422 | 429 | 500 | 502 | 503;
@@ -13,6 +13,8 @@ function statusFor(error: JuneError): ApiError["status"] {
   if (error instanceof GuardDeniedError) return 422;
   if (error instanceof BudgetExceededError) return 429;
   if (error instanceof ModelError) return error.retryable ? 503 : 502;
+  // Server-side faults: the caller cannot fix a failed tool or a misconfigured deployment.
+  if (error instanceof ToolError || error instanceof ConfigError) return 500;
   return 500;
 }
 
