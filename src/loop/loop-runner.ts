@@ -26,6 +26,7 @@ import type {
   ToolContext,
   ToolQuery,
   ToolResult,
+  ToolRule,
   ToolSelection,
   ToolSpec,
   ToolVerdict,
@@ -40,7 +41,7 @@ import type { PriceTable } from "./price-table.ts";
 import { wrapToolResult } from "./result-wrapper.ts";
 import type { StoredForm } from "./stored-form.ts";
 import type { SelectScope, ToolsetSelector } from "./toolset-selector.ts";
-import { heldBackToolsets, loadToolset, MAX_TOOL_LOADS, TOOLS_LOAD, toolsLoadSpec } from "./tools-load.ts";
+import { heldBackToolsets, isLoadGranted, loadToolset, MAX_TOOL_LOADS, TOOLS_LOAD, toolsLoadSpec, withLoadRule } from "./tools-load.ts";
 
 const DENIED_BY_USER_TEXT = "The user denied this call, or did not answer in time. It was not run.";
 const OUT_OF_TIME_TEXT = "The call was stopped because the turn reached its time limit.";
@@ -97,18 +98,24 @@ interface RunScope {
   readonly span: ITraceSpan;
   /** Wall-clock and cost tracking. An Approval wait must run inside `budget.pausedDuring`. */
   readonly budget: BudgetTracker;
+  /** The Grant Gate 2 judges every call with: the Policy's rules, then the implicit `tools.load` rule. */
+  readonly grant: readonly ToolRule[];
 }
 
-/** What a running Loop accumulates between Steps. */
+/** The offered toolsets and the loads made so far (at most `MAX_TOOL_LOADS`); each `tools.load` adds one toolset. */
+interface Loads {
+  readonly selection: ToolSelection;
+  readonly count: number;
+}
+
+/** What a running Loop has accumulated after its last Step. Each Step returns a new one. */
 interface Progress {
-  messages: readonly ModelMessage[];
-  usage: ModelUsage;
-  model: string;
-  steps: number;
-  /** The offered toolsets; each `tools.load` adds one, so the offered specs are recomputed per Step. */
-  selection: ToolSelection;
-  /** Loads made so far, at most `MAX_TOOL_LOADS`. */
-  loads: number;
+  readonly messages: readonly ModelMessage[];
+  readonly usage: ModelUsage;
+  readonly model: string;
+  readonly steps: number;
+  /** The offered specs are recomputed from this every Step. */
+  readonly loads: Loads;
 }
 
 /** What one Step offers the model. */
@@ -116,14 +123,27 @@ interface Offer {
   readonly specs: readonly ToolSpec[];
   /** Estimated tokens of `specs`; they share the input budget with the messages. */
   readonly tokens: number;
-  /** Granted toolsets the selection leaves out: what `tools.load` may load. */
-  readonly heldBack: readonly string[];
 }
 
 /** How one Step ended: a reason to stop, `next` to go on, or `aborted` when the client left. */
 type StepEnd = StopReason | "next" | "aborted";
-/** How one tool call ended: the tool message, or why the Loop must stop. */
-type CallEnd = ModelMessage | "aborted" | "budget_time";
+interface StepResult {
+  readonly end: StepEnd;
+  readonly progress: Progress;
+}
+/** A finished tool call: the tool message and the loads after it (changed only by `tools.load`). */
+interface CallDone {
+  readonly message: ModelMessage;
+  readonly loads: Loads;
+}
+/** How one tool call ended: done, or why the Loop must stop. */
+type CallEnd = CallDone | "aborted" | "budget_time";
+/** How the tool calls of one Step ended, with the tool messages produced before any stop. */
+interface CallsEnd {
+  readonly end: "next" | "aborted" | "budget_time";
+  readonly messages: readonly ModelMessage[];
+  readonly loads: Loads;
+}
 
 interface CallPlan {
   readonly verdict: GuardVerdict;
@@ -139,6 +159,7 @@ interface Executed {
   readonly ran: boolean;
   readonly result: ToolResult;
   readonly timedOut: boolean;
+  readonly loads: Loads;
 }
 
 const addUsage = (a: ModelUsage, b: ModelUsage): ModelUsage => ({
@@ -182,7 +203,7 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
 
   /** The specs a Loop's first Step offers: later Steps change only through `tools.load`. */
   offeredSpecs(policy: Policy, selection: ToolSelection = ALL_TOOLS): readonly ToolSpec[] {
-    return this.offer(policy, selection, 0).specs;
+    return this.offer(policy, { selection, count: 0 }).specs;
   }
 
   async selectTools(policy: Policy, query: ToolQuery, scope: SelectScope): Promise<ToolSelection> {
@@ -200,32 +221,32 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
     const selection = given ?? (await this.selectTools(base.policy, { text: lastUserText(context) }, scope));
     base.span.setAttribute("tools.selection", selection.mode);
     const budget = new BudgetTracker(base.policy.budgets, this.support.prices, this.support.clock);
-    yield* this.runLoop({ ...base, budget }, context, selection);
+    yield* this.runLoop({ ...base, budget, grant: withLoadRule(base.policy.grant) }, context, selection);
   }
 
   /**
    * The specs one Step offers: the selected granted tools, then `tools.load` while a granted toolset
-   * is held back and the Loop has loads left. Sorted, so an unchanged selection keeps its prefix.
+   * is held back, the Loop has loads left and the Policy does not deny it. Sorted, so an unchanged
+   * selection keeps its prefix.
    */
-  private offer(policy: Policy, selection: ToolSelection, loads: number): Offer {
+  private offer(policy: Policy, { selection, count }: Loads): Offer {
     const tools = this.tools.list();
     const heldBack = heldBackToolsets(policy, tools, selection);
     const selected = offeredTools(policy, tools, selection);
-    const canLoad = heldBack.length > 0 && loads < MAX_TOOL_LOADS;
+    const canLoad = heldBack.length > 0 && count < MAX_TOOL_LOADS && isLoadGranted(policy);
     const specs = canLoad ? [...selected, toolsLoadSpec(heldBack, tools, this.support.toolsetDescriptions ?? {})] : selected;
-    return { specs, tokens: estimateToolSpecsTokens(specs), heldBack };
+    return { specs, tokens: estimateToolSpecsTokens(specs) };
   }
 
   private async *runLoop(scope: RunScope, context: readonly ModelMessage[], selection: ToolSelection): AsyncGenerator<LoopEvent> {
-    const progress: Progress = {
+    const start: Progress = {
       messages: context,
       usage: { inputTokens: 0, outputTokens: 0 },
       model: "",
       steps: 0,
-      selection,
-      loads: 0,
+      loads: { selection, count: 0 },
     };
-    const stopReason = yield* this.runSteps(scope, context.length, progress);
+    const { stop: stopReason, progress } = yield* this.runSteps(scope, context.length, start);
     if (stopReason === "aborted") return;
     if (stopReason !== "end") yield { type: "delta", text: CLOSING_TEXT[stopReason] };
     await this.auditStop(scope.envelope, stopReason);
@@ -242,80 +263,72 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
   private async *runSteps(
     scope: RunScope,
     contextLength: number,
-    progress: Progress,
-  ): AsyncGenerator<LoopEvent, StopReason | "aborted"> {
+    start: Progress,
+  ): AsyncGenerator<LoopEvent, { readonly stop: StopReason | "aborted"; readonly progress: Progress }> {
+    let progress = start;
     for (;;) {
-      if (scope.signal.aborted) return "aborted";
+      if (scope.signal.aborted) return { stop: "aborted", progress };
       const exceeded = scope.budget.exceeded();
-      if (exceeded !== undefined) return exceeded;
-      const end = yield* this.runStep(scope, contextLength, progress);
-      if (end !== "next") return end;
+      if (exceeded !== undefined) return { stop: exceeded, progress };
+      const step = yield* this.runStep(scope, contextLength, progress);
+      progress = step.progress;
+      if (step.end !== "next") return { stop: step.end, progress };
     }
   }
 
-  private async *runStep(
-    scope: RunScope,
-    contextLength: number,
-    progress: Progress,
-  ): AsyncGenerator<LoopEvent, StepEnd> {
+  private async *runStep(scope: RunScope, contextLength: number, before: Progress): AsyncGenerator<LoopEvent, StepResult> {
     scope.budget.recordStep();
-    progress.steps += 1;
-    const offer = this.offer(scope.policy, progress.selection, progress.loads);
-    progress.messages = this.support.compactor.compact(progress.messages, contextLength, offer.tokens);
+    const offer = this.offer(scope.policy, before.loads);
+    const messages = this.support.compactor.compact(before.messages, contextLength, offer.tokens);
+    const counted: Progress = { ...before, messages, steps: before.steps + 1 };
+    // Nothing left to cut (the context before the Loop, or loaded tool definitions): stop rather than overflow the window.
+    if (this.support.compactor.overBy(messages, offer.tokens) > 0) return { end: "budget_tokens", progress: counted };
     const step: { outcome?: StepOutcome } = {};
-    yield* this.streamStep(scope, progress.messages, offer.specs, step);
+    yield* this.streamStep(scope, messages, offer.specs, step);
     const { outcome } = step;
-    if (outcome === undefined) return "aborted";
-    progress.usage = addUsage(progress.usage, outcome.usage);
-    progress.model = outcome.model || progress.model;
+    if (outcome === undefined) return { end: "aborted", progress: counted };
+    const progress: Progress = { ...counted, usage: addUsage(counted.usage, outcome.usage), model: outcome.model || counted.model };
     const stepCost = scope.budget.recordUsage(outcome.model, outcome.usage);
     if (stepCost > 0) this.support.metrics?.counter(METRIC.modelCostUsd, { model: outcome.model }, stepCost);
-    if (outcome.timedOut) return "budget_time";
-    if (outcome.calls.length === 0) return "end";
+    if (outcome.timedOut) return { end: "budget_time", progress };
+    if (outcome.calls.length === 0) return { end: "end", progress };
     const exceeded = scope.budget.exceeded();
-    if (exceeded !== undefined && exceeded !== "budget_steps") return exceeded;
+    if (exceeded !== undefined && exceeded !== "budget_steps") return { end: exceeded, progress };
+    const calls = yield* this.runCalls(scope, outcome.calls, stepCost / outcome.calls.length, progress.loads);
+    if (calls.end !== "next") return { end: calls.end, progress: { ...progress, loads: calls.loads } };
     const assistant: ModelMessage = { role: "assistant", content: outcome.text, toolCalls: outcome.calls.map((c) => c.call) };
-    const toolMessages: ModelMessage[] = [];
-    for (const pending of outcome.calls) {
-      const cost = stepCost / outcome.calls.length;
-      const end =
-        pending.call.toolName === TOOLS_LOAD
-          ? yield* this.loadCall(scope, progress, offer.heldBack, pending, cost)
-          : yield* this.guardedCall(scope, pending, cost);
-      if (typeof end === "string") return end;
-      toolMessages.push(end);
+    return { end: "next", progress: { ...progress, messages: [...messages, assistant, ...calls.messages], loads: calls.loads } };
+  }
+
+  /** Runs a Step's tool calls in order; a `tools.load` changes the loads the calls after it see. */
+  private async *runCalls(
+    scope: RunScope,
+    calls: readonly PendingCall[],
+    costUsd: number,
+    start: Loads,
+  ): AsyncGenerator<LoopEvent, CallsEnd> {
+    let loads = start;
+    let messages: readonly ModelMessage[] = [];
+    for (const pending of calls) {
+      const end = yield* this.guardedCall(scope, pending, costUsd, loads);
+      if (typeof end === "string") return { end, messages, loads };
+      loads = end.loads;
+      messages = [...messages, end.message];
     }
-    progress.messages = [...progress.messages, assistant, ...toolMessages];
-    return "next";
+    return { end: "next", messages, loads };
   }
 
   /**
-   * Runs a `tools.load` call in the Loop itself: it executes nothing and can only offer a granted
-   * toolset the selection held back, so it skips Gate 2; every call of a loaded tool still goes
-   * through Gate 2. The load shows as a `tools.load` span and as a stored tool call.
+   * Runs an allowed `tools.load` call in the Loop itself: it executes nothing and only a granted
+   * toolset the selection held back can be loaded, at most `MAX_TOOL_LOADS` times. Gate 2 judged it
+   * like any call; every call of a loaded tool still goes through Gate 2.
    */
-  private async *loadCall(
-    scope: RunScope,
-    progress: Progress,
-    heldBack: readonly string[],
-    { call, argsError }: PendingCall,
-    costUsd: number,
-  ): AsyncGenerator<LoopEvent, CallEnd> {
-    const outcome =
-      argsError === undefined
-        ? loadToolset(call.args, heldBack, progress.selection, progress.loads)
-        : { selection: progress.selection, result: { ok: false, output: `Invalid tool call: ${argsError}` } };
-    const loaded = "loaded" in outcome ? outcome.loaded : undefined;
-    progress.selection = outcome.selection;
-    if (loaded !== undefined) progress.loads += 1;
-    await this.traceLoad(scope, loaded, progress.loads);
-    const recordId = this.support.ids.next();
-    const callId = this.stored.name(call.callId);
-    const args = loaded === undefined ? {} : { toolset: loaded };
-    const verdict = loaded === undefined ? "deny" : "allow";
-    yield { type: "tool_call", call: { callId, toolName: TOOLS_LOAD, args }, verdict, recordId };
-    yield { type: "tool_result", callId, result: outcome.result, ran: loaded !== undefined, costUsd };
-    return { role: "tool", callId: call.callId, content: wrapToolResult(TOOLS_LOAD, outcome.result.output) };
+  private async runLoad(scope: RunScope, call: ToolCall, before: Loads): Promise<{ readonly result: ToolResult; readonly loads: Loads }> {
+    const heldBack = heldBackToolsets(scope.policy, this.tools.list(), before.selection);
+    const outcome = loadToolset(call.args, heldBack, before.selection, before.count);
+    const loads = outcome.loaded === undefined ? before : { selection: outcome.selection, count: before.count + 1 };
+    await this.traceLoad(scope, outcome.loaded, loads.count);
+    return { result: outcome.result, loads };
   }
 
   /** A span per load. The toolset is named only when it was loaded, so the model's text never reaches a span. */
@@ -330,9 +343,9 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
   }
 
   /** `handleCall`, with any failure of the Loop's own machinery turned into a `LoopFailure`. */
-  private async *guardedCall(scope: RunScope, pending: PendingCall, costUsd: number): AsyncGenerator<LoopEvent, CallEnd> {
+  private async *guardedCall(scope: RunScope, pending: PendingCall, costUsd: number, loads: Loads): AsyncGenerator<LoopEvent, CallEnd> {
     try {
-      return yield* this.handleCall(scope, pending, costUsd);
+      return yield* this.handleCall(scope, pending, costUsd, loads);
     } catch (error) {
       throw new LoopFailure(error);
     }
@@ -403,7 +416,7 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
   }
 
   /** Yields the call's events as they happen. Returns the tool message, or why the Loop must stop. */
-  private async *handleCall(scope: RunScope, pending: PendingCall, costUsd: number): AsyncGenerator<LoopEvent, CallEnd> {
+  private async *handleCall(scope: RunScope, pending: PendingCall, costUsd: number, loads: Loads): AsyncGenerator<LoopEvent, CallEnd> {
     const { call } = pending;
     const verdict = await this.gate2(scope, pending);
     const action = verdict.action === "allow" || verdict.action === "ask" ? verdict.action : "deny";
@@ -416,7 +429,7 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
       costUsd,
     };
     yield { type: "tool_call", call: { ...plan.shown, args: plan.storedArgs }, verdict: action, recordId: plan.recordId };
-    const executed = yield* this.execute(scope, pending, plan);
+    const executed = yield* this.execute(scope, pending, plan, loads);
     if (executed === "aborted") return "aborted";
     const output = this.stored.text(executed.result.output);
     yield {
@@ -427,7 +440,8 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
       costUsd,
     };
     if (executed.timedOut) return "budget_time";
-    return { role: "tool", callId: call.callId, content: wrapToolResult(call.toolName, executed.result.output) };
+    const message: ModelMessage = { role: "tool", callId: call.callId, content: wrapToolResult(call.toolName, executed.result.output) };
+    return { message, loads: executed.loads };
   }
 
   /** Decides what happens to a call after Gate 2: refuse it, ask first, or run it. */
@@ -435,18 +449,20 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
     scope: RunScope,
     pending: PendingCall,
     plan: CallPlan,
+    loads: Loads,
   ): AsyncGenerator<LoopEvent, Executed | "aborted"> {
     if (plan.action === "deny") {
-      return { ran: false, result: this.refusal(plan.verdict, pending.argsError), timedOut: false };
+      return { ran: false, result: this.refusal(plan.verdict, pending.argsError), timedOut: false, loads };
     }
     if (plan.action === "ask") {
       const decision = yield* this.askApproval(scope, pending.call, plan);
       if (scope.signal.aborted) return "aborted";
-      if (decision !== "approved") return { ran: false, result: { ok: false, output: DENIED_BY_USER_TEXT }, timedOut: false };
+      if (decision !== "approved") return { ran: false, result: { ok: false, output: DENIED_BY_USER_TEXT }, timedOut: false, loads };
     }
+    if (pending.call.toolName === TOOLS_LOAD) return { ran: true, timedOut: false, ...(await this.runLoad(scope, pending.call, loads)) };
     const result = await this.runTool(scope, pending.call, plan.recordId);
-    if (result === TIMED_OUT) return { ran: true, result: { ok: false, output: OUT_OF_TIME_TEXT }, timedOut: true };
-    return { ran: true, result, timedOut: false };
+    if (result === TIMED_OUT) return { ran: true, result: { ok: false, output: OUT_OF_TIME_TEXT }, timedOut: true, loads };
+    return { ran: true, result, timedOut: false, loads };
   }
 
   /** Opens an Approval, tells the client, waits for the decision, tells the client the wait is over. */
@@ -488,7 +504,7 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
         envelope,
         content: canonicalToolCall(call),
         toolCall: call,
-        grant: scope.policy.grant,
+        grant: scope.grant,
         ...(argsError === undefined ? {} : { invalidArgs: true }),
       }),
     );

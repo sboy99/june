@@ -103,8 +103,25 @@ test("loads are visible in the trace and stored as tool calls", async () => {
   ]);
   expect(loads[1]?.["tools.load.toolset"]).toBeUndefined();
   expect(exporter.spans.find((s) => s.name === "loop")?.attributes["tools.loads"]).toBe(1);
-  expect(db.rows("tool_calls").map((r) => [r.tool, r.verdict, r.ok])).toEqual([["tools.load", "allow", 1], ["tools.load", "deny", null]]);
+  // Gate 2 judges both loads (an audit row each); the second ran and was refused by the load itself.
+  expect(db.rows("tool_calls").map((r) => [r.tool, r.verdict, r.ok])).toEqual([["tools.load", "allow", 1], ["tools.load", "allow", 0]]);
+  expect(db.rows("audit_log").filter((r) => r.action === "tool.allowed")).toHaveLength(2);
+  expect(exporter.spans.filter((s) => s.name === "gate2")).toHaveLength(2);
   expect(gateway.calls).toHaveLength(3);
+});
+
+test("a Policy that denies tools.load: it is not offered, and Gate 2 denies a call with an audit row", async () => {
+  const base = defaultUserPolicy(BUDGETS);
+  const policy: Policy = { ...base, grant: [{ tool: "tools.load", verdict: "deny" }, ...base.grant] };
+
+  const { gateway } = await turn([load("l1", "exec"), REPLY], { policy });
+
+  expect(offered(gateway.calls[0]?.request)).toEqual(FILES);
+  expect(offered(gateway.calls[1]?.request)).toEqual(FILES);
+  expect(db.rows("tool_calls").map((r) => [r.tool, r.verdict, r.ok])).toEqual([["tools.load", "deny", null]]);
+  expect(db.rows("audit_log").filter((r) => r.action === "tool.denied")).toHaveLength(1);
+  const denied = gateway.calls[1]?.request.messages.find((m) => m.role === "tool" && m.callId === "l1");
+  expect(denied?.content).toContain("Denied by policy");
 });
 
 test("an unattended Run can load a held-back toolset, and Gate 2 still turns `ask` into `deny`", async () => {
