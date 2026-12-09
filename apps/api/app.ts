@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { safeErrorText } from "@june/core";
+import { toApiError } from "./shared/error-mapper.ts";
 import { affectRoutes, type AffectDeps } from "./affect/index.ts";
 import { approvalRoutes, type ApprovalsDeps } from "./approvals/index.ts";
 import { echoRoutes } from "./echo/index.ts";
@@ -15,6 +17,14 @@ export type AppDeps = EchoDeps & SessionsDeps & ApprovalsDeps & MemoriesDeps & S
 /** Builds the Hono app from injected collaborators; the composition root supplies them. */
 export function createApp(deps: AppDeps): Hono {
   return new Hono()
+    .onError((error, c) => {
+      const mapped = toApiError(error);
+      const span = deps.tracer.startSpan("api.error");
+      span.setError(safeErrorText(error));
+      deps.logger?.child({ traceId: span.traceId, spanId: span.spanId }).error("request.failed", { status: mapped.status, error: safeErrorText(error) });
+      span.end();
+      return c.json(mapped.body, mapped.status);
+    })
     .route("/echo", echoRoutes(deps))
     .route("/sessions", sessionRoutes(deps))
     .route("/approvals", approvalRoutes(deps))

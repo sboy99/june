@@ -22,6 +22,7 @@ import type {
   IRunRepository,
   IScheduleRepository,
   IClock,
+  ILogger,
   IIdGenerator,
   ISkillInjectionRepository,
   ISkillRepository,
@@ -87,6 +88,8 @@ export interface EvalAppOptions {
   readonly warn?: (message: string) => void;
   readonly contextWindowTokens?: number;
   readonly onEcho?: (body: string) => void | Promise<void>;
+  /** Where request log lines go; omit and nothing is logged. */
+  readonly logger?: ILogger;
   readonly memory?: EvalMemoryOptions;
   /** Affect on (default) puts the tone hint in the context; off builds the same app without it. */
   readonly affect?: "on" | "off";
@@ -133,6 +136,7 @@ export async function createEvalApp({
   gateway,
   guards = "real",
   onEcho,
+  logger,
   sandbox,
   outputMaxChars,
   budgets,
@@ -232,6 +236,7 @@ export async function createEvalApp({
     context,
     gates,
     ...(onEcho ? { onEcho } : {}),
+    ...(logger ? { logger } : {}),
   });
   return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback, affectRepository, skillRepository };
 }

@@ -26,7 +26,8 @@ import { InProcessEventBus } from "@june/events";
 import { FeedbackRecorder } from "@june/feedback";
 import { connectMcpClient, createHttpTransport } from "@june/mcp";
 import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
-import { FileSpanExporter, Tracer } from "@june/obs";
+import { redactSecretsAndPii } from "@june/guard";
+import { FileSpanExporter, JsonLogger, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
 import { loadMcpTools } from "@june/tools";
 import {
@@ -67,6 +68,7 @@ const db = JuneDb.open(config.dbPath);
 const clock = new SystemClock();
 const ids = new UlidGenerator(clock);
 const tracer = new Tracer(new FileSpanExporter(config.traceFile), clock);
+const logger = new JsonLogger({ level: config.logLevel, clock, redact: redactSecretsAndPii });
 await new SqliteUserRepository(db).upsert(config.userId, clock.now().toISOString());
 const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
 // Passing the real Tracer as ITracer is the type-check that it satisfies the core interface.
@@ -120,7 +122,7 @@ const { admin } = createMemoryWrite({
 const policies = loadPolicies(config);
 const userPolicy = policies.user;
 if (!userPolicy) throw new Error("Invalid policy: no policy for the user principal");
-const sandboxes = createDockerSandboxes(config);
+const sandboxes = createDockerSandboxes(config, (message) => logger.warn(message));
 const approvals = new ApprovalPause(new SqliteApprovalRepository(db), audit, events, clock, ids);
 // A restart loses every waiting Loop, so whatever the last process left pending is denied (ADR-0004).
 await approvals.recover();
@@ -134,7 +136,7 @@ const mcpTools = await loadMcpTools(
       ),
   })),
   config.toolOutputMaxBytes,
-  (message) => console.warn(message),
+  (message) => logger.warn(message),
 );
 const toolCalls = new SqliteToolCallRepository(db);
 const schedules = new SqliteScheduleRepository(db);
@@ -155,10 +157,11 @@ const loop = createLoop({
   policies,
   outputMaxChars: config.toolOutputMaxBytes,
   prices: config.prices,
-  warn: (message) => console.warn(message),
+  warn: (message) => logger.warn(message),
   compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
 });
 const app = createApp({
+  logger,
   feedback: new FeedbackRecorder({
     sessions: new SqliteSessionRepository(db),
     messages: new SqliteMessageRepository(db),

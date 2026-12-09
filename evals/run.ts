@@ -11,6 +11,7 @@ export const EVAL_SUITES: readonly string[] = [
   "learning",
   "skills",
   "platform",
+  "plumbing",
 ];
 
 /**
