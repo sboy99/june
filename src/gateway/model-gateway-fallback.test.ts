@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type { AuditEntry, Chunk, ITraceSpanOptions, ITracer, ModelRequest } from "../core/index.ts";
 import { ModelGateway, type ModelStreamProvider } from "./model-gateway.ts";
@@ -41,7 +43,7 @@ function harness(scripts: Record<string, Script>, options: { fallbackModel: stri
     },
   };
   const { provider, calls } = scriptedProvider(scripts);
-  const gateway = new ModelGateway(provider, models, tracer, {
+  const gateway = new ModelGateway(provider, models, tracer, fakeClock(), {
     fallbackModel: options.fallbackModel,
     timeoutMs: TIMEOUT_MS,
     audit: { append: async (entry) => void audits.push(entry) },
@@ -147,7 +149,7 @@ test("every attempt is a child span of the request's parent span", async () => {
 test("the timeout applies even when no gateway options besides the timeout are given", async () => {
   const { provider } = scriptedProvider({ big: [{ delayMs: 500 }, hello] });
   const tracer: ITracer = { startSpan: () => ({ setAttribute() {}, setError() {}, end() {} }) };
-  const gateway = new ModelGateway(provider, models, tracer, { timeoutMs: TIMEOUT_MS });
+  const gateway = new ModelGateway(provider, models, tracer, fakeClock(), { timeoutMs: TIMEOUT_MS });
 
   const error = await collect(gateway.stream(request, "main")).catch((e: unknown) => e);
 

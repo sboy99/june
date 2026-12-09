@@ -1,5 +1,5 @@
 import { HALF_LIFE_BASE, isoAt } from "@june/core";
-import type { Affect, AffectConfig, FeedbackKind, IAffectRepository, IToneSource } from "@june/core";
+import type { Affect, AffectConfig, FeedbackKind, IAffectRepository, IClock, IToneSource } from "@june/core";
 import { toneHintFor } from "./tone-hint.ts";
 
 const HOUR_MS = 3_600_000;
@@ -7,7 +7,7 @@ const HOUR_MS = 3_600_000;
 export interface AffectTrackerDeps {
   readonly affect: IAffectRepository;
   readonly config: AffectConfig;
-  readonly clock?: () => number;
+  readonly clock: IClock;
 }
 
 /**
@@ -16,10 +16,10 @@ export interface AffectTrackerDeps {
  * builder); Gate 2 and the Policy never see it.
  */
 export class AffectTracker implements IToneSource {
-  private readonly clock: () => number;
+  private readonly clock: IClock;
 
   constructor(private readonly deps: AffectTrackerDeps) {
-    this.clock = deps.clock ?? Date.now;
+    this.clock = deps.clock;
   }
 
   /** The user's Affect with mood as of now; null when there is none. */
@@ -36,7 +36,7 @@ export class AffectTracker implements IToneSource {
       moodDelta: mood,
       moodHalfLifeHours: this.deps.config.moodHalfLifeHours,
       turnId,
-      at: isoAt(this.clock()),
+      at: this.clock.now().toISOString(),
     });
   }
 
@@ -50,7 +50,7 @@ export class AffectTracker implements IToneSource {
   }
 
   private decayedMood(affect: Affect): number {
-    const elapsedMs = Math.max(0, this.clock() - Date.parse(affect.moodAt));
+    const elapsedMs = Math.max(0, this.clock.now().getTime() - Date.parse(affect.moodAt));
     const halfLivesElapsed = elapsedMs / (this.deps.config.moodHalfLifeHours * HOUR_MS);
     return affect.mood * HALF_LIFE_BASE ** halfLivesElapsed;
   }

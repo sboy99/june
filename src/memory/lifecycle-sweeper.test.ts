@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type { EmbeddingVersion, IMemoryRepository, Memory, MemoryOpRecord, MemoryWithVector } from "@june/core";
 import { LifecycleBusy, LifecycleSweeper, lifecycleLockName } from "./lifecycle-sweeper.ts";
@@ -82,7 +84,7 @@ const SEEDED = (): FakeRepo =>
   );
 
 function setup(repo: FakeRepo = SEEDED(), lock: FakeLock = new FakeLock()) {
-  const sweeper = new LifecycleSweeper({ repo, lock, clock: () => Date.parse(NOW) });
+  const sweeper = new LifecycleSweeper({ ids: fakeIds(), repo, lock, clock: fakeClock(Date.parse(NOW)) });
   return { repo, lock, sweeper };
 }
 
@@ -177,7 +179,7 @@ test("two sweeps for one user never overlap: the second is refused and the lock 
 
 test("a sweep has its own lock name, other users' sweeps do not block it, and it also holds the extra locks it is given", async () => {
   const lock = new FakeLock();
-  const sweeper = new LifecycleSweeper({ repo: SEEDED(), lock, clock: () => Date.parse(NOW), alsoHold: (userId) => [`reflection:${userId}`] });
+  const sweeper = new LifecycleSweeper({ ids: fakeIds(), repo: SEEDED(), lock, clock: fakeClock(Date.parse(NOW)), alsoHold: (userId) => [`reflection:${userId}`] });
   expect(lifecycleLockName("u1")).not.toBe("reflection:u1");
   lock.held.add(lifecycleLockName("u2"));
 

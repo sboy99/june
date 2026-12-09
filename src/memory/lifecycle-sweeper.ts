@@ -1,5 +1,5 @@
 import { cosineSimilarity, sha256Hex } from "@june/core";
-import type { ILeaseLock, IMemoryRepository, Memory, MemoryOpRecord, MemoryWithVector } from "@june/core";
+import type { IClock, IIdGenerator, ILeaseLock, IMemoryRepository, Memory, MemoryOpRecord, MemoryWithVector } from "@june/core";
 
 /** Cosine similarity at or above which two live Memories of one kind count as near-duplicates. */
 export const DUPLICATE_SIMILARITY = 0.95;
@@ -25,8 +25,8 @@ export interface LifecycleSweeperDeps {
   readonly alsoHold?: (userId: string) => readonly string[];
   /** Cosine similarity that makes a near-duplicate. Defaults to `DUPLICATE_SIMILARITY`. */
   readonly duplicateSimilarity?: number;
-  readonly clock?: () => number;
-  readonly newId?: () => string;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 /** An expired Memory that is (or would be) forgotten. Ids and times only, never content. */
@@ -72,20 +72,20 @@ const newestFirst = (a: MemoryWithVector, b: MemoryWithVector): number =>
  * holds `lifecycle:<user>` plus any `alsoHold` locks and throws `LifecycleBusy` when one is taken.
  */
 export class LifecycleSweeper {
-  private readonly clock: () => number;
-  private readonly newId: () => string;
+  private readonly clock: IClock;
+  private readonly ids: IIdGenerator;
   private readonly threshold: number;
 
   constructor(private readonly deps: LifecycleSweeperDeps) {
-    this.clock = deps.clock ?? Date.now;
-    this.newId = deps.newId ?? (() => crypto.randomUUID());
+    this.clock = deps.clock;
+    this.ids = deps.ids;
     this.threshold = deps.duplicateSimilarity ?? DUPLICATE_SIMILARITY;
   }
 
   async sweep(userId: string, { dryRun }: SweepOptions): Promise<SweepResult> {
     const held = await this.acquire(userId);
     try {
-      const at = new Date(this.clock()).toISOString();
+      const at = this.clock.now().toISOString();
       const expired = await this.deps.repo.listExpired(userId, at);
       const superseded = await this.findDuplicates(userId, at);
       const report: LifecycleReport = {
@@ -155,7 +155,7 @@ export class LifecycleSweeper {
   /** The audit row of a forget: who, what and when, and only a hash of the content. */
   private async forgetRecord(memory: Memory, at: string): Promise<MemoryOpRecord> {
     return {
-      id: this.newId(),
+      id: this.ids.next(),
       userId: memory.userId,
       memoryId: memory.id,
       op: "forget",

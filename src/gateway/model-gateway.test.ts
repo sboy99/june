@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { afterEach, expect, test } from "bun:test";
 import type { Chunk, ITraceSpanOptions, ITracer, ModelRequest } from "../core/index.ts";
 import { ModelGateway } from "./model-gateway.ts";
@@ -48,7 +50,7 @@ function recordingTracer() {
 function build(s: LocalLlmServer) {
   const { spans, tracer } = recordingTracer();
   const provider = new OpenAiCompatProvider({ baseUrl: s.baseUrl, apiKey: "sk-secret-CANARY" });
-  return { exporter: { spans }, gateway: new ModelGateway(provider, models, tracer) };
+  return { exporter: { spans }, gateway: new ModelGateway(provider, models, tracer, fakeClock()) };
 }
 
 async function collect(it: AsyncIterable<Chunk>): Promise<Chunk[]> {

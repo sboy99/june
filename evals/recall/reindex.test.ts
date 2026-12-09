@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import { loadMemoryWriteConfig, loadRecallConfig } from "@june/config";
@@ -75,8 +77,8 @@ function recaller() {
     embedder: new FakeEmbedder(),
     versions: { get: () => repo.getActiveVersion() },
     ranking: loadRecallConfig({}).ranking,
-    tracer: new Tracer(new InMemorySpanExporter()),
-    now: () => "2026-01-02T00:00:00.000Z",
+    tracer: new Tracer(new InMemorySpanExporter(), fakeClock()),
+    clock: fakeClock("2026-01-02T00:00:00.000Z"),
   });
   const ids = async (text: string): Promise<string[]> =>
     (await recall.recall({ text, limit: 5 }, ENVELOPE)).map((h) => h.memory.id);
@@ -98,14 +100,14 @@ const trueMatches = (ranked: readonly string[] | undefined, query: string): stri
   (ranked ?? []).slice(0, EXPECTED[query]?.length ?? 0);
 
 function newVersionWriter() {
-  return createMemoryWrite({
+  return createMemoryWrite({ clock: fakeClock(),
     repo,
     embedder: new FakeEmbedder(),
     wantedVersion: NEW,
     audit: new SqliteAuditLog(db),
     events: new InProcessEventBus(),
     config: loadMemoryWriteConfig({}),
-    newId: () => WRITTEN_DURING,
+    ids: fakeIds(() => WRITTEN_DURING),
   }).writer;
 }
 
@@ -165,14 +167,14 @@ test("a re-index that is only partly done leaves Recall on the old version, unch
 
 test("a cached old active version still finds vector-only matches right after the switch", async () => {
   await seed();
-  const cache = new ActiveVersionCache(repo, { ttlMs: 5_000, nowMs: () => 0 });
+  const cache = new ActiveVersionCache(repo, { ttlMs: 5_000, clock: fakeClock(0) });
   const recall = new MemoryRecall({
     repo,
     embedder: new FakeEmbedder(),
     versions: cache,
     ranking: loadRecallConfig({}).ranking,
-    tracer: new Tracer(new InMemorySpanExporter()),
-    now: () => "2026-01-02T00:00:00.000Z",
+    tracer: new Tracer(new InMemorySpanExporter(), fakeClock()),
+    clock: fakeClock("2026-01-02T00:00:00.000Z"),
   });
   const noKeywordOverlap = { text: "zzqx", limit: 5 };
   expect(await cache.get()).toEqual(OLD);

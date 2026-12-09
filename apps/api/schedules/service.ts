@@ -1,12 +1,12 @@
 import { nextFireAfter } from "@june/scheduler";
-import type { IScheduleRepository, Schedule, ScheduleStatus } from "@june/core";
+import type { IClock, IScheduleRepository, Schedule, ScheduleStatus } from "@june/core";
 
 export interface SchedulesDeps {
   readonly schedules: IScheduleRepository;
   /** The single configured user (`JUNE_USER_ID`). */
   readonly userId: string;
-  /** Epoch ms; resume reads the cron from here. Defaults to `Date.now`. */
-  readonly now?: () => number;
+  /** Resume computes the next fire time from here. */
+  readonly clock: IClock;
 }
 
 /** What the viewer shows for one Schedule. */
@@ -53,7 +53,7 @@ export async function setScheduleStatus(
   if (status === "active") {
     const current = await deps.schedules.findById(deps.userId, id);
     if (!current) return "not_found";
-    const next = nextFireAfter(current.cron, current.timezone, (deps.now ?? Date.now)());
+    const next = nextFireAfter(current.cron, current.timezone, deps.clock.now().getTime());
     if (next !== null) nextRunAt = new Date(next).toISOString();
   }
   if (!(await deps.schedules.setStatus(deps.userId, id, status, nextRunAt))) return "not_found";

@@ -1,4 +1,4 @@
-import type { IAuditLog, ILoopRunner, ISkillInjectionRepository, IToolCallRepository, Policy } from "@june/core";
+import type { IAuditLog, IClock, ILoopRunner, ISkillInjectionRepository, IToolCallRepository, Policy } from "@june/core";
 import type { ContextBuilder } from "@june/context";
 import type { Tracer } from "@june/obs";
 import type { SessionManager } from "@june/session";
@@ -7,6 +7,7 @@ import { startTurn, type StartedTurn, type TurnGates } from "./turn.ts";
 export interface SessionsDeps {
   readonly audit: IAuditLog;
   readonly tracer: Tracer;
+  readonly clock: IClock;
   readonly sessions: SessionManager;
   /** The single configured user (`JUNE_USER_ID`). */
   readonly userId: string;

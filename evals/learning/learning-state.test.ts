@@ -64,7 +64,7 @@ test("exit 4: Affect on or off gives Gate 2 and the Policy identical input", asy
       headers: json,
       body: JSON.stringify({ content: "write a file" }),
     });
-    const sse = (await res.text()).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "ID").replace(/"traceId":"[0-9a-f]+"/, '"traceId":"T"');
+    const sse = (await res.text()).replace(/[0-9A-HJKMNP-TV-Z]{26}/g, "ID").replace(/"traceId":"[0-9a-f]+"/, '"traceId":"T"');
     const calls = db.orm.select().from(toolCalls).all().map((r) => ({ tool: r.tool, args: r.args, verdict: r.verdict, ok: r.ok }));
     return { sse, calls };
   };

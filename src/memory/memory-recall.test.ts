@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type {
   EmbeddingVersion,
@@ -83,7 +85,7 @@ function setup({ vector = [], keyword = [], active = V, embedder, ranking: rank 
     versions: { get: async () => active },
     ranking: rank,
     tracer,
-    now: () => NOW,
+    clock: fakeClock(NOW),
   });
   return { recall, calls, embedded, spans };
 }

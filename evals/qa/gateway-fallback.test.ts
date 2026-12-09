@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { expect, test } from "bun:test";
 import { createApp } from "@app/api/app.ts";
 import { noFeedback } from "@app/api/shared/empty-feedback.ts";
@@ -38,12 +40,12 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
   };
   const db = JuneDb.open(":memory:");
   try {
-    const tracer = new Tracer(new InMemorySpanExporter());
+    const tracer = new Tracer(new InMemorySpanExporter(), fakeClock());
     const audit = new SqliteAuditLog(db);
     await new SqliteUserRepository(db).upsert(USER_ID, new Date().toISOString());
-    const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
+    const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), fakeIds(), fakeClock());
     const soul = await SoulProvider.load("soul", async () => "soul");
-    const gateway = new ModelGateway(provider, { main: "primary", small: "primary" }, tracer, {
+    const gateway = new ModelGateway(provider, { main: "primary", small: "primary" }, tracer, fakeClock(), {
       fallbackModel: "backup",
       timeoutMs: 1000,
       audit,

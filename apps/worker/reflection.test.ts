@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { loadMemoryWriteConfig } from "@june/config";
-import { REFLECTION_JOB } from "@june/core";
+import { REFLECTION_JOB, fakeClock, fakeIds } from "@june/core";
 import type { Message } from "@june/core";
 import { FakeEmbedder, FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -37,13 +37,13 @@ async function setup(replies: readonly (readonly FakeStep[])[]) {
     await messages.insert(assistant);
   };
   const gateway = FakeModelGateway.steps(replies);
-  const clock = { now: T0 + 3_600_000 };
-  const worker = createWorker({
+  const clock = fakeClock(T0 + 3_600_000);
+  const worker = createWorker({ ids: fakeIds(),
     db,
     exporter: new InMemorySpanExporter(),
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
-    clock: () => clock.now,
+    clock,
     onError: () => {},
     reflection: {
       gateway,
@@ -146,13 +146,13 @@ test("no secret or raw PII reaches the memories table or the run diff", async ()
 });
 
 test("two Reflections of one user never run at once", async () => {
-  const { worker, addTurn, db, live } = await setup([FIRST, FIRST]);
+  const { worker, addTurn, db, live, clock } = await setup([FIRST, FIRST]);
   await addTurn(1, 0);
   await addTurn(2, 10);
   await worker.reflection!.trigger.sweep();
   const job = (await worker.queue.get(await reflectionJobId(USER, ["u1", "u2"])))!;
   const envelope = { userId: "system", sessionId: "job", traceId: "t", principal: "scheduler" } as const;
-  const rival = createWorker({ db, exporter: new InMemorySpanExporter(), jobLeaseMs: 30_000, lockLeaseMs: 30_000, onError: () => {} });
+  const rival = createWorker({ clock, ids: fakeIds(), db, exporter: new InMemorySpanExporter(), jobLeaseMs: 30_000, lockLeaseMs: 30_000, onError: () => {} });
 
   const held = await rival.lock.tryAcquire("reflection:local");
   const blocked = worker.reflection!.reflector.handle(job, envelope);

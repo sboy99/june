@@ -1,3 +1,4 @@
+import { SystemClock } from "@june/platform";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { liveEnabled } from "../run.ts";
@@ -17,7 +18,7 @@ test.skipIf(!liveEnabled())(
     const harness = await createSeededRecall({ suite, embedder, version });
     try {
       const result = await scoreRecall(suite, harness.recall);
-      await writeRecallScore(join(import.meta.dir, "last-score.json"), result);
+      await writeRecallScore(join(import.meta.dir, "last-score.json"), result, new SystemClock());
       if (result.failed.length > 0) process.stderr.write(`recall missed queries: ${result.failed.join(", ")}\n`);
       expect(result.score).toBeGreaterThanOrEqual(RECALL_THRESHOLD);
     } finally {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AuditEntry, Envelope, IAuditLog, IEventBus, JuneEvent, Policy, ToolCall } from "@june/core";
-import { canonicalToolCall, sha256Hex } from "@june/core";
+import { canonicalToolCall, sha256Hex, fakeClock } from "@june/core";
 import { ArgsRedactionCheck, GuardPipeline, ToolPolicyCheck } from "./index.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
@@ -22,7 +22,7 @@ function setup(policies: Partial<Record<Envelope["principal"], Policy>> = { user
   const events: JuneEvent[] = [];
   const audit: IAuditLog = { append: async (entry) => void entries.push(entry) };
   const bus: IEventBus = { publish: async (event) => void events.push(event), subscribe: () => () => {} };
-  const gate = new GuardPipeline(2, [new ArgsRedactionCheck(), new ToolPolicyCheck(policies)], audit, bus);
+  const gate = new GuardPipeline(2, [new ArgsRedactionCheck(), new ToolPolicyCheck(policies)], audit, bus, fakeClock());
   const run = (toolName: string, args: Record<string, unknown>, who: Envelope = envelope, grant?: Policy["grant"]) => {
     const toolCall: ToolCall = { callId: "c1", toolName, args };
     return gate.check({ gate: 2, envelope: who, content: canonicalToolCall(toolCall), toolCall, ...(grant ? { grant } : {}) });
@@ -105,7 +105,7 @@ test("the hash comes from the Tool call, not from caller-supplied content", asyn
   const { entries } = setup();
   const audit: IAuditLog = { append: async (entry) => void entries.push(entry) };
   const bus: IEventBus = { publish: async () => {}, subscribe: () => () => {} };
-  const gate = new GuardPipeline(2, [new ToolPolicyCheck({ user: policy })], audit, bus);
+  const gate = new GuardPipeline(2, [new ToolPolicyCheck({ user: policy })], audit, bus, fakeClock());
   const toolCall: ToolCall = { callId: "c1", toolName: "files.read", args: { a: 1 } };
   await gate.check({ gate: 2, envelope, content: "ignored", toolCall });
   expect(entries[0]?.payloadHash).toBe(await sha256Hex(canonicalToolCall(toolCall)));

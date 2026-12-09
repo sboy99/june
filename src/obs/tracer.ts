@@ -1,3 +1,4 @@
+import type { IClock } from "@june/core";
 import type { Attributes, AttributeValue, ISpanExporter, SpanStatus } from "./span.ts";
 
 export interface StartSpanOptions {
@@ -17,10 +18,11 @@ export class ActiveSpan {
   private attributes: Record<string, AttributeValue>;
   private status: SpanStatus = { code: "ok" };
   private ended = false;
-  private readonly startTimeMs = Date.now();
+  private readonly startTimeMs: number;
 
   constructor(
     private readonly exporter: ISpanExporter,
+    private readonly clock: IClock,
     readonly name: string,
     readonly traceId: string,
     readonly spanId: string,
@@ -28,6 +30,7 @@ export class ActiveSpan {
     attributes: Attributes,
   ) {
     this.attributes = { ...attributes };
+    this.startTimeMs = clock.now().getTime();
   }
 
   setAttribute(key: string, value: AttributeValue): void {
@@ -47,7 +50,7 @@ export class ActiveSpan {
       spanId: this.spanId,
       ...(this.parentSpanId === undefined ? {} : { parentSpanId: this.parentSpanId }),
       startTimeMs: this.startTimeMs,
-      endTimeMs: Date.now(),
+      endTimeMs: this.clock.now().getTime(),
       attributes: { ...this.attributes },
       status: this.status,
     });
@@ -56,12 +59,16 @@ export class ActiveSpan {
 
 /** Hand-made OpenTelemetry-style tracer. Only this folder knows the exporter backend. */
 export class Tracer {
-  constructor(private readonly exporter: ISpanExporter) {}
+  constructor(
+    private readonly exporter: ISpanExporter,
+    private readonly clock: IClock,
+  ) {}
 
   startSpan(name: string, options: StartSpanOptions = {}): ActiveSpan {
     const traceId = options.parent?.traceId ?? options.traceId ?? randomHex(TRACE_ID_BYTES);
     return new ActiveSpan(
       this.exporter,
+      this.clock,
       name,
       traceId,
       randomHex(SPAN_ID_BYTES),

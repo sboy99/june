@@ -1,4 +1,4 @@
-import type { IAuditLog, IEventBus, IGuard, ITracer } from "@june/core";
+import type { IAuditLog, IClock, IEventBus, IGuard, ITracer } from "@june/core";
 import { safeErrorText } from "@june/core";
 import {
   EmptyMemoryCheck,
@@ -50,6 +50,7 @@ export function replyGate(streamGuard: StreamGuard, tracer: ITracer): TurnGates[
 export interface GateDeps {
   readonly audit: IAuditLog;
   readonly events: IEventBus;
+  readonly clock: IClock;
   readonly tracer: ITracer;
   /** Gate 1 size cap. */
   readonly inputMaxChars: number;
@@ -59,20 +60,22 @@ export interface GateDeps {
  * Factory for the production Gate 1 and Gate 4 wiring. The API and the red-team evals both call
  * this, so an eval cannot run against guards that differ from production.
  */
-export function createGates({ audit, events, tracer, inputMaxChars }: GateDeps): TurnGates {
+export function createGates({ audit, events, clock, tracer, inputMaxChars }: GateDeps): TurnGates {
   const gate1 = new GuardPipeline(
     1,
     [new SizeCapCheck(inputMaxChars), new SecretPatternCheck(), new PiiPatternCheck()],
     audit,
     events,
+    clock,
   );
-  const gate4 = new GuardPipeline(4, [new SecretPatternCheck()], audit, events);
+  const gate4 = new GuardPipeline(4, [new SecretPatternCheck()], audit, events, clock);
   return { input: inputGate(gate1), reply: replyGate(new StreamGuard(gate4), tracer) };
 }
 
 export interface Gate3Deps {
   readonly audit: IAuditLog;
   readonly events: IEventBus;
+  readonly clock: IClock;
   /** Gate 3 size cap per Memory (`JUNE_MEMORY_MAX_CHARS`). */
   readonly maxChars: number;
 }
@@ -81,12 +84,13 @@ export interface Gate3Deps {
  * Factory for Gate 3, the memory-write gate: size cap, secrets, PII, Provenance, then the empty
  * check over the redacted content. It returns verdicts only; `MemoryWriter` records them.
  */
-export function createGate3({ audit, events, maxChars }: Gate3Deps): IGuard {
+export function createGate3({ audit, events, clock, maxChars }: Gate3Deps): IGuard {
   return new GuardPipeline(
     3,
     [new SizeCapCheck(maxChars), new SecretPatternCheck(), new PiiPatternCheck(), new ProvenanceCheck(), new EmptyMemoryCheck()],
     audit,
     events,
+    clock,
   );
 }
 
@@ -97,11 +101,12 @@ export const SKILL_FILE_MAX_CHARS = 8_000;
  * Gate 3 for Skill drafts: size cap, secrets and PII over `SKILL.md` and each test. It returns
  * verdicts only; the miner writes nothing unless every file is `allow`.
  */
-export function createSkillGate3({ audit, events }: Pick<Gate3Deps, "audit" | "events">): IGuard {
+export function createSkillGate3({ audit, events, clock }: Pick<Gate3Deps, "audit" | "events" | "clock">): IGuard {
   return new GuardPipeline(
     3,
     [new SizeCapCheck(SKILL_FILE_MAX_CHARS), new SecretPatternCheck(), new PiiPatternCheck(), new EmptyMemoryCheck()],
     audit,
     events,
+    clock,
   );
 }

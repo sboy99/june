@@ -7,6 +7,7 @@ import { createContext } from "@app/api/shared/context.ts";
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import { loadAffectConfig, loadMemoryWriteConfig, loadRecallConfig, loadSkillUseConfig, type RecallConfig } from "@june/config";
 import { SoulProvider } from "@june/context";
+import { SystemClock, UlidGenerator } from "@june/platform";
 import type {
   Budgets,
   EmbeddingVersion,
@@ -20,6 +21,8 @@ import type {
   ModelPriceTable,
   IRunRepository,
   IScheduleRepository,
+  IClock,
+  IIdGenerator,
   ISkillInjectionRepository,
   ISkillRepository,
   ISkillStore,
@@ -87,8 +90,10 @@ export interface EvalAppOptions {
   readonly memory?: EvalMemoryOptions;
   /** Affect on (default) puts the tone hint in the context; off builds the same app without it. */
   readonly affect?: "on" | "off";
-  /** Clock for Affect decay and Feedback timestamps; defaults to `Date.now`. */
-  readonly clock?: () => number;
+  /** Clock for Affect decay, Feedback timestamps and the app; defaults to the system clock. */
+  readonly clock?: IClock;
+  /** Ids for new rows; defaults to ULIDs over `clock`. */
+  readonly ids?: IIdGenerator;
   /** The read-only Skill file reader behind `/skills`; defaults to one that finds nothing. */
   readonly skillFiles?: Pick<ISkillStore, "read">;
 }
@@ -138,14 +143,15 @@ export async function createEvalApp({
   contextWindowTokens,
   memory = {},
   affect: affectMode = "on",
-  clock = Date.now,
+  clock = new SystemClock(),
+  ids = new UlidGenerator(clock),
   skillFiles = { read: async () => null },
 }: EvalAppOptions): Promise<EvalApp> {
   const exporter = new InMemorySpanExporter();
-  const tracer = new Tracer(exporter);
+  const tracer = new Tracer(exporter, clock);
   const audit = new SqliteAuditLog(db);
-  await new SqliteUserRepository(db).upsert(userId, new Date().toISOString());
-  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
+  await new SqliteUserRepository(db).upsert(userId, clock.now().toISOString());
+  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
   const soul = await SoulProvider.load("soul", async () => "soul");
   const memories = new SqliteMemoryRepository(db);
   const embedder = memory.embedder ?? new FakeEmbedder();
@@ -156,6 +162,8 @@ export async function createEvalApp({
     audit,
     events: new InProcessEventBus(),
     config: loadMemoryWriteConfig({}),
+    clock,
+    ids,
   });
   const affectRepository = new SqliteAffectRepository(db);
   const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig({}), clock });
@@ -169,17 +177,20 @@ export async function createEvalApp({
     memories,
     embedder,
     tracer,
+    clock,
     versionTtlMs: memory.versionTtlMs ?? 0,
   });
   const gates =
     guards === "none"
       ? passThroughGates
-      : createGates({ audit, events: new InProcessEventBus(), tracer, inputMaxChars: INPUT_MAX_CHARS });
+      : createGates({ audit, events: new InProcessEventBus(), clock, tracer, inputMaxChars: INPUT_MAX_CHARS });
   const schedules = new SqliteScheduleRepository(db);
   const runs = new SqliteRunRepository(db);
   const testLoop = createTestLoop({
     schedules,
     skillManage: { skills: skillRepository, jobs: new SqliteJobStore(db) },
+    clock,
+    ids,
     gateway,
     audit,
     tracer,
@@ -206,6 +217,7 @@ export async function createEvalApp({
       feedback,
       affect,
       clock,
+      ids,
     }),
     affect,
     learning: { feedback, affect: affectRepository },

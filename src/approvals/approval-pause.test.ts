@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { describe, expect, test } from "bun:test";
 import type {
   ApprovalDecisionUpdate,
@@ -51,7 +53,7 @@ function setup() {
   const events: JuneEvent[] = [];
   const auditLog = { append: async (entry: AuditEntry) => void audit.push(entry) };
   const bus = { publish: async (event: JuneEvent) => void events.push(event), subscribe: () => () => {} };
-  const pause = new ApprovalPause(repo, auditLog, bus);
+  const pause = new ApprovalPause(repo, auditLog, bus, fakeClock(), fakeIds());
   const open = (opts: { timeoutMs?: number; signal?: AbortSignal } = {}) =>
     pause.open(envelope, call, {
       toolCallId: "tc1",
@@ -162,7 +164,7 @@ describe("ApprovalPause", () => {
   test("recover denies approvals a dead process left pending, audits them, and they cannot be answered", async () => {
     const { open, repo, audit, auditLog, bus } = setup();
     const pending = await open();
-    const restarted = new ApprovalPause(repo, auditLog, bus);
+    const restarted = new ApprovalPause(repo, auditLog, bus, fakeClock(), fakeIds());
 
     const recovered = await restarted.recover();
 

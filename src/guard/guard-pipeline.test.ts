@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AuditEntry, Envelope, IAuditLog, IEventBus, JuneEvent } from "@june/core";
-import { sha256Hex } from "@june/core";
+import { sha256Hex, fakeClock } from "@june/core";
 import { GuardPipeline, PiiPatternCheck, SecretPatternCheck, SizeCapCheck } from "./index.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
@@ -15,8 +15,7 @@ function setup(maxChars = 100) {
     1,
     [new SizeCapCheck(maxChars), new SecretPatternCheck(), new PiiPatternCheck()],
     audit,
-    bus,
-  );
+    bus, fakeClock());
   return { gate, entries, events };
 }
 

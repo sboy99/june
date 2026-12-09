@@ -2,6 +2,7 @@ import { FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, safeErrorText, sha256Hex,
 import type {
   Envelope,
   IAuditLog,
+  IClock,
   ILoopRunner,
   ISkillInjectionRepository,
   IToolCallRepository,
@@ -85,6 +86,7 @@ export interface TurnDeps {
   readonly gates: TurnGates;
   readonly audit: IAuditLog;
   readonly tracer: Tracer;
+  readonly clock: IClock;
 }
 
 export type StartedTurn =
@@ -229,7 +231,7 @@ async function recordInjection(deps: TurnDeps, envelope: Envelope, turnId: strin
     skillName: skill.name,
     version: skill.version,
     similarity: skill.similarity,
-    injectedAt: new Date().toISOString(),
+    injectedAt: deps.clock.now().toISOString(),
   });
 }
 
@@ -320,7 +322,7 @@ async function storeToolCall(
     output: null,
     costUsd: 0,
     traceId: envelope.traceId,
-    createdAt: new Date().toISOString(),
+    createdAt: deps.clock.now().toISOString(),
   });
   return id;
 }
@@ -345,14 +347,14 @@ async function finish(
       envelope.userId,
       envelope.sessionId,
       { ...reply, traceId: envelope.traceId },
-      turnJobs(envelope, turnId),
+      turnJobs(deps, envelope, turnId),
     );
     if (reply.partial) {
       await deps.audit.append({
         envelope,
         action: "turn.aborted",
         payloadHash: await sha256Hex(reply.content),
-        occurredAt: new Date().toISOString(),
+        occurredAt: deps.clock.now().toISOString(),
       });
     }
   } finally {
@@ -363,7 +365,7 @@ async function finish(
 const EXTRACT_MAX_ATTEMPTS = 3;
 
 /** The worker jobs of a finished Turn: Extraction and Feedback classification (ADR-0005). */
-function turnJobs(envelope: Envelope, turnId: string): readonly NewJob[] {
+function turnJobs(deps: TurnDeps, envelope: Envelope, turnId: string): readonly NewJob[] {
   const payload: TurnExtractPayload = {
     userId: envelope.userId,
     sessionId: envelope.sessionId,
@@ -371,7 +373,7 @@ function turnJobs(envelope: Envelope, turnId: string): readonly NewJob[] {
     traceId: envelope.traceId,
     principal: envelope.principal,
   };
-  const now = Date.now();
+  const now = deps.clock.now().getTime();
   const job = (id: string, kind: string): NewJob => ({
     id,
     kind,

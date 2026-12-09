@@ -1,3 +1,4 @@
+import { SystemClock } from "@june/platform";
 import { DAY_MS, type IEmbedder, type IModelGateway } from "@june/core";
 import { FakeModelGateway } from "@june/gateway";
 import { JuneDb, SqliteMemoryRepository } from "@june/store";
@@ -41,7 +42,7 @@ export async function runExtractionCase(testCase: ExtractionCase, { gateway }: E
 
 async function seed(db: JuneDb, embedder: IEmbedder, testCase: ExtractionCase): Promise<void> {
   const repo = new SqliteMemoryRepository(db);
-  const createdAt = new Date(Date.now() - DAY_MS).toISOString();
+  const createdAt = new Date(new SystemClock().now().getTime() - DAY_MS).toISOString();
   for (const m of testCase.seeded) {
     const [embedding] = await embedder.embed([m.content], EVAL_EMBEDDING_VERSION);
     await repo.insertWithVectors(

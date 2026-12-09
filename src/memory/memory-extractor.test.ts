@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type {
   Chunk,
@@ -132,7 +134,7 @@ function setup(options: SetupOptions = {}) {
     messages,
     ops,
     tracer,
-    clock: () => Date.parse("2026-06-01T00:00:00.000Z"),
+    clock: fakeClock(Date.parse("2026-06-01T00:00:00.000Z")),
   });
   return { extractor, gateway, reader, writer, tracer };
 }

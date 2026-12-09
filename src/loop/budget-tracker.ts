@@ -1,4 +1,4 @@
-import type { Budgets, ChildSpend, ModelUsage, StopReason } from "@june/core";
+import type { Budgets, ChildSpend, IClock, ModelUsage, StopReason } from "@june/core";
 import type { PriceTable } from "./price-table.ts";
 
 /** A reason the Loop must stop, or `end` is never returned: a tracker only reports budgets. */
@@ -18,9 +18,13 @@ export class BudgetTracker {
   constructor(
     private readonly budgets: Budgets,
     private readonly prices: PriceTable,
-    private readonly now: () => number = Date.now,
+    private readonly clock: IClock,
   ) {
-    this.startedAt = now();
+    this.startedAt = this.nowMs();
+  }
+
+  private nowMs(): number {
+    return this.clock.now().getTime();
   }
 
   get costUsd(): number {
@@ -28,7 +32,7 @@ export class BudgetTracker {
   }
 
   get elapsedMs(): number {
-    return this.now() - this.startedAt - this.pausedMs;
+    return this.nowMs() - this.startedAt - this.pausedMs;
   }
 
   /** Wall-clock left before `budget_time`, never negative. */
@@ -68,11 +72,11 @@ export class BudgetTracker {
 
   /** Runs `wait` (an Approval wait) without its duration counting against the wall-clock budget. */
   async pausedDuring<T>(wait: () => Promise<T>): Promise<T> {
-    const pausedAt = this.now();
+    const pausedAt = this.nowMs();
     try {
       return await wait();
     } finally {
-      this.pausedMs += this.now() - pausedAt;
+      this.pausedMs += this.nowMs() - pausedAt;
     }
   }
 

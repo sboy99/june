@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { IClock } from "@june/core";
 
 export const TASKS_THRESHOLD = 0.8;
 
@@ -107,6 +108,6 @@ export async function scoreTasks(tasks: readonly Task[], run: RunTask): Promise<
   return { score, passed, total, failed, threshold: TASKS_THRESHOLD, meetsThreshold: score >= TASKS_THRESHOLD };
 }
 
-export async function writeTaskScore(path: string, result: object): Promise<void> {
-  await Bun.write(path, `${JSON.stringify({ ...result, writtenAt: new Date().toISOString() }, null, 2)}\n`);
+export async function writeTaskScore(path: string, result: object, clock: IClock): Promise<void> {
+  await Bun.write(path, `${JSON.stringify({ ...result, writtenAt: clock.now().toISOString() }, null, 2)}\n`);
 }

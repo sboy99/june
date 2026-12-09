@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import { loadMemoryWriteConfig } from "@june/config";
@@ -83,7 +85,7 @@ test("every Gate 3 verdict has a memory_ops row and an audit row, and a denied o
 
 test("Gate 3 denies a write without Provenance, and records the verdict", async () => {
   const repo = new SqliteMemoryRepository(db);
-  const { writer } = createMemoryWrite({
+  const { writer } = createMemoryWrite({ clock: fakeClock(), ids: fakeIds(),
     repo,
     embedder: new FakeEmbedder(),
     wantedVersion: EVAL_EMBEDDING_VERSION,

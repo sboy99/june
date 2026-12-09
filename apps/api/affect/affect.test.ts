@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { DEFAULT_AFFECT_CONFIG } from "@june/config";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
@@ -35,8 +37,8 @@ async function turn(evalApp: EvalApp, sessionId: string, content: string): Promi
 
 async function start(options: Partial<Parameters<typeof createEvalApp>[0]> & { script?: readonly (readonly FakeStep[])[] } = {}) {
   const gateway = FakeModelGateway.steps(options.script ?? [REPLY, REPLY]);
-  let now = START;
-  const evalApp = await createEvalApp({ db, userId: USER_ID, gateway, clock: () => now, ...options });
+  const clock = fakeClock(START);
+  const evalApp = await createEvalApp({ db, userId: USER_ID, gateway, clock, ...options });
   const created = await evalApp.app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };
   const thumbs = (turnId: string, kind: "thumbs_up" | "thumbs_down") =>
@@ -45,7 +47,7 @@ async function start(options: Partial<Parameters<typeof createEvalApp>[0]> & { s
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ sessionId, turnId, kind }),
     });
-  return { ...evalApp, gateway, sessionId, thumbs, advance: (ms: number) => void (now += ms) };
+  return { ...evalApp, gateway, sessionId, thumbs, advance: (ms: number) => clock.advance(ms) };
 }
 
 const viewAffect = async (app: EvalApp["app"]) =>
@@ -133,7 +135,7 @@ test("Gate 2 and the Policy get identical input with Affect on or off", async ()
     const second = await turn(t, t.sessionId, "write a file");
     const rows = db.orm.select().from(toolCalls).all();
     return {
-      sse: second.text.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "ID").replace(/"traceId":"[0-9a-f]+"/, '"traceId":"T"'),
+      sse: second.text.replace(/[0-9A-HJKMNP-TV-Z]{26}/g, "ID").replace(/"traceId":"[0-9a-f]+"/, '"traceId":"T"'),
       calls: rows.map((r) => ({ tool: r.tool, args: r.args, verdict: r.verdict, ok: r.ok })),
     };
   };

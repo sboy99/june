@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type { Affect, FeedbackKind } from "@june/core";
 import { FakeAffectRepository, TEST_AFFECT_CONFIG } from "./test-fakes.ts";
@@ -8,15 +10,13 @@ const HOUR_MS = 3_600_000;
 const HALF_LIFE_MS = TEST_AFFECT_CONFIG.moodHalfLifeHours * HOUR_MS;
 
 function setup() {
-  let now = START;
+  const clock = fakeClock(START);
   const repo = new FakeAffectRepository();
-  const tracker = new AffectTracker({ affect: repo, config: TEST_AFFECT_CONFIG, clock: () => now });
+  const tracker = new AffectTracker({ affect: repo, config: TEST_AFFECT_CONFIG, clock });
   return {
     repo,
     tracker,
-    advance: (ms: number) => {
-      now += ms;
-    },
+    advance: (ms: number) => clock.advance(ms),
   };
 }
 

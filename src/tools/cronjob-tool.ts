@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isUnattended } from "@june/core";
-import type { Envelope, IScheduleRepository, Schedule, ToolRisk } from "@june/core";
+import type { Envelope, IClock, IIdGenerator, IScheduleRepository, Schedule, ToolRisk } from "@june/core";
 import { BaseTool } from "./base-tool.ts";
 import { ToolError } from "./tool-error.ts";
 
@@ -26,9 +26,8 @@ export interface CronjobDeps {
   readonly nextFireAfter: (cron: string, timezone: string, afterMs: number) => number | null;
   /** Gate 1 redaction of text (`redactSecretsAndPii` from `src/guard`), applied to the stored prompt. */
   readonly redact: (text: string) => string;
-  /** Epoch ms. */
-  readonly now: () => number;
-  readonly newId: () => string;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 function isValidTimezone(timezone: string): boolean {
@@ -66,12 +65,12 @@ export class CronjobTool extends BaseTool<CronjobArgs> {
   private async create({ cron, timezone = DEFAULT_TIMEZONE, prompt }: CronjobArgs, envelope: Envelope): Promise<string> {
     if (cron === undefined || prompt === undefined) throw new ToolError("create needs cron and prompt.");
     if (!isValidTimezone(timezone)) throw new ToolError(`Invalid timezone "${timezone}": use an IANA name such as Europe/Paris.`);
-    const now = this.deps.now();
+    const now = this.deps.clock.now().getTime();
     const next = this.deps.nextFireAfter(cron, timezone, now);
     if (next === null) throw new ToolError(`Invalid cron expression "${cron}": use 5 fields, minute hour day month weekday.`);
     this.checkInterval(next, cron, timezone);
     const schedule: Schedule = {
-      id: this.deps.newId(),
+      id: this.deps.ids.next(),
       userId: envelope.userId,
       cron,
       timezone,

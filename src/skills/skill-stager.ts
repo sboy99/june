@@ -1,8 +1,9 @@
 import { posix } from "node:path";
-import { randomUUID } from "node:crypto";
 import { WORK_DIR } from "@june/core";
 import type {
   Envelope,
+  IClock,
+  IIdGenerator,
   ILoopRunner,
   ISandbox,
   ISandboxFactory,
@@ -38,7 +39,8 @@ export interface SkillStagerDeps {
   readonly unattendedPolicy: Policy;
   /** `intersectGrants` from `src/guard`; injected because a module imports only core. */
   readonly intersectGrants: (a: readonly ToolRule[], b: readonly ToolRule[]) => readonly ToolRule[];
-  readonly clock?: () => number;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 export interface StageRequest {
@@ -68,10 +70,10 @@ interface ReplayRun {
  * scoped to the given user.
  */
 export class SkillStager {
-  private readonly clock: () => number;
+  private readonly clock: IClock;
 
   constructor(private readonly deps: SkillStagerDeps) {
-    this.clock = deps.clock ?? Date.now;
+    this.clock = deps.clock;
   }
 
   async stage(userId: string, name: string, request: StageRequest): Promise<StageOutcome> {
@@ -97,11 +99,11 @@ export class SkillStager {
       return { status: "not_staged", version: version.version, reason: failure, report };
     }
 
-    const judge = await this.deps.judge.check(body, { ...this.envelope(userId), traceId: randomUUID() });
+    const judge = await this.deps.judge.check(body, { ...this.envelope(userId), traceId: this.deps.ids.nextTraceId() });
     const judged: SkillReplayReport = { ...report, judge };
     await this.store(userId, name, version, judged);
     if (!judge.passed) return rejected(`The judge rejected the body: ${judge.reason}`, judged);
-    await this.deps.skills.save({ ...skill, status: "staged", updatedAt: new Date(this.clock()).toISOString() });
+    await this.deps.skills.save({ ...skill, status: "staged", updatedAt: this.clock.now().toISOString() });
     return { status: "staged", version: version.version, report: judged };
   }
 
@@ -116,7 +118,7 @@ export class SkillStager {
   }
 
   private envelope(userId: string): Envelope {
-    return { userId, sessionId: `stg-${randomUUID().replaceAll("-", "")}`, traceId: randomUUID(), principal: this.deps.unattendedPolicy.principal };
+    return { userId, sessionId: `stg-${this.deps.ids.next()}`, traceId: this.deps.ids.nextTraceId(), principal: this.deps.unattendedPolicy.principal };
   }
 
   private async replayTest(userId: string, test: SkillDraftTest, policy: Policy, body: string): Promise<SkillReplayTestResult> {

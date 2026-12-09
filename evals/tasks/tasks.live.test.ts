@@ -1,3 +1,4 @@
+import { SystemClock } from "@june/platform";
 import { expect, test } from "bun:test";
 import { isAbsolute, join, resolve } from "node:path";
 import { answerApproval, createSession, sendMessage } from "@app/cli/client.ts";
@@ -37,7 +38,7 @@ test.skipIf(!liveEnabled())(
     const tasks = await loadTasks(join(import.meta.dir, "tasks.json"));
     const runner = createTaskRunner(cliApi(apiUrl), hostWorkspaces(workspaceRoot(), userId));
     const result = await scoreTasks(tasks, runner);
-    await writeTaskScore(join(import.meta.dir, "last-score.json"), result);
+    await writeTaskScore(join(import.meta.dir, "last-score.json"), result, new SystemClock());
     if (result.failed.length > 0) process.stderr.write(`task suite failed tasks: ${result.failed.join(", ")}\n`);
     expect(result.score).toBeGreaterThanOrEqual(TASKS_THRESHOLD);
   },
