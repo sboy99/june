@@ -13,6 +13,7 @@ import type {
   IScheduleRepository,
   IToolCallRepository,
   ILoopRunner,
+  IToolOffer,
   ModelPriceTable,
   Policy,
 } from "@june/core";
@@ -50,7 +51,7 @@ export interface TestLoopOptions {
 }
 
 export interface TestLoop {
-  readonly loop: ILoopRunner;
+  readonly loop: ILoopRunner & IToolOffer;
   readonly policy: Policy;
   readonly toolCalls: IToolCallRepository;
   readonly sandboxes: FakeSandboxFactory;

@@ -13,6 +13,7 @@ import type {
   IModelGateway,
   IToolRuntime,
   ITracer,
+  IToolOffer,
   ITraceSpan,
   LoopEvent,
   ModelMessage,
@@ -133,7 +134,7 @@ const addUsage = (a: ModelUsage, b: ModelUsage): ModelUsage => ({
  * place it blocks, inside `budget.pausedDuring`), then `approval_decided` goes out and the call runs
  * only if approved. A failure inside the Loop's own machinery is a `LoopFailure`.
  */
-export class LoopRunner implements ILoopRunner {
+export class LoopRunner implements ILoopRunner, IToolOffer {
   constructor(
     private readonly gateway: IModelGateway,
     private readonly tools: IToolRuntime,
@@ -153,9 +154,13 @@ export class LoopRunner implements ILoopRunner {
     const options = { traceId: envelope.traceId, ...(parentSpan ? { parent: parentSpan } : {}) };
     return withSpanStream(this.tracer, "loop", options, (span) => {
       const budget = new BudgetTracker(policy.budgets, this.support.prices, this.support.clock);
-      const specs = offeredTools(policy, this.tools.list());
+      const specs = this.offeredSpecs(policy);
       return this.runLoop({ envelope, policy, signal, span, budget, specs }, context);
     });
+  }
+
+  offeredSpecs(policy: Policy): readonly ToolSpec[] {
+    return offeredTools(policy, this.tools.list());
   }
 
   private async *runLoop(scope: RunScope, context: readonly ModelMessage[]): AsyncGenerator<LoopEvent> {

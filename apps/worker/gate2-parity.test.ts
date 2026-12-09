@@ -2,7 +2,7 @@ import { fakeClock, fakeIds } from "@june/core";
 
 import { createLoop } from "@app/api/shared/loop.ts";
 import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy, unattendedPolicy } from "@june/config";
-import type { Budgets, Envelope, LoopEvent, Principal, ToolVerdict } from "@june/core";
+import type { Budgets, Envelope, ILoopRunner, LoopEvent, Principal, ToolVerdict } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InProcessEventBus } from "@june/events";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
@@ -35,7 +35,7 @@ const script = (): readonly (readonly FakeStep[])[] => [
   [{ type: "delta", text: "done" }, USAGE],
 ];
 
-async function verdicts(loop: ReturnType<typeof createLoop>, principal: Principal): Promise<readonly ToolVerdict[]> {
+async function verdicts(loop: ILoopRunner, principal: Principal): Promise<readonly ToolVerdict[]> {
   const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal };
   const out: ToolVerdict[] = [];
   const policy = policies[principal];

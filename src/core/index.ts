@@ -5,6 +5,16 @@ export type * from "./model.ts";
 export { completeText } from "./model.ts";
 export { cosineSimilarity } from "./cosine.ts";
 export { estimateTokens } from "./estimate-tokens.ts";
+export {
+  CONTEXT_COMPONENTS,
+  contextBudget,
+  contextBudgetAttributes,
+  estimateToolSpecsTokens,
+  withToolTokens,
+  type ContextBudget,
+  type ContextComponent,
+  type ContextTokens,
+} from "./context-budget.ts";
 export { selectHistoryWindow } from "./history-window.ts";
 export type * from "./session.ts";
 export type * from "./tool.ts";

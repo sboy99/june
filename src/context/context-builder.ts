@@ -1,5 +1,14 @@
-import { estimateTokens, selectHistoryWindow } from "@june/core";
-import type { Envelope, IMemoryReader, IToneSource, ITraceSpan, Memory, Message, ModelMessage } from "@june/core";
+import { contextBudget, estimateTokens, selectHistoryWindow } from "@june/core";
+import type {
+  ContextBudget,
+  Envelope,
+  IMemoryReader,
+  IToneSource,
+  ITraceSpan,
+  Memory,
+  Message,
+  ModelMessage,
+} from "@june/core";
 import type { SkillMatch, SkillMatcher } from "./skill-matcher.ts";
 import type { SoulProvider } from "./soul-provider.ts";
 
@@ -33,6 +42,14 @@ function memoryLine(m: Memory): string {
   return `- [${m.kind}, ${m.createdAt.slice(0, ISO_DATE_LENGTH)}] ${content}`;
 }
 
+/** The messages to send and what each component costs. `budget.tokens.tools` is 0: the Loop offers the tools. */
+export interface BuiltContext {
+  readonly messages: readonly ModelMessage[];
+  readonly budget: ContextBudget;
+}
+
+const tokensOf = (text: string | null): number => (text ? estimateTokens(text) : 0);
+
 const wrapBlock = (lines: readonly string[]): string => [OPEN_TAG, ...lines, CLOSE_TAG].join("\n");
 
 /** The best-ranked Memories whose block fits `tokens`; one that does not fit is skipped. Null when none fit. */
@@ -62,20 +79,29 @@ export class ContextBuilder {
    * Recalls once with the new message. The block's tokens come out of `historyTokens` before the
    * history window (newest whole Turns) is cut. The new message is always sent.
    */
-  async build(history: readonly Message[], userMessage: string, turn?: ContextTurn): Promise<ModelMessage[]> {
+  async build(history: readonly Message[], userMessage: string, turn?: ContextTurn): Promise<BuiltContext> {
     const block = turn ? await this.recallBlock(userMessage, turn) : null;
     const hint = turn ? await this.toneHint(turn.envelope.userId) : null;
     const skill = turn ? await this.skillBlock(userMessage, turn) : null;
-    const spent = [block, hint, skill].reduce((sum, text) => sum + (text ? estimateTokens(text) : 0), 0);
-    const historyBudget = Math.max(0, this.historyTokens - spent);
-    return [
+    const spent = tokensOf(block) + tokensOf(hint) + tokensOf(skill);
+    const kept = selectHistoryWindow(history, Math.max(0, this.historyTokens - spent));
+    const messages: ModelMessage[] = [
       { role: "system", content: this.soul.text },
       ...(hint ? [{ role: "system" as const, content: hint }] : []),
       ...(skill ? [{ role: "system" as const, content: skill }] : []),
       ...(block ? [{ role: "system" as const, content: block }] : []),
-      ...selectHistoryWindow(history, historyBudget).map((m) => ({ role: m.role, content: m.content })),
+      ...kept.map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: userMessage },
     ];
+    const budget = contextBudget({
+      soul: estimateTokens(this.soul.text),
+      tone: tokensOf(hint),
+      skill: tokensOf(skill),
+      memories: tokensOf(block),
+      history: kept.reduce((sum, m) => sum + estimateTokens(m.content), 0),
+      user_message: estimateTokens(userMessage),
+    });
+    return { messages, budget };
   }
 
   /** At most one active Skill as guidance; any failure means a Turn without it. Reports the match to the Turn. */

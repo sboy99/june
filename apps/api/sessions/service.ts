@@ -1,4 +1,4 @@
-import type { IAuditLog, IClock, ILogger, ILoopRunner, IMetrics, ISkillInjectionRepository, IToolCallRepository, Policy } from "@june/core";
+import type { IAuditLog, IClock, ILogger, ILoopRunner, IMetrics, IToolOffer, ISkillInjectionRepository, IToolCallRepository, Policy } from "@june/core";
 import type { InFlight } from "@june/lifecycle";
 import type { ContextBuilder } from "@june/context";
 import type { Tracer } from "@june/obs";
@@ -13,7 +13,7 @@ export interface SessionsDeps extends Pick<InboundDeps, "limiter" | "deduper"> {
   readonly sessions: SessionManager;
   /** The single configured user (`JUNE_USER_ID`). */
   readonly userId: string;
-  readonly loop: ILoopRunner;
+  readonly loop: ILoopRunner & IToolOffer;
   /** Where each Skill injection is stored against its Turn. Omit and nothing is recorded. */
   readonly skillInjections?: ISkillInjectionRepository;
   readonly policy: Policy;
