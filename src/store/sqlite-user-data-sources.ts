@@ -15,6 +15,7 @@ import {
   runs,
   schedules,
   sessions,
+  sessionSummaries,
   skillInjections,
   skills,
   skillVersions,
@@ -107,10 +108,11 @@ export const inboundDataSource = (db: JuneDb): IUserDataSource =>
     { table: apiTokens, owned: byColumn(apiTokens.userId), hide: ["tokenHash"] },
   ]);
 
-/** Messages, then the Sessions they belong to, then the user row. Everything else points at Sessions, so this goes last. */
+/** Messages and Session summaries, then the Sessions they belong to, then the user row. Everything else points at Sessions, so this goes last. */
 export const conversationDataSource = (db: JuneDb): IUserDataSource =>
   new TableRowsSource("conversations", db, [
     { table: messages, owned: byColumn(messages.userId) },
+    { table: sessionSummaries, owned: byColumn(sessionSummaries.userId) },
     { table: sessions, owned: byColumn(sessions.userId) },
     { table: users, owned: byColumn(users.id) },
   ]);

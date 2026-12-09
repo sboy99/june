@@ -29,6 +29,8 @@ export { InMemorySkillRepository } from "./in-memory-skill-repository.ts";
 export { skillInjections, skills, skillVersions } from "./schema.ts";
 export { SqliteSkillOutcomeRepository } from "./sqlite-skill-outcome-repository.ts";
 export { SqliteWorkerHeartbeat } from "./sqlite-worker-heartbeat.ts";
+export { SqliteSessionSummaryRepository } from "./sqlite-session-summary-repository.ts";
+export { sessionSummaries } from "./schema.ts";
 export { SqliteApiTokenRepository, SqliteIdempotencyStore } from "./sqlite-inbound-repositories.ts";
 export { SqliteAuditTombstoner, TOMBSTONE_PREFIX, TOMBSTONED_TABLES } from "./sqlite-audit-tombstoner.ts";
 export { SqliteUnitOfWork } from "./sqlite-unit-of-work.ts";

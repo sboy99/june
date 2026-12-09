@@ -32,6 +32,10 @@ function seededDb(): JuneDb {
     );
     db.run("INSERT INTO approvals(id, user_id, session_id, tool_call_id, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)", `a-${u}`, u, `s-${u}`, `tc-${u}`, AT);
     db.run("INSERT INTO jobs(id, kind, payload, run_at, created_at, updated_at) VALUES (?, 'memory.extract', ?, 0, 0, 0)", `j-${u}`, JSON.stringify({ userId: u }));
+    db.run(
+      "INSERT INTO session_summaries(session_id, user_id, through_turn_id, content, updated_at) VALUES (?, ?, ?, ?, ?)",
+      `s-${u}`, u, `m-${u}`, `summary of ${u}`, AT,
+    );
     db.run("INSERT INTO api_tokens(id, user_id, token_hash, created_at) VALUES (?, ?, ?, ?)", `tok-${u}`, u, `hash-${u}`, AT);
   }
   db.run("INSERT INTO jobs(id, kind, payload, run_at, created_at, updated_at) VALUES ('reindex', 'memory.reindex', '{\"version\":\"v\"}', 0, 0, 0)");
@@ -54,10 +58,20 @@ test("the conversation source deletes messages, sessions and the user row last, 
   const db = seededDb();
 
   await toolCallDataSource(db).delete("me");
-  expect(await conversationDataSource(db).delete("me")).toBe(3);
+  expect(await conversationDataSource(db).delete("me")).toBe(4);
 
   expect(db.rows("messages").map((r) => r.id)).toEqual(["m-you"]);
+  expect(db.rows("session_summaries").map((r) => r.user_id)).toEqual(["you"]);
   expect(db.rows("users").map((r) => r.id)).toEqual(["you"]);
+});
+
+test("the conversation source exports the user's Session summary and not another user's", async () => {
+  const db = seededDb();
+
+  const exported = await conversationDataSource(db).export("me");
+
+  expect(exported).toMatchObject({ session_summaries: [{ sessionId: "s-me", content: "summary of me" }] });
+  expect(JSON.stringify(exported)).not.toContain("summary of you");
 });
 
 test("jobs are matched by the userId in their payload, and a job that names no user is left alone", async () => {
@@ -87,5 +101,5 @@ test("every source claims the tables it touches by name", () => {
   expect(learningDataSource(db).tables).toEqual(["feedback", "affect", "reflection_runs"]);
   expect(skillDataSource(db).tables).toEqual(["skill_injections", "skill_versions", "skills"]);
   expect(inboundDataSource(db).tables).toEqual(["idempotency_keys", "api_tokens"]);
-  expect(conversationDataSource(db).tables).toEqual(["messages", "sessions", "users"]);
+  expect(conversationDataSource(db).tables).toEqual(["messages", "session_summaries", "sessions", "users"]);
 });

@@ -15,7 +15,7 @@ export {
   type ContextComponent,
   type ContextTokens,
 } from "./context-budget.ts";
-export { selectHistoryWindow } from "./history-window.ts";
+export { selectHistoryWindow, turnsToSummarize } from "./history-window.ts";
 export type * from "./session.ts";
 export type * from "./tool.ts";
 export type * from "./trace.ts";
@@ -43,6 +43,8 @@ export {
   TURN_EXTRACT_JOB,
   turnExtractJobId,
 } from "./jobs.ts";
+export type * from "./session-summary.ts";
+export { SESSION_SUMMARIZE_JOB, sessionSummarizeJobId } from "./session-summary.ts";
 export type * from "./embedding.ts";
 export { embeddingVersionKey, parseEmbeddingVersion } from "./embedding.ts";
 export type * from "./sandbox.ts";
