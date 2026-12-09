@@ -1,7 +1,8 @@
 import { fakeClock, fakeIds } from "@june/core";
 
 import { createLoop } from "@app/api/shared/loop.ts";
-import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy, unattendedPolicy } from "@june/config";
+import { defaultUserPolicy, unattendedPolicy } from "@june/config";
+import { TEST_WINDOW } from "@app/api/shared/test-loop.ts";
 import type { Budgets, Envelope, ILoopRunner, LoopEvent, Principal, ToolVerdict } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InProcessEventBus } from "@june/events";
@@ -59,7 +60,7 @@ function apiLoop() {
     outputMaxChars: 8192,
     prices: {},
     warn: () => {},
-    compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
+    window: TEST_WINDOW,
   });
 }
 
@@ -71,7 +72,7 @@ function workerLoop() {
     outputMaxChars: 8192,
     prices: {},
     warn: () => {},
-    compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
+    window: TEST_WINDOW,
   } as unknown as RunsDeps;
   return createRunLoop(deps, { clock: fakeClock(), ids: fakeIds(),
     audit: { append: async () => {} },

@@ -89,7 +89,7 @@ test.each(combos)(
     const soul = await SoulProvider.load("p.md", async () => "SOUL");
     const builder = new ContextBuilder(
       soul,
-      1000,
+      { windowTokens: 1000, reserveTokens: 0 },
       withMemories ? { reader: memories, tokens: 800 } : undefined,
       withTone ? tone : undefined,
       withSkill ? new SkillMatcher(skills) : undefined,

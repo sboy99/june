@@ -13,6 +13,18 @@ To restore after a bad migration:
 
 A snapshot holds the data as of the moment before the migration, so anything written after that is lost on restore.
 
+## Context window and output reserve
+
+Each Tier budgets its context against a window, resolved per model at startup, first hit wins:
+
+| Source | Variable or place |
+| ------ | ----------------- |
+| Env override | `JUNE_LLM_WINDOW_TOKENS_MAIN`, `JUNE_LLM_WINDOW_TOKENS_SMALL`, `JUNE_LLM_WINDOW_TOKENS_FALLBACK` |
+| Checked-in model-info table (window and prices in one entry) | `DEFAULT_MODEL_INFO` in `src/config/model-info.ts` |
+| Default | 32 000, with one warning per unknown model in the log |
+
+With `JUNE_LLM_MODEL_FALLBACK` set, each Tier uses the smaller of its own and the Fallback's window, because the breaker can switch a request after its context is built. `JUNE_LLM_OUTPUT_RESERVE_TOKENS` (default 4 000) is sent as `max_tokens` on every Loop request (Turns, Runs, sub-agents). The history budget and the compaction limit are what is left of `window − reserve` after the Soul and the offered tools. The API and the worker refuse to start with a `ConfigError` naming the window variable and `JUNE_LLM_OUTPUT_RESERVE_TOKENS` when a window cannot hold the reserve, the Soul, the pinned toolset (`files`) and 2 000 tokens of history. To fix it, raise the window override (only if the model really has that window), lower the reserve or shorten the Soul. The `context.build` span records `context.window_tokens` and `context.reserve_tokens`.
+
 ## Metrics
 
 Each process appends its metrics to a JSONL file (`.june/data/metrics.jsonl` for the api, `worker-metrics.jsonl` for the worker), one line per measurement. There is no dashboard.

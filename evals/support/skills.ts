@@ -1,9 +1,8 @@
+import { TEST_WINDOW } from "@app/api/shared/test-loop.ts";
 import { createWorker } from "@app/worker/main.ts";
 import { createRunLoop, type RunsDeps } from "@app/worker/runs.ts";
 import { createSkills } from "@app/worker/skills.ts";
 import {
-  COMPACTION_THRESHOLD,
-  CONTEXT_WINDOW_TOKENS,
   DEFAULT_AFFECT_CONFIG,
   defaultUserPolicy,
   loadMemoryWriteConfig,
@@ -111,13 +110,12 @@ export async function createSkillPipeline({ db, dir, creatorGrant, mining, judge
     embedder: new FakeEmbedder(),
     soul: await SoulProvider.load("soul", async () => "soul"),
     recall: loadRecallConfig({}),
-    historyTokens: 1000,
+    window: TEST_WINDOW,
     inputMaxChars: 8000,
     sandboxes,
     policies: { user: userPolicy, scheduler, subagent: unattendedPolicy("subagent", BUDGETS) },
     outputMaxChars: 8192,
     prices: {},
-    compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
     warn: () => {},
   };
   const exporter = new InMemorySpanExporter();

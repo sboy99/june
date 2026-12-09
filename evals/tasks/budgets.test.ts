@@ -32,7 +32,7 @@ async function turn(
     budgets?: Partial<Budgets>;
     prices?: Record<string, { inputPerMillion: number; outputPerMillion: number }>;
     warn?: (message: string) => void;
-    contextWindowTokens?: number;
+    window?: { windowTokens: number; reserveTokens: number };
   } = {},
 ) {
   const gateway = FakeModelGateway.steps(steps);
@@ -44,7 +44,7 @@ async function turn(
     budgets: { ...BASE_BUDGETS, ...options.budgets },
     ...(options.prices ? { prices: options.prices } : {}),
     ...(options.warn ? { warn: options.warn } : {}),
-    ...(options.contextWindowTokens ? { contextWindowTokens: options.contextWindowTokens } : {}),
+    ...(options.window ? { window: options.window } : {}),
   });
   const created = await evalApp.app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };
@@ -152,7 +152,7 @@ test("old tool results are elided once the context passes the threshold, the new
     gateway,
     sandbox: { files: { "/work/big.txt": bigFile } },
     budgets: BASE_BUDGETS,
-    contextWindowTokens: 2000,
+    window: { windowTokens: 6000, reserveTokens: 4000 },
   });
   const created = await evalApp.app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };

@@ -1,6 +1,7 @@
-import { contextBudget, estimateTokens, selectHistoryWindow } from "@june/core";
+import { contextBudget, estimateTokens, inputBudgetTokens, selectHistoryWindow } from "@june/core";
 import type {
   ContextBudget,
+  ContextWindow,
   Envelope,
   IMemoryReader,
   ISessionSummaryReader,
@@ -40,6 +41,8 @@ export interface ContextTurn {
   readonly parent?: ITraceSpan;
   /** Called when a Skill is injected, so the Turn can narrow its Grant to the ceiling and record the injection. */
   readonly onSkill?: (match: SkillMatch) => void;
+  /** Estimated tokens of the tool definitions the Loop may offer; they come out of the history budget. */
+  readonly toolTokens?: number;
 }
 
 /** One line per Memory; a closing tag is escaped and newlines flattened so content cannot leave the block. */
@@ -48,11 +51,15 @@ function memoryLine(m: Memory): string {
   return `- [${m.kind}, ${m.createdAt.slice(0, ISO_DATE_LENGTH)}] ${content}`;
 }
 
-/** The messages to send and what each component costs. `budget.tokens.tools` is 0: the Loop offers the tools. */
+/**
+ * The messages to send, what each component costs and the window they were cut for.
+ * `budget.tokens.tools` is 0: the Loop offers the tools.
+ */
 export interface BuiltContext {
   readonly messages: readonly ModelMessage[];
   readonly budget: ContextBudget;
-  /** Tokens the Session summary and the history had together: `historyTokens` less the other blocks. */
+  readonly window: ContextWindow;
+  /** Tokens the Session summary and the history had together: what `window − reserve` left after everything else. */
   readonly historyBudget: number;
 }
 
@@ -80,7 +87,7 @@ const systemMessage = (content: string | null): readonly ModelMessage[] => (cont
 export class ContextBuilder {
   constructor(
     private readonly soul: SoulProvider,
-    private readonly historyTokens: number,
+    private readonly window: ContextWindow,
     private readonly memory?: MemoryContext,
     private readonly tone?: IToneSource,
     private readonly skillMatcher?: SkillMatcher,
@@ -89,15 +96,23 @@ export class ContextBuilder {
   ) {}
 
   /**
-   * Recalls once with the new message. The block's tokens come out of `historyTokens` before the
-   * history window (newest whole Turns) is cut. The new message is always sent.
+   * Recalls once with the new message. The history budget is what is left of `window − reserve`
+   * after the Soul, the tool definitions, every block and the new message; the history window
+   * (newest whole Turns) is cut to it. The new message is always sent.
    */
   async build(history: readonly Message[], userMessage: string, turn?: ContextTurn): Promise<BuiltContext> {
     const block = turn ? await this.recallBlock(userMessage, turn) : null;
     const hint = turn ? await this.toneHint(turn.envelope.userId) : null;
     const skill = turn ? await this.skillBlock(userMessage, turn) : null;
     const summary = turn ? await this.sessionSummary(turn.envelope) : null;
-    const historyBudget = Math.max(0, this.historyTokens - tokensOf(block) - tokensOf(hint) - tokensOf(skill));
+    const spent =
+      estimateTokens(this.soul.text) +
+      (turn?.toolTokens ?? 0) +
+      tokensOf(block) +
+      tokensOf(hint) +
+      tokensOf(skill) +
+      estimateTokens(userMessage);
+    const historyBudget = Math.max(0, inputBudgetTokens(this.window) - spent);
     const kept = selectHistoryWindow(history, Math.max(0, historyBudget - tokensOf(summary)));
     // Stable first (a cacheable prefix), query-specific last, next to the question (ADR-0012).
     const messages: ModelMessage[] = [
@@ -119,7 +134,7 @@ export class ContextBuilder {
       history: kept.reduce((sum, m) => sum + estimateTokens(m.content), 0),
       user_message: estimateTokens(userMessage),
     });
-    return { messages, budget, historyBudget };
+    return { messages, budget, window: this.window, historyBudget };
   }
 
   /** The Session's summary block; none yet, or a failed read, means a Turn without it. */

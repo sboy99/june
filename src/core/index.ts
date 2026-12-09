@@ -10,8 +10,10 @@ export {
   contextBudget,
   contextBudgetAttributes,
   estimateToolSpecsTokens,
+  inputBudgetTokens,
   withToolTokens,
   type ContextBudget,
+  type ContextWindow,
   type ContextComponent,
   type ContextTokens,
 } from "./context-budget.ts";

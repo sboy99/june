@@ -1,7 +1,8 @@
 import { createContext } from "@app/api/shared/context.ts";
 import { createGates } from "@app/api/shared/gates.ts";
 import { createLoop } from "@app/api/shared/loop.ts";
-import type { RecallConfig } from "@june/config";
+import { assertContextFits } from "@app/api/shared/windows.ts";
+import type { RecallConfig, TierWindow } from "@june/config";
 import type { SoulProvider } from "@june/context";
 import type {
   IAuditLog,
@@ -10,6 +11,7 @@ import type {
   IEventBus,
   IIdGenerator,
   ILoopRunner,
+  IToolOffer,
   IMetrics,
   IModelGateway,
   ISandboxFactory,
@@ -19,7 +21,6 @@ import type {
   Policy,
   Principal,
 } from "@june/core";
-import type { ContextCompactorOptions } from "@june/loop";
 import { AuditSessionAlerter, RunJobHandler, Scheduler, type TickLock } from "@june/scheduler";
 import { SessionManager } from "@june/session";
 import {
@@ -42,14 +43,14 @@ export interface RunsDeps {
   readonly embedder: IEmbedder;
   readonly soul: SoulProvider;
   readonly recall: RecallConfig;
-  readonly historyTokens: number;
+  /** The `main` Tier window; checked at startup to hold the reserve, Soul, pinned tools and minimum history. */
+  readonly window: TierWindow;
   readonly inputMaxChars: number;
   readonly sandboxes: ISandboxFactory;
   /** Gate 2's Policies, from `loadPolicies(config)`: the API loads the same. Must hold `scheduler`. */
   readonly policies: Partial<Record<Principal, Policy>>;
   readonly outputMaxChars: number;
   readonly prices: ModelPriceTable;
-  readonly compaction: ContextCompactorOptions;
   readonly warn: (message: string) => void;
   /** Tools registered after the built-ins. The scheduler Policy decides whether any is offered. */
   readonly extraTools?: readonly ITool[];
@@ -76,7 +77,7 @@ export interface Runs {
  * The worker's own Loop (ADR-0006): the same `createLoop` the API calls, so Gate 2 is wired
  * identically, with an Approval pause that is never used.
  */
-export function createRunLoop(deps: RunsDeps, { audit, events, tracer, clock, ids }: Pick<Collaborators, "audit" | "events" | "tracer" | "clock" | "ids">): ILoopRunner {
+export function createRunLoop(deps: RunsDeps, { audit, events, tracer, clock, ids }: Pick<Collaborators, "audit" | "events" | "tracer" | "clock" | "ids">): ILoopRunner & IToolOffer {
   return createLoop({
     gateway: deps.gateway,
     sandboxes: deps.sandboxes,
@@ -88,7 +89,7 @@ export function createRunLoop(deps: RunsDeps, { audit, events, tracer, clock, id
     outputMaxChars: deps.outputMaxChars,
     prices: deps.prices,
     warn: deps.warn,
-    compaction: deps.compaction,
+    window: deps.window,
     ...(deps.extraTools ? { extraTools: deps.extraTools } : {}),
     ...(deps.metrics ? { metrics: deps.metrics } : {}),
     clock,
@@ -104,7 +105,7 @@ export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
   const schedules = new SqliteScheduleRepository(db);
   const { context } = createContext({
     soul: deps.soul,
-    historyTokens: deps.historyTokens,
+    window: deps.window,
     recall: deps.recall,
     memories: new SqliteMemoryRepository(db),
     embedder: deps.embedder,
@@ -112,6 +113,8 @@ export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
     clock,
   });
   const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
+  const loop = createRunLoop(deps, { audit, events, tracer, clock, ids });
+  assertContextFits({ main: deps.window }, deps.soul, loop, policy);
   const handler = new RunJobHandler({
     schedules,
     runs: new SqliteRunRepository(db),
@@ -120,7 +123,7 @@ export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
     toolCalls: new SqliteToolCallRepository(db),
     audit,
     tracer,
-    loop: createRunLoop(deps, { audit, events, tracer, clock, ids }),
+    loop,
     policy,
     context,
     gates: createGates({ audit, events, clock, tracer, inputMaxChars: deps.inputMaxChars }),

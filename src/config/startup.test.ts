@@ -41,6 +41,11 @@ describe("validateStartup", () => {
     expect(error.variables).toEqual(["JUNE_SUMMARY_TOKENS"]);
   });
 
+  test("names a bad window or reserve variable", async () => {
+    const error = await failureOf(run({ ...GOOD_ENV, JUNE_LLM_OUTPUT_RESERVE_TOKENS: "0", JUNE_LLM_WINDOW_TOKENS_FALLBACK: "lots" }));
+    expect([...error.variables].sort()).toEqual(["JUNE_LLM_OUTPUT_RESERVE_TOKENS", "JUNE_LLM_WINDOW_TOKENS_FALLBACK"]);
+  });
+
   test("lists missing required variables together", async () => {
     const error = await failureOf(run({}));
     expect(error.variables).toEqual(

@@ -199,13 +199,17 @@ async function* stream(
   log?.info("turn.start");
   try {
     const messages = await traced(deps, root, "context.build", async (span) => {
+      // A Skill only narrows the Grant, so the full Grant's tools bound what the history must leave room for.
       const built = await deps.context.build(prepared.history, prepared.text, {
         envelope,
         parent: root,
         onSkill: (match) => (skill = match),
+        toolTokens: estimateToolSpecsTokens(deps.loop.offeredSpecs(deps.policy)),
       });
       const tools = estimateToolSpecsTokens(deps.loop.offeredSpecs(policyFor(deps.policy, skill)));
       recordBudget(span, deps.metrics, withToolTokens(built.budget, tools));
+      span.setAttribute("context.window_tokens", built.window.windowTokens);
+      span.setAttribute("context.reserve_tokens", built.window.reserveTokens);
       historyBudget = built.historyBudget;
       return built.messages;
     });

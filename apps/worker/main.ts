@@ -5,10 +5,9 @@ import { SystemClock, UlidGenerator } from "@june/platform";
 import { createInboundDeduper } from "@app/api/shared/idempotency.ts";
 import { validateStartupWithDefaults } from "@app/api/shared/startup.ts";
 import { createModels, type Models as ModelServices } from "@app/api/shared/models.ts";
+import { resolveWindows } from "@app/api/shared/windows.ts";
 import { createDockerSandboxes } from "@app/api/shared/sandboxes.ts";
 import {
-  COMPACTION_THRESHOLD,
-  CONTEXT_WINDOW_TOKENS,
   loadAffectConfig,
   loadConfig,
   loadFeedbackConfig,
@@ -264,13 +263,12 @@ async function runsFromEnv(config: Config, { gateway, embedder, metrics }: Model
     embedder,
     soul: await SoulProvider.load(config.soulFile, (path) => Bun.file(path).text()),
     recall: loadRecallConfig(),
-    historyTokens: config.historyTokens,
+    window: resolveWindows({ config, env: process.env, warn: (message) => log(message) }).main,
     inputMaxChars: config.inputMaxChars,
     sandboxes,
     policies: loadPolicies(config),
     outputMaxChars: config.toolOutputMaxBytes,
-    prices: config.prices,
-    compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
+    prices: config.modelInfo,
     warn: (message) => log(message),
   };
 }

@@ -72,7 +72,7 @@ const soul = () => SoulProvider.load("p.md", async () => "SOUL");
 
 async function buildWith(context: SkillContext, text = "please write my weekly report") {
   const matches: SkillMatch[] = [];
-  const { messages } = await new ContextBuilder(await soul(), 1000, undefined, undefined, new SkillMatcher(context)).build([], text, {
+  const { messages } = await new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }, undefined, undefined, new SkillMatcher(context)).build([], text, {
     envelope,
     onSkill: (m) => matches.push(m),
   });
@@ -174,7 +174,7 @@ test("no active Embedding version, or a failing store, means a Turn without a Sk
 });
 
 test("without a Skill context the builder behaves as before", async () => {
-  const { messages } = await new ContextBuilder(await soul(), 1000).build([], "hi", { envelope });
+  const { messages } = await new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }).build([], "hi", { envelope });
 
   expect(messages.map((m) => m.role)).toEqual(["system", "user"]);
 });

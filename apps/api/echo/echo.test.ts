@@ -46,7 +46,7 @@ beforeEach(async () => {
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway: new FakeModelGateway([]), audit: new SqliteAuditLog(db), tracer: new Tracer(exporter, fakeClock()) }),
-    context: new ContextBuilder(await SoulProvider.load("p.md", async () => "soul"), 1000),
+    context: new ContextBuilder(await SoulProvider.load("p.md", async () => "soul"), { windowTokens: 1000, reserveTokens: 0 }),
     gates: passThroughGates,
   });
 });

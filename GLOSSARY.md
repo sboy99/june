@@ -49,7 +49,7 @@ The estimated tokens of each part of one Turn's context (Soul, tone hint, sessio
 _Avoid_: Token report, context size
 
 **Tier**:
-A model role, `main` (the agent's own replies) or `small` (guards and background work), mapped to a configured model name.
+A model role, `main` (the agent's own replies) or `small` (guards and background work), mapped to a configured model name. Each Tier has a context window (the smaller of its model's and the Fallback model's) and an output reserve sent as `max_tokens`.
 _Avoid_: Level, model size
 
 **Fallback**:

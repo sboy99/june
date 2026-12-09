@@ -30,6 +30,8 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_LLM_MODEL_MAIN` | model name for the `main` Tier | none, required |
 | `JUNE_LLM_MODEL_SMALL` | model name for the `small` Tier | main model |
 | `JUNE_LLM_MODEL_FALLBACK` | Fallback model name, same endpoint | unset: no fallback |
+| `JUNE_LLM_OUTPUT_RESERVE_TOKENS` | tokens kept free for the reply, sent as `max_tokens` on every Loop request; the history budget is `window − reserve − Soul − tools − blocks − new message` | 4000 |
+| `JUNE_LLM_WINDOW_TOKENS_MAIN`, `_SMALL`, `_FALLBACK` | context window override per Tier (and for the Fallback model); beats the checked-in model-info table | table entry, else 32000 with one warning |
 | `JUNE_LLM_TIMEOUT_MS` | time to first output (answer text or reasoning) before a Fallback attempt (also the failure limit when no Fallback is set) | 15000 |
 | `JUNE_EMBED_MODEL` | embedding model for memory | none, required to run the API |
 | `JUNE_EMBED_DIM` | that model's vector dimension (positive integer); a returned vector of another size is an error | none, required |
@@ -39,16 +41,15 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_EMBED_TIMEOUT_MS` | limit for one embeddings request | 15000 |
 | `JUNE_EPISODIC_TTL_DAYS` | days until an Episodic memory expires (Semantic memories never expire unless marked temporary, capped at one year) | 180 |
 | `JUNE_MEMORY_MAX_CHARS` | Gate 3 size cap per Memory | 500 |
-| `JUNE_MEMORY_TOKENS` | token budget for the `<memories>` block in each Turn's context (taken out of `JUNE_HISTORY_TOKENS`) | 800 |
+| `JUNE_MEMORY_TOKENS` | token budget for the `<memories>` block in each Turn's context (taken out of the history budget) | 800 |
 | `JUNE_RECALL_WEIGHTS` | Recall score weights `relevance,recency,importance`, each 0 to 1; startup fails unless they sum to 1 | `0.6,0.2,0.2` |
 | `JUNE_RECALL_HALF_LIFE_DAYS` | half-life of the recency term for Episodic memories (Semantic ones always score full recency) | 30 |
-| `JUNE_SKILL_TOKENS` | token budget for the `<skill>` block in a Turn's context (taken out of `JUNE_HISTORY_TOKENS`) | 400 |
+| `JUNE_SKILL_TOKENS` | token budget for the `<skill>` block in a Turn's context (taken out of the history budget) | 400 |
 | `JUNE_SKILL_THRESHOLD` | minimum similarity (0 to 1) between the message and an active Skill's description to inject it | 0.5 |
-| `JUNE_SUMMARY_TOKENS` | cap on the Session summary of Turns that left the history window (its block is taken out of `JUNE_HISTORY_TOKENS`) | 500 |
+| `JUNE_SUMMARY_TOKENS` | cap on the Session summary of Turns that left the history window (its block comes out of the history budget) | 500 |
 | `JUNE_SKILL_DEPRECATE_MIN_INJECTIONS` | injections an active Skill needs before the nightly sweep can deprecate it | 10 |
 | `JUNE_SKILL_DEPRECATE_BAD_RATE` | share (0 to 1) of injected Turns with a Correction or thumbs-down above which the sweep deprecates the Skill | 0.3 |
 | `JUNE_USER_ID` | the single user's id | `local` |
-| `JUNE_HISTORY_TOKENS` | History window budget | 8000 |
 | `JUNE_INPUT_MAX_CHARS` | Gate 1 size cap | 20000 |
 | `JUNE_SOUL_FILE` | soul path | `SOUL.md` |
 | `JUNE_SANDBOX_IMAGE` | Sandbox image (build: `docker build -t june-sandbox:latest deploy/sandbox`) | `june-sandbox:latest` |

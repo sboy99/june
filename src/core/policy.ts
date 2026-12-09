@@ -34,3 +34,11 @@ export interface ModelPrice {
 
 /** Model name to price. A model missing from the table costs zero. */
 export type ModelPriceTable = Readonly<Record<string, ModelPrice>>;
+
+/** What june knows about one model: its context window, in tokens, and its price. */
+export interface ModelInfo extends ModelPrice {
+  readonly windowTokens: number;
+}
+
+/** Model name to window and price; also a `ModelPriceTable`, so costs are priced from it. */
+export type ModelInfoTable = Readonly<Record<string, ModelInfo>>;
