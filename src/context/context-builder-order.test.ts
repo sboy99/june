@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Envelope, IEmbedder, IMemoryReader, IToneSource, Message, ModelMessage } from "@june/core";
+import type { Envelope, IEmbedder, IMemoryReader, ISessionSummaryReader, IToneSource, Message, ModelMessage } from "@june/core";
 import { ContextBuilder, SkillMatcher, type SkillContext } from "./context-builder.ts";
 import { SoulProvider } from "./soul-provider.ts";
 
@@ -38,8 +38,13 @@ const memories: IMemoryReader = {
         lastRecalledAt: null,
       },
       score: 1,
+      relevance: 1,
     },
   ],
+};
+
+const summaries: ISessionSummaryReader = {
+  find: async (userId, sessionId) => ({ userId, sessionId, throughTurnId: "t0", content: "earlier: they said hi", updatedAt: "2026-01-01T00:00:00.000Z" }),
 };
 
 const embedder: IEmbedder = { embed: async (texts) => texts.map(() => new Float32Array([1, 0])) };
@@ -65,6 +70,7 @@ function label(m: ModelMessage): string {
   if (m.role !== "system") return `${m.role}:${m.content}`;
   if (m.content === "SOUL") return "soul";
   if (m.content === HINT) return "tone";
+  if (m.content.startsWith("<session_summary")) return "summary";
   if (m.content.startsWith("<skill")) return "skill";
   if (m.content.startsWith("<memories")) return "memories";
   return "system?";
@@ -73,12 +79,14 @@ function label(m: ModelMessage): string {
 const history = [message("user", "hi"), message("assistant", "hello")];
 
 const combos = [false, true].flatMap((withTone) =>
-  [false, true].flatMap((withSkill) => [false, true].map((withMemories) => ({ withTone, withSkill, withMemories }))),
+  [false, true].flatMap((withSummary) =>
+    [false, true].flatMap((withSkill) => [false, true].map((withMemories) => ({ withTone, withSummary, withSkill, withMemories }))),
+  ),
 );
 
 test.each(combos)(
-  "orders Soul, tone, history, Skill, Memories, then the user message (%o)",
-  async ({ withTone, withSkill, withMemories }) => {
+  "orders Soul, tone, summary, history, Skill, Memories, then the user message (%o)",
+  async ({ withTone, withSummary, withSkill, withMemories }) => {
     const soul = await SoulProvider.load("p.md", async () => "SOUL");
     const builder = new ContextBuilder(
       soul,
@@ -86,6 +94,7 @@ test.each(combos)(
       withMemories ? { reader: memories, tokens: 800 } : undefined,
       withTone ? tone : undefined,
       withSkill ? new SkillMatcher(skills) : undefined,
+      withSummary ? summaries : undefined,
     );
 
     const { messages } = await builder.build(history, "next", { envelope });
@@ -93,6 +102,7 @@ test.each(combos)(
     expect(messages.map(label)).toEqual([
       "soul",
       ...(withTone ? ["tone"] : []),
+      ...(withSummary ? ["summary"] : []),
       "user:hi",
       "assistant:hello",
       ...(withSkill ? ["skill"] : []),

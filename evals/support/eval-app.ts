@@ -57,6 +57,7 @@ import {
   SqliteScheduleRepository,
   SqliteMessageRepository,
   SqliteSessionRepository,
+  SqliteSessionSummaryRepository,
   SqliteToolCallRepository,
   SqliteUserRepository,
 } from "@june/store";
@@ -118,6 +119,8 @@ export interface EvalAppOptions {
   readonly ids?: IIdGenerator;
   /** The read-only Skill file reader behind `/skills`; defaults to one that finds nothing. */
   readonly skillFiles?: Pick<ISkillStore, "read">;
+  /** Turns on Session summaries with this cap (`JUNE_SUMMARY_TOKENS`): the block is read from the db and replies queue `session.summarize`. */
+  readonly summaryTokens?: number;
   /** Mounts `POST /user/export` and `DELETE /user` over the production sources, with this Skill directory. */
   readonly userData?: { readonly skillsDir: string; readonly workspaceRoot: string };
 }
@@ -178,6 +181,7 @@ export async function createEvalApp({
   clock = new SystemClock(),
   ids = new UlidGenerator(clock),
   skillFiles = { read: async () => null },
+  summaryTokens,
   userData: userDataOptions,
 }: EvalAppOptions): Promise<EvalApp> {
   const exporter = new InMemorySpanExporter();
@@ -203,11 +207,12 @@ export async function createEvalApp({
   const skillRepository = new SqliteSkillRepository(db);
   // As in main.ts: toolset selection embeds the query once and Recall reads it back.
   const queryEmbedder = new QueryEmbeddingCache(embedder);
-  const { context, versions } = createContext({
+  const { context, versions, summaryTrigger } = createContext({
     skills: { repository: skillRepository, files: skillFiles, config: loadSkillUseConfig({}) },
     ...(affectMode === "on" ? { tone: affect } : {}),
     soul,
     window,
+    ...(summaryTokens === undefined ? {} : { summary: { summaries: new SqliteSessionSummaryRepository(db), tokens: summaryTokens } }),
     recall: memory.recall ?? loadRecallConfig({}),
     memories,
     embedder: queryEmbedder,
@@ -272,6 +277,7 @@ export async function createEvalApp({
     userId,
     ...testLoop,
     context,
+    ...(summaryTrigger ? { summaryTrigger } : {}),
     gates,
     ...(onEcho ? { onEcho } : {}),
     ...(logger ? { logger } : {}),

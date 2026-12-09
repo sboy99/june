@@ -2,7 +2,7 @@ import type { IAuditLog, IClock, ILogger, ILoopRunner, IMetrics, IToolOffer, ISk
 import type { InFlight } from "@june/lifecycle";
 import type { ContextBuilder } from "@june/context";
 import type { Tracer } from "@june/obs";
-import type { SessionManager } from "@june/session";
+import type { SessionManager, SessionSummaryTrigger } from "@june/session";
 import type { InboundDeps } from "../shared/inbound.ts";
 import { startTurn, type StartedTurn, type TurnGates } from "./turn.ts";
 
@@ -19,6 +19,8 @@ export interface SessionsDeps extends Pick<InboundDeps, "limiter" | "deduper"> {
   readonly policy: Policy;
   readonly toolCalls: IToolCallRepository;
   readonly context: ContextBuilder;
+  /** Queues a Session summary when a reply pushes Turns out of the window. Omit for no summaries. */
+  readonly summaryTrigger?: SessionSummaryTrigger;
   readonly gates: TurnGates;
   /** One line per Turn start, end and failure, bound to the Turn's ids. Omit and nothing is logged. */
   readonly logger?: ILogger;

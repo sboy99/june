@@ -4,6 +4,7 @@ import type {
   ContextWindow,
   Envelope,
   IMemoryReader,
+  ISessionSummaryReader,
   IToneSource,
   ITraceSpan,
   Memory,
@@ -22,11 +23,21 @@ const OPEN_TAG = '<memories untrusted="true">';
 const CLOSE_TAG = "</memories>";
 const CLOSING_TAG = /<\/\s*memories/gi;
 const ISO_DATE_LENGTH = 10;
+const SUMMARY_CLOSING_TAG = /<\/\s*session_summary/gi;
+
+/** The Session summary as an untrusted block; a closing tag inside is escaped so content cannot leave it. */
+const summaryBlock = (content: string): string =>
+  `<session_summary untrusted="true">\n${content.replace(SUMMARY_CLOSING_TAG, "&lt;/session_summary")}\n</session_summary>`;
 
 export interface MemoryContext {
   readonly reader: IMemoryReader;
   /** Token budget for the `<memories>` block (`JUNE_MEMORY_TOKENS`). */
   readonly tokens: number;
+  /**
+   * Relevance floor (`JUNE_MEMORY_MIN_RELEVANCE`): a hit whose fused relevance is below it is not
+   * sent, even with budget left. 0 (the default here) sends every hit that fits.
+   */
+  readonly minRelevance?: number;
 }
 
 /** The Turn the context is built for: who is asking, and the span Recall nests under. */
@@ -56,6 +67,8 @@ export interface BuiltContext {
   readonly messages: readonly ModelMessage[];
   readonly budget: ContextBudget;
   readonly window: ContextWindow;
+  /** Tokens the Session summary and the history had together: what `window − reserve` left after everything else. */
+  readonly historyBudget: number;
 }
 
 const tokensOf = (text: string | null): number => (text ? estimateTokens(text) : 0);
@@ -72,11 +85,20 @@ function memoryBlock(memories: readonly Memory[], tokens: number): string | null
   return lines.length === 0 ? null : wrapBlock(lines);
 }
 
+/**
+ * Drops Memories extracted from a Turn in the history window: the model already sees that Turn.
+ * A Turn's id is its user message's id; Memories with no Turn id (Reflection, user-stated) stay.
+ */
+function outsideWindow(memories: readonly Memory[], kept: readonly Message[]): readonly Memory[] {
+  const inWindow = new Set(kept.filter((m) => m.role === "user").map((m) => m.id));
+  return memories.filter((m) => m.provenance.turnId === null || !inWindow.has(m.provenance.turnId));
+}
+
 const systemMessage = (content: string | null): readonly ModelMessage[] => (content ? [{ role: "system", content }] : []);
 
 /**
- * Builds the model context in this order: Soul, tone hint, history, the `<skill>` block, the
- * `<memories untrusted="true">` block, then the new user message. Each optional block is its own
+ * Builds the model context in this order: Soul, tone hint, the `<session_summary untrusted="true">`
+ * block, history, the `<skill>` block, the `<memories untrusted="true">` block, then the new user message. Each optional block is its own
  * system message and is left out when empty. Without `memory` (or without a Turn) there is no Recall.
  */
 export class ContextBuilder {
@@ -86,6 +108,8 @@ export class ContextBuilder {
     private readonly memory?: MemoryContext,
     private readonly tone?: IToneSource,
     private readonly skillMatcher?: SkillMatcher,
+    /** The Session summary of the Turns that fell out of the window. Omit for a builder that never sends one. */
+    private readonly summaries?: ISessionSummaryReader,
   ) {}
 
   /**
@@ -94,23 +118,29 @@ export class ContextBuilder {
    * (newest whole Turns) is cut to it. The new message is always sent.
    */
   async build(history: readonly Message[], userMessage: string, turn?: ContextTurn): Promise<BuiltContext> {
-    const block = turn ? await this.recallBlock(userMessage, turn) : null;
+    const recalled = turn ? await this.recallMemories(userMessage, turn) : [];
+    // Room for the block is reserved before the window is cut; the block sent never outgrows it.
+    const reserved = memoryBlock(recalled, this.memory?.tokens ?? 0);
     const hint = turn ? await this.toneHint(turn.envelope.userId) : null;
     const matched = turn ? await this.skillBlock(userMessage, turn) : null;
     const skill = matched?.block ?? null;
+    const summary = turn ? await this.sessionSummary(turn.envelope) : null;
     const spent =
       estimateTokens(this.soul.text) +
       (turn?.toolTokens?.(matched?.match) ?? 0) +
-      tokensOf(block) +
+      tokensOf(reserved) +
       tokensOf(hint) +
       tokensOf(skill) +
       estimateTokens(userMessage);
-    const kept = selectHistoryWindow(history, Math.max(0, inputBudgetTokens(this.window) - spent));
+    const historyBudget = Math.max(0, inputBudgetTokens(this.window) - spent);
+    const kept = selectHistoryWindow(history, Math.max(0, historyBudget - tokensOf(summary)));
+    const block = memoryBlock(outsideWindow(recalled, kept), tokensOf(reserved));
     // Stable first (a cacheable prefix), query-specific last, next to the question (ADR-0012).
     const messages: ModelMessage[] = [
       { role: "system", content: this.soul.text },
       ...systemMessage(hint),
-      // The `<session_summary>` block (decision 4) goes here, before the history it precedes.
+      // The summary covers the Turns before the window, so it goes right before the history.
+      ...systemMessage(summary),
       ...kept.map((m) => ({ role: m.role, content: m.content })),
       ...systemMessage(skill),
       ...systemMessage(block),
@@ -119,12 +149,24 @@ export class ContextBuilder {
     const budget = contextBudget({
       soul: estimateTokens(this.soul.text),
       tone: tokensOf(hint),
+      session_summary: tokensOf(summary),
       skill: tokensOf(skill),
       memories: tokensOf(block),
       history: kept.reduce((sum, m) => sum + estimateTokens(m.content), 0),
       user_message: estimateTokens(userMessage),
     });
-    return { messages, budget, window: this.window };
+    return { messages, budget, window: this.window, historyBudget };
+  }
+
+  /** The Session's summary block; none yet, or a failed read, means a Turn without it. */
+  private async sessionSummary({ userId, sessionId }: Envelope): Promise<string | null> {
+    if (!this.summaries) return null;
+    try {
+      const summary = await this.summaries.find(userId, sessionId);
+      return summary ? summaryBlock(summary.content) : null;
+    } catch {
+      return null;
+    }
   }
 
   /** At most one active Skill as guidance; any failure means a Turn without it. Reports the match to the Turn. */
@@ -150,18 +192,19 @@ export class ContextBuilder {
     }
   }
 
-  /** A Recall failure means a Turn without Memories; the reader's `recall` span records the failure. */
-  private async recallBlock(text: string, turn: ContextTurn): Promise<string | null> {
-    if (!this.memory) return null;
+  /**
+   * The recalled Memories at or above the relevance floor, best first. A Recall failure means a
+   * Turn without Memories; the reader's `recall` span records the failure.
+   */
+  private async recallMemories(text: string, turn: ContextTurn): Promise<readonly Memory[]> {
+    if (!this.memory) return [];
     const options = turn.parent ? { parent: turn.parent } : {};
+    const floor = this.memory.minRelevance ?? 0;
     try {
       const hits = await this.memory.reader.recall({ text, limit: RECALL_LIMIT }, turn.envelope, options);
-      return memoryBlock(
-        hits.map((h) => h.memory),
-        this.memory.tokens,
-      );
+      return hits.filter((h) => h.relevance >= floor).map((h) => h.memory);
     } catch {
-      return null;
+      return [];
     }
   }
 }

@@ -34,7 +34,7 @@ const memory: Memory = {
 };
 
 const reader = (memories: readonly Memory[]): IMemoryReader => ({
-  recall: async () => memories.map((m) => ({ memory: m, score: 1 })),
+  recall: async () => memories.map((m) => ({ memory: m, score: 1, relevance: 1 })),
 });
 const tone = (hint: string | null): IToneSource => ({ toneHint: async () => hint });
 

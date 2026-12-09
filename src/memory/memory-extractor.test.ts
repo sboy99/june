@@ -89,7 +89,7 @@ class FakeReader implements IMemoryReader {
   async recall(query: MemoryQuery, envelope: Envelope, options?: RecallOptions) {
     this.queries.push({ query, envelope });
     this.options.push(options);
-    return this.memories.map((m) => ({ memory: m, score: 1 }));
+    return this.memories.map((m) => ({ memory: m, score: 1, relevance: 1 }));
   }
 }
 

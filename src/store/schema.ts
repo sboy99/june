@@ -75,6 +75,18 @@ export const messages = sqliteTable(
   (t) => [index("messages_session_created_idx").on(t.sessionId, t.createdAt)],
 );
 
+/** One Session summary per Session (decision 4 of the context engineering spec). Content is Gate 3 redacted. */
+export const sessionSummaries = sqliteTable("session_summaries", {
+  sessionId: text("session_id")
+    .primaryKey()
+    .references(() => sessions.id),
+  userId: text("user_id").notNull(),
+  /** The newest Turn (user message id) the summary covers. */
+  throughTurnId: text("through_turn_id").notNull(),
+  content: text("content").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
 export const toolCalls = sqliteTable(
   "tool_calls",
   {

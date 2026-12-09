@@ -27,12 +27,44 @@ const turnTokens = (turn: readonly Message[]): number =>
  * window, so an oversized Turn is dropped, never truncated, and nothing older is kept past it.
  */
 export function selectHistoryWindow(messages: readonly Message[], budgetTokens: number): Message[] {
-  const kept: Message[][] = [];
+  return splitAtWindow(messages, budgetTokens).kept.flat();
+}
+
+/** All Turns, split into those older than the window and those in it (both oldest first). */
+function splitAtWindow(messages: readonly Message[], budgetTokens: number): { dropped: Message[][]; kept: Message[][] } {
+  const turns = groupTurns(messages);
   let used = 0;
-  for (const turn of groupTurns(messages).reverse()) {
-    used += turnTokens(turn);
+  let start = turns.length;
+  while (start > 0) {
+    used += turnTokens(turns[start - 1]!);
     if (used > budgetTokens) break;
-    kept.unshift(turn);
+    start -= 1;
   }
-  return kept.flat();
+  return { dropped: turns.slice(0, start), kept: turns.slice(start) };
+}
+
+/**
+ * The Turns after `afterTurnId` (null: from the start) up to and including `throughTurnId`, oldest
+ * first. Empty when `throughTurnId` is unknown or not later than `afterTurnId`.
+ */
+export function turnsBetween(messages: readonly Message[], afterTurnId: string | null, throughTurnId: string): Message[][] {
+  const turns = groupTurns(messages);
+  const indexOf = (id: string): number => turns.findIndex((turn) => turn[0]!.id === id);
+  const through = indexOf(throughTurnId);
+  if (through < 0) return [];
+  return turns.slice(afterTurnId === null ? 0 : indexOf(afterTurnId) + 1, through + 1);
+}
+
+/**
+ * The Turns that fell out of the window of `budgetTokens` and are newer than `throughTurnId`, the
+ * last Turn a Session summary already covers (null: none yet). Oldest first; a Turn's id is the id
+ * of its first message (the user message).
+ */
+export function turnsToSummarize(messages: readonly Message[], budgetTokens: number, throughTurnId: string | null): Message[][] {
+  const { dropped } = splitAtWindow(messages, budgetTokens);
+  if (throughTurnId === null) return dropped;
+  const covered = dropped.findIndex((turn) => turn[0]!.id === throughTurnId);
+  if (covered >= 0) return dropped.slice(covered + 1);
+  // The summary's last Turn is not among the dropped ones: it is in the window already, so nothing new fell out.
+  return messages.some((m) => m.id === throughTurnId) ? [] : dropped;
 }

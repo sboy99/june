@@ -78,6 +78,7 @@ function seedTheRest(userId: string, sessionId: string): void {
   run("INSERT INTO skill_injections(user_id, turn_id, trace_id, skill_name, version, similarity, injected_at) VALUES (?, 't', 't', 'tidy', 1, 0.9, ?)", userId, AT);
   run("INSERT INTO idempotency_keys(user_id, key, session_id, created_at) VALUES (?, 'k1', ?, 0)", userId, sessionId);
   run("INSERT INTO api_tokens(id, user_id, token_hash, created_at) VALUES (?, ?, ?, ?)", `tok-${userId}`, userId, `hash-${userId}`, AT);
+  run("INSERT INTO session_summaries(session_id, user_id, through_turn_id, content, updated_at) VALUES (?, ?, 't', ?, ?)", sessionId, userId, `summary of ${userId}`, AT);
   mkdirSync(join(skillsDir, userId, "tidy"), { recursive: true });
   writeFileSync(join(skillsDir, userId, "tidy", "SKILL.md"), `skill of ${userId}`);
   mkdirSync(join(workspaceRoot, userId, sessionId), { recursive: true });
@@ -123,6 +124,7 @@ test("export then delete leaves only tombstoned audit rows, and Recall for the d
   expect(exported.status).toBe(200);
   expect(Object.keys(bundle.sources).sort()).toEqual(["conversations", "inbound", "jobs", "learning", "memories", "schedules", "skill_files", "skills", "tool_calls", "workspaces"]);
   expect(bundle.sources.conversations?.messages?.length).toBe(2);
+  expect(bundle.sources.conversations?.session_summaries).toMatchObject([{ content: `summary of ${LEAVER}` }]);
   expect(bundle.sources.memories?.memories?.length).toBe(1);
   expect(exportText).toContain("Quillon");
   expect(exportText).not.toMatch(/embedding/i);
@@ -141,7 +143,7 @@ test("export then delete leaves only tombstoned audit rows, and Recall for the d
 
   expect(deleted.status).toBe(200);
   expect(report.counts.memories).toBeGreaterThanOrEqual(2);
-  expect(report.counts.conversations).toBe(4);
+  expect(report.counts.conversations).toBe(5);
   expect(report.counts.inbound).toBe(2);
   expect(report.auditRowsTombstoned).toBeGreaterThan(0);
   // Nothing of the user is left anywhere with a user_id, in the indexes, or on disk.

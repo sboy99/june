@@ -1,5 +1,5 @@
 // Worker composition root: the only place the worker's collaborators are built and wired.
-import { FEEDBACK_CLASSIFY_JOB, REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
+import { FEEDBACK_CLASSIFY_JOB, REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, SESSION_SUMMARIZE_JOB, TURN_EXTRACT_JOB } from "@june/core";
 import type { EmbeddingVersion, Envelope, IClock, IEventBus, IIdGenerator, IMetrics, IPromptRegistry, ISandboxFactory, ITraceSpan, JobRecord } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { createInboundDeduper } from "@app/api/shared/idempotency.ts";
@@ -20,6 +20,7 @@ import {
   loadInboundConfig,
   loadSkillLifecycleConfig,
   loadSkillMinerConfig,
+  loadSessionSummaryConfig,
 } from "@june/config";
 import { SoulProvider } from "@june/context";
 import { PromptRegistry } from "@june/prompts";
@@ -37,6 +38,7 @@ import { createLifecycle, createSkillLifecycle, LIFECYCLE_INTERVAL_MS } from "./
 import { createReflection, type Reflection, type ReflectionDeps } from "./reflection.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
 import { createRunLoop, createRuns, type Runs, type RunsDeps } from "./runs.ts";
+import { createSessionSummarizer, type SessionSummaryDeps } from "./session-summary.ts";
 import { registerWorkerShutdown } from "./shutdown.ts";
 import { createSkillHandlers } from "./skill-jobs.ts";
 import type { Skills, SkillMiningDeps, SkillStagingWiring } from "./skills.ts";
@@ -59,6 +61,8 @@ export interface WorkerDeps {
   readonly reflection?: ReflectionDeps;
   /** Turns on inferred Feedback: `feedback.classify` jobs and the Abandon sweep. Without it the worker infers none. */
   readonly feedback?: FeedbackDeps;
+  /** Turns on Session summaries: `session.summarize` jobs. Without it the worker leaves them pending. */
+  readonly sessionSummary?: SessionSummaryDeps;
   /** The Skill index and git store. Present only in the worker: the api never holds a writable Skill store. */
   readonly skills?: Skills;
   /** Turns on the Skill miner: a `skills.mine` job after each Reflection. Needs `skills` and `reflection`. */
@@ -167,6 +171,10 @@ function buildHandlers(
   }
   const feedback = deps.feedback ? createFeedback(deps.feedback, { db: deps.db, clock, ids }) : undefined;
   if (feedback) raw[FEEDBACK_CLASSIFY_JOB] = (job, envelope, span) => feedback.classifier.handle(job, envelope, span);
+  if (deps.sessionSummary) {
+    const summarizer = createSessionSummarizer(deps.sessionSummary, { db: deps.db, audit, events: bus, clock });
+    raw[SESSION_SUMMARIZE_JOB] = (job, envelope, span) => summarizer.handle(job, envelope, span);
+  }
   const handlers = Object.fromEntries(Object.entries(raw).map(([kind, handler]) => [kind, traced(tracer, kind, handler)]));
   return {
     handlers,
@@ -212,6 +220,11 @@ interface Models extends ModelServices {
 /** Builds what inferred Feedback needs from the environment: the small-Tier gateway and the thresholds. */
 function feedbackFromEnv({ gateway, prompts }: Models): FeedbackDeps {
   return { gateway, prompts, config: loadFeedbackConfig(), affect: loadAffectConfig() };
+}
+
+/** Builds what Session summaries need from the environment: the small-Tier gateway and the cap. */
+function sessionSummaryFromEnv({ gateway, prompts }: Models): SessionSummaryDeps {
+  return { gateway, prompts, summaryTokens: loadSessionSummaryConfig().tokens };
 }
 
 /** Builds what Reflection needs from the environment: the small-Tier gateway and the embedder. */
@@ -353,6 +366,7 @@ function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExpor
     skillStaging: skillStagingFromEnv(db, exporter, models, runs, clock, ids),
     reflection: reflectionFromEnv(models),
     feedback: feedbackFromEnv(models),
+    sessionSummary: sessionSummaryFromEnv(models),
     onError: (message, error) => log(`${message}: ${safeErrorText(error)}`),
   });
 }

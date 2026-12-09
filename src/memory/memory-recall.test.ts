@@ -115,6 +115,19 @@ test("fuses both searches: a Memory found by both outranks one found by one", as
   expect(hits[0]!.score).toBeGreaterThan(hits[1]!.score);
 });
 
+test("each hit carries its fused relevance: 1 for the top of both searches, lower for a single-list hit", async () => {
+  const a = memory("a");
+  const b = memory("b");
+  const s = setup({ vector: [a, b], keyword: [a], ranking: { weights: { relevance: 0.5, recency: 0.5, importance: 0 }, halfLifeDays: 30 } });
+
+  const hits = await s.recall.recall({ text: "q", limit: 5 }, envelope);
+
+  expect(hits.map((h) => [h.memory.id, h.relevance])).toEqual([
+    ["a", 1],
+    ["b", (1 / 62) / (2 / 61)],
+  ]);
+});
+
 test("order `relevance` ignores importance and recency, unlike the configured ranking", async () => {
   const important = memory("important", { importance: 1 });
   const plain = memory("plain", { importance: 0 });
