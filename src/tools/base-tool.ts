@@ -12,6 +12,7 @@ export abstract class BaseTool<A extends ToolArgs> implements ITool {
   abstract readonly name: string;
   abstract readonly description: string;
   abstract readonly risk: ToolRisk;
+  abstract readonly toolset: string;
   protected abstract readonly schema: z.ZodType<A>;
 
   get parameters(): JsonSchema {

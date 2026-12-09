@@ -63,6 +63,8 @@ export interface ITool {
   readonly name: string;
   readonly description: string;
   readonly risk: ToolRisk;
+  /** The toolset it is offered with: selection includes or excludes whole toolsets (`files`, `exec`, an MCP server, ...). */
+  readonly toolset: string;
   readonly parameters: JsonSchema;
   /** A tool receives its `ISandbox` through its constructor, not here. */
   execute(args: ToolArgs, envelope: Envelope, ctx?: ToolContext): Promise<ToolResult>;

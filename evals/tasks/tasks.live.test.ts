@@ -39,6 +39,9 @@ test.skipIf(!liveEnabled())(
     const runner = createTaskRunner(cliApi(apiUrl), hostWorkspaces(workspaceRoot(), userId));
     const result = await scoreTasks(tasks, runner);
     await writeTaskScore(join(import.meta.dir, "last-score.json"), result, new SystemClock());
+    // Context engineering tracks the task score and tool recall (the tool a task needed was offered up front).
+    const { score, toolRecall, missedTools } = result;
+    await writeTaskScore(join(import.meta.dir, "last-context-score.json"), { score, toolRecall, missedTools }, new SystemClock());
     if (result.failed.length > 0) process.stderr.write(`task suite failed tasks: ${result.failed.join(", ")}\n`);
     expect(result.score).toBeGreaterThanOrEqual(TASKS_THRESHOLD);
   },

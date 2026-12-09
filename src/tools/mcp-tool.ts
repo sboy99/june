@@ -16,6 +16,8 @@ export class McpTool implements ITool {
   readonly description: string;
   readonly risk: ToolRisk = "high";
   readonly parameters: JsonSchema;
+  /** Every tool of one server is one toolset, named after the server: offered together or not at all. */
+  readonly toolset: string;
 
   constructor(
     server: string,
@@ -24,6 +26,7 @@ export class McpTool implements ITool {
     private readonly outputMaxChars: number,
   ) {
     this.name = mcpToolName(server, definition.name);
+    this.toolset = server;
     this.description = `[MCP server ${server}] ${definition.description ?? definition.name}`.slice(0, MAX_DESCRIPTION_CHARS);
     this.parameters = definition.inputSchema;
   }

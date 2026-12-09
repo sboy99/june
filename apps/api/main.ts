@@ -13,8 +13,10 @@ import {
   loadPolicies,
   loadRecallConfig,
   loadSkillUseConfig,
+  loadToolsetConfig,
   assertSecretsReadable,
 } from "@june/config";
+import { QueryEmbeddingCache } from "@june/gateway";
 import { safeErrorText } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { SoulProvider } from "@june/context";
@@ -101,12 +103,14 @@ const affectRepository = new SqliteAffectRepository(db);
 const feedbackRepository = new SqliteFeedbackRepository(db);
 const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig(), clock });
 // ContextBuilder v2: recalls once per Turn with the active Embedding version (read from kv, cached briefly).
-const { context } = createContext({
+// Toolset selection embeds each Turn's message first; Recall and Skill matching read it back from here.
+const queryEmbedder = new QueryEmbeddingCache(embedder);
+const { context, versions } = createContext({
   soul,
   window: windows.main,
   recall,
   memories: memoryRepository,
-  embedder,
+  embedder: queryEmbedder,
   tracer,
   tone: affect,
   skills: { repository: skillRepository, files: skillReader, config: skillUse },
@@ -166,6 +170,7 @@ const loop = createLoop({
   warn: (message) => logger.warn(message),
   metrics,
   window: windows.main,
+  toolsets: { embedder: queryEmbedder, versions, config: loadToolsetConfig(env) },
 });
 assertContextFits(windows, soul, loop, userPolicy);
 const inFlight = new InFlight();

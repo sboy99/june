@@ -1,3 +1,4 @@
+import { TOOLSET } from "./toolsets.ts";
 import { z } from "zod";
 import { createToolCallRecorder, isUnattended } from "@june/core";
 import type {
@@ -52,6 +53,7 @@ export class DelegateTaskTool extends BaseTool<DelegateTaskArgs> {
   readonly description =
     "Hand one self-contained task to a sub-agent with fewer permissions and a smaller budget. It sees only the task text. Returns its final answer.";
   readonly risk: ToolRisk = "low";
+  readonly toolset = TOOLSET.background;
   protected readonly schema = schema;
 
   constructor(private readonly deps: DelegateTaskDeps) {

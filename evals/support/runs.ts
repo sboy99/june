@@ -1,8 +1,8 @@
 import { createWorker } from "@app/worker/main.ts";
 import { TEST_WINDOW } from "@app/api/shared/test-loop.ts";
-import { defaultUserPolicy, loadRecallConfig, unattendedPolicy } from "@june/config";
+import { defaultUserPolicy, loadRecallConfig, unattendedPolicy, type ToolsetConfig } from "@june/config";
 import { SoulProvider } from "@june/context";
-import type { Budgets, ContextWindow, FakeClock, IModelGateway, Schedule } from "@june/core";
+import type { Budgets, ContextWindow, FakeClock, IModelGateway, Policy, Schedule } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { FakeEmbedder, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -25,10 +25,14 @@ export interface RunWorkerOptions {
   readonly userId: string;
   /** The `main` Tier window; defaults to `TEST_WINDOW`. */
   readonly window?: ContextWindow;
+  /** Replaces the scheduler Policy. */
+  readonly schedulerPolicy?: Policy;
+  /** Turns on toolset selection for Runs. */
+  readonly toolsets?: ToolsetConfig;
 }
 
 /** The production worker wiring (`createWorker` with `runs`) over the eval database; a restart is a second call. */
-export async function createRunWorker({ db, gateway, clock, userId, window = TEST_WINDOW }: RunWorkerOptions) {
+export async function createRunWorker({ db, gateway, clock, userId, window = TEST_WINDOW, schedulerPolicy, toolsets }: RunWorkerOptions) {
   await new SqliteUserRepository(db).upsert(userId, clock.now().toISOString());
   const worker = createWorker({
     db,
@@ -48,12 +52,13 @@ export async function createRunWorker({ db, gateway, clock, userId, window = TES
       sandboxes: new FakeSandboxFactory({}),
       policies: {
         user: defaultUserPolicy(RUN_BUDGETS),
-        scheduler: unattendedPolicy("scheduler", RUN_BUDGETS),
+        scheduler: schedulerPolicy ?? unattendedPolicy("scheduler", RUN_BUDGETS),
         subagent: unattendedPolicy("subagent", RUN_BUDGETS),
       },
       outputMaxChars: 8192,
       prices: {},
       warn: () => {},
+      ...(toolsets ? { toolsets } : {}),
     },
   });
   return { worker, scheduler: worker.scheduler! };

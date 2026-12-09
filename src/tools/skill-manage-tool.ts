@@ -1,3 +1,4 @@
+import { TOOLSET } from "./toolsets.ts";
 import { z } from "zod";
 import { isUnattended, planReview, SKILL_REVIEW_JOB } from "@june/core";
 import type { Envelope, IClock, IIdGenerator, IJobStore, ISkillRepository, SkillReviewPayload, ToolRisk } from "@june/core";
@@ -32,6 +33,7 @@ export class SkillManageTool extends BaseTool<SkillManageArgs> {
   readonly description =
     "Manage your Skills. action=list shows them; show (name) gives status, Versions and tool ceiling; rollback (name, optional version) restores an earlier Version; deactivate (name) stops an active Skill being used. It cannot promote.";
   readonly risk: ToolRisk = "high";
+  readonly toolset = TOOLSET.skills;
   protected readonly schema = schema;
 
   constructor(private readonly deps: SkillManageDeps) {

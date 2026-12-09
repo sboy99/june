@@ -26,12 +26,18 @@ export function createTaskRunner(api: TaskApi, workspaces: TaskWorkspaces): RunT
     const sessionId = await api.createSession();
     await workspaces.seed(sessionId, task.files);
     let reply = "";
+    let offeredTools: readonly string[] | undefined;
+    const calledTools: string[] = [];
     for await (const event of api.sendMessage(sessionId, task.prompt)) {
-      if (event.event === "delta") reply += event.data.text;
+      if (event.event === "meta") offeredTools = event.data.tools;
+      else if (event.event === "tool_call") calledTools.push(event.data.tool);
+      else if (event.event === "delta") reply += event.data.text;
       else if (event.event === "approval_required") await api.answerApproval(sessionId, event.data.approvalId, "approve");
       else if (event.event === "error") throw new Error(`Turn failed: ${event.data.code}`);
     }
-    return { reply, read: (path) => workspaces.read(sessionId, path) };
+    // Tool recall: whether what the task needed was offered without `tools.load`.
+    const tools = offeredTools ? { offeredTools, calledTools } : {};
+    return { reply, read: (path) => workspaces.read(sessionId, path), ...tools };
   };
 }
 

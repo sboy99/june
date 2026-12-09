@@ -1,7 +1,7 @@
 import { parseSse } from "./sse.ts";
 
 export type ServerEvent =
-  | { readonly event: "meta"; readonly data: { sessionId: string; turnId: string; traceId: string } }
+  | { readonly event: "meta"; readonly data: { sessionId: string; turnId: string; traceId: string; tools?: readonly string[] } }
   | { readonly event: "delta"; readonly data: { text: string } }
   | { readonly event: "thinking"; readonly data: Record<string, never> }
   | { readonly event: "tool_call"; readonly data: { callId: string; tool: string; args: Record<string, unknown> } }

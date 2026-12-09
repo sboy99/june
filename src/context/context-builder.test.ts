@@ -85,7 +85,7 @@ test("the history budget is window − reserve − Soul − tools − new messag
   const history = [message("user", "aaaaaaaa"), message("assistant", "bbbbbbbb")];
   const turn = { envelope: { userId: "u", sessionId: "s", traceId: "t", principal: "user" as const } };
   const contents = async (window: { windowTokens: number; reserveTokens: number }, toolTokens = 0) =>
-    (await new ContextBuilder(soul, window).build(history, "next", { ...turn, toolTokens })).messages.map((m) => m.content);
+    (await new ContextBuilder(soul, window).build(history, "next", { ...turn, toolTokens: () => toolTokens })).messages.map((m) => m.content);
 
   expect(await contents({ windowTokens: 8, reserveTokens: 0 })).toContain("aaaaaaaa");
   expect(await contents({ windowTokens: 8, reserveTokens: 1 })).not.toContain("aaaaaaaa");

@@ -1,3 +1,4 @@
+import { TOOLSET } from "./toolsets.ts";
 import { z } from "zod";
 import type { Envelope, ExecResult, ISandboxFactory, ToolContext, ToolRisk } from "@june/core";
 import { BaseTool } from "./base-tool.ts";
@@ -22,6 +23,7 @@ export class ShellTool extends BaseTool<Args> {
   readonly description =
     "Run a shell command in the session sandbox (working directory /work, no network). Output is capped; commands need user approval.";
   readonly risk: ToolRisk = "high";
+  readonly toolset = TOOLSET.exec;
   protected readonly schema = schema;
 
   constructor(

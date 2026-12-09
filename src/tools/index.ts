@@ -10,5 +10,6 @@ export { SkillManageTool, type SkillManageDeps } from "./skill-manage-tool.ts";
 export { ShellTool } from "./shell-tool.ts";
 export { ToolError } from "./tool-error.ts";
 export { ToolRegistry } from "./tool-registry.ts";
+export { TOOLSET, TOOLSET_DESCRIPTIONS } from "./toolsets.ts";
 export { WORK_DIR, resolveWorkPath } from "./work-path.ts";
 export { McpTool, loadMcpTools, mcpToolName, type McpServerConnection } from "./mcp-tool.ts";

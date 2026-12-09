@@ -41,7 +41,16 @@ test("span attributes carry one context.tokens.<component> per component and the
     "context.tokens.tools": 4,
     "context.tokens.user_message": 0,
     "context.tokens.total": 7,
+    "context.tokens.tools_saved": 0,
   });
+});
+
+test("the tool tokens saved by selection are reported beside the components, outside the total", () => {
+  const budget = withToolTokens(contextBudget({ soul: 3 }), 4, 90);
+
+  expect(budget.totalTokens).toBe(7);
+  expect(budget.toolsSavedTokens).toBe(90);
+  expect(contextBudgetAttributes(budget)["context.tokens.tools_saved"]).toBe(90);
 });
 
 test("tool definitions are estimated from their JSON with the chars/4 rule, and no tools cost nothing", () => {

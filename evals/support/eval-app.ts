@@ -10,7 +10,7 @@ import { createContext } from "@app/api/shared/context.ts";
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import { createUserData } from "@app/api/shared/user-data.ts";
 import type { UserDataService } from "@june/userdata";
-import { loadAffectConfig, loadMemoryWriteConfig, loadRecallConfig, loadSkillUseConfig, type RecallConfig } from "@june/config";
+import { loadAffectConfig, loadMemoryWriteConfig, loadRecallConfig, loadSkillUseConfig, loadToolsetConfig, type RecallConfig, type ToolsetConfig } from "@june/config";
 import { SoulProvider } from "@june/context";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import type {
@@ -38,7 +38,7 @@ import type {
 } from "@june/core";
 import { AffectTracker } from "@june/affect";
 import { FeedbackRecorder } from "@june/feedback";
-import { FakeEmbedder } from "@june/gateway";
+import { FakeEmbedder, QueryEmbeddingCache } from "@june/gateway";
 import type { ActiveVersionCache } from "@june/memory";
 import { InProcessEventBus } from "@june/events";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
@@ -74,6 +74,8 @@ export interface EvalMemoryOptions {
   readonly recall?: RecallConfig;
   /** Active-version cache TTL; defaults to 0 so a test sees a switch at once. */
   readonly versionTtlMs?: number;
+  /** Toolset selection settings; defaults to the production defaults (`loadToolsetConfig({})`). */
+  readonly toolsets?: ToolsetConfig;
 }
 
 export interface EvalAppOptions {
@@ -90,6 +92,8 @@ export interface EvalAppOptions {
   /** Extra tools (e.g. MCP) registered in the production Loop, and the Policy that governs them. */
   readonly extraTools?: readonly ITool[];
   readonly policy?: Policy;
+  /** Replaces the sub-agent Policy. */
+  readonly subagentPolicy?: Policy;
   readonly prices?: ModelPriceTable;
   readonly warn?: (message: string) => void;
   /** The `main` Tier window the context and the Loop budget against; defaults to `TEST_WINDOW`. */
@@ -165,6 +169,7 @@ export async function createEvalApp({
   budgets,
   extraTools,
   policy,
+  subagentPolicy,
   prices,
   warn,
   window = TEST_WINDOW,
@@ -196,6 +201,8 @@ export async function createEvalApp({
   const affectRepository = new SqliteAffectRepository(db);
   const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig({}), clock });
   const skillRepository = new SqliteSkillRepository(db);
+  // As in main.ts: toolset selection embeds the query once and Recall reads it back.
+  const queryEmbedder = new QueryEmbeddingCache(embedder);
   const { context, versions } = createContext({
     skills: { repository: skillRepository, files: skillFiles, config: loadSkillUseConfig({}) },
     ...(affectMode === "on" ? { tone: affect } : {}),
@@ -203,7 +210,7 @@ export async function createEvalApp({
     window,
     recall: memory.recall ?? loadRecallConfig({}),
     memories,
-    embedder,
+    embedder: queryEmbedder,
     tracer,
     clock,
     versionTtlMs: memory.versionTtlMs ?? 0,
@@ -223,12 +230,14 @@ export async function createEvalApp({
     audit,
     tracer,
     toolCalls: new SqliteToolCallRepository(db),
+    toolsets: { embedder: queryEmbedder, versions, config: memory.toolsets ?? loadToolsetConfig({}) },
     ...(sandbox ? { sandbox } : {}),
     ...(outputMaxChars ? { outputMaxChars } : {}),
     approvalRepository: new SqliteApprovalRepository(db),
     ...(budgets ? { budgets } : {}),
     ...(extraTools ? { extraTools } : {}),
     ...(policy ? { policy } : {}),
+    ...(subagentPolicy ? { subagentPolicy } : {}),
     ...(prices ? { prices } : {}),
     ...(metrics ? { metrics } : {}),
     ...(warn ? { warn } : {}),

@@ -3,6 +3,7 @@ import {
   contextBudgetAttributes,
   estimateToolSpecsTokens,
   withToolTokens,
+  SKILL_TOOLS,
   FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, METRIC, safeErrorText, sha256Hex, TURN_EXTRACT_JOB, turnExtractJobId, withSpan } from "@june/core";
 import type {
   ContextBudget,
@@ -25,6 +26,8 @@ import type {
   Redaction,
   StopReason,
   TurnExtractPayload,
+  ToolQuery,
+  ToolSelection,
 } from "@june/core";
 import type { ContextBuilder, SkillMatch } from "@june/context";
 import { narrowToCeiling } from "@june/guard";
@@ -67,7 +70,8 @@ export interface TurnGates {
 }
 
 export type TurnEvent =
-  | { readonly event: "meta"; readonly data: { sessionId: string; turnId: string; traceId: string } }
+  /** `tools`: names of the tool definitions offered to the model this Turn (toolset selection); absent on a replay. */
+  | { readonly event: "meta"; readonly data: { sessionId: string; turnId: string; traceId: string; tools?: readonly string[] } }
   | { readonly event: "delta"; readonly data: { text: string } }
   /** The model is reasoning. Carries no text; the reasoning itself is never sent. */
   | { readonly event: "thinking"; readonly data: Record<string, never> }
@@ -195,19 +199,23 @@ async function* stream(
   const log = deps.logger?.child({ ...envelope, spanId: root.spanId });
   log?.info("turn.start");
   try {
-    const messages = await traced(deps, root, "context.build", async (span) => {
-      // A Skill only narrows the Grant, so the full Grant's tools bound what the history must leave room for.
+    const { messages, selection, offered } = await traced(deps, root, "context.build", async (span) => {
+      const matched = await deps.loop.selectTools(deps.policy, await toolQuery(deps, envelope, prepared), { traceId: envelope.traceId, parent: span });
+      const specsFor = (match: SkillMatch | undefined) => deps.loop.offeredSpecs(policyFor(deps.policy, match), selectionFor(matched, match));
       const built = await deps.context.build(prepared.history, prepared.text, {
         envelope,
         parent: root,
         onSkill: (match) => (skill = match),
-        toolTokens: estimateToolSpecsTokens(deps.loop.offeredSpecs(deps.policy)),
+        toolTokens: (match) => estimateToolSpecsTokens(specsFor(match)),
       });
-      const tools = estimateToolSpecsTokens(deps.loop.offeredSpecs(policyFor(deps.policy, skill)));
-      recordBudget(span, deps.metrics, withToolTokens(built.budget, tools));
+      const specs = specsFor(skill);
+      const tools = estimateToolSpecsTokens(specs);
+      const granted = estimateToolSpecsTokens(deps.loop.offeredSpecs(policyFor(deps.policy, skill)));
+      recordBudget(span, deps.metrics, withToolTokens(built.budget, tools, granted - tools));
       span.setAttribute("context.window_tokens", built.window.windowTokens);
       span.setAttribute("context.reserve_tokens", built.window.reserveTokens);
-      return built.messages;
+      span.setAttribute("tools.selection", selectionFor(matched, skill).mode);
+      return { messages: built.messages, selection: selectionFor(matched, skill), offered: specs.map((s) => s.name) };
     });
     const userMessage = await deps.sessions.appendUser(envelope.userId, envelope.sessionId, {
       content: prepared.text,
@@ -215,9 +223,9 @@ async function* stream(
       traceId: envelope.traceId,
     });
     turnId = userMessage.id;
-    yield { event: "meta", data: { sessionId: envelope.sessionId, turnId, traceId: envelope.traceId } };
+    yield { event: "meta", data: { sessionId: envelope.sessionId, turnId, traceId: envelope.traceId, tools: offered } };
     if (skill) await recordInjection(deps, envelope, turnId, skill);
-    yield* streamLoop(deps, envelope, root, messages, turnId, signal, draft, policyFor(deps.policy, skill));
+    yield* streamLoop(deps, envelope, root, messages, turnId, signal, draft, policyFor(deps.policy, skill), selection);
   } catch (error) {
     draft.failure = toFailure(error);
     root.setError(draft.failure.code);
@@ -259,6 +267,23 @@ function recordBudget(span: ITraceSpan, metrics: IMetrics | undefined, budget: C
   }
 }
 
+/** With a Skill injected its Tool ceiling decides the toolsets; matching is set aside for that Turn. */
+function selectionFor(matched: ToolSelection, skill: SkillMatch | undefined): ToolSelection {
+  return skill ? SKILL_TOOLS : matched;
+}
+
+/**
+ * What toolset selection matches on: the new message and the previous Turn's, and the tools the
+ * previous Turn called. A failure to read those calls only loses the carry-over.
+ */
+async function toolQuery(deps: TurnDeps, envelope: Envelope, prepared: Prepared): Promise<ToolQuery> {
+  const previous = prepared.history.findLast((m) => m.role === "user");
+  if (!previous) return { text: prepared.text };
+  const calls = await deps.toolCalls.listBySession(envelope.userId, envelope.sessionId).catch(() => []);
+  const calledTools = calls.filter((c) => c.messageId === previous.id && c.parentToolCallId === null).map((c) => c.tool);
+  return { text: prepared.text, previous: previous.content, calledTools };
+}
+
 /** With a Skill in context the Grant is the Policy Grant narrowed to the Skill's Tool ceiling; it never widens. */
 function policyFor(policy: Policy, skill: SkillMatch | undefined): Policy {
   return skill ? { ...policy, grant: narrowToCeiling(policy.grant, skill.toolCeiling) } : policy;
@@ -286,8 +311,9 @@ async function* streamLoop(
   signal: AbortSignal,
   draft: ReplyDraft,
   policy: Policy,
+  selection: ToolSelection,
 ): AsyncGenerator<TurnEvent> {
-  const loopEvents = deps.loop.run(envelope, messages, policy, signal, root);
+  const loopEvents = deps.loop.run(envelope, messages, policy, signal, root, selection);
   const events = deps.gates.reply(loopEvents, envelope, {
     parent: root,
     onRedactions: (redactions) => draft.redactionBatches.push(redactions),

@@ -88,6 +88,7 @@ const flaky = (
 ): ITool & { calls: number } => {
   const tool = {
     name: "flaky",
+    toolset: "test",
     description: "",
     risk,
     parameters: {},

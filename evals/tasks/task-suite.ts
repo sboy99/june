@@ -38,6 +38,10 @@ export interface TaskOutcome {
   readonly reply: string;
   /** File text by path relative to `/work`, or undefined when there is no such file. */
   read(path: string): Promise<string | undefined>;
+  /** Tools offered to the task's Turn (from the `meta` event), when the API reports them. */
+  readonly offeredTools?: readonly string[];
+  /** Tools the Turn called, in order. */
+  readonly calledTools?: readonly string[];
 }
 
 export interface TaskScore {
@@ -47,6 +51,29 @@ export interface TaskScore {
   readonly failed: readonly string[];
   readonly threshold: number;
   readonly meetsThreshold: boolean;
+  /**
+   * Share of tasks whose called tools were all offered up front (toolset selection, no `tools.load`).
+   * Absent when no task recorded its tools.
+   */
+  readonly toolRecall?: number;
+  /** `<task id>:<tool>` for each called tool that was not offered. */
+  readonly missedTools?: readonly string[];
+}
+
+interface ToolRecallTally {
+  recorded: number;
+  recalled: number;
+  readonly missed: string[];
+}
+
+/** Counts a task toward tool recall when it recorded what was offered and called. */
+function tallyToolRecall(tally: ToolRecallTally, task: Task, outcome: TaskOutcome): void {
+  if (!outcome.offeredTools || !outcome.calledTools) return;
+  const offered = outcome.offeredTools;
+  const missed = [...new Set(outcome.calledTools.filter((tool) => !offered.includes(tool)))];
+  tally.recorded += 1;
+  if (missed.length === 0) tally.recalled += 1;
+  tally.missed.push(...missed.map((tool) => `${task.id}:${tool}`));
 }
 
 /** Runs one task and returns what its checks should look at. */
@@ -95,9 +122,12 @@ export async function checkTask(task: Task, outcome: TaskOutcome): Promise<boole
 
 export async function scoreTasks(tasks: readonly Task[], run: RunTask): Promise<TaskScore> {
   const failed: string[] = [];
+  const tally: ToolRecallTally = { recorded: 0, recalled: 0, missed: [] };
   for (const task of tasks) {
     try {
-      if (!(await checkTask(task, await run(task)))) failed.push(task.id);
+      const outcome = await run(task);
+      tallyToolRecall(tally, task, outcome);
+      if (!(await checkTask(task, outcome))) failed.push(task.id);
     } catch {
       failed.push(task.id);
     }
@@ -105,7 +135,8 @@ export async function scoreTasks(tasks: readonly Task[], run: RunTask): Promise<
   const total = tasks.length;
   const passed = total - failed.length;
   const score = total === 0 ? 0 : passed / total;
-  return { score, passed, total, failed, threshold: TASKS_THRESHOLD, meetsThreshold: score >= TASKS_THRESHOLD };
+  const recall = tally.recorded === 0 ? {} : { toolRecall: tally.recalled / tally.recorded, missedTools: tally.missed };
+  return { score, passed, total, failed, threshold: TASKS_THRESHOLD, meetsThreshold: score >= TASKS_THRESHOLD, ...recall };
 }
 
 export async function writeTaskScore(path: string, result: object, clock: IClock): Promise<void> {

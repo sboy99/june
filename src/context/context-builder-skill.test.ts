@@ -91,6 +91,22 @@ test("an active Skill above the threshold is injected in its own guidance block 
   expect(matches).toEqual([{ name: "weekly-report", version: 2, toolCeiling: ["files_read"], similarity: 1 }]);
 });
 
+test("the tool tokens taken out of the history budget are those offered with the injected Skill", async () => {
+  const seen: (string | undefined)[] = [];
+  const builder = new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }, undefined, undefined, new SkillMatcher(skillContext({ skills: [skill()] })));
+
+  const { budget } = await builder.build([], "please write my weekly report", {
+    envelope,
+    toolTokens: (match) => {
+      seen.push(match?.name);
+      return 7;
+    },
+  });
+
+  expect(seen).toEqual(["weekly-report"]);
+  expect(budget.tokens.tools).toBe(0);
+});
+
 test("below the threshold no block is added and nothing is reported", async () => {
   const { messages, matches } = await buildWith(skillContext({ skills: [skill()] }), "deploy the app");
 

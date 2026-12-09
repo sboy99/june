@@ -10,12 +10,9 @@ import {
   type TierWindows,
 } from "@june/config";
 import type { SoulProvider } from "@june/context";
-import { estimateTokens, estimateToolSpecsTokens } from "@june/core";
+import { estimateTokens, estimateToolSpecsTokens, PINNED_TOOLSETS } from "@june/core";
 import type { IToolOffer, Policy } from "@june/core";
 import { FAKE_MODEL_NAME } from "./models.ts";
-
-/** The toolset every Loop is offered whatever the query (`files`). Toolset selection (D6) reads it too. */
-export const PINNED_TOOLS: readonly string[] = ["files.list", "files.read", "files.write"];
 
 export interface WindowsDeps {
   readonly config: Config;
@@ -41,6 +38,6 @@ export function resolveWindows({ config, env, warn }: WindowsDeps): TierWindows 
  * would offer it) and the minimum history. Throws a `ConfigError` naming the variable otherwise.
  */
 export function assertContextFits(windows: Readonly<Record<string, TierWindow>>, soul: SoulProvider, offer: IToolOffer, policy: Policy): void {
-  const pinned = offer.offeredSpecs(policy).filter((spec) => PINNED_TOOLS.includes(spec.name));
+  const pinned = offer.offeredSpecs(policy, { mode: "matched", toolsets: PINNED_TOOLSETS });
   assertWindowsFit(windows, { soulTokens: estimateTokens(soul.text), pinnedToolTokens: estimateToolSpecsTokens(pinned) });
 }

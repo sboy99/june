@@ -104,6 +104,15 @@ test("the seeded workspace is there for the model to read, and the reply is what
   expect(toolMessages.join("")).toContain("4.2.7");
 });
 
+test("the harness records the tools offered to the Turn and the tools it called, for tool recall", async () => {
+  const { runner } = await setup([turn(call("files.read", { path: "notes.txt" })), say("ok")]);
+
+  const outcome = await runner(task({ prompt: "read my notes files", files: { "notes.txt": "x" } }));
+
+  expect(outcome.offeredTools).toContain("files.read");
+  expect(outcome.calledTools).toEqual(["files.read"]);
+});
+
 test("a task whose work was not done fails its check", async () => {
   const { runner } = await setup([say("I did nothing.")]);
 

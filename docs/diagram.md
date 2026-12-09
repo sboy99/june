@@ -24,6 +24,7 @@ Legend: white boxes were in the original diagram and are extended, yellow boxes 
 
 ### 2. The agent loop
 
+- Before the first Step, **toolset selection** picks what the model is offered: every tool belongs to one **Toolset** (`files`, `exec`, `web`, `background`, `skills`, one per MCP server). The query (new message plus the previous Turn's, or a Run's Schedule prompt, or a sub-agent's task) is embedded once, shared with Recall, and compared with each granted toolset's description (embedded once per Embedding version). `files` is always offered, toolsets the previous Turn called stay, and matched ones are added best first within `JUNE_TOOLSET_MAX` and the tool budget. An injected Skill's Tool ceiling replaces matching. If the embedder fails every granted tool is offered (`tools.selection = "fallback"`). Selection only narrows what is offered; Gate 2 still judges every call.
 - The agent emits **tool calls** that pass through **Gate 2 (tool gate, allow/deny/ask)**.
 - Approved calls reach the **Tool Runtime**: terminal, browser, `delegate_task`, `cronjob`, `skill_manage`, MCPs and files. Execution runs in a **sandbox container/VM**, and `delegate_task` spawns **isolated, capped sub-agents**.
 - Results return to the agent as **untrusted** data.

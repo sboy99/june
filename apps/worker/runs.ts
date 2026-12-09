@@ -1,8 +1,9 @@
 import { createContext } from "@app/api/shared/context.ts";
 import { createGates } from "@app/api/shared/gates.ts";
-import { createLoop } from "@app/api/shared/loop.ts";
+import { createLoop, type ToolsetDeps } from "@app/api/shared/loop.ts";
 import { assertContextFits } from "@app/api/shared/windows.ts";
-import type { RecallConfig, TierWindow } from "@june/config";
+import type { RecallConfig, TierWindow, ToolsetConfig } from "@june/config";
+import { QueryEmbeddingCache } from "@june/gateway";
 import type { SoulProvider } from "@june/context";
 import type {
   IAuditLog,
@@ -56,6 +57,8 @@ export interface RunsDeps {
   readonly extraTools?: readonly ITool[];
   /** Counts the Run Loop's Gate 2 verdicts and model cost. */
   readonly metrics?: IMetrics;
+  /** Toolset selection for Runs and their sub-agents, matched on the Schedule prompt. Absent: every granted tool. */
+  readonly toolsets?: ToolsetConfig;
 }
 
 interface Collaborators {
@@ -77,8 +80,13 @@ export interface Runs {
  * The worker's own Loop (ADR-0006): the same `createLoop` the API calls, so Gate 2 is wired
  * identically, with an Approval pause that is never used.
  */
-export function createRunLoop(deps: RunsDeps, { audit, events, tracer, clock, ids }: Pick<Collaborators, "audit" | "events" | "tracer" | "clock" | "ids">): ILoopRunner & IToolOffer {
+export function createRunLoop(
+  deps: RunsDeps,
+  { audit, events, tracer, clock, ids }: Pick<Collaborators, "audit" | "events" | "tracer" | "clock" | "ids">,
+  toolsets?: ToolsetDeps,
+): ILoopRunner & IToolOffer {
   return createLoop({
+    ...(toolsets ? { toolsets } : {}),
     gateway: deps.gateway,
     sandboxes: deps.sandboxes,
     audit,
@@ -103,17 +111,20 @@ export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
   const policy = deps.policies.scheduler;
   if (!policy) throw new Error("Invalid policy: no policy for the scheduler principal");
   const schedules = new SqliteScheduleRepository(db);
-  const { context } = createContext({
+  // Recall and toolset selection both embed the Schedule prompt; the cache makes that one call.
+  const embedder = new QueryEmbeddingCache(deps.embedder);
+  const { context, versions } = createContext({
     soul: deps.soul,
     window: deps.window,
     recall: deps.recall,
     memories: new SqliteMemoryRepository(db),
-    embedder: deps.embedder,
+    embedder,
     tracer,
     clock,
   });
   const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
-  const loop = createRunLoop(deps, { audit, events, tracer, clock, ids });
+  const toolsets = deps.toolsets ? { embedder, versions, config: deps.toolsets } : undefined;
+  const loop = createRunLoop(deps, { audit, events, tracer, clock, ids }, toolsets);
   assertContextFits({ main: deps.window }, deps.soul, loop, policy);
   const handler = new RunJobHandler({
     schedules,
