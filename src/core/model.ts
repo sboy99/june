@@ -23,6 +23,8 @@ export interface ModelRequest {
   readonly signal?: AbortSignal;
   /** Parent for the gateway's `chat` spans, so they nest under the caller's model span. */
   readonly parentSpan?: ITraceSpan;
+  /** Version id of the registry prompt behind this request; the gateway puts it on its `chat` span. */
+  readonly promptVersionId?: string;
 }
 
 export interface ModelUsage {

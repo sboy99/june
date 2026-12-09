@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_USER_RULES, loadMemoryWriteConfig, unattendedPolicy } from "@june/config";
-import { SKILL_STAGE_JOB, skillStageJobId, fakeClock, fakeIds } from "@june/core";
+import { SKILL_STAGE_JOB, skillStageJobId, fakeClock, fakeIds, fakePrompts } from "@june/core";
 import type { Envelope, ILoopRunner, LoopEvent, Message, ModelMessage, Policy, ToolRule } from "@june/core";
 import { FakeEmbedder, FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -79,10 +79,11 @@ async function setup(minerReply: readonly FakeStep[], judgeReply: readonly FakeS
     clock: fakeClock(T0 + 3_600_000),
     onError: () => {},
     skills,
-    skillMining: { gateway, config: { minToolCalls: 3 } },
-    skillStaging: { loop: new NotesLoop(sandboxes), sandboxes, gateway, unattendedPolicy: unattendedPolicy("scheduler", BUDGETS), creatorGrant },
+    skillMining: { gateway, prompts: fakePrompts(), config: { minToolCalls: 3 } },
+    skillStaging: { loop: new NotesLoop(sandboxes), sandboxes, gateway, prompts: fakePrompts(), unattendedPolicy: unattendedPolicy("scheduler", BUDGETS), creatorGrant },
     reflection: {
       gateway,
+      prompts: fakePrompts(),
       embedder: new FakeEmbedder(),
       wantedVersion: { model: "fake-embed", dim: 32 },
       writeConfig: loadMemoryWriteConfig({}),

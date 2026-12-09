@@ -146,7 +146,11 @@ export class ModelGateway implements IModelGateway {
     const span = this.tracer.startSpan("chat", {
       traceId: request.envelope.traceId,
       ...(request.parentSpan === undefined ? {} : { parent: request.parentSpan }),
-      attributes: { "gen_ai.operation.name": "chat", "gen_ai.request.model": model },
+      attributes: {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.request.model": model,
+        ...(request.promptVersionId === undefined ? {} : { "prompt.version_id": request.promptVersionId }),
+      },
     });
     const { timeoutMs } = this.options;
     const controller = new AbortController();

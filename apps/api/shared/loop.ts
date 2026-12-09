@@ -11,6 +11,7 @@ import type {
   IToolCallRepository,
   ILoopRunner,
   IModelGateway,
+  IPromptRegistry,
   ITool,
   ISandboxFactory,
   ITracer,
@@ -52,7 +53,7 @@ export interface LoopDeps extends ToolGateDeps {
    * Turns on `delegate_task`. Needs a `subagent` Policy in `policies`. Child Tool calls are stored
    * in `toolCalls`, linked to the parent's call.
    */
-  readonly delegation?: { readonly toolCalls: IToolCallRepository };
+  readonly delegation?: { readonly toolCalls: IToolCallRepository; readonly prompts: IPromptRegistry };
   /** Turns on `cronjob`: the user's Schedules are created, listed and deleted through it. */
   readonly schedules?: IScheduleRepository;
   /** Turns on `skill_manage`: reads the user's Skills and queues rollback and deactivation as worker jobs. Never writes the skills repo. */
@@ -82,6 +83,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
             },
             subagentPolicy,
             toolCalls: deps.delegation.toolCalls,
+            prompts: deps.delegation.prompts,
             intersectGrants,
             clock: deps.clock,
           }),

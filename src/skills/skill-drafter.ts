@@ -1,6 +1,6 @@
-import { completeText } from "@june/core";
-import type { Envelope, IModelGateway, ITraceSpan, Message, ToolCallRecord } from "@june/core";
-import { parseSkillDraft, SKILL_DRAFT_SYSTEM_PROMPT } from "./skill-draft.ts";
+import { completeText, fillPrompt } from "@june/core";
+import type { Envelope, IModelGateway, IPromptRegistry, ITraceSpan, Message, ToolCallRecord } from "@june/core";
+import { MIN_SKILL_TESTS, parseSkillDraft } from "./skill-draft.ts";
 import type { SkillDraft } from "./skill-draft.ts";
 
 const MAX_ARGS_CHARS = 200;
@@ -19,18 +19,24 @@ export interface CandidateLoop {
  * never writes: the miner checks and stores the draft. Invalid output throws `SkillDraftInvalid`.
  */
 export class SkillDrafter {
-  constructor(private readonly gateway: IModelGateway) {}
+  /** `prompts` holds the `skill-miner` prompt. */
+  constructor(
+    private readonly gateway: IModelGateway,
+    private readonly prompts: IPromptRegistry,
+  ) {}
 
   /** A draft, or null when the model sees no reusable procedure. */
   async draft(loop: CandidateLoop, envelope: Envelope, parentSpan?: ITraceSpan): Promise<SkillDraft | null> {
+    const system = this.prompts.get("skill-miner");
     const response = await completeText(
       this.gateway,
       {
         envelope,
         messages: [
-          { role: "system", content: SKILL_DRAFT_SYSTEM_PROMPT },
+          { role: "system", content: fillPrompt(system.text, { MIN_SKILL_TESTS }) },
           { role: "user", content: this.prompt(loop) },
         ],
+        promptVersionId: system.versionId,
         ...(parentSpan ? { parentSpan } : {}),
       },
       "small",

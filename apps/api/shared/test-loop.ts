@@ -1,4 +1,4 @@
-import { fakeClock, fakeIds } from "@june/core";
+import { fakeClock, fakeIds, fakePrompts } from "@june/core";
 import { ApprovalPause } from "@june/approvals";
 import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy, unattendedPolicy } from "@june/config";
 import type {
@@ -94,7 +94,7 @@ export function createTestLoop({
     tracer,
     approvals,
     policies: { user: policy, subagent: unattendedPolicy("subagent", policy.budgets) },
-    delegation: { toolCalls: rows },
+    delegation: { toolCalls: rows, prompts: fakePrompts() },
     ...(schedules ? { schedules } : {}),
     ...(skillManage ? { skillManage } : {}),
     outputMaxChars: outputMaxChars ?? TEST_OUTPUT_MAX_CHARS,

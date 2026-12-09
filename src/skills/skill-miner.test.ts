@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { SKILL_MINE_JOB, fakeClock } from "@june/core";
+import { SKILL_MINE_JOB, fakeClock, fakePrompts } from "@june/core";
 import type {
   Chunk,
   Envelope,
@@ -173,7 +173,7 @@ function setup(replies: string[], options: Options = {}) {
   const calls = options.calls ?? [1, 2, 3].map((n) => toolCall("u1", n));
   const listed: { userId: string; sessionId: string }[] = [];
   const miner = new SkillMiner({
-    drafter: new SkillDrafter(gateway),
+    drafter: new SkillDrafter(gateway, fakePrompts()),
     messages: {
       listChatSince: async (userId) => CHAT.filter((m) => m.userId === userId),
       listUserIds: async () => ["local"],

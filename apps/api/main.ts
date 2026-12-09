@@ -29,6 +29,7 @@ import { connectMcpClient, createHttpTransport } from "@june/mcp";
 import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { redactSecretsAndPii } from "@june/guard";
 import { FileSpanExporter, InMemoryCounter, JsonLogger, Tracer } from "@june/obs";
+import { PromptRegistry } from "@june/prompts";
 import { SessionManager } from "@june/session";
 import { loadMcpTools } from "@june/tools";
 import {
@@ -149,7 +150,7 @@ const loop = createLoop({
   clock,
   ids,
   extraTools: mcpTools,
-  delegation: { toolCalls },
+  delegation: { toolCalls, prompts: new PromptRegistry(config.promptsDir) },
   gateway,
   sandboxes,
   audit,

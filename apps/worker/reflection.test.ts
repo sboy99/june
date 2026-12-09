@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { loadMemoryWriteConfig } from "@june/config";
-import { REFLECTION_JOB, fakeClock, fakeIds } from "@june/core";
+import { REFLECTION_JOB, fakeClock, fakeIds, fakePrompts } from "@june/core";
 import type { Message } from "@june/core";
 import { FakeEmbedder, FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -47,6 +47,7 @@ async function setup(replies: readonly (readonly FakeStep[])[]) {
     onError: () => {},
     reflection: {
       gateway,
+      prompts: fakePrompts(),
       embedder: new FakeEmbedder(),
       wantedVersion: VERSION,
       writeConfig: loadMemoryWriteConfig({}),

@@ -1,4 +1,4 @@
-import { canonicalJson, completeText, DAY_MS, sha256Hex, withSpan } from "@june/core";
+import { canonicalJson, completeText, DAY_MS, fillPrompt, sha256Hex, withSpan } from "@june/core";
 import type {
   Envelope,
   IClock,
@@ -7,6 +7,7 @@ import type {
   IMemoryWriter,
   IMessageRepository,
   IModelGateway,
+  IPromptRegistry,
   ITracer,
   ITraceSpan,
   JobRecord,
@@ -16,7 +17,7 @@ import type {
   Provenance,
   TurnExtractPayload,
 } from "@june/core";
-import { EXTRACTION_SYSTEM_PROMPT, ExtractionOutputInvalid, parseExtraction } from "./extraction-output.ts";
+import { ExtractionOutputInvalid, MAX_EXTRACT_OPERATIONS, parseExtraction } from "./extraction-output.ts";
 import type { ExtractedOperation } from "./extraction-output.ts";
 
 /** How many of the closest live Semantic memories the model is shown. */
@@ -33,6 +34,8 @@ export interface MemoryExtractorDeps {
   readonly ops: Pick<IMemoryRepository, "listOpsByTrace">;
   readonly tracer: ITracer;
   readonly clock: IClock;
+  /** Holds the `extractor` prompt. */
+  readonly prompts: IPromptRegistry;
 }
 
 type KeyedOp = MemoryOp & { readonly key: string };
@@ -121,14 +124,16 @@ export class MemoryExtractor {
       `Assistant: ${escapeTags(turn.reply)}`,
       "</turn>",
     ].join("\n");
+    const system = this.deps.prompts.get("extractor");
     const response = await completeText(
       this.deps.gateway,
       {
         envelope,
         messages: [
-          { role: "system", content: EXTRACTION_SYSTEM_PROMPT },
+          { role: "system", content: fillPrompt(system.text, { MAX_EXTRACT_OPERATIONS }) },
           { role: "user", content: prompt },
         ],
+        promptVersionId: system.versionId,
         ...(span ? { parentSpan: span } : {}),
       },
       "small",

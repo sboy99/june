@@ -1,4 +1,4 @@
-import { fakeClock } from "@june/core";
+import { fakeClock, fakePrompts } from "@june/core";
 
 import { expect, test } from "bun:test";
 import type {
@@ -129,6 +129,7 @@ function setup(options: SetupOptions = {}) {
   const ops = { listOpsByTrace: async () => options.existingOps ?? [] };
   const extractor = new MemoryExtractor({
     gateway,
+    prompts: fakePrompts(),
     reader,
     writer,
     messages,

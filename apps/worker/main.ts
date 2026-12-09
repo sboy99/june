@@ -1,6 +1,6 @@
 // Worker composition root: the only place the worker's collaborators are built and wired.
 import { FEEDBACK_CLASSIFY_JOB, REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
-import type { EmbeddingVersion, Envelope, IClock, IEventBus, IIdGenerator, ISandboxFactory, ITraceSpan, JobRecord } from "@june/core";
+import type { EmbeddingVersion, Envelope, IClock, IEventBus, IIdGenerator, IPromptRegistry, ISandboxFactory, ITraceSpan, JobRecord } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { createDockerSandboxes } from "@app/api/shared/sandboxes.ts";
 import {
@@ -25,6 +25,7 @@ import {
   SecretStore,
 } from "@june/config";
 import { SoulProvider } from "@june/context";
+import { PromptRegistry } from "@june/prompts";
 import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { InProcessEventBus } from "@june/events";
 import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
@@ -202,12 +203,13 @@ const POLL_MS = 2_000;
 
 interface Models {
   readonly gateway: ModelGateway;
+  readonly prompts: IPromptRegistry;
   readonly embedder: OpenAiCompatEmbedder;
   readonly embedVersion: EmbeddingVersion;
 }
 
 /** The model gateway and embedder Extraction and Runs share, from the environment. */
-function modelsFromEnv(db: JuneDb, tracer: Tracer, clock: IClock): Models {
+function modelsFromEnv(db: JuneDb, tracer: Tracer, clock: IClock, prompts: IPromptRegistry): Models {
   const llm = loadLlmConfig();
   const resilience = loadGatewayResilienceConfig();
   const embed = loadEmbedConfig();
@@ -225,18 +227,19 @@ function modelsFromEnv(db: JuneDb, tracer: Tracer, clock: IClock): Models {
     timeoutMs: embed.timeoutMs,
     tracer,
   });
-  return { gateway, embedder, embedVersion: embed.version };
+  return { gateway, prompts, embedder, embedVersion: embed.version };
 }
 
 /** Builds what inferred Feedback needs from the environment: the small-Tier gateway and the thresholds. */
-function feedbackFromEnv({ gateway }: Models): FeedbackDeps {
-  return { gateway, config: loadFeedbackConfig(), affect: loadAffectConfig() };
+function feedbackFromEnv({ gateway, prompts }: Models): FeedbackDeps {
+  return { gateway, prompts, config: loadFeedbackConfig(), affect: loadAffectConfig() };
 }
 
 /** Builds what Reflection needs from the environment: the small-Tier gateway and the embedder. */
-function reflectionFromEnv({ gateway, embedder, embedVersion }: Models): ReflectionDeps {
+function reflectionFromEnv({ gateway, prompts, embedder, embedVersion }: Models): ReflectionDeps {
   return {
     gateway,
+    prompts,
     embedder,
     wantedVersion: embedVersion,
     writeConfig: loadMemoryWriteConfig(),
@@ -246,9 +249,10 @@ function reflectionFromEnv({ gateway, embedder, embedVersion }: Models): Reflect
 }
 
 /** Builds what Extraction needs from the environment: the small-Tier gateway and the embedder. */
-function extractionFromEnv({ gateway, embedder, embedVersion }: Models): ExtractionDeps {
+function extractionFromEnv({ gateway, prompts, embedder, embedVersion }: Models): ExtractionDeps {
   return {
     gateway,
+    prompts,
     embedder,
     wantedVersion: embedVersion,
     writeConfig: loadMemoryWriteConfig(),
@@ -341,12 +345,12 @@ async function pollLoop(worker: Worker, sweeps: readonly Sweep[], isStopping: ()
  * What staging needs: the worker's own Unattended Loop (same `createRunLoop` as Runs), its Sandboxes and judge model,
  * the `scheduler` Policy for replay and the `user` Policy's Grant as the creator Grant of the mined Turns.
  */
-function skillStagingFromEnv(db: JuneDb, exporter: FileSpanExporter, { gateway }: Models, runs: RunsDeps, clock: IClock, ids: IIdGenerator): SkillStagingWiring {
+function skillStagingFromEnv(db: JuneDb, exporter: FileSpanExporter, { gateway, prompts }: Models, runs: RunsDeps, clock: IClock, ids: IIdGenerator): SkillStagingWiring {
   const unattendedPolicy = runs.policies.scheduler;
   const userPolicy = runs.policies.user;
   if (!unattendedPolicy || !userPolicy) throw new Error("Invalid policy: staging needs the scheduler and user policies");
   const loop = createRunLoop(runs, { audit: new SqliteAuditLog(db), events: new InProcessEventBus(), tracer: new Tracer(exporter, clock), clock, ids });
-  return { loop, sandboxes: runs.sandboxes, gateway, unattendedPolicy, creatorGrant: userPolicy.grant };
+  return { loop, sandboxes: runs.sandboxes, gateway, prompts, unattendedPolicy, creatorGrant: userPolicy.grant };
 }
 
 function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExporter, models: Models, runs: RunsDeps, clock: IClock, ids: IIdGenerator): Worker {
@@ -360,7 +364,7 @@ function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExpor
     extraction: extractionFromEnv(models),
     runs,
     skills: createSkills(db, config.skillsDir),
-    skillMining: { gateway: models.gateway, config: loadSkillMinerConfig() },
+    skillMining: { gateway: models.gateway, prompts: models.prompts, config: loadSkillMinerConfig() },
     skillStaging: skillStagingFromEnv(db, exporter, models, runs, clock, ids),
     reflection: reflectionFromEnv(models),
     feedback: feedbackFromEnv(models),
@@ -375,7 +379,7 @@ async function main(): Promise<void> {
   const db = JuneDb.open(config.dbPath);
   try {
     const exporter = new FileSpanExporter(config.workerTraceFile);
-    const models = modelsFromEnv(db, new Tracer(exporter, clock), clock);
+    const models = modelsFromEnv(db, new Tracer(exporter, clock), clock, new PromptRegistry(config.promptsDir));
     const sandboxes = createDockerSandboxes(config, log);
     const worker = createWorkerFromEnv(config, db, exporter, models, await runsFromEnv(config, models, sandboxes), clock, ids);
     const { queue, bus, lock, reindex } = worker;
