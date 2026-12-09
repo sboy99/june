@@ -1,4 +1,5 @@
 import type { IAuditLog, IClock, ILogger, ILoopRunner, ISkillInjectionRepository, IToolCallRepository, Policy } from "@june/core";
+import type { InFlight } from "@june/lifecycle";
 import type { ContextBuilder } from "@june/context";
 import type { Tracer } from "@june/obs";
 import type { SessionManager } from "@june/session";
@@ -20,6 +21,8 @@ export interface SessionsDeps {
   readonly gates: TurnGates;
   /** One line per Turn start, end and failure, bound to the Turn's ids. Omit and nothing is logged. */
   readonly logger?: ILogger;
+  /** Tracks running Turns so shutdown can let them finish or abort them. Omit and none are tracked. */
+  readonly inFlight?: InFlight;
 }
 
 const API_CHANNEL = "api";

@@ -23,9 +23,12 @@ export function sessionRoutes(deps: SessionsDeps): Hono {
     if (!turn.ok) return c.json({ error: turn.error }, REJECTION_STATUS[turn.reason]);
     return streamSSE(c, async (stream) => {
       stream.onAbort(() => abort.abort());
-      for await (const { event, data } of turn.events) {
-        await stream.writeSSE({ event, data: JSON.stringify(data) });
-      }
+      const run = async (): Promise<void> => {
+        for await (const { event, data } of turn.events) {
+          await stream.writeSSE({ event, data: JSON.stringify(data) });
+        }
+      };
+      await (deps.inFlight ? deps.inFlight.track(abort, run) : run());
     });
   });
 

@@ -4,6 +4,7 @@ import { toApiError } from "./shared/error-mapper.ts";
 import { affectRoutes, type AffectDeps } from "./affect/index.ts";
 import { approvalRoutes, type ApprovalsDeps } from "./approvals/index.ts";
 import { echoRoutes } from "./echo/index.ts";
+import { healthRoutes, type HealthDeps } from "./health/index.ts";
 import { feedbackRoutes, type FeedbackDeps } from "./feedback/index.ts";
 import { memoryRoutes, type MemoriesDeps } from "./memories/index.ts";
 import { runRoutes, type RunsDeps } from "./runs/index.ts";
@@ -12,11 +13,11 @@ import { sessionRoutes, type SessionsDeps } from "./sessions/index.ts";
 import { skillRoutes, type SkillsDeps } from "./skills/index.ts";
 import type { EchoDeps } from "./echo/index.ts";
 
-export type AppDeps = EchoDeps & SessionsDeps & ApprovalsDeps & MemoriesDeps & SchedulesDeps & RunsDeps & FeedbackDeps & AffectDeps & SkillsDeps;
+export type AppDeps = EchoDeps & SessionsDeps & ApprovalsDeps & MemoriesDeps & SchedulesDeps & RunsDeps & FeedbackDeps & AffectDeps & SkillsDeps & Partial<HealthDeps>;
 
 /** Builds the Hono app from injected collaborators; the composition root supplies them. */
 export function createApp(deps: AppDeps): Hono {
-  return new Hono()
+  const app = new Hono()
     .onError((error, c) => {
       const mapped = toApiError(error);
       const span = deps.tracer.startSpan("api.error");
@@ -34,4 +35,6 @@ export function createApp(deps: AppDeps): Hono {
     .route("/runs", runRoutes(deps))
     .route("/feedback", feedbackRoutes(deps))
     .route("/affect", affectRoutes(deps));
+  // Probes are mounted only when the composition root supplies a HealthService.
+  return deps.health ? app.route("/", healthRoutes({ health: deps.health })) : app;
 }
