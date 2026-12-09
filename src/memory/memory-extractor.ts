@@ -1,4 +1,4 @@
-import { canonicalJson, completeText, DAY_MS, fillPrompt, sha256Hex, withSpan } from "@june/core";
+import { canonicalJson, completeText, DAY_MS, fillPrompt, isoAt, sha256Hex, withSpan } from "@june/core";
 import type {
   Envelope,
   IClock,
@@ -154,7 +154,7 @@ export class MemoryExtractor {
     provenance: Provenance,
   ): NewMemory {
     const expiresAt =
-      o.expiresInDays === undefined ? undefined : new Date(this.clock.now().getTime() + o.expiresInDays * DAY_MS).toISOString();
+      o.expiresInDays === undefined ? undefined : isoAt(this.clock.now().getTime() + o.expiresInDays * DAY_MS);
     return {
       kind: o.kind,
       content: o.content,

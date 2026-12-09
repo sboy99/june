@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isUnattended } from "@june/core";
+import { isoAt, isUnattended } from "@june/core";
 import type { Envelope, IClock, IIdGenerator, IScheduleRepository, Schedule, ToolRisk } from "@june/core";
 import { BaseTool } from "./base-tool.ts";
 import { ToolError } from "./tool-error.ts";
@@ -77,8 +77,8 @@ export class CronjobTool extends BaseTool<CronjobArgs> {
       prompt: this.deps.redact(prompt),
       originSessionId: envelope.sessionId,
       status: "active",
-      nextRunAt: new Date(next).toISOString(),
-      createdAt: new Date(now).toISOString(),
+      nextRunAt: isoAt(next),
+      createdAt: isoAt(now),
     };
     if (!(await this.deps.schedules.insertIfUnderLimit(schedule, MAX_ACTIVE_SCHEDULES))) {
       throw new ToolError(`Schedule limit reached: ${MAX_ACTIVE_SCHEDULES} active Schedules. Delete one first.`);

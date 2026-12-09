@@ -1,5 +1,5 @@
 import { nextFireAfter } from "@june/scheduler";
-import type { IClock, IScheduleRepository, Schedule, ScheduleStatus } from "@june/core";
+import { isoAt, type IClock, type IScheduleRepository, type Schedule, type ScheduleStatus } from "@june/core";
 
 export interface SchedulesDeps {
   readonly schedules: IScheduleRepository;
@@ -54,7 +54,7 @@ export async function setScheduleStatus(
     const current = await deps.schedules.findById(deps.userId, id);
     if (!current) return "not_found";
     const next = nextFireAfter(current.cron, current.timezone, deps.clock.now().getTime());
-    if (next !== null) nextRunAt = new Date(next).toISOString();
+    if (next !== null) nextRunAt = isoAt(next);
   }
   if (!(await deps.schedules.setStatus(deps.userId, id, status, nextRunAt))) return "not_found";
   const updated = await deps.schedules.findById(deps.userId, id);
