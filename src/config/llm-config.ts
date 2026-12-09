@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
 const DEFAULT_LLM_TIMEOUT_MS = 15_000;
@@ -31,8 +32,7 @@ export interface LlmConfig {
 export function loadLlmConfig(env: Env = process.env): LlmConfig {
   const result = llmEnvSchema.safeParse(env);
   if (!result.success) {
-    const names = [...new Set(result.error.issues.map((i) => String(i.path[0])))];
-    throw new Error(`Invalid configuration: ${names.join(", ")}`);
+    throw invalidConfig(result.error.issues);
   }
   const d = result.data;
   return {

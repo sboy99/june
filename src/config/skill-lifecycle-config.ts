@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
 const DEFAULT_MIN_INJECTIONS = 10;
@@ -26,8 +27,7 @@ export interface SkillLifecycleConfig {
 export function loadSkillLifecycleConfig(env: Env = process.env): SkillLifecycleConfig {
   const result = skillLifecycleEnvSchema.safeParse(env);
   if (!result.success) {
-    const names = [...new Set(result.error.issues.map((i) => String(i.path[0])))];
-    throw new Error(`Invalid configuration: ${names.join(", ")}`);
+    throw invalidConfig(result.error.issues);
   }
   return { minInjections: result.data.JUNE_SKILL_DEPRECATE_MIN_INJECTIONS, maxBadRate: result.data.JUNE_SKILL_DEPRECATE_BAD_RATE };
 }

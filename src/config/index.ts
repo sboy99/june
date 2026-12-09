@@ -24,5 +24,7 @@ export type { SecretScopeTable } from "./secret-store.ts";
 export { loadMcpServersFile, mcpSecretScope, parseMcpServers, secretScopesWithMcp } from "./mcp-servers.ts";
 export { DEFAULT_AFFECT_CONFIG, loadAffectConfig } from "./affect-config.ts";
 export type { AffectConfig, AffectDelta } from "./affect-config.ts";
+export { validateStartup, systemProbes } from "./startup.ts";
+export type { SecretRead, StartupProbes, StartupInput } from "./startup.ts";
 export { loadSkillLifecycleConfig } from "./skill-lifecycle-config.ts";
 export type { SkillLifecycleConfig } from "./skill-lifecycle-config.ts";

@@ -26,6 +26,8 @@ export class JobQueue {
   private readonly backoffBaseMs: number;
   private readonly clock: IClock;
   private readonly ids: IIdGenerator;
+  /** Ids of jobs this queue claimed and has not yet completed or failed. */
+  private readonly held = new Set<string>();
 
   constructor(
     private readonly store: IJobStore,
@@ -49,21 +51,31 @@ export class JobQueue {
     });
   }
 
-  claim(): Promise<JobRecord | null> {
+  async claim(): Promise<JobRecord | null> {
     const now = this.clock.now().getTime();
-    return this.store.claimNext(now, now + this.leaseMs);
+    const job = await this.store.claimNext(now, now + this.leaseMs);
+    if (job) this.held.add(job.id);
+    return job;
   }
 
-  complete(job: JobRecord): Promise<void> {
-    return this.store.markDone(job.id, this.clock.now().getTime());
+  async complete(job: JobRecord): Promise<void> {
+    await this.store.markDone(job.id, this.clock.now().getTime());
+    this.held.delete(job.id);
+  }
+
+  /** Shutdown: gives back every job this queue claimed and has not finished, so another worker takes it at once. */
+  async releaseHeld(): Promise<void> {
+    await this.store.releaseLeases([...this.held], this.clock.now().getTime());
+    this.held.clear();
   }
 
   /** Retries with backoff while attempts remain; otherwise the job fails for good. */
-  fail(job: JobRecord, error: string): Promise<void> {
+  async fail(job: JobRecord, error: string): Promise<void> {
     const now = this.clock.now().getTime();
     const retryAt =
       job.attempts >= job.maxAttempts ? null : now + this.backoffBaseMs * 2 ** (job.attempts - 1);
-    return this.store.markFailed(job.id, now, error, retryAt);
+    await this.store.markFailed(job.id, now, error, retryAt);
+    this.held.delete(job.id);
   }
 
   get(id: string): Promise<JobRecord | null> {

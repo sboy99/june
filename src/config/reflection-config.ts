@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
 const DEFAULT_WINDOW_TURNS = 10;
@@ -26,8 +27,7 @@ export interface ReflectionConfig {
 export function loadReflectionConfig(env: Env = process.env): ReflectionConfig {
   const result = reflectionEnvSchema.safeParse(env);
   if (!result.success) {
-    const names = [...new Set(result.error.issues.map((i) => String(i.path[0])))];
-    throw new Error(`Invalid configuration: ${names.join(", ")}`);
+    throw invalidConfig(result.error.issues);
   }
   return {
     windowTurns: result.data.JUNE_REFLECTION_TURNS,
