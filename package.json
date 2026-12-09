@@ -12,6 +12,7 @@
     "dev:worker": "bun run apps/worker/main.ts",
     "typecheck": "bun check",
     "evals": "bun evals/run.ts",
+    "restore": "bun run scripts/restore-snapshot.ts",
     "depcruise": "depcruise src apps evals drizzle.config.ts --config .dependency-cruiser.cjs"
   },
   "devDependencies": {

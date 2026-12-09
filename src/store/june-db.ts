@@ -1,9 +1,9 @@
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { drizzle, type BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
-import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import * as sqliteVec from "sqlite-vec";
+import { MigrationRunner } from "./migration-runner.ts";
 import * as schema from "./schema.ts";
 
 const MIGRATIONS_FOLDER = `${import.meta.dir}/migrations`;
@@ -13,6 +13,13 @@ const MACOS_SQLITE_PATHS = [
   "/usr/local/opt/sqlite/lib/libsqlite3.dylib",
 ];
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
+
+export interface JuneDbOptions {
+  /** Defaults to the migrations shipped with the store. */
+  readonly migrationsFolder?: string;
+  /** Where pre-migration snapshots go. Defaults to `snapshots/` beside the database; `:memory:` takes none. */
+  readonly snapshotDir?: string;
+}
 
 let customSqliteConfigured = false;
 
@@ -36,7 +43,7 @@ export class JuneDb {
     this.orm = drizzle(sqlite, { schema });
   }
 
-  static open(path: string): JuneDb {
+  static open(path: string, options: JuneDbOptions = {}): JuneDb {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     useExtensionCapableSqlite();
     const sqlite = new Database(path, { create: true, strict: true });
@@ -46,7 +53,11 @@ export class JuneDb {
       sqlite.run("PRAGMA busy_timeout = 5000");
       sqliteVec.load(sqlite);
       const db = new JuneDb(sqlite);
-      migrate(db.orm, { migrationsFolder: MIGRATIONS_FOLDER });
+      const snapshotDir = options.snapshotDir ?? (path === ":memory:" ? undefined : join(dirname(path), "snapshots"));
+      new MigrationRunner(sqlite, db.orm, {
+        migrationsFolder: options.migrationsFolder ?? MIGRATIONS_FOLDER,
+        snapshotDir,
+      }).run();
       return db;
     } catch (error) {
       sqlite.close();
