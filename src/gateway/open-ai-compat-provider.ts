@@ -19,7 +19,7 @@ export interface OpenAiCompatOptions {
 
 interface StreamPayload {
   readonly choices?: readonly {
-    readonly delta?: { readonly content?: string | null; readonly tool_calls?: readonly ToolCallDelta[] };
+    readonly delta?: { readonly content?: string | null; readonly reasoning_content?: string | null; readonly tool_calls?: readonly ToolCallDelta[] };
   }[];
   readonly usage?: { readonly prompt_tokens?: number; readonly completion_tokens?: number } | null;
 }
@@ -38,6 +38,7 @@ export class OpenAiCompatProvider {
     const body = await this.open(request, model);
     let output = "";
     let usage: ModelUsage | undefined;
+    let thinking = false;
     const toolCalls = new ToolCallAssembler();
     try {
       for await (const data of parseSseData(body)) {
@@ -46,6 +47,10 @@ export class OpenAiCompatProvider {
         const text = payload.choices?.[0]?.delta?.content;
         const toolDeltas = payload.choices?.[0]?.delta?.tool_calls;
         if (toolDeltas) toolCalls.add(toolDeltas);
+        if (!thinking && payload.choices?.[0]?.delta?.reasoning_content) {
+          thinking = true;
+          yield { type: "thinking" };
+        }
         if (text) {
           output += text;
           yield { type: "delta", text };

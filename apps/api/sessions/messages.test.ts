@@ -114,6 +114,16 @@ test("streams meta first, then deltas, then done, and stores both messages", asy
   expect(events[0]!.data.traceId).toBe(rows[0]!.trace_id as string);
 });
 
+test("sends a content-free thinking event when the model reasons, and keeps it out of the stored reply", async () => {
+  const { send } = await setup([{ type: "thinking" }, ...reply("Hello")]);
+
+  const events = parseSse(await (await send("hi")).text());
+
+  expect(events.map((e) => e.event)).toEqual(["meta", "thinking", "delta", "done"]);
+  expect(events[1]!.data).toEqual({});
+  expect(db.rows("messages").map((r) => r.content)).toEqual(["hi", "Hello"]);
+});
+
 test("a finished turn leaves one memory.extract job named after its turn", async () => {
   const { send, sessionId } = await setup(reply("Hello"));
 

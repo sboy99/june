@@ -271,6 +271,8 @@ export class LoopRunner implements ILoopRunner {
         if (chunk.type === "delta") {
           text += chunk.text;
           yield { type: "delta", text: chunk.text };
+        } else if (chunk.type === "thinking") {
+          yield { type: "thinking" };
         } else if (chunk.type === "tool_call") {
           const { callId, toolName, args, argsError } = chunk;
           calls.push({ call: { callId, toolName, args }, argsError });

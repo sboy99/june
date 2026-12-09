@@ -62,6 +62,8 @@ export interface TurnGates {
 export type TurnEvent =
   | { readonly event: "meta"; readonly data: { sessionId: string; turnId: string; traceId: string } }
   | { readonly event: "delta"; readonly data: { text: string } }
+  /** The model is reasoning. Carries no text; the reasoning itself is never sent. */
+  | { readonly event: "thinking"; readonly data: Record<string, never> }
   | { readonly event: "tool_call"; readonly data: { callId: string; tool: string; args: Record<string, unknown> } }
   | { readonly event: "tool_result"; readonly data: { callId: string; ok: boolean; output: string } }
   /** The Loop waits for `POST /approvals/:approvalId`. `args` are the stored form (redacted, capped). */
@@ -286,6 +288,8 @@ async function handleLoopEvent(
     case "delta":
       draft.content += event.text;
       return { event: "delta", data: { text: event.text } };
+    case "thinking":
+      return { event: "thinking", data: {} };
     case "tool_call":
       rowIds.set(event.call.callId, await storeToolCall(deps, envelope, turnId, event));
       return {
