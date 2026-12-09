@@ -1,6 +1,6 @@
 import { forgetLearningState, type ForgetLearningDeps, type ForgetLearningResult } from "@june/affect";
 import { SKILL_FORGET_JOB, skillForgetJobId } from "@june/core";
-import type { Envelope, IJobStore, IMemoryAdmin, MemoryKind, SkillForgetPayload } from "@june/core";
+import type { Envelope, IClock, IIdGenerator, IJobStore, IMemoryAdmin, MemoryKind, SkillForgetPayload } from "@june/core";
 import { MemoryNotFound } from "@june/memory";
 
 export interface MemoriesDeps {
@@ -11,6 +11,8 @@ export interface MemoriesDeps {
   readonly learning: ForgetLearningDeps;
   /** The single configured user (`JUNE_USER_ID`). */
   readonly userId: string;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 /** What the viewer shows for one Memory. */
@@ -26,13 +28,13 @@ export interface MemoryView {
 const VIEWER_SESSION = "memories";
 
 /** The viewer is not part of a Session, so each request gets its own trace id. */
-function viewerEnvelope(userId: string): Envelope {
-  return { userId, sessionId: VIEWER_SESSION, traceId: crypto.randomUUID(), principal: "user" };
+function viewerEnvelope(deps: MemoriesDeps): Envelope {
+  return { userId: deps.userId, sessionId: VIEWER_SESSION, traceId: deps.ids.nextTraceId(), principal: "user" };
 }
 
 /** Live Memories of the configured user, optionally of one kind. */
 export async function listMemories(deps: MemoriesDeps, kind?: MemoryKind): Promise<readonly MemoryView[]> {
-  const memories = await deps.admin.list(viewerEnvelope(deps.userId), kind);
+  const memories = await deps.admin.list(viewerEnvelope(deps), kind);
   return memories.map(({ id, kind, content, importance, createdAt, expiresAt }) => ({
     id,
     kind,
@@ -46,7 +48,7 @@ export async function listMemories(deps: MemoriesDeps, kind?: MemoryKind): Promi
 /** Forgets one Memory; an unknown id and another user's id are the same domain result. */
 export async function forgetMemory(deps: MemoriesDeps, memoryId: string): Promise<"forgotten" | "not_found"> {
   try {
-    await deps.admin.forget(memoryId, viewerEnvelope(deps.userId));
+    await deps.admin.forget(memoryId, viewerEnvelope(deps));
     return "forgotten";
   } catch (error) {
     if (error instanceof MemoryNotFound) return "not_found";
@@ -65,12 +67,12 @@ const SKILL_FORGET_MAX_ATTEMPTS = 5;
 
 /** Full forget (design decision 12): every Memory, and the Feedback, Affect and Skills, of the configured user only. */
 export async function forgetAllMemories(deps: MemoriesDeps): Promise<ForgetAllResult> {
-  const memoriesRemoved = await deps.admin.forgetAll(viewerEnvelope(deps.userId));
+  const memoriesRemoved = await deps.admin.forgetAll(viewerEnvelope(deps));
   const learning = await forgetLearningState(deps.learning, deps.userId);
   const payload: SkillForgetPayload = { userId: deps.userId };
-  const now = Date.now();
+  const now = deps.clock.now().getTime();
   await deps.jobs.insert({
-    id: skillForgetJobId(deps.userId, crypto.randomUUID()),
+    id: skillForgetJobId(deps.userId, deps.ids.next()),
     kind: SKILL_FORGET_JOB,
     payload: JSON.stringify(payload),
     maxAttempts: SKILL_FORGET_MAX_ATTEMPTS,

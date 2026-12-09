@@ -1,10 +1,13 @@
+import { ModelError } from "@june/errors";
+import { isRetryableStatus } from "./model-provider-error.ts";
+
 /** An embedding call failed. The message is fixed text: raw provider output and the key are never carried. */
-export class EmbedderError extends Error {
+export class EmbedderError extends ModelError {
   constructor(
     message: string,
     readonly status?: number,
   ) {
-    super(message);
+    super(message, { retryable: isRetryableStatus(status) });
     this.name = "EmbedderError";
   }
 }

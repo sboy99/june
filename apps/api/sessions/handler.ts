@@ -1,9 +1,42 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
+import { parseIdempotencyKey } from "../shared/inbound.ts";
 import { parseSendMessage } from "./parser.ts";
+import { replayTurn } from "./replay.ts";
 import { createSession, sendMessage, type SessionsDeps } from "./service.ts";
 
 const REJECTION_STATUS = { not_found: 404, denied: 422 } as const;
+
+interface SseEvent {
+  readonly event: string;
+  readonly data: unknown;
+}
+
+interface Tracked {
+  readonly abort: AbortController;
+  /** The claimed Idempotency key, finished with the Turn's id once the stream ends. */
+  readonly key: string | undefined;
+}
+
+/** Streams events as SSE. A `tracked` Turn is registered as in flight and settles its Idempotency key when the stream ends. */
+function sse(c: Context, deps: SessionsDeps, events: AsyncIterable<SseEvent>, tracked?: Tracked): Response {
+  return streamSSE(c, async (stream) => {
+    const abort = tracked?.abort ?? new AbortController();
+    stream.onAbort(() => abort.abort());
+    let turnId: string | undefined;
+    const run = async (): Promise<void> => {
+      for await (const { event, data } of events) {
+        if (event === "meta") turnId = (data as { turnId: string }).turnId;
+        await stream.writeSSE({ event, data: JSON.stringify(data) });
+      }
+    };
+    try {
+      await (tracked && deps.inFlight ? deps.inFlight.track(abort, run) : run());
+    } finally {
+      if (tracked?.key !== undefined) await deps.deduper?.finish(deps.userId, tracked.key, turnId);
+    }
+  });
+}
 
 /** Routes mounted at `/sessions`. */
 export function sessionRoutes(deps: SessionsDeps): Hono {
@@ -15,18 +48,41 @@ export function sessionRoutes(deps: SessionsDeps): Hono {
   });
 
   routes.post("/:id/messages", async (c) => {
+    const limited = deps.limiter?.take(deps.userId);
+    if (limited && !limited.allowed) {
+      return c.json({ error: "rate limit exceeded" }, 429, { "Retry-After": String(limited.retryAfterSeconds) });
+    }
     const input = parseSendMessage(await c.req.json().catch(() => undefined));
     if (!input.ok) return c.json({ error: input.error }, 400);
+    const idempotency = parseIdempotencyKey(c.req.header("idempotency-key"));
+    if (!idempotency.ok) return c.json({ error: idempotency.error }, 400);
+
+    const sessionId = c.req.param("id");
+    // Without a deduper the header is ignored.
+    const key = deps.deduper ? idempotency.key : undefined;
+    const decision = key === undefined ? undefined : await deps.deduper?.begin(deps.userId, key, sessionId);
+    if (decision?.kind === "running") return c.json({ error: "a request with this Idempotency-Key is still running" }, 409);
+    if (decision?.kind === "replay") {
+      c.header("Idempotent-Replay", "true");
+      return sse(c, deps, replayTurn(deps.sessions, deps.userId, decision.sessionId, decision.turnId));
+    }
 
     const abort = new AbortController();
-    const turn = await sendMessage(deps, c.req.param("id"), input.content, abort.signal);
-    if (!turn.ok) return c.json({ error: turn.error }, REJECTION_STATUS[turn.reason]);
-    return streamSSE(c, async (stream) => {
-      stream.onAbort(() => abort.abort());
-      for await (const { event, data } of turn.events) {
-        await stream.writeSSE({ event, data: JSON.stringify(data) });
-      }
-    });
+    const releaseKey = async (): Promise<void> => {
+      if (key !== undefined) await deps.deduper?.finish(deps.userId, key, undefined);
+    };
+    let turn: Awaited<ReturnType<typeof sendMessage>>;
+    try {
+      turn = await sendMessage(deps, sessionId, input.content, abort.signal);
+    } catch (error) {
+      await releaseKey();
+      throw error;
+    }
+    if (!turn.ok) {
+      await releaseKey();
+      return c.json({ error: turn.error }, REJECTION_STATUS[turn.reason]);
+    }
+    return sse(c, deps, turn.events, { abort, key });
   });
 
   return routes;

@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type { AuditEntry, Envelope, IAuditLog, IEventBus, LoopEvent, Redaction } from "@june/core";
 import { GuardPipeline, SecretPatternCheck, StreamGuard } from "@june/guard";
@@ -14,8 +16,8 @@ function setup() {
   const audit: IAuditLog = { append: async (entry) => void entries.push(entry) };
   const bus: IEventBus = { publish: async () => {}, subscribe: () => () => {} };
   const exporter = new InMemorySpanExporter();
-  const tracer = new Tracer(exporter);
-  const gate = replyGate(new StreamGuard(new GuardPipeline(4, [new SecretPatternCheck()], audit, bus)), tracer);
+  const tracer = new Tracer(exporter, fakeClock());
+  const gate = replyGate(new StreamGuard(new GuardPipeline(4, [new SecretPatternCheck()], audit, bus, fakeClock())), tracer);
   const root = tracer.startSpan("turn");
   const redactions: Redaction[] = [];
   const turn = { parent: root, onRedactions: (r: readonly Redaction[]) => void redactions.push(...r) };

@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds, fakePrompts } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type {
   Envelope,
@@ -176,7 +178,7 @@ async function setup(options: SetupOptions = {}) {
   const sandboxes = new MemorySandboxes();
   const loop = new ScriptedLoop(sandboxes, options.behaviour ?? skillHelps);
   const judged: string[] = [];
-  const stager = new SkillStager({
+  const stager = new SkillStager({ ids: fakeIds(), prompts: fakePrompts(),
     skills,
     store: new FakeStore({ local: files }),
     loop,
@@ -189,7 +191,7 @@ async function setup(options: SetupOptions = {}) {
     },
     unattendedPolicy: UNATTENDED,
     intersectGrants: intersect,
-    clock: () => Date.parse(NOW),
+    clock: fakeClock(Date.parse(NOW)),
   });
   return { skills, loop, sandboxes, stager, judged };
 }

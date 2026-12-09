@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { AuditEntry, Envelope, EmbeddingVersion, IEmbedder, Memory } from "@june/core";
 import { FakeEmbedder } from "@june/gateway";
@@ -44,10 +46,10 @@ async function seed(count: number, version: EmbeddingVersion = OLD): Promise<voi
 }
 
 function reindexer(options: { embedder?: IEmbedder; owner?: string; batchSize?: number } = {}): Reindexer {
-  return new Reindexer({
+  return new Reindexer({ clock: fakeClock(),
     repo,
     embedder: options.embedder ?? new FakeEmbedder(),
-    lock: new LeaseLock(new SqliteLockStore(db), options.owner ?? "a", { leaseMs: 60_000 }),
+    lock: new LeaseLock(new SqliteLockStore(db), options.owner ?? "a", { clock: fakeClock(), leaseMs: 60_000 }),
     audit: { append: async (entry) => void audit.push(entry) },
     batchSize: options.batchSize ?? 2,
   });
@@ -111,7 +113,7 @@ test("a crashed re-index resumes with only the Memories still missing", async ()
 
 test("a second re-index while the lock is held throws ReindexBusy and embeds nothing", async () => {
   await seed(2);
-  const holder = new LeaseLock(new SqliteLockStore(db), "other", { leaseMs: 60_000 });
+  const holder = new LeaseLock(new SqliteLockStore(db), "other", { clock: fakeClock(), leaseMs: 60_000 });
   await holder.tryAcquire(REINDEX_LOCK);
 
   await expect(reindexer().run(NEW, ENVELOPE)).rejects.toBeInstanceOf(ReindexBusy);

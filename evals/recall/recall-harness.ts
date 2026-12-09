@@ -1,7 +1,8 @@
 import { loadRecallConfig } from "@june/config";
-import { DAY_MS, type Envelope, type IEmbedder, type EmbeddingVersion } from "@june/core";
+import { DAY_MS, isoAt, type Envelope, type IEmbedder, type EmbeddingVersion } from "@june/core";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { SystemClock } from "@june/platform";
 import { JuneDb, SqliteMemoryRepository, SqliteUserRepository } from "@june/store";
 import { RECALL_K, type RecallFn, type RecallSuite } from "./recall-suite.ts";
 
@@ -25,8 +26,9 @@ export interface SeededRecallOptions {
  */
 export async function createSeededRecall({ suite, embedder, version }: SeededRecallOptions): Promise<SeededRecall> {
   const db = JuneDb.open(":memory:");
-  const now = Date.now();
-  await new SqliteUserRepository(db).upsert(USER_ID, new Date(now).toISOString());
+  const clock = new SystemClock();
+  const now = clock.now().getTime();
+  await new SqliteUserRepository(db).upsert(USER_ID, isoAt(now));
   const repo = new SqliteMemoryRepository(db);
   const vectors = await embedder.embed(suite.memories.map((m) => m.content), version);
   for (const [index, m] of suite.memories.entries()) {
@@ -40,7 +42,7 @@ export async function createSeededRecall({ suite, embedder, version }: SeededRec
         confidence: 0.9,
         provenance: { source: "user", turnId: null, traceId: "recall-eval" },
         supersededBy: null,
-        createdAt: new Date(now - DAY_MS).toISOString(),
+        createdAt: isoAt(now - DAY_MS),
         expiresAt: null,
         lastRecalledAt: null,
       },
@@ -51,9 +53,10 @@ export async function createSeededRecall({ suite, embedder, version }: SeededRec
   const reader = new MemoryRecall({
     repo,
     embedder,
-    versions: new ActiveVersionCache(repo, { ttlMs: 0 }),
+    versions: new ActiveVersionCache(repo, { clock, ttlMs: 0 }),
     ranking: loadRecallConfig({}).ranking,
-    tracer: new Tracer(new InMemorySpanExporter()),
+    tracer: new Tracer(new InMemorySpanExporter(), clock),
+    clock,
   });
   const envelope: Envelope = { userId: USER_ID, sessionId: "recall-eval", traceId: "recall-eval", principal: "user" };
   return {

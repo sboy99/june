@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -49,14 +51,13 @@ async function setup() {
   const entries: AuditEntry[] = [];
   const audit: IAuditLog = { append: async (entry) => void entries.push(entry) };
   const gateway = new FakeModelGateway(script);
-  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
+  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), fakeIds(), fakeClock());
   const gate1 = new GuardPipeline(
     1,
     [new SizeCapCheck(MAX_CHARS), new SecretPatternCheck(), new PiiPatternCheck()],
     audit,
-    new InProcessEventBus(),
-  );
-  const tracer = new Tracer(new InMemorySpanExporter());
+    new InProcessEventBus(), fakeClock());
+  const tracer = new Tracer(new InMemorySpanExporter(), fakeClock());
   const app = createApp({
     audit,
     tracer,

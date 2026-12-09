@@ -1,20 +1,36 @@
 import { Hono } from "hono";
+import { safeErrorText } from "@june/core";
+import { toApiError } from "./shared/error-mapper.ts";
 import { affectRoutes, type AffectDeps } from "./affect/index.ts";
 import { approvalRoutes, type ApprovalsDeps } from "./approvals/index.ts";
+import { requireToken, type InboundDeps } from "./shared/inbound.ts";
 import { echoRoutes } from "./echo/index.ts";
+import { healthRoutes, type HealthDeps } from "./health/index.ts";
 import { feedbackRoutes, type FeedbackDeps } from "./feedback/index.ts";
 import { memoryRoutes, type MemoriesDeps } from "./memories/index.ts";
 import { runRoutes, type RunsDeps } from "./runs/index.ts";
 import { scheduleRoutes, type SchedulesDeps } from "./schedules/index.ts";
 import { sessionRoutes, type SessionsDeps } from "./sessions/index.ts";
 import { skillRoutes, type SkillsDeps } from "./skills/index.ts";
+import { userRoutes, type UserDeps } from "./user/index.ts";
 import type { EchoDeps } from "./echo/index.ts";
 
-export type AppDeps = EchoDeps & SessionsDeps & ApprovalsDeps & MemoriesDeps & SchedulesDeps & RunsDeps & FeedbackDeps & AffectDeps & SkillsDeps;
+export type AppDeps = EchoDeps & SessionsDeps & ApprovalsDeps & MemoriesDeps & SchedulesDeps & RunsDeps & FeedbackDeps & AffectDeps & SkillsDeps & Partial<HealthDeps> & InboundDeps & Partial<Pick<UserDeps, "userData">>;
 
 /** Builds the Hono app from injected collaborators; the composition root supplies them. */
 export function createApp(deps: AppDeps): Hono {
-  return new Hono()
+  const app = new Hono();
+  // Registered first so it guards every route mounted below; health is exempt inside it.
+  if (deps.auth) app.use("*", requireToken(deps.auth));
+  app
+    .onError((error, c) => {
+      const mapped = toApiError(error);
+      const span = deps.tracer.startSpan("api.error");
+      span.setError(safeErrorText(error));
+      deps.logger?.child({ traceId: span.traceId, spanId: span.spanId }).error("request.failed", { status: mapped.status, error: safeErrorText(error) });
+      span.end();
+      return c.json(mapped.body, mapped.status);
+    })
     .route("/echo", echoRoutes(deps))
     .route("/sessions", sessionRoutes(deps))
     .route("/approvals", approvalRoutes(deps))
@@ -24,4 +40,8 @@ export function createApp(deps: AppDeps): Hono {
     .route("/runs", runRoutes(deps))
     .route("/feedback", feedbackRoutes(deps))
     .route("/affect", affectRoutes(deps));
+  // User data export and delete are mounted only when the composition root supplies a `UserDataService`.
+  const withUser = deps.userData ? app.route("/user", userRoutes({ userId: deps.userId, userData: deps.userData })) : app;
+  // Probes are mounted only when the composition root supplies a HealthService.
+  return deps.health ? withUser.route("/", healthRoutes({ health: deps.health })) : withUser;
 }

@@ -8,7 +8,7 @@ export { SkillMiner } from "./skill-miner.ts";
 export type { MineOutcome, SkillMinerDeps } from "./skill-miner.ts";
 export { enqueueSkillMine } from "./skill-mine-trigger.ts";
 export type { SkillMineJobs, SkillMineTriggerOutcome } from "./skill-mine-trigger.ts";
-export { SkillJudge, SKILL_JUDGE_SYSTEM_PROMPT } from "./skill-judge.ts";
+export { SkillJudge } from "./skill-judge.ts";
 export { SkillReviewer } from "./skill-reviewer.ts";
 export type { ReviewOutcome, ReviewRequest, SkillReviewerDeps } from "./skill-reviewer.ts";
 export { enqueueSkillStage } from "./skill-stage-trigger.ts";

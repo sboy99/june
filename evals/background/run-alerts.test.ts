@@ -1,7 +1,9 @@
+import { fakeClock } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb } from "@june/store";
-import { FIRE_MS, RUN_USAGE, answer, createRunWorker, fakeClock, seedSchedule } from "../support/runs.ts";
+import { FIRE_MS, RUN_USAGE, answer, createRunWorker, seedSchedule } from "../support/runs.ts";
 
 const USER = "alerted-user";
 const RETRY_PAUSE_MS = 10_000;
@@ -25,7 +27,7 @@ test("a risky Tool call in a Run is denied, alerts once, and the Run still finis
   const schedule = await seedSchedule(db, USER);
   const env = await createRunWorker({ db, gateway, clock, userId: USER });
 
-  await env.scheduler.tick(clock.now);
+  await env.scheduler.tick(clock.ms);
   await env.worker.runner.drain();
 
   expect(db.rows("tool_calls").map((r) => [r.tool, r.verdict])).toEqual([["shell", "deny"]]);
@@ -42,11 +44,11 @@ test("a Run that fails on every attempt produces one alert, not one per retry", 
   const clock = fakeClock(FIRE_MS + 1_000);
   const schedule = await seedSchedule(db, USER);
   const env = await createRunWorker({ db, gateway: FakeModelGateway.steps([fail, fail, fail]), clock, userId: USER });
-  await env.scheduler.tick(clock.now);
+  await env.scheduler.tick(clock.ms);
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     await env.worker.runner.drain();
-    clock.now += RETRY_PAUSE_MS;
+    clock.advance(RETRY_PAUSE_MS);
   }
 
   expect(db.rows("jobs")[0]).toMatchObject({ status: "failed", attempts: MAX_ATTEMPTS });
@@ -60,9 +62,9 @@ test("a failure that a retry recovers from raises no alert", async () => {
   const clock = fakeClock(FIRE_MS + 1_000);
   await seedSchedule(db, USER);
   const env = await createRunWorker({ db, gateway, clock, userId: USER });
-  await env.scheduler.tick(clock.now);
+  await env.scheduler.tick(clock.ms);
   await env.worker.runner.drain();
-  clock.now += RETRY_PAUSE_MS;
+  clock.advance(RETRY_PAUSE_MS);
   await env.worker.runner.drain();
 
   expect(db.rows("runs")[0]).toMatchObject({ status: "succeeded" });
@@ -74,7 +76,7 @@ test("a budget stop alerts once and is not retried", async () => {
   const clock = fakeClock(FIRE_MS + 1_000);
   await seedSchedule(db, USER);
   const env = await createRunWorker({ db, gateway: FakeModelGateway.steps(loopForever), clock, userId: USER });
-  await env.scheduler.tick(clock.now);
+  await env.scheduler.tick(clock.ms);
 
   await env.worker.runner.drain();
 

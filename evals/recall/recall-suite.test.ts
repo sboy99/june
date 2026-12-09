@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -87,7 +89,7 @@ test("the threshold is 0.8 and the score file carries the result and a timestamp
   dirs.push(dir);
   const path = join(dir, "last-score.json");
   const result = await scoreRecall(tiny, async () => ["a", "b"]);
-  await writeRecallScore(path, result);
+  await writeRecallScore(path, result, fakeClock(0));
   const written = JSON.parse(readFileSync(path, "utf8"));
   expect(RECALL_THRESHOLD).toBe(0.8);
   expect(written).toMatchObject({ score: 1, total: 2, threshold: 0.8, meetsThreshold: true });

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AuditEntry, Envelope, IAuditLog, IEventBus, JuneEvent } from "@june/core";
-import { sha256Hex } from "@june/core";
+import { sha256Hex, fakeClock } from "@june/core";
 import { GuardPipeline, PiiPatternCheck, SecretPatternCheck, SizeCapCheck } from "./index.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
@@ -15,10 +15,28 @@ function setup(maxChars = 100) {
     1,
     [new SizeCapCheck(maxChars), new SecretPatternCheck(), new PiiPatternCheck()],
     audit,
-    bus,
-  );
+    bus, fakeClock());
   return { gate, entries, events };
 }
+
+test("each verdict is counted by gate and action", async () => {
+  const counts: { name: string; labels: Readonly<Record<string, string>> | undefined }[] = [];
+  const metrics = { counter: (name: string, labels?: Readonly<Record<string, string>>) => void counts.push({ name, labels }), histogram() {} };
+  const audit: IAuditLog = { append: async () => {} };
+  const bus: IEventBus = { publish: async () => {}, subscribe: () => () => {} };
+  const gate = new GuardPipeline(1, [new SizeCapCheck(60), new SecretPatternCheck()], audit, bus, fakeClock(), metrics);
+
+  await gate.check({ gate: 1, envelope, content: "hi" });
+  await gate.check({ gate: 1, envelope, content: `key ${CANARY_KEY}` });
+  await gate.check({ gate: 1, envelope, content: "x".repeat(61) });
+
+  expect(counts.map((c) => c.labels)).toEqual([
+    { gate: "1", verdict: "allow" },
+    { gate: "1", verdict: "redact" },
+    { gate: "1", verdict: "deny" },
+  ]);
+  expect(counts.every((c) => c.name === "gate.verdict")).toBe(true);
+});
 
 test("clean input is allowed and writes no audit row", async () => {
   const { gate, entries } = setup();

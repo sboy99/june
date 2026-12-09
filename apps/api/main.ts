@@ -6,8 +6,7 @@ import {
   CONTEXT_WINDOW_TOKENS,
   loadAffectConfig,
   loadConfig,
-  loadEmbedConfig,
-  loadLlmConfig,
+  loadInboundConfig,
   loadMcpServersFile,
   loadMemoryWriteConfig,
   mcpSecretScope,
@@ -16,20 +15,25 @@ import {
   loadPolicies,
   loadRecallConfig,
   loadSkillUseConfig,
-  MODEL_SCOPE,
-  readEmbedApiKey,
-  SecretStore,
+  assertSecretsReadable,
 } from "@june/config";
+import { safeErrorText } from "@june/core";
+import { SystemClock, UlidGenerator } from "@june/platform";
 import { SoulProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
 import { FeedbackRecorder } from "@june/feedback";
 import { connectMcpClient, createHttpTransport } from "@june/mcp";
-import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
-import { FileSpanExporter, Tracer } from "@june/obs";
+import { HealthService } from "@june/health";
+import { assertAuthPosture, TokenAuth, TokenBucketLimiter } from "@june/inbound";
+import { InFlight, Lifecycle } from "@june/lifecycle";
+import { redactSecretsAndPii } from "@june/guard";
+import { FileSpanExporter, InMemoryMetrics, JsonLogger, MetricsFlusher, Tracer } from "@june/obs";
+import { PromptRegistry } from "@june/prompts";
 import { SessionManager } from "@june/session";
 import { loadMcpTools } from "@june/tools";
 import {
   JuneDb,
+  SqliteApiTokenRepository,
   SqliteApprovalRepository,
   SqliteAffectRepository,
   SqliteAuditLog,
@@ -43,52 +47,58 @@ import {
   SqliteSkillRepository,
   SqliteToolCallRepository,
   SqliteUserRepository,
+  SqliteWorkerHeartbeat,
 } from "@june/store";
 import { createApp } from "./app.ts";
 import { createContext } from "./shared/context.ts";
 import { createGates } from "./shared/gates.ts";
 import { createLoop } from "./shared/loop.ts";
 import { createMemoryWrite } from "./shared/memory.ts";
+import { createInboundDeduper } from "@app/api/shared/idempotency.ts";
+import { createSecretStore, validateStartupWithDefaults } from "@app/api/shared/startup.ts";
+import { createModels } from "./shared/models.ts";
+import { registerApiShutdown } from "./shared/shutdown.ts";
 import { createDockerSandboxes } from "./shared/sandboxes.ts";
 import { GitSkillReader } from "./shared/skill-reader.ts";
+import { createUserData } from "./shared/user-data.ts";
 
-const config = loadConfig();
-const llm = loadLlmConfig();
-const embed = loadEmbedConfig();
-// Weights that do not sum to 1 fail startup here.
-const recall = loadRecallConfig();
-const skillUse = loadSkillUseConfig();
+const METRICS_FLUSH_MS = 15_000;
+const SHUTDOWN_HOOK_TIMEOUT_MS = 40_000;
+
+const env = process.env;
+// Every bad variable, unreadable resource and out-of-scope secret is reported at once, before anything starts.
+await validateStartupWithDefaults(env);
+const config = loadConfig(env);
+// Weights that do not sum to 1 fail startup in validateStartup above.
+const recall = loadRecallConfig(env);
+const skillUse = loadSkillUseConfig(env);
 const mcpServers = config.mcpServersFile ? await loadMcpServersFile(config.mcpServersFile) : [];
-const secrets = new SecretStore(process.env, secretScopesWithMcp(mcpServers, DEFAULT_SECRET_SCOPES));
-const apiKey = secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE);
+const secrets = createSecretStore(env, secretScopesWithMcp(mcpServers, DEFAULT_SECRET_SCOPES));
+assertSecretsReadable(
+  secrets,
+  mcpServers.flatMap(({ name, secret }) => (secret ? [{ name: secret, scope: mcpSecretScope(name) }] : [])),
+);
 const soul = await SoulProvider.load(config.soulFile, (path) => Bun.file(path).text());
 const db = JuneDb.open(config.dbPath);
-const tracer = new Tracer(new FileSpanExporter(config.traceFile));
-await new SqliteUserRepository(db).upsert(config.userId, new Date().toISOString());
-const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
+const clock = new SystemClock();
+const ids = new UlidGenerator(clock);
+const tracer = new Tracer(new FileSpanExporter(config.traceFile), clock);
+const metrics = new InMemoryMetrics();
+new MetricsFlusher(metrics, config.metricsFile, clock).start(METRICS_FLUSH_MS);
+const logger = new JsonLogger({ level: config.logLevel, clock, redact: redactSecretsAndPii });
+await new SqliteUserRepository(db).upsert(config.userId, clock.now().toISOString());
+const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
 // Passing the real Tracer as ITracer is the type-check that it satisfies the core interface.
 const audit = new SqliteAuditLog(db);
-const gateway = new ModelGateway(
-  new OpenAiCompatProvider({ baseUrl: llm.baseUrl, apiKey }),
-  { main: llm.mainModel, small: llm.smallModel },
-  tracer,
-  { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit },
-);
-// Built at startup so missing or invalid embed config fails fast.
-const embedder = new OpenAiCompatEmbedder({
-  baseUrl: embed.baseUrl,
-  apiKey: readEmbedApiKey(secrets),
-  timeoutMs: embed.timeoutMs,
-  type: embed.type,
-  tracer,
-});
+// JUNE_FAKE_MODEL=1 swaps in the scripted fakes here, so the whole app runs offline.
+const { gateway, embedder, embedVersion } = createModels({ config, env, secrets, tracer, clock, audit, logger, metrics });
 const memoryRepository = new SqliteMemoryRepository(db);
 const skillRepository = new SqliteSkillRepository(db);
 const skillReader = new GitSkillReader(config.skillsDir);
 // Affect changes tone only: the Context builder reads it for one hint; Gate 2 and the Policy never do.
 const affectRepository = new SqliteAffectRepository(db);
 const feedbackRepository = new SqliteFeedbackRepository(db);
-const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig() });
+const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig(), clock });
 // ContextBuilder v2: recalls once per Turn with the active Embedding version (read from kv, cached briefly).
 const { context } = createContext({
   soul,
@@ -99,23 +109,26 @@ const { context } = createContext({
   tracer,
   tone: affect,
   skills: { repository: skillRepository, files: skillReader, config: skillUse },
+  clock,
 });
 const events = new InProcessEventBus();
 // Forget goes through the same Gate 3 and writer the worker uses, so the viewer is audited like any write.
 const { admin } = createMemoryWrite({
   repo: memoryRepository,
   embedder,
-  wantedVersion: embed.version,
+  wantedVersion: embedVersion,
   audit,
   events,
   config: loadMemoryWriteConfig(),
+  clock,
+  ids,
 });
 // Gate 2 policies are validated here, at startup. Env tunes budgets only; rules are checked in.
 const policies = loadPolicies(config);
 const userPolicy = policies.user;
 if (!userPolicy) throw new Error("Invalid policy: no policy for the user principal");
-const sandboxes = createDockerSandboxes(config);
-const approvals = new ApprovalPause(new SqliteApprovalRepository(db), audit, events);
+const sandboxes = createDockerSandboxes(config, (message) => logger.warn(message));
+const approvals = new ApprovalPause(new SqliteApprovalRepository(db), audit, events, clock, ids);
 // A restart loses every waiting Loop, so whatever the last process left pending is denied (ADR-0004).
 await approvals.recover();
 // Each server's token is read under its own scope and goes only into that server's transport.
@@ -128,7 +141,7 @@ const mcpTools = await loadMcpTools(
       ),
   })),
   config.toolOutputMaxBytes,
-  (message) => console.warn(message),
+  (message) => logger.warn(message),
 );
 const toolCalls = new SqliteToolCallRepository(db);
 const schedules = new SqliteScheduleRepository(db);
@@ -136,8 +149,10 @@ const jobStore = new SqliteJobStore(db);
 const loop = createLoop({
   schedules,
   skillManage: { skills: skillRepository, jobs: jobStore },
+  clock,
+  ids,
   extraTools: mcpTools,
-  delegation: { toolCalls },
+  delegation: { toolCalls, prompts: new PromptRegistry(config.promptsDir) },
   gateway,
   sandboxes,
   audit,
@@ -147,15 +162,54 @@ const loop = createLoop({
   policies,
   outputMaxChars: config.toolOutputMaxBytes,
   prices: config.prices,
-  warn: (message) => console.warn(message),
+  warn: (message) => logger.warn(message),
+  metrics,
   compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
 });
+const inFlight = new InFlight();
+const health = new HealthService({
+  clock,
+  ids,
+  gateway,
+  heartbeat: new SqliteWorkerHeartbeat(db),
+  checkDb: () => db.ping(),
+  checkVec: () => void db.vecVersion(),
+  logger,
+});
+const inboundConfig = loadInboundConfig(env);
+const tokenAuth = new TokenAuth(new SqliteApiTokenRepository(db), ids, clock);
+// A non-loopback HOST with no API token refuses to start (ConfigError); loopback with none stays open and says so.
+const authMode = await assertAuthPosture(tokenAuth, config.host);
+if (authMode === "open") logger.warn("auth mode open: no API token exists, so every route is unauthenticated; run `june token create` to require one");
+else logger.info("auth mode token: every route except /healthz and /readyz needs a bearer token");
+const userData = createUserData({
+  db,
+  audit,
+  admin,
+  memories: memoryRepository,
+  skills: skillRepository,
+  skillFiles: skillReader,
+  skillsDir: config.skillsDir,
+  workspaceRoot: config.workspaceRoot,
+  clock,
+  ids,
+});
 const app = createApp({
+  userData,
+  logger,
+  metrics,
+  health,
+  auth: tokenAuth,
+  limiter: new TokenBucketLimiter(inboundConfig.rate, clock),
+  deduper: createInboundDeduper(db, clock, inboundConfig.idempotencyTtlMs),
+  inFlight,
   feedback: new FeedbackRecorder({
     sessions: new SqliteSessionRepository(db),
     messages: new SqliteMessageRepository(db),
     feedback: feedbackRepository,
     affect,
+    clock,
+    ids,
   }),
   affect,
   admin,
@@ -170,19 +224,23 @@ const app = createApp({
   tracer,
   sessions,
   userId: config.userId,
+  clock,
+  ids,
   approvals,
   loop,
   policy: userPolicy,
   toolCalls,
   context,
-  gates: createGates({ audit, events, tracer, inputMaxChars: config.inputMaxChars }),
+  gates: createGates({ audit, events, clock, tracer, inputMaxChars: config.inputMaxChars, metrics }),
 });
 
-Bun.serve({ hostname: config.host, port: config.port, fetch: app.fetch });
+const server = Bun.serve({ hostname: config.host, port: config.port, fetch: app.fetch });
 
-// Containers are removed on shutdown; workspaces stay on disk.
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => {
-    void sandboxes.disposeAll().finally(() => process.exit(0));
-  });
-}
+// SIGINT and SIGTERM both run these hooks in order; nothing else in the API handles signals.
+const lifecycle = new Lifecycle({
+  exit: (code) => process.exit(code),
+  hookTimeoutMs: SHUTDOWN_HOOK_TIMEOUT_MS,
+  onHookError: (name, error) => logger.error("shutdown.hook_failed", { hook: name, error: safeErrorText(error) }),
+});
+registerApiShutdown(lifecycle, { server, inFlight, sandboxes, db });
+lifecycle.listen(process);

@@ -2,11 +2,12 @@ import { embeddingVersionKey, withSpan } from "@june/core";
 import type {
   EmbeddingVersion,
   Envelope,
+  IClock,
   IEmbedder,
   IMemoryReader,
   IMemoryRepository,
-  ITraceSpan,
   ITracer,
+  ITraceSpan,
   Memory,
   MemoryHit,
   MemoryQuery,
@@ -36,8 +37,8 @@ export interface MemoryRecallDeps {
   readonly versions: ActiveVersionSource;
   readonly ranking: RecallRanking;
   readonly tracer: ITracer;
-  /** ISO time; live filters and recency are taken at this instant. */
-  readonly now?: () => string;
+  /** Live filters and recency are taken at the instant it reads. */
+  readonly clock: IClock;
 }
 
 /** Second line of defence behind the repository's own filters: the Envelope's user, live rows only. */
@@ -50,10 +51,10 @@ const isRecallable = (m: Memory, userId: string, now: string): boolean =>
  * it recalls by keyword only. Errors (embedder, store) reject; the caller decides what a failure means.
  */
 export class MemoryRecall implements IMemoryReader {
-  private readonly now: () => string;
+  constructor(private readonly deps: MemoryRecallDeps) {}
 
-  constructor(private readonly deps: MemoryRecallDeps) {
-    this.now = deps.now ?? (() => new Date().toISOString());
+  private now(): string {
+    return this.deps.clock.now().toISOString();
   }
 
   recall(query: MemoryQuery, envelope: Envelope, options: RecallOptions = {}): Promise<readonly MemoryHit[]> {

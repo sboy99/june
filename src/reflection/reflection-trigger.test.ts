@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { REFLECTION_JOB } from "@june/core";
+import { REFLECTION_JOB, fakeClock } from "@june/core";
 import type { JobRecord, Memory, Message, ReflectionPayload } from "@june/core";
 import { FakeRuns } from "./test-fakes.ts";
 import { ReflectionTrigger } from "./reflection-trigger.ts";
@@ -66,14 +66,14 @@ function setup(all: Message[], nowSeconds: number) {
   const log = new FakeLog(all);
   const jobs = new FakeJobs();
   const runs = new FakeRuns();
-  const clock = { now: T0 + nowSeconds * 1000 };
+  const clock = fakeClock(T0 + nowSeconds * 1000);
   const trigger = new ReflectionTrigger({
     messages: log,
     memory: { listLive: async () => [liveMemory("m1"), liveMemory("m2")] },
     runs,
     jobs,
     config: { windowTurns: 3, idleMs: 600_000 },
-    clock: () => clock.now,
+    clock,
   });
   return { log, jobs, runs, clock, trigger };
 }

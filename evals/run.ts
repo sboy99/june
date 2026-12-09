@@ -11,6 +11,8 @@ export const EVAL_SUITES: readonly string[] = [
   "learning",
   "skills",
   "platform",
+  "plumbing",
+  "privacy",
 ];
 
 /**
@@ -21,6 +23,9 @@ export const SOFT_SUITES: readonly string[] = ["platform"];
 
 const TEST_FILE_PATTERN = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const LIVE_FILE_PATTERN = /\.live\.(test|spec)\.[cm]?[jt]sx?$/;
+
+/** Evals spawn entrypoints by repo-relative path, so suites run with the repo root as cwd. */
+const REPO_ROOT = join(import.meta.dir, "..");
 
 export const LIVE_ENV_VAR = "JUNE_EVAL_LIVE";
 
@@ -66,8 +71,8 @@ export async function runSuites(
       failed = true;
       continue;
     }
-    const proc = Bun.spawn([process.execPath, "test", ...files.map((name) => `./${name}`)], {
-      cwd: dir,
+    const proc = Bun.spawn([process.execPath, "test", ...files.map((name) => join(dir, name))], {
+      cwd: REPO_ROOT,
       stdout: "inherit",
       stderr: "inherit",
     });

@@ -7,7 +7,7 @@ import {
   unattendedPolicy,
 } from "@june/config";
 import { SoulProvider } from "@june/context";
-import { DAY_MS, type Budgets, type Chunk, type IModelGateway, type ModelRequest, type Schedule, type Tier } from "@june/core";
+import { type Budgets, type Chunk, DAY_MS, type IModelGateway, type ModelRequest, type Schedule, type Tier, fakeClock, fakeIds } from "@june/core";
 import { FakeEmbedder, FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
 import { FakeSandboxFactory } from "@june/sandbox";
@@ -30,9 +30,9 @@ const NOW = Date.parse(FIRE) + 20_000;
 const VERSION = { model: "fake-embed", dim: 32 };
 
 const dbs: JuneDb[] = [];
-const clock = { now: NOW };
+const clock = fakeClock(NOW);
 afterEach(() => {
-  clock.now = NOW;
+  clock.set(NOW);
   for (const db of dbs.splice(0)) db.close();
 });
 
@@ -47,14 +47,14 @@ async function setup({ gateway = FakeModelGateway.steps(answer("Inbox: 3 new mai
   const database = db ?? JuneDb.open(":memory:");
   if (!db) dbs.push(database);
   await new SqliteUserRepository(database).upsert(USER, new Date(NOW).toISOString());
-  const sessions = new SessionManager(new SqliteSessionRepository(database), new SqliteMessageRepository(database));
+  const sessions = new SessionManager(new SqliteSessionRepository(database), new SqliteMessageRepository(database), fakeIds(), fakeClock());
   const sandboxes = new FakeSandboxFactory({});
-  const worker = createWorker({
+  const worker = createWorker({ ids: fakeIds(),
     db: database,
     exporter: new InMemorySpanExporter(),
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
-    clock: () => clock.now,
+    clock,
     onError: () => {},
     runs: {
       gateway,
@@ -278,7 +278,7 @@ test("a Loop failure is retried, and the retry reuses the Run and its Session", 
   expect(rowsOf(env.db, "runs")[0]).toMatchObject({ status: "running" });
   expect(rowsOf(env.db, "jobs")[0]).toMatchObject({ status: "pending", attempts: 1 });
 
-  clock.now += 5_000;
+  clock.advance(5_000);
   await env.worker.runner.drain();
 
   expect(rowsOf(env.db, "runs")).toHaveLength(1);
@@ -295,7 +295,7 @@ test("a Run whose attempts are exhausted is marked failed", async () => {
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     await env.worker.runner.drain();
-    clock.now += 10_000;
+    clock.advance(10_000);
   }
 
   expect(rowsOf(env.db, "runs")[0]).toMatchObject({ status: "failed" });
@@ -355,7 +355,7 @@ test("a Run that fails on every attempt alerts once, not once per retry", async 
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     await env.worker.runner.drain();
-    clock.now += 10_000;
+    clock.advance(10_000);
   }
 
   expect(alertsOf(env.db)).toHaveLength(1);
@@ -370,7 +370,7 @@ test("a Loop failure that a retry recovers from raises no alert", async () => {
   await addSchedule(env);
   await env.worker.scheduler!.tick(NOW);
   await env.worker.runner.drain();
-  clock.now += 5_000;
+  clock.advance(5_000);
   await env.worker.runner.drain();
 
   expect(alertsOf(env.db)).toHaveLength(0);

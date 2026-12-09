@@ -1,5 +1,6 @@
 import { canonicalJson, REFLECTION_JOB, sha256Hex } from "@june/core";
 import type {
+  IClock,
   IMemoryRepository,
   IMessageLog,
   IReflectionRunRepository,
@@ -25,7 +26,7 @@ export interface ReflectionTriggerDeps {
   readonly runs: IReflectionRunRepository;
   readonly jobs: ReflectionJobs;
   readonly config: { readonly windowTurns: number; readonly idleMs: number };
-  readonly clock?: () => number;
+  readonly clock: IClock;
 }
 
 /** `enqueued`: a new job. `queued`: that Window already has one. `waiting`: not enough Turns, not idle. */
@@ -58,10 +59,10 @@ export async function reflectionJobId(userId: string, turnIds: readonly string[]
  * Window, so checking twice never queues the same Window twice.
  */
 export class ReflectionTrigger {
-  private readonly clock: () => number;
+  private readonly clock: IClock;
 
   constructor(private readonly deps: ReflectionTriggerDeps) {
-    this.clock = deps.clock ?? Date.now;
+    this.clock = deps.clock;
   }
 
   async check(userId: string): Promise<TriggerOutcome> {
@@ -71,14 +72,14 @@ export class ReflectionTrigger {
     const turns = finishedTurns(raw);
     const last = turns.at(-1);
     if (!last) return "waiting";
-    const idle = this.clock() - Date.parse(last.reply.createdAt) >= idleMs;
+    const idle = this.clock.now().getTime() - Date.parse(last.reply.createdAt) >= idleMs;
     if (turns.length < windowTurns && !idle) return "waiting";
 
     const window = turns.slice(0, windowTurns);
     const turnIds = window.map((t) => t.user.id);
     const id = await reflectionJobId(userId, turnIds);
     if (await this.deps.jobs.get(id)) return "queued";
-    const live = await this.deps.memory.listLive(userId, new Date(this.clock()).toISOString(), "semantic");
+    const live = await this.deps.memory.listLive(userId, this.clock.now().toISOString(), "semantic");
     const payload: ReflectionPayload = {
       userId,
       turnIds,

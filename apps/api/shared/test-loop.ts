@@ -1,9 +1,12 @@
+import { fakeClock, fakeIds, fakePrompts } from "@june/core";
 import { ApprovalPause } from "@june/approvals";
 import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy, unattendedPolicy } from "@june/config";
 import type {
   Budgets,
   IApprovalRepository,
   IAuditLog,
+  IClock,
+  IIdGenerator,
   IModelGateway,
   ITool,
   ITracer,
@@ -13,6 +16,7 @@ import type {
   ModelPriceTable,
   Policy,
 } from "@june/core";
+
 import { InProcessEventBus } from "@june/events";
 import { FakeSandboxFactory, type FakeSandboxOptions } from "@june/sandbox";
 import { InMemoryApprovalRepository, InMemoryToolCallRepository } from "@june/store";
@@ -33,7 +37,8 @@ export interface TestLoopOptions {
   readonly prices?: ModelPriceTable;
   readonly warn?: (message: string) => void;
   readonly contextWindowTokens?: number;
-  readonly now?: () => number;
+  readonly clock?: IClock;
+  readonly ids?: IIdGenerator;
   readonly extraTools?: readonly ITool[];
   /** Turns on `cronjob` over these Schedules. */
   readonly schedules?: IScheduleRepository;
@@ -41,6 +46,7 @@ export interface TestLoopOptions {
   readonly skillManage?: LoopDeps["skillManage"];
   /** Replaces the default user Policy. */
   readonly policy?: Policy;
+  readonly metrics?: LoopDeps["metrics"];
 }
 
 export interface TestLoop {
@@ -49,6 +55,8 @@ export interface TestLoop {
   readonly toolCalls: IToolCallRepository;
   readonly sandboxes: FakeSandboxFactory;
   readonly approvals: ApprovalPause;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 /**
@@ -67,16 +75,18 @@ export function createTestLoop({
   prices,
   warn,
   contextWindowTokens,
-  now,
+  clock = fakeClock(),
+  ids = fakeIds(),
   extraTools,
   policy: policyOverride,
   schedules,
   skillManage,
+  metrics,
 }: TestLoopOptions): TestLoop {
   const policy = policyOverride ?? defaultUserPolicy(budgets ?? TEST_BUDGETS);
   const sandboxes = new FakeSandboxFactory(sandbox);
   const events = new InProcessEventBus();
-  const approvals = new ApprovalPause(approvalRepository ?? new InMemoryApprovalRepository(), audit, events);
+  const approvals = new ApprovalPause(approvalRepository ?? new InMemoryApprovalRepository(), audit, events, clock, ids);
   const rows = toolCalls ?? new InMemoryToolCallRepository();
   const loop = createLoop({
     gateway,
@@ -86,15 +96,17 @@ export function createTestLoop({
     tracer,
     approvals,
     policies: { user: policy, subagent: unattendedPolicy("subagent", policy.budgets) },
-    delegation: { toolCalls: rows },
+    delegation: { toolCalls: rows, prompts: fakePrompts() },
     ...(schedules ? { schedules } : {}),
     ...(skillManage ? { skillManage } : {}),
     outputMaxChars: outputMaxChars ?? TEST_OUTPUT_MAX_CHARS,
     prices: prices ?? {},
     warn: warn ?? (() => {}),
     compaction: { windowTokens: contextWindowTokens ?? CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
-    ...(now ? { now } : {}),
+    clock,
+    ids,
     ...(extraTools ? { extraTools } : {}),
+    ...(metrics ? { metrics } : {}),
   });
-  return { loop, policy, toolCalls: rows, sandboxes, approvals };
+  return { loop, policy, toolCalls: rows, sandboxes, approvals, clock, ids };
 }

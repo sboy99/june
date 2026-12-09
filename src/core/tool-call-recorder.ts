@@ -1,3 +1,4 @@
+import type { IClock } from "./clock.ts";
 import type { Envelope } from "./envelope.ts";
 import type { LoopEvent } from "./loop.ts";
 import type { IToolCallRepository } from "./tool-calls.ts";
@@ -18,10 +19,10 @@ export interface ToolCallRecorder {
   record(event: LoopEvent): Promise<void>;
 }
 
-/** `now` is epoch ms. One recorder per Loop run: it remembers which row each call id maps to. */
+/** One recorder per Loop run: it remembers which row each call id maps to. */
 export function createToolCallRecorder(
   toolCalls: IToolCallRepository,
-  now: () => number,
+  clock: IClock,
   { envelope, messageId, parentToolCallId }: ToolCallScope,
 ): ToolCallRecorder {
   const rowIds = new Map<string, string>();
@@ -43,7 +44,7 @@ export function createToolCallRecorder(
           output: null,
           costUsd: UNRUN_COST_USD,
           traceId: envelope.traceId,
-          createdAt: new Date(now()).toISOString(),
+          createdAt: clock.now().toISOString(),
         });
       } else if (event.type === "tool_result" && event.ran) {
         const rowId = rowIds.get(event.callId);

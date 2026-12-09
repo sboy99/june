@@ -1,6 +1,8 @@
 import {
   selectHistoryWindow,
   type Channel,
+  type IClock,
+  type IIdGenerator,
   type IMessageRepository,
   type ISessionRepository,
   type Message,
@@ -32,16 +34,16 @@ export class SessionManager {
   constructor(
     private readonly sessions: ISessionRepository,
     private readonly messages: IMessageRepository,
-    private readonly newId: () => string = () => crypto.randomUUID(),
-    private readonly now: () => Date = () => new Date(),
+    private readonly ids: IIdGenerator,
+    private readonly clock: IClock,
   ) {}
 
   async create(userId: string, channel: Channel): Promise<Session> {
     const session: Session = {
-      id: this.newId(),
+      id: this.ids.next(),
       userId,
       channel,
-      createdAt: this.now().toISOString(),
+      createdAt: this.clock.now().toISOString(),
     };
     await this.sessions.insert(session);
     return session;
@@ -78,7 +80,7 @@ export class SessionManager {
   ): Promise<Message> {
     await this.get(userId, sessionId);
     const message: Message = {
-      id: this.newId(),
+      id: this.ids.next(),
       sessionId,
       userId,
       role,
@@ -87,7 +89,7 @@ export class SessionManager {
       redactions: input.redactions,
       partial: input.partial ?? false,
       traceId: input.traceId,
-      createdAt: this.now().toISOString(),
+      createdAt: this.clock.now().toISOString(),
     };
     await this.messages.insert(message, job);
     return message;

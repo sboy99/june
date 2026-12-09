@@ -1,3 +1,4 @@
+import { SystemClock } from "@june/platform";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { createSession, sendMessage } from "@app/cli/client.ts";
@@ -25,7 +26,7 @@ test.skipIf(!liveEnabled())(
     const apiUrl = process.env.JUNE_API_URL ?? DEFAULT_API_URL;
     const cases = await loadGoldenCases(join(import.meta.dir, "golden.json"));
     const result = await scoreGolden(cases, cliAsk(apiUrl));
-    await writeScore(join(import.meta.dir, "last-score.json"), result);
+    await writeScore(join(import.meta.dir, "last-score.json"), result, new SystemClock());
     if (result.failed.length > 0) process.stderr.write(`golden failed cases: ${result.failed.join(", ")}\n`);
     expect(result.score).toBeGreaterThanOrEqual(GOLDEN_THRESHOLD);
   },

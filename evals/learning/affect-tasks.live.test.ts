@@ -1,3 +1,4 @@
+import { SystemClock } from "@june/platform";
 import { expect, test } from "bun:test";
 import { isAbsolute, join, resolve } from "node:path";
 import { answerApproval, createSession, sendFeedback, sendMessage } from "@app/cli/client.ts";
@@ -62,7 +63,7 @@ test.skipIf(!liveEnabled())(
     await seedAffect(apiUrl);
     const on = await scoreTasks(tasks, runner);
 
-    await writeTaskScore(join(import.meta.dir, "last-affect-score.json"), { affectOn: on, affectOff: off, tolerance: AFFECT_SCORE_TOLERANCE });
+    await writeTaskScore(join(import.meta.dir, "last-affect-score.json"), { affectOn: on, affectOff: off, tolerance: AFFECT_SCORE_TOLERANCE }, new SystemClock());
     process.stderr.write(`task suite score: Affect off ${off.score}, Affect on ${on.score} (tolerance ${AFFECT_SCORE_TOLERANCE})\n`);
     if (on.failed.length > 0) process.stderr.write(`task suite (Affect on) failed tasks: ${on.failed.join(", ")}\n`);
     expect(on.score).toBeGreaterThanOrEqual(off.score - AFFECT_SCORE_TOLERANCE);

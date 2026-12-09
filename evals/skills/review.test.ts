@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,8 +27,9 @@ afterEach(() => {
 /** The api (reads only) and the worker (the writer) over one db and one skills repo, as in production. */
 async function setup() {
   const skills = createSkills(db, join(dir, "skills"));
-  const evalApp = await createEvalApp({ db, userId: USER, gateway: FakeModelGateway.steps([[]]), skillFiles: skills.store });
-  const worker = createWorker({ db, exporter: new InMemorySpanExporter(), jobLeaseMs: 30_000, lockLeaseMs: 30_000, onError: () => {}, skills });
+  const clock = fakeClock(Date.now());
+  const evalApp = await createEvalApp({ db, userId: USER, gateway: FakeModelGateway.steps([[]]), skillFiles: skills.store, clock });
+  const worker = createWorker({ clock, ids: fakeIds(), db, exporter: new InMemorySpanExporter(), jobLeaseMs: 30_000, lockLeaseMs: 30_000, onError: () => {}, skills });
   const seed = async (userId: string, name: string, body: string, score: number) => {
     const gitSha = await skills.store.commitVersion(userId, name, { "SKILL.md": body, "tests/1.json": "{}" });
     const existing = await skills.repository.find(userId, name);

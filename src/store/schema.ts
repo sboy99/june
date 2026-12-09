@@ -160,6 +160,38 @@ export const memoryOps = sqliteTable(
   (t) => [index("memory_ops_user_trace_idx").on(t.userId, t.traceId), uniqueIndex("memory_ops_user_key_idx").on(t.userId, t.opKey)],
 );
 
+/** One row per worker, overwritten each poll; `/readyz` reads the newest `beat_at` (epoch ms). */
+export const workerHeartbeat = sqliteTable("worker_heartbeat", {
+  workerId: text("worker_id").primaryKey(),
+  beatAt: integer("beat_at").notNull(),
+});
+
+/** One row per Idempotency key; `turn_id` stays null while the first request's Turn is running. Pruned after 24 h. */
+export const idempotencyKeys = sqliteTable(
+  "idempotency_keys",
+  {
+    userId: text("user_id").notNull(),
+    key: text("key").notNull(),
+    sessionId: text("session_id").notNull(),
+    turnId: text("turn_id"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key] }), index("idempotency_keys_created_idx").on(t.createdAt)],
+);
+
+/** API tokens, SHA-256 hashes only. A revoked token keeps its row. */
+export const apiTokens = sqliteTable(
+  "api_tokens",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    createdAt: text("created_at").notNull(),
+    revokedAt: text("revoked_at"),
+  },
+  (t) => [uniqueIndex("api_tokens_hash_idx").on(t.tokenHash)],
+);
+
 export const kv = sqliteTable("kv", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),

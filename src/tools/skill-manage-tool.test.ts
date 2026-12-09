@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { SKILL_REVIEW_JOB } from "@june/core";
+import { SKILL_REVIEW_JOB, fakeClock, fakeIds } from "@june/core";
 import type { Envelope, ISkillRepository, NewJob, Skill, SkillVersion } from "@june/core";
 import { SkillManageTool } from "./skill-manage-tool.ts";
 
@@ -45,8 +45,8 @@ function build(
         return { ...j, status: "pending", attempts: 0, leaseUntil: null, lastError: null };
       },
     },
-    now: () => NOW,
-    newId: () => "job1",
+    clock: fakeClock(NOW),
+    ids: fakeIds(() => "job1"),
   });
   return { tool, jobs };
 }

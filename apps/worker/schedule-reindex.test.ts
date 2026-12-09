@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { REINDEX_JOB } from "@june/core";
+import { REINDEX_JOB, fakeClock, fakeIds } from "@june/core";
 import type { EmbeddingVersion, Memory } from "@june/core";
 import { FakeEmbedder } from "@june/gateway";
 import { JobQueue, LeaseLock } from "@june/jobs";
@@ -17,17 +17,17 @@ let reindexer: Reindexer;
 beforeEach(() => {
   db = JuneDb.open(":memory:");
   repo = new SqliteMemoryRepository(db);
-  queue = new JobQueue(new SqliteJobStore(db), { leaseMs: 1000 });
-  reindexer = new Reindexer({
+  queue = new JobQueue(new SqliteJobStore(db), { clock: fakeClock(), ids: fakeIds(), leaseMs: 1000 });
+  reindexer = new Reindexer({ clock: fakeClock(),
     repo,
     embedder: new FakeEmbedder(),
-    lock: new LeaseLock(new SqliteLockStore(db), "w", { leaseMs: 1000 }),
+    lock: new LeaseLock(new SqliteLockStore(db), "w", { clock: fakeClock(), leaseMs: 1000 }),
     audit: { append: async () => {} },
   });
 });
 afterEach(() => db.close());
 
-const deps = () => ({ repo, queue, reindexer });
+const deps = () => ({ clock: fakeClock(), repo, queue, reindexer });
 
 const memory: Memory = {
   id: "m1",

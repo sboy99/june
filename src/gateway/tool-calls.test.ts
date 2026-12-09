@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { afterEach, expect, test } from "bun:test";
 import { completeText, type Chunk, type ModelRequest, type ToolSpec } from "../core/index.ts";
 import { FakeModelGateway } from "./fake-model-gateway.ts";
@@ -20,8 +22,7 @@ const gatewayFor = (s: LocalLlmServer) =>
   new ModelGateway(
     new OpenAiCompatProvider({ baseUrl: s.baseUrl, apiKey: "k" }),
     { main: "big-model", small: "tiny-model" },
-    noopTracer,
-  );
+    noopTracer, fakeClock());
 
 async function collect(it: AsyncIterable<Chunk>): Promise<Chunk[]> {
   const out: Chunk[] = [];
@@ -109,7 +110,7 @@ test("falls back when the first attempt fails before any chunk, tool request inc
       yield { type: "tool_call", callId: "c", toolName: "files.read", args: {} };
     },
   };
-  const gateway = new ModelGateway(provider, { main: "big-model", small: "s" }, noopTracer, {
+  const gateway = new ModelGateway(provider, { main: "big-model", small: "s" }, noopTracer, fakeClock(), {
     fallbackModel: "backup",
     audit: { append: async () => {} } as never,
   });

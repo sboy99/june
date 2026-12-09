@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,8 +35,8 @@ beforeEach(async () => {
   exporter = new InMemorySpanExporter();
   app = createApp({
     audit: new SqliteAuditLog(db),
-    tracer: new Tracer(exporter),
-    sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db)),
+    tracer: new Tracer(exporter, fakeClock()),
+    sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), fakeIds(), fakeClock()),
     userId: "local",
     admin: emptyMemoryAdmin,
     feedback: noFeedback,
@@ -43,7 +45,7 @@ beforeEach(async () => {
     ...emptySkills,
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
-    ...createTestLoop({ gateway: new FakeModelGateway([]), audit: new SqliteAuditLog(db), tracer: new Tracer(exporter) }),
+    ...createTestLoop({ gateway: new FakeModelGateway([]), audit: new SqliteAuditLog(db), tracer: new Tracer(exporter, fakeClock()) }),
     context: new ContextBuilder(await SoulProvider.load("p.md", async () => "soul"), 1000),
     gates: passThroughGates,
   });

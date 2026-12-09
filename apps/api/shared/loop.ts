@@ -1,14 +1,18 @@
 import type {
   IApprovalPause,
   IAuditLog,
+  IClock,
   IEventBus,
+  IIdGenerator,
   IGuard,
   IJobStore,
   IScheduleRepository,
   ISkillRepository,
   IToolCallRepository,
   ILoopRunner,
+  IMetrics,
   IModelGateway,
+  IPromptRegistry,
   ITool,
   ISandboxFactory,
   ITracer,
@@ -25,11 +29,14 @@ export interface ToolGateDeps {
   readonly audit: IAuditLog;
   readonly events: IEventBus;
   readonly policies: Partial<Record<Principal, Policy>>;
+  readonly clock: IClock;
+  /** Counts Gate 2 verdicts and model cost. */
+  readonly metrics?: IMetrics;
 }
 
 /** Gate 2. Check order is redaction, then policy (deliberate): the verdict always carries redacted args. */
-export function createToolGate({ audit, events, policies }: ToolGateDeps): IGuard {
-  return new GuardPipeline(2, [new ArgsRedactionCheck(), new ToolPolicyCheck(policies)], audit, events);
+export function createToolGate({ audit, events, policies, clock, metrics }: ToolGateDeps): IGuard {
+  return new GuardPipeline(2, [new ArgsRedactionCheck(), new ToolPolicyCheck(policies)], audit, events, clock, metrics);
 }
 
 export interface LoopDeps extends ToolGateDeps {
@@ -49,13 +56,12 @@ export interface LoopDeps extends ToolGateDeps {
    * Turns on `delegate_task`. Needs a `subagent` Policy in `policies`. Child Tool calls are stored
    * in `toolCalls`, linked to the parent's call.
    */
-  readonly delegation?: { readonly toolCalls: IToolCallRepository };
+  readonly delegation?: { readonly toolCalls: IToolCallRepository; readonly prompts: IPromptRegistry };
   /** Turns on `cronjob`: the user's Schedules are created, listed and deleted through it. */
   readonly schedules?: IScheduleRepository;
   /** Turns on `skill_manage`: reads the user's Skills and queues rollback and deactivation as worker jobs. Never writes the skills repo. */
   readonly skillManage?: { readonly skills: Pick<ISkillRepository, "find" | "listByUser" | "listVersions">; readonly jobs: Pick<IJobStore, "insert"> };
-  /** Clock for the wall-clock budget. Tests only. */
-  readonly now?: () => number;
+  readonly ids: IIdGenerator;
 }
 
 /**
@@ -80,8 +86,9 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
             },
             subagentPolicy,
             toolCalls: deps.delegation.toolCalls,
+            prompts: deps.delegation.prompts,
             intersectGrants,
-            now: deps.now ?? Date.now,
+            clock: deps.clock,
           }),
         ]
       : [];
@@ -91,13 +98,13 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
           schedules: deps.schedules,
           nextFireAfter,
           redact: redactSecretsAndPii,
-          now: deps.now ?? Date.now,
-          newId: () => crypto.randomUUID(),
+          clock: deps.clock,
+          ids: deps.ids,
         }),
       ]
     : [];
   const skillManage = deps.skillManage
-    ? [new SkillManageTool({ ...deps.skillManage, now: deps.now ?? Date.now, newId: () => crypto.randomUUID() })]
+    ? [new SkillManageTool({ ...deps.skillManage, clock: deps.clock, ids: deps.ids })]
     : [];
   loop = new LoopRunner(
     deps.gateway,
@@ -120,7 +127,9 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
       approvals: deps.approvals,
       prices: new PriceTable(deps.prices, deps.warn),
       compactor: new ContextCompactor(deps.compaction),
-      ...(deps.now ? { now: deps.now } : {}),
+      clock: deps.clock,
+      ids: deps.ids,
+      ...(deps.metrics ? { metrics: deps.metrics } : {}),
     },
   );
   return loop;

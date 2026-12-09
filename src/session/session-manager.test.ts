@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type { IMessageRepository, ISessionRepository, Message, Session } from "@june/core";
 import { SessionManager, SessionNotFound } from "./session-manager.ts";
@@ -25,7 +27,7 @@ class MemoryMessages implements IMessageRepository {
 function build() {
   const sessions = new MemorySessions();
   const messages = new MemoryMessages();
-  const manager = new SessionManager(sessions, messages);
+  const manager = new SessionManager(sessions, messages, fakeIds(), fakeClock());
   return { manager, sessions, messages };
 }
 

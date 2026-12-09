@@ -7,6 +7,7 @@ import type { SkillLifecycleReport } from "@june/skills";
 import { SkillLifecycleBusy, SkillLifecycleSweeper } from "@june/skills";
 import { SqliteMemoryRepository, SqliteMessageRepository, SqliteSkillOutcomeRepository, type JuneDb } from "@june/store";
 import { createSkillReviewer, type SkillsDeps } from "./skills.ts";
+import type { IClock, IIdGenerator } from "@june/core";
 
 /** The nightly sweep runs once a day. */
 export const LIFECYCLE_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -14,7 +15,8 @@ export const LIFECYCLE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 interface Collaborators {
   readonly db: JuneDb;
   readonly lock: LeaseLock;
-  readonly clock: () => number;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 export interface Lifecycle {
@@ -35,7 +37,7 @@ interface SkillLifecycleCollaborators extends Collaborators {
 }
 
 /** Builds the `SkillLifecycleSweeper`: outcomes from the real store, deprecation through the worker's `SkillReviewer`. */
-export function createSkillLifecycle({ db, lock, clock, skills, config }: SkillLifecycleCollaborators): SkillLifecycle {
+export function createSkillLifecycle({ db, lock, clock, ids, skills, config }: SkillLifecycleCollaborators): SkillLifecycle {
   const sweeper = new SkillLifecycleSweeper({
     skills: skills.repository,
     outcomes: new SqliteSkillOutcomeRepository(db),
@@ -60,12 +62,13 @@ export function createSkillLifecycle({ db, lock, clock, skills, config }: SkillL
 }
 
 /** Builds the `LifecycleSweeper` over the real store; it also holds each user's Reflection lock while it runs. */
-export function createLifecycle({ db, lock, clock }: Collaborators): Lifecycle {
+export function createLifecycle({ db, lock, clock, ids }: Collaborators): Lifecycle {
   const sweeper = new LifecycleSweeper({
     repo: new SqliteMemoryRepository(db),
     lock,
     alsoHold: (userId) => [reflectionLockName(userId)],
     clock,
+    ids,
   });
   const messages = new SqliteMessageRepository(db);
   const sweepAll: Lifecycle["sweepAll"] = async (options) => {

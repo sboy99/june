@@ -5,9 +5,12 @@ import type { RecallConfig } from "@june/config";
 import type { SoulProvider } from "@june/context";
 import type {
   IAuditLog,
+  IClock,
   IEmbedder,
   IEventBus,
+  IIdGenerator,
   ILoopRunner,
+  IMetrics,
   IModelGateway,
   ISandboxFactory,
   ITool,
@@ -50,8 +53,8 @@ export interface RunsDeps {
   readonly warn: (message: string) => void;
   /** Tools registered after the built-ins. The scheduler Policy decides whether any is offered. */
   readonly extraTools?: readonly ITool[];
-  /** Clock for the Loop's wall-clock budget. Tests only. */
-  readonly now?: () => number;
+  /** Counts the Run Loop's Gate 2 verdicts and model cost. */
+  readonly metrics?: IMetrics;
 }
 
 interface Collaborators {
@@ -59,7 +62,8 @@ interface Collaborators {
   readonly audit: IAuditLog;
   readonly events: IEventBus;
   readonly tracer: ITracer;
-  readonly clock: () => number;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
   readonly tickLock: TickLock;
 }
 
@@ -72,7 +76,7 @@ export interface Runs {
  * The worker's own Loop (ADR-0006): the same `createLoop` the API calls, so Gate 2 is wired
  * identically, with an Approval pause that is never used.
  */
-export function createRunLoop(deps: RunsDeps, { audit, events, tracer }: Pick<Collaborators, "audit" | "events" | "tracer">): ILoopRunner {
+export function createRunLoop(deps: RunsDeps, { audit, events, tracer, clock, ids }: Pick<Collaborators, "audit" | "events" | "tracer" | "clock" | "ids">): ILoopRunner {
   return createLoop({
     gateway: deps.gateway,
     sandboxes: deps.sandboxes,
@@ -86,13 +90,15 @@ export function createRunLoop(deps: RunsDeps, { audit, events, tracer }: Pick<Co
     warn: deps.warn,
     compaction: deps.compaction,
     ...(deps.extraTools ? { extraTools: deps.extraTools } : {}),
-    ...(deps.now ? { now: deps.now } : {}),
+    ...(deps.metrics ? { metrics: deps.metrics } : {}),
+    clock,
+    ids,
   });
 }
 
 /** Builds the Scheduler and the Run handler over the real store; the worker and the evals share it. */
 export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
-  const { db, audit, events, tracer, clock, tickLock } = collaborators;
+  const { db, audit, events, tracer, clock, ids, tickLock } = collaborators;
   const policy = deps.policies.scheduler;
   if (!policy) throw new Error("Invalid policy: no policy for the scheduler principal");
   const schedules = new SqliteScheduleRepository(db);
@@ -103,8 +109,9 @@ export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
     memories: new SqliteMemoryRepository(db),
     embedder: deps.embedder,
     tracer,
+    clock,
   });
-  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
+  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
   const handler = new RunJobHandler({
     schedules,
     runs: new SqliteRunRepository(db),
@@ -113,12 +120,12 @@ export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
     toolCalls: new SqliteToolCallRepository(db),
     audit,
     tracer,
-    loop: createRunLoop(deps, { audit, events, tracer }),
+    loop: createRunLoop(deps, { audit, events, tracer, clock, ids }),
     policy,
     context,
-    gates: createGates({ audit, events, tracer: tracer, inputMaxChars: deps.inputMaxChars }),
+    gates: createGates({ audit, events, clock, tracer, inputMaxChars: deps.inputMaxChars }),
     clock,
   });
-  const scheduler = new Scheduler({ schedules, firer: new SqliteScheduleFirer(db), audit, lock: tickLock, clock });
+  const scheduler = new Scheduler({ schedules, firer: new SqliteScheduleFirer(db), audit, lock: tickLock, clock, ids });
   return { handler, scheduler };
 }

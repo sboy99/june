@@ -1,4 +1,4 @@
-import type { ILeaseLock, ISkillOutcomeRepository, ISkillRepository, Skill, SkillOutcome } from "@june/core";
+import type { IClock, ILeaseLock, ISkillOutcomeRepository, ISkillRepository, Skill, SkillOutcome } from "@june/core";
 import type { SkillReviewer } from "./skill-reviewer.ts";
 
 /** The per-user Skill sweep lock; one Skill Lifecycle sweep at a time per user. */
@@ -27,7 +27,7 @@ export interface SkillLifecycleSweeperDeps {
   readonly reviewer: Pick<SkillReviewer, "apply">;
   readonly lock: ILeaseLock;
   readonly config: SkillLifecycleConfig;
-  readonly clock?: () => number;
+  readonly clock: IClock;
 }
 
 /** A Skill that is (or would be) deprecated. Names and counts only. */
@@ -60,10 +60,10 @@ export interface SkillSweepResult {
  * user, and the sweep holds `skill-lifecycle:<user>` or throws `SkillLifecycleBusy`.
  */
 export class SkillLifecycleSweeper {
-  private readonly clock: () => number;
+  private readonly clock: IClock;
 
   constructor(private readonly deps: SkillLifecycleSweeperDeps) {
-    this.clock = deps.clock ?? Date.now;
+    this.clock = deps.clock;
   }
 
   async sweep(userId: string, { dryRun }: { readonly dryRun: boolean }): Promise<SkillSweepResult> {
@@ -71,7 +71,7 @@ export class SkillLifecycleSweeper {
     if (!(await this.deps.lock.tryAcquire(lockName))) throw new SkillLifecycleBusy();
     try {
       const deprecated = await this.plan(userId);
-      const report: SkillLifecycleReport = { userId, at: new Date(this.clock()).toISOString(), deprecated };
+      const report: SkillLifecycleReport = { userId, at: this.clock.now().toISOString(), deprecated };
       if (!dryRun) await this.apply(userId, deprecated);
       return { report, applied: !dryRun };
     } finally {

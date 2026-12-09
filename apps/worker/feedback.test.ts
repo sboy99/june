@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { DEFAULT_AFFECT_CONFIG } from "@june/config";
-import { feedbackClassifyJobId, FEEDBACK_CLASSIFY_JOB } from "@june/core";
+import { FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, fakeClock, fakeIds, fakePrompts } from "@june/core";
 import type { Message } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -44,16 +44,16 @@ async function setup(replies: readonly (readonly FakeStep[])[]) {
     await messages.insert(user);
     await messages.insert(assistant);
   };
-  const clock = { now: T0 + 5 * MINUTE };
+  const clock = fakeClock(T0 + 5 * MINUTE);
   const gateway = FakeModelGateway.steps(replies);
-  const worker = createWorker({
+  const worker = createWorker({ ids: fakeIds(),
     db,
     exporter: new InMemorySpanExporter(),
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
-    clock: () => clock.now,
+    clock,
     onError: () => {},
-    feedback: { gateway, config: CONFIG, affect: DEFAULT_AFFECT_CONFIG },
+    feedback: { gateway, prompts: fakePrompts(), config: CONFIG, affect: DEFAULT_AFFECT_CONFIG },
   });
   const enqueue = (turnId: string, id = feedbackClassifyJobId(turnId)) =>
     worker.queue.enqueue(FEEDBACK_CLASSIFY_JOB, {
@@ -83,9 +83,9 @@ test("the Abandon sweep records one Abandon after the idle timeout and lowers mo
   const { worker, addTurn, clock, feedback, affect } = await setup([]);
   await addTurn(1, 0);
 
-  clock.now = T0 + 20 * MINUTE;
+  clock.set(T0 + 20 * MINUTE);
   expect(await worker.feedback!.abandon.sweep()).toBe(0);
-  clock.now = T0 + 40 * MINUTE;
+  clock.set(T0 + 40 * MINUTE);
   expect(await worker.feedback!.abandon.sweep()).toBe(1);
   expect(await worker.feedback!.abandon.sweep()).toBe(0);
 
@@ -96,7 +96,7 @@ test("the Abandon sweep records one Abandon after the idle timeout and lowers mo
 test("a worker without feedback deps leaves classify jobs pending", async () => {
   const db = JuneDb.open(":memory:");
   dbs.push(db);
-  const worker = createWorker({ db, exporter: new InMemorySpanExporter(), jobLeaseMs: 30_000, lockLeaseMs: 30_000 });
+  const worker = createWorker({ clock: fakeClock(Date.now()), ids: fakeIds(), db, exporter: new InMemorySpanExporter(), jobLeaseMs: 30_000, lockLeaseMs: 30_000 });
 
   expect(worker.feedback).toBeUndefined();
 });

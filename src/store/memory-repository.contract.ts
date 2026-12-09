@@ -290,4 +290,20 @@ export function describeMemoryRepository(name: string, create: () => Promise<IMe
     ]);
     expect(await repo.listOpsByTrace("other", "t2")).toEqual([]);
   });
+
+  test(`${name}: a user's whole history lists, including superseded Memories, and its ops delete, for that user only`, async () => {
+    const repo = await create();
+    await repo.insertWithVectors(memoryRecord({ id: "old" }), []);
+    await repo.insertWithVectors(memoryRecord({ id: "new" }), [], { supersedes: "old" });
+    await repo.insertWithVectors(memoryRecord({ id: "theirs", userId: "other" }), []);
+    await repo.appendOp(memoryOpRecord({ id: "op1" }));
+    await repo.appendOp(memoryOpRecord({ id: "op2", userId: "other" }));
+
+    expect((await repo.listAll("local")).map((m) => m.id).sort()).toEqual(["new", "old"]);
+    expect((await repo.listOps("local")).map((o) => o.id)).toEqual(["op1"]);
+    expect(await repo.deleteOps("local")).toBe(1);
+
+    expect(await repo.listOps("local")).toEqual([]);
+    expect((await repo.listOps("other")).map((o) => o.id)).toEqual(["op2"]);
+  });
 }

@@ -1,3 +1,4 @@
+import { isoAt } from "./time.ts";
 import type { NewJob } from "./jobs.ts";
 
 export type ScheduleStatus = "active" | "paused";
@@ -99,7 +100,7 @@ export const RUN_JOB = "schedule.run";
 
 /** The deterministic Job id that makes enqueueing a Run exactly-once per Schedule and fire time (epoch ms). */
 export const runJobId = (scheduleId: string, fireTime: number): string =>
-  `${RUN_JOB}:${scheduleId}:${new Date(fireTime).toISOString()}`;
+  `${RUN_JOB}:${scheduleId}:${isoAt(fireTime)}`;
 
 export interface RunPayload {
   readonly userId: string;

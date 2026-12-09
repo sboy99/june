@@ -1,11 +1,11 @@
-import type { EmbeddingVersion, IMemoryRepository } from "@june/core";
+import type { EmbeddingVersion, IClock, IMemoryRepository } from "@june/core";
 
 /** How long the API trusts its last read of the active Embedding version (D8: a short cache). */
 export const ACTIVE_VERSION_TTL_MS = 5_000;
 
 export interface ActiveVersionCacheOptions {
   readonly ttlMs?: number;
-  readonly nowMs?: () => number;
+  readonly clock: IClock;
 }
 
 interface Entry {
@@ -20,19 +20,19 @@ interface Entry {
 export class ActiveVersionCache {
   private entry: Entry | null = null;
   private readonly ttlMs: number;
-  private readonly nowMs: () => number;
+  private readonly clock: IClock;
 
   constructor(
     private readonly repo: Pick<IMemoryRepository, "getActiveVersion">,
-    { ttlMs = ACTIVE_VERSION_TTL_MS, nowMs = Date.now }: ActiveVersionCacheOptions = {},
+    { ttlMs = ACTIVE_VERSION_TTL_MS, clock }: ActiveVersionCacheOptions,
   ) {
     this.ttlMs = ttlMs;
-    this.nowMs = nowMs;
+    this.clock = clock;
   }
 
   /** Null when no version is active yet (before the first re-index). */
   async get(): Promise<EmbeddingVersion | null> {
-    const now = this.nowMs();
+    const now = this.clock.now().getTime();
     if (this.entry && now - this.entry.readAtMs < this.ttlMs) return this.entry.version;
     const version = await this.repo.getActiveVersion();
     this.entry = { version, readAtMs: now };

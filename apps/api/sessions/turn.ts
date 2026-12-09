@@ -1,8 +1,11 @@
-import { FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, safeErrorText, sha256Hex, TURN_EXTRACT_JOB, turnExtractJobId, withSpan } from "@june/core";
+import { FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, METRIC, safeErrorText, sha256Hex, TURN_EXTRACT_JOB, turnExtractJobId, withSpan } from "@june/core";
 import type {
   Envelope,
   IAuditLog,
+  IClock,
+  ILogger,
   ILoopRunner,
+  IMetrics,
   ISkillInjectionRepository,
   IToolCallRepository,
   ITraceSpan,
@@ -18,7 +21,7 @@ import type {
 } from "@june/core";
 import type { ContextBuilder, SkillMatch } from "@june/context";
 import { narrowToCeiling } from "@june/guard";
-import { ModelProviderError } from "@june/gateway";
+import { ModelError } from "@june/errors";
 import { LoopFailure } from "@june/loop";
 import type { ActiveSpan, Tracer } from "@june/obs";
 import { SessionNotFound, type SessionManager } from "@june/session";
@@ -85,6 +88,10 @@ export interface TurnDeps {
   readonly gates: TurnGates;
   readonly audit: IAuditLog;
   readonly tracer: Tracer;
+  readonly clock: IClock;
+  readonly logger?: ILogger;
+  /** Receives `turn.latency_ms`. */
+  readonly metrics?: IMetrics;
 }
 
 export type StartedTurn =
@@ -173,8 +180,11 @@ async function* stream(
     failure: undefined,
     redactionBatches: [],
   };
+  const startedAtMs = deps.clock.now().getTime();
   let turnId = "";
   let skill: SkillMatch | undefined;
+  const log = deps.logger?.child({ ...envelope, spanId: root.spanId });
+  log?.info("turn.start");
   try {
     const messages = await traced(deps, root, "context.build", async () =>
       deps.context.build(prepared.history, prepared.text, { envelope, parent: root, onSkill: (match) => (skill = match) }),
@@ -191,6 +201,7 @@ async function* stream(
   } catch (error) {
     draft.failure = toFailure(error);
     root.setError(draft.failure.code);
+    log?.error("turn.failed", { code: draft.failure.code, error: safeErrorText(error) });
   } finally {
     if (turnId) {
       await finish(deps, envelope, root, turnId, {
@@ -201,7 +212,11 @@ async function* stream(
     } else {
       root.end();
     }
+    deps.metrics?.histogram(METRIC.turnLatencyMs, deps.clock.now().getTime() - startedAtMs, {
+      outcome: draft.failure ? "failed" : draft.completed ? "completed" : "partial",
+    });
   }
+  log?.info("turn.end", { completed: draft.completed, steps: draft.steps });
   if (draft.failure) {
     yield { event: "error", data: { code: draft.failure.code, message: SAFE_MESSAGES[draft.failure.code] } };
   } else if (draft.completed) {
@@ -229,7 +244,7 @@ async function recordInjection(deps: TurnDeps, envelope: Envelope, turnId: strin
     skillName: skill.name,
     version: skill.version,
     similarity: skill.similarity,
-    injectedAt: new Date().toISOString(),
+    injectedAt: deps.clock.now().toISOString(),
   });
 }
 
@@ -320,7 +335,7 @@ async function storeToolCall(
     output: null,
     costUsd: 0,
     traceId: envelope.traceId,
-    createdAt: new Date().toISOString(),
+    createdAt: deps.clock.now().toISOString(),
   });
   return id;
 }
@@ -345,14 +360,14 @@ async function finish(
       envelope.userId,
       envelope.sessionId,
       { ...reply, traceId: envelope.traceId },
-      turnJobs(envelope, turnId),
+      turnJobs(deps, envelope, turnId),
     );
     if (reply.partial) {
       await deps.audit.append({
         envelope,
         action: "turn.aborted",
         payloadHash: await sha256Hex(reply.content),
-        occurredAt: new Date().toISOString(),
+        occurredAt: deps.clock.now().toISOString(),
       });
     }
   } finally {
@@ -363,7 +378,7 @@ async function finish(
 const EXTRACT_MAX_ATTEMPTS = 3;
 
 /** The worker jobs of a finished Turn: Extraction and Feedback classification (ADR-0005). */
-function turnJobs(envelope: Envelope, turnId: string): readonly NewJob[] {
+function turnJobs(deps: TurnDeps, envelope: Envelope, turnId: string): readonly NewJob[] {
   const payload: TurnExtractPayload = {
     userId: envelope.userId,
     sessionId: envelope.sessionId,
@@ -371,7 +386,7 @@ function turnJobs(envelope: Envelope, turnId: string): readonly NewJob[] {
     traceId: envelope.traceId,
     principal: envelope.principal,
   };
-  const now = Date.now();
+  const now = deps.clock.now().getTime();
   const job = (id: string, kind: string): NewJob => ({
     id,
     kind,
@@ -385,7 +400,7 @@ function turnJobs(envelope: Envelope, turnId: string): readonly NewJob[] {
 
 function toFailure(error: unknown): TurnFailure {
   if (error instanceof TurnFailure) return error;
-  if (error instanceof ModelProviderError) return new TurnFailure("model_unavailable", error.message);
+  if (error instanceof ModelError) return new TurnFailure("model_unavailable", error.message);
   if (error instanceof LoopFailure) return new TurnFailure("tool_failed", error.message);
   return new TurnFailure("internal", "internal error");
 }

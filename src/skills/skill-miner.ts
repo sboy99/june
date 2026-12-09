@@ -2,6 +2,7 @@ import { canonicalJson } from "@june/core";
 import type {
   Envelope,
   Feedback,
+  IClock,
   IFeedbackRepository,
   IGuard,
   IMessageLog,
@@ -34,7 +35,7 @@ export interface SkillMinerDeps {
   /** Gate 3 for Skill content: secret and PII checks. Anything but `allow` rejects the draft. */
   readonly gate3: IGuard;
   readonly config: { readonly minToolCalls: number };
-  readonly clock?: () => number;
+  readonly clock: IClock;
 }
 
 /** What the miner did with one candidate Loop. */
@@ -52,10 +53,10 @@ export type MineOutcome =
  * `draft` Version. It never reads Reflection's output, and every read is scoped to the job's user.
  */
 export class SkillMiner {
-  private readonly clock: () => number;
+  private readonly clock: IClock;
 
   constructor(private readonly deps: SkillMinerDeps) {
-    this.clock = deps.clock ?? Date.now;
+    this.clock = deps.clock;
   }
 
   async handle(job: JobRecord, jobEnvelope: Envelope): Promise<readonly MineOutcome[]> {
@@ -124,7 +125,7 @@ export class SkillMiner {
 
     const version = Math.max(0, ...versions.map((v) => v.version)) + 1;
     const gitSha = await store.commitVersion(userId, draft.name, files);
-    const now = new Date(this.clock()).toISOString();
+    const now = this.clock.now().toISOString();
     await skills.save(
       existing
         ? { ...existing, updatedAt: now }

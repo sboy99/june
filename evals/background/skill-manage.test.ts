@@ -1,10 +1,12 @@
+import { fakeClock } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { defaultUserPolicy, DEFAULT_USER_RULES } from "@june/config";
 import type { Budgets, ISkillRepository, Policy } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb } from "@june/store";
 import { createEvalApp } from "../support/eval-app.ts";
-import { FIRE_MS, RUN_USAGE, createRunWorker, fakeClock, seedSchedule } from "../support/runs.ts";
+import { FIRE_MS, RUN_USAGE, createRunWorker, seedSchedule } from "../support/runs.ts";
 
 const USER = "planner";
 const BUDGETS: Budgets = { maxSteps: 12, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 120_000, approvalTimeoutMs: 300_000 };
@@ -66,7 +68,7 @@ test("criterion 9: `skill_manage` is denied to the scheduler Principal", async (
   await seedSchedule(db, USER);
   const env = await createRunWorker({ db, gateway, clock, userId: USER });
 
-  await env.scheduler.tick(clock.now);
+  await env.scheduler.tick(clock.ms);
   await env.worker.runner.drain();
 
   expect(db.rows("tool_calls").map((r) => [r.tool, r.verdict])).toEqual([["skill_manage", "deny"]]);

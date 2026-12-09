@@ -1,5 +1,5 @@
-import { safeErrorText, sha256Hex } from "@june/core";
-import type { Envelope, IAuditLog, IEventBus, JobRecord, JuneEvent } from "@june/core";
+import { METRIC, safeErrorText, sha256Hex } from "@june/core";
+import type { Envelope, IAuditLog, IClock, IEventBus, IIdGenerator, IMetrics, JobRecord, JuneEvent } from "@june/core";
 import type { JobQueue } from "./job-queue.ts";
 
 export type JobHandler = (job: JobRecord, envelope: Envelope) => Promise<void>;
@@ -9,8 +9,10 @@ export interface JobRunnerDeps {
   readonly handlers: Readonly<Record<string, JobHandler>>;
   readonly bus: IEventBus;
   readonly audit: IAuditLog;
-  readonly clock?: () => number;
-  readonly newTraceId?: () => string;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
+  /** Receives `job.lag_ms`: how long each job waited past its `runAt` before it was claimed. */
+  readonly metrics?: IMetrics;
   /** Called when reporting an outcome fails; the composition root decides where it goes. */
   readonly onError?: (message: string, error: unknown) => void;
 }
@@ -19,13 +21,11 @@ const SYSTEM_USER = "system";
 
 /** Claims due jobs and runs their handlers; reports outcomes on the bus and the audit log. */
 export class JobRunner {
-  private readonly clock: () => number;
-  private readonly newTraceId: () => string;
+  private readonly clock: IClock;
   private readonly onError: (message: string, error: unknown) => void;
 
   constructor(private readonly deps: JobRunnerDeps) {
-    this.clock = deps.clock ?? Date.now;
-    this.newTraceId = deps.newTraceId ?? (() => crypto.randomUUID().replaceAll("-", ""));
+    this.clock = deps.clock;
     this.onError = deps.onError ?? (() => {});
   }
 
@@ -33,10 +33,11 @@ export class JobRunner {
   async runOnce(): Promise<boolean> {
     const job = await this.deps.queue.claim();
     if (!job) return false;
+    this.deps.metrics?.histogram(METRIC.jobLagMs, Math.max(0, this.clock.now().getTime() - job.runAt), { kind: job.kind });
     const envelope: Envelope = {
       userId: SYSTEM_USER,
       sessionId: `job:${job.id}`,
-      traceId: this.newTraceId(),
+      traceId: this.deps.ids.nextTraceId(),
       principal: "scheduler",
     };
     const handler = this.deps.handlers[job.kind];
@@ -73,7 +74,7 @@ export class JobRunner {
     job: JobRecord,
     envelope: Envelope,
   ): Promise<void> {
-    const occurredAt = new Date(this.clock()).toISOString();
+    const occurredAt = this.clock.now().toISOString();
     const event = build({ envelope, occurredAt });
     try {
       await this.deps.bus.publish(event);

@@ -1,10 +1,12 @@
+import { fakeClock } from "@june/core";
+
 import { test, expect } from "bun:test";
 import { Tracer } from "./tracer.ts";
 import { InMemorySpanExporter } from "./in-memory-exporter.ts";
 
 test("exports an ended span with name, trace id and attributes", () => {
   const exporter = new InMemorySpanExporter();
-  const tracer = new Tracer(exporter);
+  const tracer = new Tracer(exporter, fakeClock());
 
   const span = tracer.startSpan("chat", { traceId: "trace-1", attributes: { "gen_ai.operation.name": "chat" } });
   span.setAttribute("gen_ai.usage.input_tokens", 12);
@@ -20,13 +22,13 @@ test("exports an ended span with name, trace id and attributes", () => {
 
 test("does not export a span until it ends", () => {
   const exporter = new InMemorySpanExporter();
-  new Tracer(exporter).startSpan("pending");
+  new Tracer(exporter, fakeClock()).startSpan("pending");
   expect(exporter.spans).toHaveLength(0);
 });
 
 test("generates a trace id and links child spans to their parent", () => {
   const exporter = new InMemorySpanExporter();
-  const tracer = new Tracer(exporter);
+  const tracer = new Tracer(exporter, fakeClock());
 
   const parent = tracer.startSpan("request");
   const child = tracer.startSpan("tool", { parent });
@@ -42,7 +44,7 @@ test("generates a trace id and links child spans to their parent", () => {
 
 test("ending a span twice exports it once", () => {
   const exporter = new InMemorySpanExporter();
-  const span = new Tracer(exporter).startSpan("once");
+  const span = new Tracer(exporter, fakeClock()).startSpan("once");
   span.end();
   span.end();
   expect(exporter.spans).toHaveLength(1);
@@ -50,7 +52,7 @@ test("ending a span twice exports it once", () => {
 
 test("records error status", () => {
   const exporter = new InMemorySpanExporter();
-  const span = new Tracer(exporter).startSpan("fails");
+  const span = new Tracer(exporter, fakeClock()).startSpan("fails");
   span.setError("boom");
   span.end();
   expect(exporter.spans[0]?.status).toEqual({ code: "error", message: "boom" });

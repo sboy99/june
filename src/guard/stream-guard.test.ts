@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type { AuditEntry, Chunk, Envelope, IAuditLog, IEventBus, JuneEvent } from "@june/core";
 import { GuardPipeline, SecretPatternCheck, StreamBlockedError, StreamGuard } from "./index.ts";
@@ -14,7 +16,7 @@ function setup() {
   const events: JuneEvent[] = [];
   const audit: IAuditLog = { append: async (entry) => void entries.push(entry) };
   const bus: IEventBus = { publish: async (event) => void events.push(event), subscribe: () => () => {} };
-  const guard = new StreamGuard(new GuardPipeline(4, [new SecretPatternCheck()], audit, bus));
+  const guard = new StreamGuard(new GuardPipeline(4, [new SecretPatternCheck()], audit, bus, fakeClock()));
   return { guard, entries, events };
 }
 

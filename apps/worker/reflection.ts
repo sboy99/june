@@ -1,6 +1,6 @@
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import type { MemoryWriteConfig, ReflectionConfig } from "@june/config";
-import type { EmbeddingVersion, IAuditLog, IEmbedder, IEventBus, IModelGateway, ITracer } from "@june/core";
+import type { EmbeddingVersion, IAuditLog, IClock, IEmbedder, IEventBus, IIdGenerator, IModelGateway, IPromptRegistry, ITracer } from "@june/core";
 import type { JobQueue, LeaseLock } from "@june/jobs";
 import { ReflectionAgent, Reflector, ReflectionTrigger } from "@june/reflection";
 import {
@@ -16,6 +16,7 @@ import {
 export interface ReflectionDeps {
   /** Its `small` Tier reads the Window. */
   readonly gateway: IModelGateway;
+  readonly prompts: IPromptRegistry;
   readonly embedder: IEmbedder;
   /** `loadEmbedConfig().version`. */
   readonly wantedVersion: EmbeddingVersion;
@@ -32,7 +33,8 @@ interface Collaborators {
   readonly tracer: ITracer;
   readonly queue: JobQueue;
   readonly lock: LeaseLock;
-  readonly clock: () => number;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
 }
 
 export interface Reflection {
@@ -43,7 +45,7 @@ export interface Reflection {
 }
 
 /** Builds the `Reflector` and its trigger over the real store; the worker and the evals share it. */
-export function createReflection(deps: ReflectionDeps, { db, audit, events, tracer, queue, lock, clock }: Collaborators): Reflection {
+export function createReflection(deps: ReflectionDeps, { db, audit, events, tracer, queue, lock, clock, ids }: Collaborators): Reflection {
   const repo = new SqliteMemoryRepository(db);
   const messages = new SqliteMessageRepository(db);
   const runs = new SqliteReflectionRunRepository(db);
@@ -55,9 +57,10 @@ export function createReflection(deps: ReflectionDeps, { db, audit, events, trac
     events,
     config: deps.writeConfig,
     clock,
+    ids,
   });
   const reflector = new Reflector({
-    agent: new ReflectionAgent(deps.gateway),
+    agent: new ReflectionAgent(deps.gateway, deps.prompts),
     messages,
     feedback: new SqliteFeedbackRepository(db),
     memory: repo,
@@ -67,6 +70,7 @@ export function createReflection(deps: ReflectionDeps, { db, audit, events, trac
     tracer,
     rapport: { affect: new SqliteAffectRepository(db), delta: deps.rapportDelta },
     clock,
+    ids,
   });
   const trigger = new ReflectionTrigger({ messages, memory: repo, runs, jobs: queue, config: deps.config, clock });
   return { reflector, trigger };

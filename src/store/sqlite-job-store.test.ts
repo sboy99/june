@@ -90,3 +90,28 @@ test("locks are exclusive, renewable by the owner, reacquirable after expiry, re
   await locks.release("l", "b");
   expect(await locks.tryAcquire("l", "a", 250, 350)).toBe(true);
 });
+
+test("releasing a running job's lease makes it claimable at once and refunds the interrupted attempt", async () => {
+  const { jobs } = setup();
+  await jobs.insert(job());
+  await jobs.claimNext(10, 1_000_000);
+
+  await jobs.releaseLeases(["j1"], 20);
+
+  const released = await jobs.get("j1");
+  expect(released?.status).toBe("pending");
+  expect(released?.leaseUntil).toBeNull();
+  expect(released?.attempts).toBe(0);
+  expect((await jobs.claimNext(30, 1_000_030))?.id).toBe("j1");
+});
+
+test("releasing leases leaves finished jobs and unknown ids alone", async () => {
+  const { jobs } = setup();
+  await jobs.insert(job());
+  await jobs.claimNext(10, 1010);
+  await jobs.markDone("j1", 20);
+
+  await jobs.releaseLeases(["j1", "missing"], 30);
+
+  expect((await jobs.get("j1"))?.status).toBe("done");
+});

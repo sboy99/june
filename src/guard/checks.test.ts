@@ -29,6 +29,16 @@ test("secret check recognises github, aws, jwt, bearer and PEM shapes", () => {
   expect(result.content).not.toContain("AKIAABCDEFGHIJKLMNOP");
 });
 
+test("secret check redacts a june API token", () => {
+  const token = `june_${"aB3_-".repeat(8)}xyz`;
+  const result = new SecretPatternCheck().check(`my token is ${token} ok`);
+  expect(result).toEqual({
+    action: "redact",
+    content: "my token is [REDACTED:june_api_token] ok",
+    redactions: [{ kind: "june_api_token", count: 1 }],
+  });
+});
+
 test("secret check counts repeated hits of the same kind", () => {
   const result = new SecretPatternCheck().check(`${CANARY_KEY} and ${CANARY_KEY}x`);
   if (result.action !== "redact") throw new Error("expected redact");

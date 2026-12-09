@@ -1,5 +1,5 @@
 import { isoAt } from "@june/core";
-import type { IMessageLog, Message } from "@june/core";
+import type { IClock, IMessageLog, Message } from "@june/core";
 import type { InferredFeedbackRecorder } from "./inferred-feedback-recorder.ts";
 
 /** Most chat messages read per user in one sweep; the lookback keeps it well under this. */
@@ -9,7 +9,7 @@ export interface AbandonSweepDeps {
   readonly messages: IMessageLog;
   readonly recorder: InferredFeedbackRecorder;
   readonly config: { readonly abandonMs: number; readonly abandonLookbackMs: number };
-  readonly clock?: () => number;
+  readonly clock: IClock;
 }
 
 /**
@@ -19,10 +19,10 @@ export interface AbandonSweepDeps {
  * on a timer; it never runs on the chat path.
  */
 export class AbandonSweep {
-  private readonly clock: () => number;
+  private readonly clock: IClock;
 
   constructor(private readonly deps: AbandonSweepDeps) {
-    this.clock = deps.clock ?? Date.now;
+    this.clock = deps.clock;
   }
 
   /** Returns how many Abandons it newly recorded. */
@@ -33,7 +33,7 @@ export class AbandonSweep {
   }
 
   private async sweepUser(userId: string): Promise<number> {
-    const now = this.clock();
+    const now = this.clock.now().getTime();
     const since = isoAt(now - this.deps.config.abandonLookbackMs);
     const chat = (await this.deps.messages.listChatSince(userId, since, MAX_MESSAGES_PER_USER)).filter(
       (m) => m.kind === "chat",

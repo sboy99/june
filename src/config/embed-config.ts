@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { invalidConfig } from "./config-error.ts";
 import type { EmbedType, EmbeddingVersion } from "@june/core";
 import type { Env } from "./config.ts";
 import { EMBED_SCOPE, type SecretStore } from "./secret-store.ts";
@@ -34,8 +35,7 @@ export function loadEmbedConfig(env: Env = process.env): EmbedConfig {
   const withDefaults = { ...env, JUNE_EMBED_BASE_URL: blankAsUnset(env.JUNE_EMBED_BASE_URL) ?? env.JUNE_LLM_BASE_URL };
   const result = embedEnvSchema.safeParse(withDefaults);
   if (!result.success) {
-    const names = [...new Set(result.error.issues.map((i) => String(i.path[0])))];
-    throw new Error(`Invalid configuration: ${names.join(", ")}`);
+    throw invalidConfig(result.error.issues);
   }
   const d = result.data;
   return {
