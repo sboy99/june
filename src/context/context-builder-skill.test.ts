@@ -79,7 +79,7 @@ async function buildWith(context: SkillContext, text = "please write my weekly r
   return { messages, matches };
 }
 
-test("an active Skill above the threshold is injected in its own guidance block after the Soul", async () => {
+test("an active Skill above the threshold is injected in its own guidance block before the user message", async () => {
   const { messages, matches } = await buildWith(skillContext({ skills: [skill()] }));
 
   expect(messages[0]).toEqual({ role: "system", content: "SOUL" });

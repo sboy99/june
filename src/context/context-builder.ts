@@ -69,9 +69,12 @@ function memoryBlock(memories: readonly Memory[], tokens: number): string | null
   return lines.length === 0 ? null : wrapBlock(lines);
 }
 
+const systemMessage = (content: string | null): readonly ModelMessage[] => (content ? [{ role: "system", content }] : []);
+
 /**
- * Builds the model context: Soul, the `<memories untrusted="true">` block, history, then the new
- * user message. Without `memory` (or without a Turn) it is the v1 builder: no Recall.
+ * Builds the model context in this order: Soul, tone hint, history, the `<skill>` block, the
+ * `<memories untrusted="true">` block, then the new user message. Each optional block is its own
+ * system message and is left out when empty. Without `memory` (or without a Turn) there is no Recall.
  */
 export class ContextBuilder {
   constructor(
@@ -99,12 +102,14 @@ export class ContextBuilder {
       tokensOf(skill) +
       estimateTokens(userMessage);
     const kept = selectHistoryWindow(history, Math.max(0, inputBudgetTokens(this.window) - spent));
+    // Stable first (a cacheable prefix), query-specific last, next to the question (ADR-0012).
     const messages: ModelMessage[] = [
       { role: "system", content: this.soul.text },
-      ...(hint ? [{ role: "system" as const, content: hint }] : []),
-      ...(skill ? [{ role: "system" as const, content: skill }] : []),
-      ...(block ? [{ role: "system" as const, content: block }] : []),
+      ...systemMessage(hint),
+      // The `<session_summary>` block (decision 4) goes here, before the history it precedes.
       ...kept.map((m) => ({ role: m.role, content: m.content })),
+      ...systemMessage(skill),
+      ...systemMessage(block),
       { role: "user", content: userMessage },
     ];
     const budget = contextBudget({
@@ -131,7 +136,7 @@ export class ContextBuilder {
     }
   }
 
-  /** One tone hint after the Soul; an Affect failure means a Turn without it. Tone only. */
+  /** One tone hint right after the Soul; an Affect failure means a Turn without it. Tone only. */
   private async toneHint(userId: string): Promise<string | null> {
     if (!this.tone) return null;
     try {
