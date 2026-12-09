@@ -1,10 +1,10 @@
 import { z } from "zod";
+import { DEFAULT_BREAKER_COOLDOWN_MS } from "@june/core";
 import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
 const DEFAULT_DEADLINE_MS = 120_000;
 const DEFAULT_BREAKER_FAILURES = 3;
-const DEFAULT_BREAKER_COOLDOWN_MS = 30_000;
 const DEFAULT_RETRIES = 2;
 const DEFAULT_RETRY_BASE_MS = 200;
 const DEFAULT_RETRY_MAX_MS = 2_000;

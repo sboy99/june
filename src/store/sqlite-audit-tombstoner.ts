@@ -1,4 +1,4 @@
-import type { IAuditTombstoner } from "@june/core";
+import { toHex, type IAuditTombstoner } from "@june/core";
 import { eq } from "drizzle-orm";
 import type { JuneDb } from "./june-db.ts";
 import { auditLog, kv } from "./schema.ts";
@@ -8,8 +8,6 @@ const KEY_BYTES = 32;
 export const TOMBSTONE_PREFIX = "tombstone:";
 /** Tables whose user rows are tombstoned instead of deleted; no `IUserDataSource` claims them, and the schema walk Eval allows them. */
 export const TOMBSTONED_TABLES: readonly string[] = ["audit_log"];
-
-const toHex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 /**
  * The narrow update path of the audit log (ADR-0010). It swaps `user_id` for an HMAC-SHA-256 of the id

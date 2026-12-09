@@ -1,5 +1,5 @@
 import { loadRecallConfig } from "@june/config";
-import { DAY_MS, type Envelope, type IEmbedder, type EmbeddingVersion } from "@june/core";
+import { DAY_MS, isoAt, type Envelope, type IEmbedder, type EmbeddingVersion } from "@june/core";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SystemClock } from "@june/platform";
@@ -28,7 +28,7 @@ export async function createSeededRecall({ suite, embedder, version }: SeededRec
   const db = JuneDb.open(":memory:");
   const clock = new SystemClock();
   const now = clock.now().getTime();
-  await new SqliteUserRepository(db).upsert(USER_ID, new Date(now).toISOString());
+  await new SqliteUserRepository(db).upsert(USER_ID, isoAt(now));
   const repo = new SqliteMemoryRepository(db);
   const vectors = await embedder.embed(suite.memories.map((m) => m.content), version);
   for (const [index, m] of suite.memories.entries()) {
@@ -42,7 +42,7 @@ export async function createSeededRecall({ suite, embedder, version }: SeededRec
         confidence: 0.9,
         provenance: { source: "user", turnId: null, traceId: "recall-eval" },
         supersededBy: null,
-        createdAt: new Date(now - DAY_MS).toISOString(),
+        createdAt: isoAt(now - DAY_MS),
         expiresAt: null,
         lastRecalledAt: null,
       },

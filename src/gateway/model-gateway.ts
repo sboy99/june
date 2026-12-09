@@ -1,6 +1,7 @@
 import { ModelError } from "@june/errors";
 import {
   BREAKER_STATE_VALUE,
+  DEFAULT_BREAKER_COOLDOWN_MS,
   METRIC,
   safeErrorText,
   sha256Hex,
@@ -10,7 +11,9 @@ import {
   type ILogger,
   type IMetrics,
   type IModelGateway,
+  type ITraceSpan,
   type ITracer,
+  type ModelUsage,
   type ModelRequest,
   type Tier,
 } from "../core/index.ts";
@@ -19,7 +22,7 @@ import { CircuitBreaker, type BreakerOptions, type BreakerState } from "./circui
 import { ModelProviderError } from "./model-provider-error.ts";
 import { RetryPolicy, type RetryOptions } from "./retry-policy.ts";
 
-const DEFAULT_BREAKER: BreakerOptions = { failureThreshold: 3, cooldownMs: 30_000 };
+const DEFAULT_BREAKER: BreakerOptions = { failureThreshold: 3, cooldownMs: DEFAULT_BREAKER_COOLDOWN_MS };
 const NO_RETRIES: RetryOptions = { maxRetries: 0, baseDelayMs: 0, maxDelayMs: 0 };
 
 export interface ModelStreamProvider {
@@ -145,15 +148,7 @@ export class ModelGateway implements IModelGateway {
     model: string,
     breaker: CircuitBreaker,
   ): AsyncGenerator<Chunk> {
-    const span = this.tracer.startSpan("chat", {
-      traceId: request.envelope.traceId,
-      ...(request.parentSpan === undefined ? {} : { parent: request.parentSpan }),
-      attributes: {
-        "gen_ai.operation.name": "chat",
-        "gen_ai.request.model": model,
-        ...(request.promptVersionId === undefined ? {} : { "prompt.version_id": request.promptVersionId }),
-      },
-    });
+    const span = this.startChatSpan(request, model);
     const { timeoutMs } = this.options;
     const controller = new AbortController();
     const signal = AbortSignal.any([deadline.signal, controller.signal]);
@@ -172,12 +167,7 @@ export class ModelGateway implements IModelGateway {
         }
         started = true;
         const chunk = step.value;
-        if (chunk.type === "usage") {
-          span.setAttribute("gen_ai.usage.input_tokens", chunk.usage.inputTokens);
-          span.setAttribute("gen_ai.usage.output_tokens", chunk.usage.outputTokens);
-          this.options.metrics?.counter(METRIC.modelTokens, { model, direction: "input" }, chunk.usage.inputTokens);
-          this.options.metrics?.counter(METRIC.modelTokens, { model, direction: "output" }, chunk.usage.outputTokens);
-        }
+        if (chunk.type === "usage") this.recordUsage(span, model, chunk.usage);
         yield chunk;
       }
     } catch (error) {
@@ -196,6 +186,25 @@ export class ModelGateway implements IModelGateway {
       span.end();
       if (!controller.signal.aborted) controller.abort();
     }
+  }
+
+  private startChatSpan(request: ModelRequest, model: string): ITraceSpan {
+    return this.tracer.startSpan("chat", {
+      traceId: request.envelope.traceId,
+      ...(request.parentSpan === undefined ? {} : { parent: request.parentSpan }),
+      attributes: {
+        "gen_ai.operation.name": "chat",
+        "gen_ai.request.model": model,
+        ...(request.promptVersionId === undefined ? {} : { "prompt.version_id": request.promptVersionId }),
+      },
+    });
+  }
+
+  private recordUsage(span: ITraceSpan, model: string, usage: ModelUsage): void {
+    span.setAttribute("gen_ai.usage.input_tokens", usage.inputTokens);
+    span.setAttribute("gen_ai.usage.output_tokens", usage.outputTokens);
+    this.options.metrics?.counter(METRIC.modelTokens, { model, direction: "input" }, usage.inputTokens);
+    this.options.metrics?.counter(METRIC.modelTokens, { model, direction: "output" }, usage.outputTokens);
   }
 
   private async recordFallback(request: ModelRequest, from: string, to: string): Promise<void> {

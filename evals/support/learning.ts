@@ -1,6 +1,6 @@
 import { createWorker } from "@app/worker/main.ts";
 import { DEFAULT_AFFECT_CONFIG, loadMemoryWriteConfig } from "@june/config";
-import { type IModelGateway, type Memory, fakeClock, type FakeClock, fakePrompts } from "@june/core";
+import { isoAt, type IModelGateway, type Memory, fakeClock, type FakeClock, fakePrompts } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { FakeEmbedder, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -73,7 +73,7 @@ export async function seedSemantic(evalApp: EvalApp, userId: string, id: string,
     confidence: 0.9,
     provenance: { source: "user", turnId: null, traceId: "seed" },
     supersededBy: null,
-    createdAt: new Date(new SystemClock().now().getTime() - HOUR_MS).toISOString(),
+    createdAt: isoAt(new SystemClock().now().getTime() - HOUR_MS),
     expiresAt: null,
     lastRecalledAt: null,
     ...overrides,

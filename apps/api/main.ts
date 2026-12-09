@@ -15,10 +15,7 @@ import {
   loadPolicies,
   loadRecallConfig,
   loadSkillUseConfig,
-  systemProbes,
-  validateStartup,
   assertSecretsReadable,
-  SecretStore,
 } from "@june/config";
 import { safeErrorText } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
@@ -27,7 +24,7 @@ import { InProcessEventBus } from "@june/events";
 import { FeedbackRecorder } from "@june/feedback";
 import { connectMcpClient, createHttpTransport } from "@june/mcp";
 import { HealthService } from "@june/health";
-import { assertAuthPosture, InboundDeduper, TokenAuth, TokenBucketLimiter } from "@june/inbound";
+import { assertAuthPosture, TokenAuth, TokenBucketLimiter } from "@june/inbound";
 import { InFlight, Lifecycle } from "@june/lifecycle";
 import { redactSecretsAndPii } from "@june/guard";
 import { FileSpanExporter, InMemoryMetrics, JsonLogger, MetricsFlusher, Tracer } from "@june/obs";
@@ -41,7 +38,6 @@ import {
   SqliteAffectRepository,
   SqliteAuditLog,
   SqliteFeedbackRepository,
-  SqliteIdempotencyStore,
   SqliteJobStore,
   SqliteMemoryRepository,
   SqliteMessageRepository,
@@ -58,6 +54,8 @@ import { createContext } from "./shared/context.ts";
 import { createGates } from "./shared/gates.ts";
 import { createLoop } from "./shared/loop.ts";
 import { createMemoryWrite } from "./shared/memory.ts";
+import { createInboundDeduper } from "@app/api/shared/idempotency.ts";
+import { createSecretStore, validateStartupWithDefaults } from "@app/api/shared/startup.ts";
 import { createModels } from "./shared/models.ts";
 import { registerApiShutdown } from "./shared/shutdown.ts";
 import { createDockerSandboxes } from "./shared/sandboxes.ts";
@@ -69,13 +67,13 @@ const SHUTDOWN_HOOK_TIMEOUT_MS = 40_000;
 
 const env = process.env;
 // Every bad variable, unreadable resource and out-of-scope secret is reported at once, before anything starts.
-await validateStartup({ env, secrets: new SecretStore(env, DEFAULT_SECRET_SCOPES), probes: systemProbes });
+await validateStartupWithDefaults(env);
 const config = loadConfig(env);
 // Weights that do not sum to 1 fail startup in validateStartup above.
 const recall = loadRecallConfig(env);
 const skillUse = loadSkillUseConfig(env);
 const mcpServers = config.mcpServersFile ? await loadMcpServersFile(config.mcpServersFile) : [];
-const secrets = new SecretStore(env, secretScopesWithMcp(mcpServers, DEFAULT_SECRET_SCOPES));
+const secrets = createSecretStore(env, secretScopesWithMcp(mcpServers, DEFAULT_SECRET_SCOPES));
 assertSecretsReadable(
   secrets,
   mcpServers.flatMap(({ name, secret }) => (secret ? [{ name: secret, scope: mcpSecretScope(name) }] : [])),
@@ -203,7 +201,7 @@ const app = createApp({
   health,
   auth: tokenAuth,
   limiter: new TokenBucketLimiter(inboundConfig.rate, clock),
-  deduper: new InboundDeduper(new SqliteIdempotencyStore(db), clock, { ttlMs: inboundConfig.idempotencyTtlMs }),
+  deduper: createInboundDeduper(db, clock, inboundConfig.idempotencyTtlMs),
   inFlight,
   feedback: new FeedbackRecorder({
     sessions: new SqliteSessionRepository(db),

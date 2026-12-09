@@ -3,9 +3,10 @@ import { Glob } from "bun";
 import { join } from "node:path";
 
 const root = join(import.meta.dir, "..");
-const FORBIDDEN = /\bDate\.now\(\)|\bnew Date\(\)|\bcrypto\.randomUUID\(|\brandomUUID\(/;
+const FORBIDDEN = /\bDate\.now\(\)|\bnew Date\(|\bcrypto\.randomUUID\(|\brandomUUID\(/;
 const SOURCE_DIRS = ["src", "apps", "evals"];
-const ALLOWED = [/^src\/platform\//, /^apps\/[^/]+\/main\.ts$/];
+// time.ts is the one place that formats epoch-ms as ISO; fakes.ts builds a fixed-time Date for the fake clock.
+const ALLOWED = [/^src\/core\/(time|fakes)\.ts$/, /^src\/platform\//, /^apps\/[^/]+\/main\.ts$/];
 
 const sourceFiles = SOURCE_DIRS.flatMap((dir) => [...new Glob(`${dir}/**/*.ts`).scanSync({ cwd: root })]).filter(
   (file) => !file.endsWith(".test.ts") && !ALLOWED.some((pattern) => pattern.test(file)),

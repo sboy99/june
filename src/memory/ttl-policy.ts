@@ -1,4 +1,4 @@
-import { DAY_MS, type NewMemory } from "@june/core";
+import { DAY_MS, isoAt, type NewMemory } from "@june/core";
 
 /** The longest a Semantic memory may be marked temporary for. */
 export const SEMANTIC_MAX_TTL_DAYS = 365;
@@ -16,8 +16,8 @@ export class TtlPolicy {
     if (memory.expiresAt == null) return null;
     const capMs = nowMs + SEMANTIC_MAX_TTL_DAYS * DAY_MS;
     const proposedMs = Date.parse(memory.expiresAt);
-    return new Date(Number.isNaN(proposedMs) ? capMs : Math.min(proposedMs, capMs)).toISOString();
+    return isoAt(Number.isNaN(proposedMs) ? capMs : Math.min(proposedMs, capMs));
   }
 }
 
-const daysAfter = (fromMs: number, days: number): string => new Date(fromMs + days * DAY_MS).toISOString();
+const daysAfter = (fromMs: number, days: number): string => isoAt(fromMs + days * DAY_MS);
