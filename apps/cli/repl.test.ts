@@ -84,6 +84,15 @@ describe("cli repl", () => {
     expect(requests[1]?.body).toEqual({ content: "hi" });
   });
 
+  test("shows a dim thinking line while the model reasons, before the reply", async () => {
+    handler = () => sse([META, ["thinking", {}], ["delta", { text: "Hello" }], ["done", { model: "m", partial: false, stopReason: "end", steps: 1 }]]);
+
+    await run("hi", "/exit");
+
+    expect(output).toContain("\x1b[2mthinking…\x1b[0m");
+    expect(output.indexOf("thinking…")).toBeLessThan(output.indexOf("Hello"));
+  });
+
   test("prints deltas incrementally, one print call per delta", async () => {
     const printed: string[] = [];
 

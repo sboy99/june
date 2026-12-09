@@ -1,11 +1,11 @@
 import {
   estimateTokens,
+  type Chunk,
   type ModelMessage,
   type ModelRequest,
   type ModelUsage,
   type ToolSpec,
 } from "../core/index.ts";
-import type { ProviderChunk } from "./model-gateway.ts";
 import { errorForStatus, ModelProviderError } from "./model-provider-error.ts";
 import { parseSseData } from "./sse-parser.ts";
 import { fromWireToolName, toWireToolName } from "./wire-tool-name.ts";
@@ -34,10 +34,11 @@ export class OpenAiCompatProvider {
     this.doFetch = options.fetch ?? fetch;
   }
 
-  async *stream(request: ModelRequest, model: string): AsyncGenerator<ProviderChunk> {
+  async *stream(request: ModelRequest, model: string): AsyncGenerator<Chunk> {
     const body = await this.open(request, model);
     let output = "";
     let usage: ModelUsage | undefined;
+    let thinking = false;
     const toolCalls = new ToolCallAssembler();
     try {
       for await (const data of parseSseData(body)) {
@@ -46,7 +47,10 @@ export class OpenAiCompatProvider {
         const text = payload.choices?.[0]?.delta?.content;
         const toolDeltas = payload.choices?.[0]?.delta?.tool_calls;
         if (toolDeltas) toolCalls.add(toolDeltas);
-        if (payload.choices?.[0]?.delta?.reasoning_content) yield { type: "progress" };
+        if (!thinking && payload.choices?.[0]?.delta?.reasoning_content) {
+          thinking = true;
+          yield { type: "thinking" };
+        }
         if (text) {
           output += text;
           yield { type: "delta", text };

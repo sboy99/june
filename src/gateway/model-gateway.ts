@@ -25,14 +25,8 @@ import { RetryPolicy, type RetryOptions } from "./retry-policy.ts";
 const DEFAULT_BREAKER: BreakerOptions = { failureThreshold: 3, cooldownMs: DEFAULT_BREAKER_COOLDOWN_MS };
 const NO_RETRIES: RetryOptions = { maxRetries: 0, baseDelayMs: 0, maxDelayMs: 0 };
 
-/**
- * What a provider streams: the `Chunk`s, plus `progress` for output the caller never sees (a reasoning model's
- * thinking). The gateway uses it to tell a working model from a stalled one and does not pass it on.
- */
-export type ProviderChunk = Chunk | { readonly type: "progress" };
-
 export interface ModelStreamProvider {
-  stream(request: ModelRequest, model: string): AsyncIterable<ProviderChunk>;
+  stream(request: ModelRequest, model: string): AsyncIterable<Chunk>;
 }
 
 export type TierModels = Readonly<Record<Tier, string>>;
@@ -174,7 +168,10 @@ export class ModelGateway implements IModelGateway {
         }
         alive = true;
         const chunk = step.value;
-        if (chunk.type === "progress") continue;
+        if (chunk.type === "thinking") {
+          yield chunk;
+          continue;
+        }
         started = true;
         if (chunk.type === "usage") this.recordUsage(span, model, chunk.usage);
         yield chunk;

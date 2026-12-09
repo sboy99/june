@@ -8,7 +8,7 @@ const request: ModelRequest = {
 };
 const sse = (...payloads: object[]) => [...payloads.map((p) => `data: ${JSON.stringify(p)}\n\n`), "data: [DONE]\n\n"].join("");
 
-test("reports reasoning output as progress before the first answer text", async () => {
+test("reports reasoning once as thinking before the first answer text", async () => {
   const body = sse(
     { choices: [{ delta: { role: "assistant", reasoning_content: "thinking" } }] },
     { choices: [{ delta: { reasoning_content: " more" } }] },
@@ -19,5 +19,5 @@ test("reports reasoning output as progress before the first answer text", async 
   const types: string[] = [];
   for await (const chunk of provider.stream(request, "m")) types.push(chunk.type);
 
-  expect(types).toEqual(["progress", "progress", "delta", "usage"]);
+  expect(types).toEqual(["thinking", "delta", "usage"]);
 });

@@ -43,6 +43,8 @@ export type Tier = "main" | "small";
 
 export type Chunk =
   | { readonly type: "delta"; readonly text: string }
+  /** The model has begun reasoning. Sent once per stream and carries no text: the reasoning itself is never shown. */
+  | { readonly type: "thinking" }
   /** A whole tool call, emitted after the provider has accumulated its argument deltas. */
   | {
       readonly type: "tool_call";

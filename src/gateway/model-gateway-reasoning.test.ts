@@ -2,7 +2,7 @@ import { fakeClock } from "@june/core";
 
 import { expect, test } from "bun:test";
 import type { Chunk, ITracer, ModelRequest } from "../core/index.ts";
-import { ModelGateway, type ModelStreamProvider, type ProviderChunk } from "./model-gateway.ts";
+import { ModelGateway, type ModelStreamProvider } from "./model-gateway.ts";
 
 const TIMEOUT_MS = 50;
 const THINKING_MS = 150;
@@ -18,8 +18,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A reasoning model: it reports progress at once, then thinks silently before the first answer text. */
 const reasoningProvider: ModelStreamProvider = {
-  async *stream(): AsyncGenerator<ProviderChunk> {
-    yield { type: "progress" };
+  async *stream(): AsyncGenerator<Chunk> {
+    yield { type: "thinking" };
     await sleep(THINKING_MS);
     yield { type: "delta", text: "answer" };
   },
@@ -36,12 +36,12 @@ test("does not time out a model that is reasoning before its first answer text",
 
   const chunks = await collect(gateway.stream(request, "small"));
 
-  expect(chunks).toEqual([{ type: "delta", text: "answer" }]);
+  expect(chunks).toEqual([{ type: "thinking" }, { type: "delta", text: "answer" }]);
 });
 
 test("still times out a model that sends nothing at all", async () => {
   const silent: ModelStreamProvider = {
-    async *stream(): AsyncGenerator<ProviderChunk> {
+    async *stream(): AsyncGenerator<Chunk> {
       await sleep(THINKING_MS);
       yield { type: "delta", text: "late" };
     },

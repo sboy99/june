@@ -11,6 +11,8 @@ export type ApprovalDecision = "approved" | "denied";
 
 export type LoopEvent =
   | { readonly type: "delta"; readonly text: string }
+  /** The model is reasoning before its reply; shown live, never stored. */
+  | { readonly type: "thinking" }
   /** `call.args` are the stored form (redacted, capped), never the raw args. */
   | {
       readonly type: "tool_call";

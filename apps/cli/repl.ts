@@ -35,6 +35,8 @@ export interface ReplOptions {
 
 const ALLOW_PROMPT = "Allow? [y/N] ";
 const ALLOW_ANSWER = "y";
+/** Dim, on its own line, so the reply that follows starts clean. */
+const DIM_THINKING = "\x1b[2mthinking…\x1b[0m\n";
 
 const EXIT_COMMAND = "/exit";
 const NEW_COMMAND = "/new";
@@ -111,6 +113,9 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
           break;
         case "delta":
           print(event.data.text);
+          break;
+        case "thinking":
+          print(DIM_THINKING);
           break;
         case "approval_required":
           await decide(id, event.data);
