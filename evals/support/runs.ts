@@ -1,7 +1,8 @@
 import { createWorker } from "@app/worker/main.ts";
-import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy, loadRecallConfig, unattendedPolicy } from "@june/config";
+import { TEST_WINDOW } from "@app/api/shared/test-loop.ts";
+import { defaultUserPolicy, loadRecallConfig, unattendedPolicy } from "@june/config";
 import { SoulProvider } from "@june/context";
-import type { Budgets, FakeClock, IModelGateway, Schedule } from "@june/core";
+import type { Budgets, ContextWindow, FakeClock, IModelGateway, Schedule } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { FakeEmbedder, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -22,10 +23,12 @@ export interface RunWorkerOptions {
   readonly gateway: IModelGateway;
   readonly clock: FakeClock;
   readonly userId: string;
+  /** The `main` Tier window; defaults to `TEST_WINDOW`. */
+  readonly window?: ContextWindow;
 }
 
 /** The production worker wiring (`createWorker` with `runs`) over the eval database; a restart is a second call. */
-export async function createRunWorker({ db, gateway, clock, userId }: RunWorkerOptions) {
+export async function createRunWorker({ db, gateway, clock, userId, window = TEST_WINDOW }: RunWorkerOptions) {
   await new SqliteUserRepository(db).upsert(userId, clock.now().toISOString());
   const worker = createWorker({
     db,
@@ -40,7 +43,7 @@ export async function createRunWorker({ db, gateway, clock, userId }: RunWorkerO
       embedder: new FakeEmbedder(),
       soul: await SoulProvider.load("soul", async () => "soul"),
       recall: loadRecallConfig({}),
-      historyTokens: 1000,
+      window: { ...TEST_WINDOW, ...window },
       inputMaxChars: 8000,
       sandboxes: new FakeSandboxFactory({}),
       policies: {
@@ -50,7 +53,6 @@ export async function createRunWorker({ db, gateway, clock, userId }: RunWorkerO
       },
       outputMaxChars: 8192,
       prices: {},
-      compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
       warn: () => {},
     },
   });

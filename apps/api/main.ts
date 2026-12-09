@@ -2,8 +2,6 @@
 import { AffectTracker } from "@june/affect";
 import { ApprovalPause } from "@june/approvals";
 import {
-  COMPACTION_THRESHOLD,
-  CONTEXT_WINDOW_TOKENS,
   loadAffectConfig,
   loadConfig,
   loadInboundConfig,
@@ -57,6 +55,7 @@ import { createMemoryWrite } from "./shared/memory.ts";
 import { createInboundDeduper } from "@app/api/shared/idempotency.ts";
 import { createSecretStore, validateStartupWithDefaults } from "@app/api/shared/startup.ts";
 import { createModels } from "./shared/models.ts";
+import { assertContextFits, resolveWindows } from "./shared/windows.ts";
 import { registerApiShutdown } from "./shared/shutdown.ts";
 import { createDockerSandboxes } from "./shared/sandboxes.ts";
 import { GitSkillReader } from "./shared/skill-reader.ts";
@@ -92,6 +91,8 @@ const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteM
 const audit = new SqliteAuditLog(db);
 // JUNE_FAKE_MODEL=1 swaps in the scripted fakes here, so the whole app runs offline.
 const { gateway, embedder, embedVersion } = createModels({ config, env, secrets, tracer, clock, audit, logger, metrics });
+// Each Tier's window and output reserve; a window too small for the Soul and pinned tools fails startup below.
+const windows = resolveWindows({ config, env, warn: (message) => logger.warn(message) });
 const memoryRepository = new SqliteMemoryRepository(db);
 const skillRepository = new SqliteSkillRepository(db);
 const skillReader = new GitSkillReader(config.skillsDir);
@@ -102,7 +103,7 @@ const affect = new AffectTracker({ affect: affectRepository, config: loadAffectC
 // ContextBuilder v2: recalls once per Turn with the active Embedding version (read from kv, cached briefly).
 const { context } = createContext({
   soul,
-  historyTokens: config.historyTokens,
+  window: windows.main,
   recall,
   memories: memoryRepository,
   embedder,
@@ -161,11 +162,12 @@ const loop = createLoop({
   approvals,
   policies,
   outputMaxChars: config.toolOutputMaxBytes,
-  prices: config.prices,
+  prices: config.modelInfo,
   warn: (message) => logger.warn(message),
   metrics,
-  compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
+  window: windows.main,
 });
+assertContextFits(windows, soul, loop, userPolicy);
 const inFlight = new InFlight();
 const health = new HealthService({
   clock,

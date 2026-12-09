@@ -17,12 +17,13 @@ import type {
   ITool,
   ISandboxFactory,
   ITracer,
+  ContextWindow,
   ModelPriceTable,
   Policy,
   Principal,
 } from "@june/core";
 import { GuardPipeline, ArgsRedactionCheck, ToolPolicyCheck, intersectGrants, redactSecretsAndPii } from "@june/guard";
-import { ContextCompactor, LoopRunner, PriceTable, createStoredForm, type ContextCompactorOptions } from "@june/loop";
+import { ContextCompactor, LoopRunner, PriceTable, createStoredForm } from "@june/loop";
 import { nextFireAfter } from "@june/scheduler";
 import { BrowserTool, CronjobTool, DelegateTaskTool, FilesListTool, FilesReadTool, FilesWriteTool, ShellTool, SkillManageTool, ToolRegistry } from "@june/tools";
 
@@ -50,7 +51,8 @@ export interface LoopDeps extends ToolGateDeps {
   /** Model prices; an unknown model costs zero and is logged once through `warn`. */
   readonly prices: ModelPriceTable;
   readonly warn: (message: string) => void;
-  readonly compaction: ContextCompactorOptions;
+  /** The `main` Tier window: compaction keeps the input within `window − reserve`; the reserve is `max_tokens`. */
+  readonly window: ContextWindow;
   /** Tools registered after the built-ins, e.g. MCP tools. The Policy still decides whether the model sees or may call them. */
   readonly extraTools?: readonly ITool[];
   /**
@@ -127,7 +129,8 @@ export function createLoop(deps: LoopDeps): ILoopRunner & IToolOffer {
       audit: deps.audit,
       approvals: deps.approvals,
       prices: new PriceTable(deps.prices, deps.warn),
-      compactor: new ContextCompactor(deps.compaction),
+      compactor: new ContextCompactor(deps.window),
+      reserveTokens: deps.window.reserveTokens,
       clock: deps.clock,
       ids: deps.ids,
       ...(deps.metrics ? { metrics: deps.metrics } : {}),

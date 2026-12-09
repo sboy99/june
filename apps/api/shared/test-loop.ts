@@ -1,6 +1,6 @@
 import { fakeClock, fakeIds, fakePrompts } from "@june/core";
 import { ApprovalPause } from "@june/approvals";
-import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy, unattendedPolicy } from "@june/config";
+import { defaultUserPolicy, unattendedPolicy, type TierWindow } from "@june/config";
 import type {
   Budgets,
   IApprovalRepository,
@@ -14,6 +14,7 @@ import type {
   IToolCallRepository,
   ILoopRunner,
   IToolOffer,
+  ContextWindow,
   ModelPriceTable,
   Policy,
 } from "@june/core";
@@ -25,6 +26,8 @@ import { createLoop, type LoopDeps } from "./loop.ts";
 
 const TEST_BUDGETS: Budgets = { maxSteps: 12, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 120_000, approvalTimeoutMs: 300_000 };
 const TEST_OUTPUT_MAX_CHARS = 8192;
+/** The window tests and hard Evals budget against unless they set their own: an unlisted model's default and reserve. */
+export const TEST_WINDOW: TierWindow = { windowTokens: 32_000, reserveTokens: 4000, variable: "JUNE_LLM_WINDOW_TOKENS_MAIN" };
 
 export interface TestLoopOptions {
   readonly gateway: IModelGateway;
@@ -37,7 +40,8 @@ export interface TestLoopOptions {
   readonly budgets?: Budgets;
   readonly prices?: ModelPriceTable;
   readonly warn?: (message: string) => void;
-  readonly contextWindowTokens?: number;
+  /** The `main` Tier window; defaults to `TEST_WINDOW`. */
+  readonly window?: ContextWindow;
   readonly clock?: IClock;
   readonly ids?: IIdGenerator;
   readonly extraTools?: readonly ITool[];
@@ -75,7 +79,7 @@ export function createTestLoop({
   budgets,
   prices,
   warn,
-  contextWindowTokens,
+  window = TEST_WINDOW,
   clock = fakeClock(),
   ids = fakeIds(),
   extraTools,
@@ -103,7 +107,7 @@ export function createTestLoop({
     outputMaxChars: outputMaxChars ?? TEST_OUTPUT_MAX_CHARS,
     prices: prices ?? {},
     warn: warn ?? (() => {}),
-    compaction: { windowTokens: contextWindowTokens ?? CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
+    window,
     clock,
     ids,
     ...(extraTools ? { extraTools } : {}),

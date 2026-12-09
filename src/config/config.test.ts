@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { loadConfig } from "./config.ts";
-import { DEFAULT_MODEL_PRICES } from "./loop-defaults.ts";
+import { DEFAULT_MODEL_INFO } from "./model-info.ts";
 
 test("applies defaults when optional env is absent", () => {
   const config = loadConfig({});
@@ -18,7 +18,6 @@ test("applies defaults when optional env is absent", () => {
     lockLeaseMs: 30_000,
     userId: "local",
     host: "127.0.0.1",
-    historyTokens: 8000,
     inputMaxChars: 20_000,
     soulFile: "SOUL.md",
     promptsDir: "prompts",
@@ -40,7 +39,7 @@ test("applies defaults when optional env is absent", () => {
       maxWallMs: 120_000,
       approvalTimeoutMs: 300_000,
     },
-    prices: DEFAULT_MODEL_PRICES,
+    modelInfo: DEFAULT_MODEL_INFO,
   });
 });
 
@@ -100,20 +99,18 @@ test("reads Stage 1 variables from env", () => {
   const config = loadConfig({
     JUNE_USER_ID: "sagar",
     HOST: "0.0.0.0",
-    JUNE_HISTORY_TOKENS: "100",
     JUNE_INPUT_MAX_CHARS: "50",
     JUNE_SOUL_FILE: "p.md",
   });
   expect(config).toMatchObject({
     userId: "sagar",
     host: "0.0.0.0",
-    historyTokens: 100,
     inputMaxChars: 50,
     soulFile: "p.md",
   });
 });
 
-test.each(["JUNE_HISTORY_TOKENS", "JUNE_INPUT_MAX_CHARS"])("rejects a non-positive %s", (name) => {
+test.each(["JUNE_INPUT_MAX_CHARS"])("rejects a non-positive %s", (name) => {
   expect(() => loadConfig({ [name]: "0" })).toThrow(new RegExp(name));
 });
 

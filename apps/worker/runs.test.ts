@@ -1,7 +1,6 @@
+import { TEST_WINDOW } from "@app/api/shared/test-loop.ts";
 import { afterEach, expect, test } from "bun:test";
 import {
-  COMPACTION_THRESHOLD,
-  CONTEXT_WINDOW_TOKENS,
   defaultUserPolicy,
   loadRecallConfig,
   unattendedPolicy,
@@ -61,7 +60,7 @@ async function setup({ gateway = FakeModelGateway.steps(answer("Inbox: 3 new mai
       embedder: new FakeEmbedder(),
       soul: await SoulProvider.load("soul", async () => "soul"),
       recall: loadRecallConfig({}),
-      historyTokens: 1000,
+      window: TEST_WINDOW,
       inputMaxChars: 8000,
       sandboxes,
       policies: {
@@ -71,7 +70,6 @@ async function setup({ gateway = FakeModelGateway.steps(answer("Inbox: 3 new mai
       },
       outputMaxChars: 8192,
       prices: {},
-      compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
       warn: () => {},
     },
   });

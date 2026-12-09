@@ -15,6 +15,7 @@ import { EMBED_SCOPE, MODEL_SCOPE, type SecretStore } from "./secret-store.ts";
 import { loadSkillLifecycleConfig } from "./skill-lifecycle-config.ts";
 import { loadSkillMinerConfig } from "./skill-miner-config.ts";
 import { loadSkillUseConfig } from "./skill-use-config.ts";
+import { loadWindowConfig } from "./window-config.ts";
 
 const IN_MEMORY_DB = ":memory:";
 const DOCKER_COMMAND = "docker";
@@ -83,6 +84,7 @@ const ENV_LOADERS: readonly Loader[] = [
   loadSkillMinerConfig,
   loadSkillLifecycleConfig,
   loadSkillUseConfig,
+  loadWindowConfig,
 ];
 const MODEL_LOADERS: readonly Loader[] = [loadLlmConfig, loadEmbedConfig];
 

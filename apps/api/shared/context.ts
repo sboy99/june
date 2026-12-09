@@ -1,11 +1,12 @@
 import type { RecallConfig, SkillUseConfig } from "@june/config";
 import { ContextBuilder, SkillMatcher, type SoulProvider } from "@june/context";
-import type { IClock, IEmbedder, IMemoryRepository, ISkillRepository, ISkillStore, IToneSource, ITracer } from "@june/core";
+import type { ContextWindow, IClock, IEmbedder, IMemoryRepository, ISkillRepository, ISkillStore, IToneSource, ITracer } from "@june/core";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 
 export interface ContextDeps {
   readonly soul: SoulProvider;
-  readonly historyTokens: number;
+  /** The `main` Tier window the history budget is derived from. */
+  readonly window: ContextWindow;
   readonly recall: RecallConfig;
   readonly memories: IMemoryRepository;
   readonly embedder: IEmbedder;
@@ -34,7 +35,7 @@ export interface MemoryContextParts {
 /** ContextBuilder v3 (Soul, tone, active Skill, Memories) over `MemoryRecall`. Shared by `main.ts` and the evals so both use production wiring. */
 export function createContext({
   soul,
-  historyTokens,
+  window,
   recall,
   memories,
   embedder,
@@ -54,6 +55,6 @@ export function createContext({
     tokens: skills.config.tokens,
     threshold: skills.config.threshold,
   });
-  const context = new ContextBuilder(soul, historyTokens, { reader, tokens: recall.memoryTokens }, tone, skillMatcher);
+  const context = new ContextBuilder(soul, window, { reader, tokens: recall.memoryTokens }, tone, skillMatcher);
   return { context, reader, versions };
 }

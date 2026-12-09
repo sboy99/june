@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { invalidConfig } from "./config-error.ts";
 import { z } from "zod";
-import type { Budgets, ModelPriceTable } from "@june/core";
-import { DEFAULT_MODEL_PRICES } from "./loop-defaults.ts";
+import type { Budgets, ModelInfoTable } from "@june/core";
+import { DEFAULT_MODEL_INFO } from "./model-info.ts";
 
 const DEFAULT_PORT = 3000;
 const DEFAULT_HOME = ".june";
@@ -10,7 +10,6 @@ const DATA_DIR = "data";
 const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_USER_ID = "local";
 const DEFAULT_HOST = "127.0.0.1";
-const DEFAULT_HISTORY_TOKENS = 8000;
 const DEFAULT_INPUT_MAX_CHARS = 20_000;
 const DEFAULT_SOUL_FILE = "SOUL.md";
 const DEFAULT_PROMPTS_DIR = "prompts";
@@ -39,7 +38,6 @@ const envSchema = z.object({
   JUNE_LOCK_LEASE_MS: z.coerce.number().int().positive().default(DEFAULT_LEASE_MS),
   JUNE_USER_ID: z.string().min(1).default(DEFAULT_USER_ID),
   HOST: z.string().min(1).default(DEFAULT_HOST),
-  JUNE_HISTORY_TOKENS: z.coerce.number().int().positive().default(DEFAULT_HISTORY_TOKENS),
   JUNE_INPUT_MAX_CHARS: z.coerce.number().int().positive().default(DEFAULT_INPUT_MAX_CHARS),
   JUNE_SOUL_FILE: z.string().min(1).default(DEFAULT_SOUL_FILE),
   JUNE_PROMPTS_DIR: z.string().min(1).default(DEFAULT_PROMPTS_DIR),
@@ -78,7 +76,6 @@ export interface Config {
   readonly lockLeaseMs: number;
   readonly userId: string;
   readonly host: string;
-  readonly historyTokens: number;
   readonly inputMaxChars: number;
   readonly soulFile: string;
   /** Folder of `<name>.md` prompt files the `PromptRegistry` reads. */
@@ -99,8 +96,8 @@ export interface Config {
   readonly fakeModel: boolean;
   /** Loop budgets for the user Principal. Env may set these; it can never set rules. */
   readonly budgets: Budgets;
-  /** Model prices for the cost budget. Checked in, not set by env. */
-  readonly prices: ModelPriceTable;
+  /** Checked-in model windows and prices (cost budget, Tier windows). Not set by env. */
+  readonly modelInfo: ModelInfoTable;
 }
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -127,7 +124,6 @@ export function loadConfig(env: Env = process.env): Config {
     lockLeaseMs: d.JUNE_LOCK_LEASE_MS,
     userId: d.JUNE_USER_ID,
     host: d.HOST,
-    historyTokens: d.JUNE_HISTORY_TOKENS,
     inputMaxChars: d.JUNE_INPUT_MAX_CHARS,
     soulFile: d.JUNE_SOUL_FILE,
     promptsDir: d.JUNE_PROMPTS_DIR,
@@ -149,6 +145,6 @@ export function loadConfig(env: Env = process.env): Config {
       maxWallMs: d.JUNE_LOOP_MAX_WALL_MS,
       approvalTimeoutMs: d.JUNE_APPROVAL_TIMEOUT_MS,
     },
-    prices: DEFAULT_MODEL_PRICES,
+    modelInfo: DEFAULT_MODEL_INFO,
   };
 }

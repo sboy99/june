@@ -71,7 +71,7 @@ async function setup() {
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway, audit, tracer }),
-    context: new ContextBuilder(await SoulProvider.load("p.md", async () => "SOUL"), 1000),
+    context: new ContextBuilder(await SoulProvider.load("p.md", async () => "SOUL"), { windowTokens: 1000, reserveTokens: 0 }),
     gates: { ...passThroughGates, input: inputGate(gate1) },
   });
   const { sessionId } = (await (await app.request("/sessions", { method: "POST" })).json()) as {

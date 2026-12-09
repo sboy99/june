@@ -41,7 +41,7 @@ const tone = (hint: string | null): IToneSource => ({ toneHint: async () => hint
 test("the budget counts each component of the built context with the chars/4 rule", async () => {
   // Arrange: "Be direct." is 10 chars (3 tokens); "gentle" 6 (2); history "hi" + "hello" 1 + 2; "next" 4 (1).
   const soul = await SoulProvider.load("p.md", async () => "Be direct.");
-  const builder = new ContextBuilder(soul, 1000, { reader: reader([memory]), tokens: 800 }, tone("gentle"));
+  const builder = new ContextBuilder(soul, { windowTokens: 1000, reserveTokens: 0 }, { reader: reader([memory]), tokens: 800 }, tone("gentle"));
 
   // Act
   const { budget } = await builder.build([message("user", "hi"), message("assistant", "hello")], "next", { envelope, parent });
@@ -62,7 +62,7 @@ test("the budget counts each component of the built context with the chars/4 rul
 
 test("history counts only the Turns kept in the window, and absent blocks count 0", async () => {
   const soul = await SoulProvider.load("p.md", async () => "SOUL");
-  const builder = new ContextBuilder(soul, 2, { reader: reader([]), tokens: 800 }, tone(null));
+  const builder = new ContextBuilder(soul, { windowTokens: 4, reserveTokens: 0 }, { reader: reader([]), tokens: 800 }, tone(null));
   const history = [message("user", "x".repeat(40)), message("assistant", "y".repeat(40)), message("user", "orphan")];
 
   const { messages, budget } = await builder.build(history, "q", { envelope, parent });

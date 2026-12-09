@@ -13,7 +13,8 @@ import { FakeEmbedder, FakeModelGateway, ModelGateway, OpenAiCompatEmbedder, Ope
 
 /** What the fake gateway says to every request. */
 export const FAKE_MODEL_REPLY = "Offline mode: this is a canned reply from the fake model.";
-const FAKE_MODEL_NAME = "fake";
+/** The model name the fake gateway reports; offline mode budgets against its window. */
+export const FAKE_MODEL_NAME = "fake";
 const FAKE_USAGE = { inputTokens: 1, outputTokens: 1 };
 /** The Embedding version offline mode embeds with (`FakeEmbedder` serves any dimension). */
 export const FAKE_EMBEDDING_VERSION: EmbeddingVersion = { model: "fake-embed", dim: 32 };
