@@ -2,10 +2,11 @@ import { expect, test } from "bun:test";
 import { createApp } from "@app/api/app.ts";
 import { noFeedback } from "@app/api/shared/empty-feedback.ts";
 import { noAffect } from "@app/api/shared/empty-affect.ts";
+import { emptySkills } from "@app/api/shared/empty-skills.ts";
 import { emptyMemoryAdmin, noLearning } from "@app/api/shared/empty-memory-admin.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { createTestLoop } from "@app/api/shared/test-loop.ts";
-import { ContextBuilder, PersonaProvider } from "@june/context";
+import { ContextBuilder, SoulProvider } from "@june/context";
 import { FakeModelGateway, ModelGateway, ModelProviderError, type ModelStreamProvider } from "@june/gateway";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
@@ -41,7 +42,7 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
     const audit = new SqliteAuditLog(db);
     await new SqliteUserRepository(db).upsert(USER_ID, new Date().toISOString());
     const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
-    const persona = await PersonaProvider.load("persona", async () => "persona");
+    const soul = await SoulProvider.load("soul", async () => "soul");
     const gateway = new ModelGateway(provider, { main: "primary", small: "primary" }, tracer, {
       fallbackModel: "backup",
       timeoutMs: 1000,
@@ -50,8 +51,9 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
     const app = createApp({ admin: emptyMemoryAdmin, feedback: noFeedback,
     affect: noAffect,
     learning: noLearning,
+    ...emptySkills,
     schedules: new InMemoryScheduleRepository(),
-    runs: new InMemoryRunRepository(), audit, tracer, sessions, userId: USER_ID, ...createTestLoop({ gateway, audit, tracer }), context: new ContextBuilder(persona, 1000), gates: passThroughGates });
+    runs: new InMemoryRunRepository(), audit, tracer, sessions, userId: USER_ID, ...createTestLoop({ gateway, audit, tracer }), context: new ContextBuilder(soul, 1000), gates: passThroughGates });
 
     // Act
     const created = await app.request("/sessions", { method: "POST" });

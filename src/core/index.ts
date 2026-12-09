@@ -3,6 +3,7 @@ export type * from "./events.ts";
 export type * from "./guard.ts";
 export type * from "./model.ts";
 export { completeText } from "./model.ts";
+export { cosineSimilarity } from "./cosine.ts";
 export { estimateTokens } from "./estimate-tokens.ts";
 export { selectHistoryWindow } from "./history-window.ts";
 export type * from "./session.ts";
@@ -12,7 +13,22 @@ export type * from "./memory.ts";
 export { provenanceOf } from "./memory.ts";
 export type * from "./audit.ts";
 export type * from "./jobs.ts";
-export { FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, REFLECTION_JOB, REINDEX_JOB, reindexJobId, TURN_EXTRACT_JOB, turnExtractJobId } from "./jobs.ts";
+export {
+  FEEDBACK_CLASSIFY_JOB,
+  feedbackClassifyJobId,
+  REFLECTION_JOB,
+  REINDEX_JOB,
+  reindexJobId,
+  SKILL_FORGET_JOB,
+  SKILL_MINE_JOB,
+  SKILL_REVIEW_JOB,
+  SKILL_STAGE_JOB,
+  skillForgetJobId,
+  skillMineJobId,
+  skillStageJobId,
+  TURN_EXTRACT_JOB,
+  turnExtractJobId,
+} from "./jobs.ts";
 export type * from "./embedding.ts";
 export { embeddingVersionKey, parseEmbeddingVersion } from "./embedding.ts";
 export type * from "./sandbox.ts";
@@ -34,3 +50,6 @@ export type * from "./schedules.ts";
 export { RUN_JOB, runJobId } from "./schedules.ts";
 export type * from "./learning.ts";
 export type { ILeaseLock } from "./lock.ts";
+export type * from "./skills.ts";
+export { planReview } from "./skill-review.ts";
+export type { ReviewPlan, SkillReviewAction } from "./skill-review.ts";

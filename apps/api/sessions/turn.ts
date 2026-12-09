@@ -3,6 +3,7 @@ import type {
   Envelope,
   IAuditLog,
   ILoopRunner,
+  ISkillInjectionRepository,
   IToolCallRepository,
   ITraceSpan,
   LoopEvent,
@@ -15,7 +16,8 @@ import type {
   StopReason,
   TurnExtractPayload,
 } from "@june/core";
-import type { ContextBuilder } from "@june/context";
+import type { ContextBuilder, SkillMatch } from "@june/context";
+import { narrowToCeiling } from "@june/guard";
 import { ModelProviderError } from "@june/gateway";
 import { LoopFailure } from "@june/loop";
 import type { ActiveSpan, Tracer } from "@june/obs";
@@ -78,6 +80,8 @@ export interface TurnDeps {
   readonly policy: Policy;
   readonly toolCalls: IToolCallRepository;
   readonly context: ContextBuilder;
+  /** Stores each Skill injection against its Turn. */
+  readonly skillInjections?: ISkillInjectionRepository;
   readonly gates: TurnGates;
   readonly audit: IAuditLog;
   readonly tracer: Tracer;
@@ -170,9 +174,10 @@ async function* stream(
     redactionBatches: [],
   };
   let turnId = "";
+  let skill: SkillMatch | undefined;
   try {
     const messages = await traced(deps, root, "context.build", async () =>
-      deps.context.build(prepared.history, prepared.text, { envelope, parent: root }),
+      deps.context.build(prepared.history, prepared.text, { envelope, parent: root, onSkill: (match) => (skill = match) }),
     );
     const userMessage = await deps.sessions.appendUser(envelope.userId, envelope.sessionId, {
       content: prepared.text,
@@ -181,7 +186,8 @@ async function* stream(
     });
     turnId = userMessage.id;
     yield { event: "meta", data: { sessionId: envelope.sessionId, turnId, traceId: envelope.traceId } };
-    yield* streamLoop(deps, envelope, root, messages, turnId, signal, draft);
+    if (skill) await recordInjection(deps, envelope, turnId, skill);
+    yield* streamLoop(deps, envelope, root, messages, turnId, signal, draft, policyFor(deps.policy, skill));
   } catch (error) {
     draft.failure = toFailure(error);
     root.setError(draft.failure.code);
@@ -210,6 +216,23 @@ async function* stream(
   }
 }
 
+/** With a Skill in context the Grant is the Policy Grant narrowed to the Skill's Tool ceiling; it never widens. */
+function policyFor(policy: Policy, skill: SkillMatch | undefined): Policy {
+  return skill ? { ...policy, grant: narrowToCeiling(policy.grant, skill.toolCeiling) } : policy;
+}
+
+async function recordInjection(deps: TurnDeps, envelope: Envelope, turnId: string, skill: SkillMatch): Promise<void> {
+  await deps.skillInjections?.record({
+    userId: envelope.userId,
+    turnId,
+    traceId: envelope.traceId,
+    skillName: skill.name,
+    version: skill.version,
+    similarity: skill.similarity,
+    injectedAt: new Date().toISOString(),
+  });
+}
+
 /** Runs the Loop and streams its events through one Gate 4 guard, recording progress in `draft`. */
 async function* streamLoop(
   deps: TurnDeps,
@@ -219,8 +242,9 @@ async function* streamLoop(
   turnId: string,
   signal: AbortSignal,
   draft: ReplyDraft,
+  policy: Policy,
 ): AsyncGenerator<TurnEvent> {
-  const loopEvents = deps.loop.run(envelope, messages, deps.policy, signal, root);
+  const loopEvents = deps.loop.run(envelope, messages, policy, signal, root);
   const events = deps.gates.reply(loopEvents, envelope, {
     parent: root,
     onRedactions: (redactions) => draft.redactionBatches.push(redactions),

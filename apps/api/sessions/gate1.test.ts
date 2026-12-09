@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ContextBuilder, PersonaProvider } from "@june/context";
+import { ContextBuilder, SoulProvider } from "@june/context";
 import type { AuditEntry, IAuditLog } from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
@@ -19,6 +19,7 @@ import {
 import { createApp } from "../app.ts";
 import { noFeedback } from "../shared/empty-feedback.ts";
 import { noAffect } from "../shared/empty-affect.ts";
+import { emptySkills } from "../shared/empty-skills.ts";
 import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
 import { inputGate } from "../shared/gates.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
@@ -65,10 +66,11 @@ async function setup() {
     feedback: noFeedback,
     affect: noAffect,
     learning: noLearning,
+    ...emptySkills,
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway, audit, tracer }),
-    context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "PERSONA"), 1000),
+    context: new ContextBuilder(await SoulProvider.load("p.md", async () => "SOUL"), 1000),
     gates: { ...passThroughGates, input: inputGate(gate1) },
   });
   const { sessionId } = (await (await app.request("/sessions", { method: "POST" })).json()) as {

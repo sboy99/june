@@ -12,11 +12,12 @@ import {
 } from "@june/store";
 import { SessionManager } from "@june/session";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
-import { ContextBuilder, PersonaProvider } from "@june/context";
+import { ContextBuilder, SoulProvider } from "@june/context";
 import { FakeModelGateway } from "@june/gateway";
 import { createApp } from "../app.ts";
 import { noFeedback } from "../shared/empty-feedback.ts";
 import { noAffect } from "../shared/empty-affect.ts";
+import { emptySkills } from "../shared/empty-skills.ts";
 import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { createTestLoop } from "../shared/test-loop.ts";
@@ -39,10 +40,11 @@ beforeEach(async () => {
     feedback: noFeedback,
     affect: noAffect,
     learning: noLearning,
+    ...emptySkills,
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway: new FakeModelGateway([]), audit: new SqliteAuditLog(db), tracer: new Tracer(exporter) }),
-    context: new ContextBuilder(await PersonaProvider.load("p.md", async () => "persona"), 1000),
+    context: new ContextBuilder(await SoulProvider.load("p.md", async () => "soul"), 1000),
     gates: passThroughGates,
   });
 });

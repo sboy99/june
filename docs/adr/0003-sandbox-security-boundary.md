@@ -1,6 +1,6 @@
 # The Sandbox is the security boundary for Tool side effects
 
-Tool calls that touch files or run commands execute inside a per-Session Docker container (`DockerSandbox`), never on the host. The container has no network (`--network=none`), a read-only root, a tmpfs `/tmp`, CPU, memory and pid limits, all capabilities dropped, and only the Session's workspace (`data/workspaces/<user_id>/<session_id>/`) mounted at `/work`. `data/june.db` is never mounted. The container is created on the Session's first Tool call, removed after `JUNE_SANDBOX_IDLE_MS` of inactivity and on shutdown; the workspace stays until deleted.
+Tool calls that touch files or run commands execute inside a per-Session Docker container (`DockerSandbox`), never on the host. The container has no network (`--network=none`), a read-only root, a tmpfs `/tmp`, CPU, memory and pid limits, all capabilities dropped, and only the Session's workspace (`.june/data/workspaces/<user_id>/<session_id>/`) mounted at `/work`. `.june/data/june.db` is never mounted. The container is created on the Session's first Tool call, removed after `JUNE_SANDBOX_IDLE_MS` of inactivity and on shutdown; the workspace stays until deleted.
 
 Gate 2 (the Tool call gate) patterns, and the file tools' `/work` path checks, only reduce noise: they stop obvious mistakes before a call runs. They are not a defense, because a model-written shell command can be obfuscated past any pattern. If every Gate 2 rule were removed, a hostile command could still do no more than the container allows.
 

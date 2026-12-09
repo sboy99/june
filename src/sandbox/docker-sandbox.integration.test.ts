@@ -79,7 +79,7 @@ dockerTest("root is read-only; writes land only under /work and /tmp", async () 
   }
 }, 60_000);
 
-dockerTest("data/june.db is not visible", async () => {
+dockerTest(".june/data/june.db is not visible", async () => {
   const { sandbox } = open("db");
   try {
     const found = await sandbox.exec("find / -name 'june.db*' -not -path '/proc/*' 2>/dev/null");

@@ -9,12 +9,16 @@ import {
   listMemories,
   listRuns,
   listSchedules,
+  listSkills,
+  reviewSkill,
   sendFeedback,
   sendMessage,
   setScheduleStatus,
+  showSkill,
 } from "./client.ts";
 import { formatMemories, resolveMemoryId } from "./memories.ts";
 import { formatRuns, formatSchedules, resolveScheduleId } from "./schedules.ts";
+import { formatSkillDetail, formatSkills, resolveSkillName } from "./skills.ts";
 
 export interface ReplOptions {
   readonly apiUrl: string;
@@ -41,6 +45,9 @@ const SCHEDULES_COMMAND = "/schedules";
 const RUNS_COMMAND = "/runs";
 const THUMBS_COMMANDS = { "/up": "thumbs_up", "/down": "thumbs_down" } as const;
 const SCHEDULES_USAGE = "Usage: /schedules [pause|resume|delete <id>]\n";
+const SKILLS_COMMAND = "/skills";
+const SKILL_ACTIONS: readonly string[] = ["show", "promote", "reject", "rollback"];
+const SKILLS_USAGE = "Usage: /skills [show <name> [version] | promote <name> | reject <name> | rollback <name> [version]]\n";
 const NOT_FOUND = 404;
 
 async function readSessionId(path: string): Promise<string | undefined> {
@@ -163,6 +170,31 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
     print(`${action === "pause" ? "Paused" : "Resumed"} ${typedId}.\n`);
   };
 
+  const manageSkills = async (args: string): Promise<void> => {
+    if (!args) {
+      print(formatSkills(await listSkills(apiUrl)));
+      return;
+    }
+    const [action, typedName, typedVersion, ...extra] = args.split(/\s+/);
+    const version = typedVersion === undefined ? undefined : Number(typedVersion);
+    const valid = SKILL_ACTIONS.includes(action as string) && typedName && extra.length === 0 && (version === undefined || Number.isInteger(version));
+    if (!valid) {
+      print(SKILLS_USAGE);
+      return;
+    }
+    const name = resolveSkillName(await listSkills(apiUrl), typedName);
+    if (typeof name !== "string") {
+      print(`${name.error}\n`);
+      return;
+    }
+    if (action === "show") {
+      print(formatSkillDetail(await showSkill(apiUrl, name, version)));
+      return;
+    }
+    await reviewSkill(apiUrl, name, action as "promote" | "reject" | "rollback", version);
+    print(`Asked the worker to ${action} ${name}. Run /skills to see the result.\n`);
+  };
+
   const showRuns = async (typedId: string): Promise<void> => {
     if (!typedId) {
       print(formatRuns(await listRuns(apiUrl)));
@@ -189,6 +221,8 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
         await forget(line.slice(FORGET_COMMAND.length).trim());
       } else if (line === SCHEDULES_COMMAND || line.startsWith(`${SCHEDULES_COMMAND} `)) {
         await manageSchedule(line.slice(SCHEDULES_COMMAND.length).trim());
+      } else if (line === SKILLS_COMMAND || line.startsWith(`${SKILLS_COMMAND} `)) {
+        await manageSkills(line.slice(SKILLS_COMMAND.length).trim());
       } else if (line === RUNS_COMMAND || line.startsWith(`${RUNS_COMMAND} `)) {
         await showRuns(line.slice(RUNS_COMMAND.length).trim());
       } else {

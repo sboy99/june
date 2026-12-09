@@ -1,6 +1,10 @@
 import { estimateTokens, selectHistoryWindow } from "@june/core";
 import type { Envelope, IMemoryReader, IToneSource, ITraceSpan, Memory, Message, ModelMessage } from "@june/core";
-import type { PersonaProvider } from "./persona-provider.ts";
+import type { SkillMatch, SkillMatcher } from "./skill-matcher.ts";
+import type { SoulProvider } from "./soul-provider.ts";
+
+export type { SkillContext, SkillMatch } from "./skill-matcher.ts";
+export { SkillMatcher } from "./skill-matcher.ts";
 
 /** How many Memories one Recall asks for; the token budget decides how many are sent. */
 export const RECALL_LIMIT = 10;
@@ -19,6 +23,8 @@ export interface MemoryContext {
 export interface ContextTurn {
   readonly envelope: Envelope;
   readonly parent?: ITraceSpan;
+  /** Called when a Skill is injected, so the Turn can narrow its Grant to the ceiling and record the injection. */
+  readonly onSkill?: (match: SkillMatch) => void;
 }
 
 /** One line per Memory; a closing tag is escaped and newlines flattened so content cannot leave the block. */
@@ -40,15 +46,16 @@ function memoryBlock(memories: readonly Memory[], tokens: number): string | null
 }
 
 /**
- * Builds the model context: Persona, the `<memories untrusted="true">` block, history, then the new
+ * Builds the model context: Soul, the `<memories untrusted="true">` block, history, then the new
  * user message. Without `memory` (or without a Turn) it is the v1 builder: no Recall.
  */
 export class ContextBuilder {
   constructor(
-    private readonly persona: PersonaProvider,
+    private readonly soul: SoulProvider,
     private readonly historyTokens: number,
     private readonly memory?: MemoryContext,
     private readonly tone?: IToneSource,
+    private readonly skillMatcher?: SkillMatcher,
   ) {}
 
   /**
@@ -58,18 +65,33 @@ export class ContextBuilder {
   async build(history: readonly Message[], userMessage: string, turn?: ContextTurn): Promise<ModelMessage[]> {
     const block = turn ? await this.recallBlock(userMessage, turn) : null;
     const hint = turn ? await this.toneHint(turn.envelope.userId) : null;
-    const spent = (block ? estimateTokens(block) : 0) + (hint ? estimateTokens(hint) : 0);
+    const skill = turn ? await this.skillBlock(userMessage, turn) : null;
+    const spent = [block, hint, skill].reduce((sum, text) => sum + (text ? estimateTokens(text) : 0), 0);
     const historyBudget = Math.max(0, this.historyTokens - spent);
     return [
-      { role: "system", content: this.persona.text },
+      { role: "system", content: this.soul.text },
       ...(hint ? [{ role: "system" as const, content: hint }] : []),
+      ...(skill ? [{ role: "system" as const, content: skill }] : []),
       ...(block ? [{ role: "system" as const, content: block }] : []),
       ...selectHistoryWindow(history, historyBudget).map((m) => ({ role: m.role, content: m.content })),
       { role: "user", content: userMessage },
     ];
   }
 
-  /** One tone hint after the Persona; an Affect failure means a Turn without it. Tone only. */
+  /** At most one active Skill as guidance; any failure means a Turn without it. Reports the match to the Turn. */
+  private async skillBlock(text: string, turn: ContextTurn): Promise<string | null> {
+    if (!this.skillMatcher) return null;
+    try {
+      const matched = await this.skillMatcher.match(turn.envelope.userId, text);
+      if (!matched) return null;
+      turn.onSkill?.(matched.match);
+      return matched.block;
+    } catch {
+      return null;
+    }
+  }
+
+  /** One tone hint after the Soul; an Affect failure means a Turn without it. Tone only. */
   private async toneHint(userId: string): Promise<string | null> {
     if (!this.tone) return null;
     try {

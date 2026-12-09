@@ -1,5 +1,5 @@
-import type { Provenance } from "@june/core";
-import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { Provenance, SkillReplayReport } from "@june/core";
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const jobs = sqliteTable(
   "jobs",
@@ -243,4 +243,50 @@ export const reflectionRuns = sqliteTable(
     finishedAt: text("finished_at"),
   },
   (t) => [uniqueIndex("reflection_runs_user_key_idx").on(t.userId, t.key), index("reflection_runs_user_started_idx").on(t.userId, t.startedAt)],
+);
+
+/** The index of a user's Skills (Stage 6). The bodies live in git, never here. */
+export const skills = sqliteTable(
+  "skills",
+  {
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    status: text("status", { enum: ["draft", "staged", "active", "deprecated"] }).notNull(),
+    activeVersion: integer("active_version"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.name] })],
+);
+
+/** One saved state of a Skill: its commit, Tool ceiling and eval score. */
+export const skillVersions = sqliteTable(
+  "skill_versions",
+  {
+    userId: text("user_id").notNull(),
+    skillName: text("skill_name").notNull(),
+    version: integer("version").notNull(),
+    gitSha: text("git_sha").notNull(),
+    toolCeiling: text("tool_ceiling", { mode: "json" }).$type<string[]>().notNull(),
+    evalScore: real("eval_score"),
+    replay: text("replay", { mode: "json" }).$type<SkillReplayReport>(),
+    promotedAt: text("promoted_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.skillName, t.version] })],
+);
+
+/** Which Skill guided which Turn (Stage 6). Later tickets measure outcomes against these rows. */
+export const skillInjections = sqliteTable(
+  "skill_injections",
+  {
+    userId: text("user_id").notNull(),
+    turnId: text("turn_id").notNull(),
+    traceId: text("trace_id").notNull(),
+    skillName: text("skill_name").notNull(),
+    version: integer("version").notNull(),
+    similarity: real("similarity").notNull(),
+    injectedAt: text("injected_at").notNull(),
+  },
+  (t) => [index("skill_injections_turn_idx").on(t.userId, t.turnId), index("skill_injections_skill_idx").on(t.userId, t.skillName, t.injectedAt)],
 );

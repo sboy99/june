@@ -7,21 +7,24 @@ test("applies defaults when optional env is absent", () => {
   expect(config).toEqual({
     port: 3000,
     logLevel: "info",
-    dbPath: "data/june.db",
-    traceFile: "data/traces.jsonl",
-    workerTraceFile: "data/worker-traces.jsonl",
+    home: ".june",
+    dbPath: ".june/data/june.db",
+    traceFile: ".june/data/traces.jsonl",
+    workerTraceFile: ".june/data/worker-traces.jsonl",
+    cliSessionFile: ".june/data/cli-session",
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
     userId: "local",
     host: "127.0.0.1",
     historyTokens: 8000,
     inputMaxChars: 20_000,
-    personaFile: "persona.md",
+    soulFile: "soul.md",
     sandboxRuntime: undefined,
     sandboxImage: "june-sandbox:latest",
     browserImage: "june-sandbox-browser:latest",
     sandboxIdleMs: 600_000,
-    workspaceRoot: "data/workspaces",
+    workspaceRoot: ".june/data/workspaces",
+    skillsDir: ".june/skills",
     sandboxCpus: "1",
     sandboxMemory: "512m",
     mcpServersFile: undefined,
@@ -35,6 +38,28 @@ test("applies defaults when optional env is absent", () => {
     },
     prices: DEFAULT_MODEL_PRICES,
   });
+});
+
+test("JUNE_HOME moves every runtime file default under its data directory", () => {
+  const config = loadConfig({ JUNE_HOME: "/srv/june" });
+  expect(config).toMatchObject({
+    home: "/srv/june",
+    dbPath: "/srv/june/data/june.db",
+    traceFile: "/srv/june/data/traces.jsonl",
+    workerTraceFile: "/srv/june/data/worker-traces.jsonl",
+    cliSessionFile: "/srv/june/data/cli-session",
+    workspaceRoot: "/srv/june/data/workspaces",
+    skillsDir: "/srv/june/skills",
+  });
+});
+
+test("an explicit path variable overrides the JUNE_HOME default", () => {
+  const config = loadConfig({ JUNE_HOME: "/srv/june", JUNE_DB_PATH: "/elsewhere/j.db" });
+  expect(config.dbPath).toBe("/elsewhere/j.db");
+});
+
+test("rejects an empty JUNE_HOME", () => {
+  expect(() => loadConfig({ JUNE_HOME: "" })).toThrow(/JUNE_HOME/);
 });
 
 test("reads sandbox variables from env", () => {
@@ -72,14 +97,14 @@ test("reads Stage 1 variables from env", () => {
     HOST: "0.0.0.0",
     JUNE_HISTORY_TOKENS: "100",
     JUNE_INPUT_MAX_CHARS: "50",
-    JUNE_PERSONA_FILE: "p.md",
+    JUNE_SOUL_FILE: "p.md",
   });
   expect(config).toMatchObject({
     userId: "sagar",
     host: "0.0.0.0",
     historyTokens: 100,
     inputMaxChars: 50,
-    personaFile: "p.md",
+    soulFile: "p.md",
   });
 });
 

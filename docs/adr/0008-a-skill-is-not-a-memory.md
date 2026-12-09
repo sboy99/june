@@ -1,0 +1,7 @@
+# A Skill is not a Memory
+
+The design doc lists procedural memory as a third Memory kind, with the Skill index in `memories`. We decided a Skill is its own concept with its own table. A Skill has Versions and a status (draft, staged, active, deprecated). Its body is a `SKILL.md` file in a git repo at `.june/skills/<user_id>/<name>/`, and `june.db` holds only the index, the status, the git sha and the eval score.
+
+We considered a `procedural` kind in `memories`, with each new Version superseding the last. Supersede means the old Memory is no longer recalled, but a Skill needs the old Version to stay available: rollback must restore it, staging must diff against it, and a deprecated Skill can come back. A Memory also never changes (ADR-0007), while a Skill's status moves through a review pipeline. Forcing both into one table would mean either a mutable status on Memories or a second chain of Supersede rows for every status change. A separate model also lets the Skill body live in git, where review, diff and rollback come free.
+
+Consequences: Recall does not see Skills, so the Context builder matches them through its own step with its own threshold; Forget and the memory viewer do not cover Skills, so a full forget must also remove a user's Skills directory and rows; the `procedural` comment in `core/memory.ts` is dropped; and the design doc's memory table needs the same correction as ADR-0005 made for events.

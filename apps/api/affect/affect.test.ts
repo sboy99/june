@@ -91,7 +91,7 @@ test("DELETE /affect resets it and the next Turn has no tone hint", async () => 
   expect([hinted, afterReset]).toEqual([2, 1]);
 });
 
-test("the hint is a number-free system message right after the Persona", async () => {
+test("the hint is a number-free system message right after the Soul", async () => {
   const t = await start();
   const first = await turn(t, t.sessionId, "hello");
   await t.thumbs(first.turnId, "thumbs_down");
@@ -99,7 +99,7 @@ test("the hint is a number-free system message right after the Persona", async (
   await turn(t, t.sessionId, "again");
 
   const messages = t.gateway.calls[1]?.request.messages ?? [];
-  expect(messages[0]?.content).toBe("persona");
+  expect(messages[0]?.content).toBe("soul");
   expect(messages[1]?.role).toBe("system");
   expect(messages[1]?.content).not.toMatch(/\d/);
 });

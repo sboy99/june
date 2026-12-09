@@ -65,6 +65,17 @@ test("mounts each Session's own workspace", async () => {
   await factory.disposeAll();
 });
 
+test("a Sandbox mounts its workspace alone, so it cannot see .june/skills or june.db", async () => {
+  const { calls, factory } = setup();
+  await factory.forSession({ ...envelope("u", "stg-1"), principal: "scheduler" }).exec("true");
+  const run = calls.find((c) => c[0] === "run")!;
+  const mounts = run.flatMap((arg, i) => (run[i - 1] === "-v" ? [arg] : []));
+  expect(mounts).toHaveLength(1);
+  expect(mounts[0]!.endsWith(":/work")).toBe(true);
+  expect(run.some((arg) => arg.includes("skills") || arg.includes("june.db"))).toBe(false);
+  await factory.disposeAll();
+});
+
 function browserSetup() {
   const root = mkdtempSync(join(tmpdir(), "june-ws-"));
   roots.push(root);

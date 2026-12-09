@@ -1,4 +1,4 @@
-import { sha256Hex } from "@june/core";
+import { cosineSimilarity, sha256Hex } from "@june/core";
 import type { ILeaseLock, IMemoryRepository, Memory, MemoryOpRecord, MemoryWithVector } from "@june/core";
 
 /** Cosine similarity at or above which two live Memories of one kind count as near-duplicates. */
@@ -59,19 +59,6 @@ export interface SweepResult {
 
 export interface SweepOptions {
   readonly dryRun: boolean;
-}
-
-function cosineSimilarity(a: Float32Array, b: Float32Array): number {
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i]! * b[i]!;
-    normA += a[i]! * a[i]!;
-    normB += b[i]! * b[i]!;
-  }
-  const norm = Math.sqrt(normA) * Math.sqrt(normB);
-  return norm === 0 ? 0 : dot / norm;
 }
 
 /** Newest first; the id breaks ties so the plan is deterministic. */

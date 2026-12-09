@@ -16,24 +16,30 @@ import {
   loadMemoryWriteConfig,
   loadRecallConfig,
   loadReflectionConfig,
+  loadSkillLifecycleConfig,
+  loadSkillMinerConfig,
   MODEL_SCOPE,
   readEmbedApiKey,
   SecretStore,
 } from "@june/config";
-import { PersonaProvider } from "@june/context";
+import { SoulProvider } from "@june/context";
 import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { InProcessEventBus } from "@june/events";
 import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
+import { enqueueSkillMine } from "@june/skills";
 import { FileSpanExporter, Tracer, type ISpanExporter } from "@june/obs";
 import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
 import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore } from "@june/store";
 import { every } from "./every.ts";
 import { createExtractor, type ExtractionDeps } from "./extraction.ts";
 import { createFeedback, type FeedbackDeps, type InferredFeedback } from "./feedback.ts";
-import { createLifecycle, LIFECYCLE_INTERVAL_MS } from "./lifecycle.ts";
+import { createLifecycle, createSkillLifecycle, LIFECYCLE_INTERVAL_MS } from "./lifecycle.ts";
 import { createReflection, type Reflection, type ReflectionDeps } from "./reflection.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
-import { createRuns, type Runs, type RunsDeps } from "./runs.ts";
+import { createRunLoop, createRuns, type Runs, type RunsDeps } from "./runs.ts";
+import { createSkillHandlers } from "./skill-jobs.ts";
+import type { Skills, SkillMiningDeps, SkillStagingWiring } from "./skills.ts";
+import { createSkills } from "./skills.ts";
 
 const RUNNER_LOCK = "job-runner";
 
@@ -51,6 +57,12 @@ export interface WorkerDeps {
   readonly reflection?: ReflectionDeps;
   /** Turns on inferred Feedback: `feedback.classify` jobs and the Abandon sweep. Without it the worker infers none. */
   readonly feedback?: FeedbackDeps;
+  /** The Skill index and git store. Present only in the worker: the api never holds a writable Skill store. */
+  readonly skills?: Skills;
+  /** Turns on the Skill miner: a `skills.mine` job after each Reflection. Needs `skills` and `reflection`. */
+  readonly skillMining?: SkillMiningDeps;
+  /** Turns on Skill staging: the miner queues a `skills.stage` job per Version it writes, and the worker runs it. Needs `skillMining`. */
+  readonly skillStaging?: SkillStagingWiring;
   readonly extraHandlers?: Readonly<Record<string, SpannedJobHandler>>;
   readonly onError?: (message: string, error: unknown) => void;
 }
@@ -60,6 +72,8 @@ export interface Worker {
   readonly runner: JobRunner;
   readonly bus: IEventBus;
   readonly lock: LeaseLock;
+  /** Present with `skills`: the only writer of the skills repo. */
+  readonly skills?: Skills;
   /** Present with `extraction` (it carries the embedder): the start-up re-index check. */
   readonly reindex?: Reindex;
   /** Present with `runs`: call `tick()` every `TICK_INTERVAL_MS`. */
@@ -132,7 +146,20 @@ function buildHandlers(
   const reflection = deps.reflection
     ? createReflection(deps.reflection, { db: deps.db, audit, events: bus, tracer, queue, lock, clock })
     : undefined;
-  if (reflection) raw[REFLECTION_JOB] = async (job, envelope, span) => void (await reflection.reflector.handle(job, envelope, span));
+  const mining = deps.skillMining && deps.skills && reflection;
+  if (reflection) {
+    raw[REFLECTION_JOB] = async (job, envelope, span) => {
+      await reflection.reflector.handle(job, envelope, span);
+      if (mining) await enqueueSkillMine(queue, job);
+    };
+  }
+  if (deps.skills) {
+    const skillHandlers = createSkillHandlers(
+      { skills: deps.skills, ...(deps.skillMining ? { mining: deps.skillMining } : {}), ...(deps.skillStaging ? { staging: deps.skillStaging } : {}) },
+      { db: deps.db, audit, events: bus, queue, clock },
+    );
+    Object.assign(raw, skillHandlers);
+  }
   const feedback = deps.feedback ? createFeedback(deps.feedback, { db: deps.db, clock }) : undefined;
   if (feedback) raw[FEEDBACK_CLASSIFY_JOB] = (job, envelope, span) => feedback.classifier.handle(job, envelope, span);
   const handlers = Object.fromEntries(Object.entries(raw).map(([kind, handler]) => [kind, traced(tracer, kind, handler)]));
@@ -161,7 +188,7 @@ export function createWorker(deps: WorkerDeps): Worker {
     clock,
     ...(deps.onError ? { onError: deps.onError } : {}),
   });
-  return { queue, runner, bus, lock, ...(reindex ? { reindex } : {}), ...(runs ? { scheduler: runs.scheduler } : {}), ...(reflection ? { reflection } : {}), ...(feedback ? { feedback } : {}) };
+  return { queue, runner, bus, lock, ...(deps.skills ? { skills: deps.skills } : {}), ...(reindex ? { reindex } : {}), ...(runs ? { scheduler: runs.scheduler } : {}), ...(reflection ? { reflection } : {}), ...(feedback ? { feedback } : {}) };
 }
 
 const log = (line: string): void => void process.stderr.write(`${line}\n`);
@@ -231,7 +258,7 @@ async function runsFromEnv(config: Config, { gateway, embedder }: Models, sandbo
   return {
     gateway,
     embedder,
-    persona: await PersonaProvider.load(config.personaFile, (path) => Bun.file(path).text()),
+    soul: await SoulProvider.load(config.soulFile, (path) => Bun.file(path).text()),
     recall: loadRecallConfig(),
     historyTokens: config.historyTokens,
     inputMaxChars: config.inputMaxChars,
@@ -259,8 +286,8 @@ const logCount = (label: string, count: number): void => {
 };
 
 /** The periodic sweeps this worker runs, each at most once per its interval; features that are off have none. */
-function buildSweeps(worker: Pick<Worker, "scheduler" | "reflection" | "feedback">, db: JuneDb, lock: LeaseLock): readonly Sweep[] {
-  const { scheduler, reflection, feedback } = worker;
+function buildSweeps(worker: Pick<Worker, "scheduler" | "reflection" | "feedback" | "skills">, db: JuneDb, lock: LeaseLock): readonly Sweep[] {
+  const { scheduler, reflection, feedback, skills } = worker;
   const lifecycle = createLifecycle({ db, lock, clock: Date.now });
   const sweeps: Sweep[] = [
     every(
@@ -269,6 +296,19 @@ function buildSweeps(worker: Pick<Worker, "scheduler" | "reflection" | "feedback
       { firstAfterMs: LIFECYCLE_INTERVAL_MS },
     ),
   ];
+  if (skills) {
+    const skillLifecycle = createSkillLifecycle({ db, lock, clock: Date.now, skills, config: loadSkillLifecycleConfig() });
+    sweeps.push(
+      every(
+        LIFECYCLE_INTERVAL_MS,
+        async () => {
+          const reports = await skillLifecycle.sweepAll({ dryRun: false });
+          logCount("skill lifecycle deprecated:", reports.reduce((sum, r) => sum + r.deprecated.length, 0));
+        },
+        { firstAfterMs: LIFECYCLE_INTERVAL_MS },
+      ),
+    );
+  }
   if (scheduler) sweeps.push(every(TICK_INTERVAL_MS, async () => logCount("scheduler queued runs:", await scheduler.tick())));
   if (reflection) {
     sweeps.push(every(TICK_INTERVAL_MS, async () => logCount("reflection queued runs:", await reflection.trigger.sweep())));
@@ -290,6 +330,18 @@ async function pollLoop(worker: Worker, sweeps: readonly Sweep[], isStopping: ()
   }
 }
 
+/**
+ * What staging needs: the worker's own Unattended Loop (same `createRunLoop` as Runs), its Sandboxes and judge model,
+ * the `scheduler` Policy for replay and the `user` Policy's Grant as the creator Grant of the mined Turns.
+ */
+function skillStagingFromEnv(db: JuneDb, exporter: FileSpanExporter, { gateway }: Models, runs: RunsDeps): SkillStagingWiring {
+  const unattendedPolicy = runs.policies.scheduler;
+  const userPolicy = runs.policies.user;
+  if (!unattendedPolicy || !userPolicy) throw new Error("Invalid policy: staging needs the scheduler and user policies");
+  const loop = createRunLoop(runs, { audit: new SqliteAuditLog(db), events: new InProcessEventBus(), tracer: new Tracer(exporter) });
+  return { loop, sandboxes: runs.sandboxes, gateway, unattendedPolicy, creatorGrant: userPolicy.grant };
+}
+
 function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExporter, models: Models, runs: RunsDeps): Worker {
   return createWorker({
     db,
@@ -298,6 +350,9 @@ function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExpor
     lockLeaseMs: config.lockLeaseMs,
     extraction: extractionFromEnv(models),
     runs,
+    skills: createSkills(db, config.skillsDir),
+    skillMining: { gateway: models.gateway, config: loadSkillMinerConfig() },
+    skillStaging: skillStagingFromEnv(db, exporter, models, runs),
     reflection: reflectionFromEnv(models),
     feedback: feedbackFromEnv(models),
     onError: (message, error) => log(`${message}: ${safeErrorText(error)}`),

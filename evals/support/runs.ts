@@ -1,6 +1,6 @@
 import { createWorker } from "@app/worker/main.ts";
 import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy, loadRecallConfig, unattendedPolicy } from "@june/config";
-import { PersonaProvider } from "@june/context";
+import { SoulProvider } from "@june/context";
 import type { Budgets, IModelGateway, Schedule } from "@june/core";
 import { FakeEmbedder, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -46,7 +46,7 @@ export async function createRunWorker({ db, gateway, clock, userId }: RunWorkerO
     runs: {
       gateway,
       embedder: new FakeEmbedder(),
-      persona: await PersonaProvider.load("persona", async () => "persona"),
+      soul: await SoulProvider.load("soul", async () => "soul"),
       recall: loadRecallConfig({}),
       historyTokens: 1000,
       inputMaxChars: 8000,
