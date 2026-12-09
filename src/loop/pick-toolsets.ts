@@ -25,15 +25,9 @@ export function pickToolsets(candidates: readonly ToolsetCandidate[], limits: Pi
   const matched = candidates
     .filter((c) => !limits.kept.includes(c.name) && c.score >= limits.threshold)
     .toSorted((a, b) => b.score - a.score);
-  const picked = kept.map((c) => c.name);
-  let spent = kept.reduce((sum, c) => sum + c.tokens, 0);
-  let added = 0;
-  for (const candidate of matched) {
-    if (added >= limits.maxMatched) break;
-    if (spent + candidate.tokens > limits.budgetTokens) continue;
-    picked.push(candidate.name);
-    spent += candidate.tokens;
-    added += 1;
-  }
-  return picked;
+  const start = { picked: kept.map((c) => c.name), spent: kept.reduce((sum, c) => sum + c.tokens, 0), added: 0 };
+  return matched.reduce((acc, candidate) => {
+    if (acc.added >= limits.maxMatched || acc.spent + candidate.tokens > limits.budgetTokens) return acc;
+    return { picked: [...acc.picked, candidate.name], spent: acc.spent + candidate.tokens, added: acc.added + 1 };
+  }, start).picked;
 }
