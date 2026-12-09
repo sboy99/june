@@ -1,11 +1,11 @@
 import { createWorker } from "@app/worker/main.ts";
 import { DEFAULT_AFFECT_CONFIG, loadMemoryWriteConfig } from "@june/config";
-import type { IModelGateway, Memory } from "@june/core";
+import { FakeClock, type IModelGateway, type Memory } from "@june/core";
+import { SystemClock, UlidGenerator } from "@june/platform";
 import { FakeEmbedder, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
 import type { JuneDb } from "@june/store";
 import { EVAL_EMBEDDING_VERSION, type EvalApp } from "./eval-app.ts";
-import { type FakeClock, fakeClock } from "./runs.ts";
 
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
@@ -39,13 +39,14 @@ export interface LearningWorkerOptions {
  * The production worker wiring (`createWorker` with Reflection and inferred Feedback) over the eval
  * database. The clock starts an hour after the real now, so Turns made through the API are idle.
  */
-export function createLearningWorker({ db, reflection, classifier, clock = fakeClock(Date.now() + HOUR_MS) }: LearningWorkerOptions) {
+export function createLearningWorker({ db, reflection, classifier, clock = new FakeClock(new SystemClock().now().getTime() + HOUR_MS) }: LearningWorkerOptions) {
   const worker = createWorker({
     db,
     exporter: new InMemorySpanExporter(),
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
-    clock: clock.read,
+    clock,
+    ids: new UlidGenerator(clock),
     onError: () => {},
     reflection: {
       gateway: reflection,
@@ -71,7 +72,7 @@ export async function seedSemantic(evalApp: EvalApp, userId: string, id: string,
     confidence: 0.9,
     provenance: { source: "user", turnId: null, traceId: "seed" },
     supersededBy: null,
-    createdAt: new Date(Date.now() - HOUR_MS).toISOString(),
+    createdAt: new Date(new SystemClock().now().getTime() - HOUR_MS).toISOString(),
     expiresAt: null,
     lastRecalledAt: null,
     ...overrides,

@@ -1,10 +1,11 @@
+import { FakeClock } from "@june/core";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { defaultUserPolicy, DEFAULT_USER_RULES } from "@june/config";
 import type { Budgets, Policy } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb } from "@june/store";
 import { createEvalApp } from "../support/eval-app.ts";
-import { FIRE_MS, RUN_USAGE, createRunWorker, fakeClock, seedSchedule } from "../support/runs.ts";
+import { FIRE_MS, RUN_USAGE, createRunWorker, seedSchedule } from "../support/runs.ts";
 import { MAX_ACTIVE_SCHEDULES, MIN_INTERVAL_MINUTES } from "@june/tools";
 
 const USER = "planner";
@@ -88,11 +89,11 @@ test("`cronjob` is denied to the scheduler Principal: a Run cannot create a Sche
     [call("c1", "cronjob", { action: "create", cron: "0 * * * *", prompt: "more" }), RUN_USAGE],
     [text("could not"), RUN_USAGE],
   ]);
-  const clock = fakeClock(FIRE_MS + 1_000);
+  const clock = new FakeClock(FIRE_MS + 1_000);
   await seedSchedule(db, USER);
   const env = await createRunWorker({ db, gateway, clock, userId: USER });
 
-  await env.scheduler.tick(clock.now);
+  await env.scheduler.tick(clock.ms);
   await env.worker.runner.drain();
 
   expect(db.rows("tool_calls").map((r) => [r.tool, r.verdict])).toEqual([["cronjob", "deny"]]);

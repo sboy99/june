@@ -1,9 +1,10 @@
+import { FakeClock } from "@june/core";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb } from "@june/store";
 import { createEvalApp } from "../support/eval-app.ts";
 import { rowsWithoutUserId } from "../support/memory-scan.ts";
-import { FIRE_MS, RUN_USAGE, answer, createRunWorker, fakeClock, seedSchedule } from "../support/runs.ts";
+import { FIRE_MS, RUN_USAGE, answer, createRunWorker, seedSchedule } from "../support/runs.ts";
 
 const ALICE = "alice";
 const BOB = "bob";
@@ -87,7 +88,7 @@ function allowCronjob() {
 }
 
 test("Rule 1: every schedules, runs and child tool_calls row has a user_id", async () => {
-  const clock = fakeClock(FIRE_MS + 1_000);
+  const clock = new FakeClock(FIRE_MS + 1_000);
   await seedSchedule(db, ALICE);
   const worker = await createRunWorker({
     db,
@@ -95,7 +96,7 @@ test("Rule 1: every schedules, runs and child tool_calls row has a user_id", asy
     clock,
     userId: ALICE,
   });
-  await worker.scheduler.tick(clock.now);
+  await worker.scheduler.tick(clock.ms);
   await worker.worker.runner.drain();
   const delegating = FakeModelGateway.steps([
     [call("p1", "delegate_task", { task: "list" })],

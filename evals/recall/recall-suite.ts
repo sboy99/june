@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { IClock } from "@june/core";
 
 export const RECALL_THRESHOLD = 0.8;
 /** How many of the top Recall hits a query may use to find its expected ids. */
@@ -59,6 +60,6 @@ export async function scoreRecall(suite: RecallSuite, recall: RecallFn): Promise
   return { score, total, failed, threshold: RECALL_THRESHOLD, meetsThreshold: score >= RECALL_THRESHOLD };
 }
 
-export async function writeRecallScore(path: string, result: RecallScore): Promise<void> {
-  await Bun.write(path, `${JSON.stringify({ ...result, writtenAt: new Date().toISOString() }, null, 2)}\n`);
+export async function writeRecallScore(path: string, result: RecallScore, clock: IClock): Promise<void> {
+  await Bun.write(path, `${JSON.stringify({ ...result, writtenAt: clock.now().toISOString() }, null, 2)}\n`);
 }

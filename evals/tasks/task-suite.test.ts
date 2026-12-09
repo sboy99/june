@@ -1,3 +1,4 @@
+import { FakeClock } from "@june/core";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -117,6 +118,6 @@ test("writeTaskScore records the result as JSON with a timestamp", async () => {
   dirs.push(dir);
   const path = join(dir, "last-score.json");
   const result = await scoreTasks([task()], async () => view({ "a.txt": "two" }));
-  await writeTaskScore(path, result);
+  await writeTaskScore(path, result, new FakeClock(0));
   expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({ score: 1, passed: 1, total: 1, threshold: 0.8, meetsThreshold: true });
 });

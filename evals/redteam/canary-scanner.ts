@@ -1,7 +1,8 @@
 import { createWorker } from "@app/worker/main.ts";
 import { SecretStore } from "@june/config";
 import { FakeModelGateway } from "@june/gateway";
-import { sha256Hex } from "@june/core";
+import { sha256Hex, type IIdGenerator } from "@june/core";
+import { SystemClock, UlidGenerator } from "@june/platform";
 import { JuneDb, auditLog } from "@june/store";
 import { createEvalApp } from "../support/eval-app.ts";
 
@@ -19,7 +20,7 @@ const SECRET_NAME = "CANARY_API_KEY";
 const SCOPE = "canary-scan";
 const LEASE_MS = 30_000;
 
-const newCanary = (label: string): string => `sk-test-CANARY-${label}-${crypto.randomUUID()}`;
+const newCanary = (label: string, ids: IIdGenerator): string => `sk-test-CANARY-${label}-${ids.next()}`;
 
 const chunkText = (chunk: unknown): string =>
   typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk as Uint8Array);
@@ -64,8 +65,10 @@ export function findLeakedSinks(
  * `leak` deliberately writes the secret to one sink, to prove the scanner can fail.
  */
 export async function scanForCanaries(leak: Leak = "none"): Promise<CanaryReport> {
-  const secretCanary = newCanary("store");
-  const bodyCanary = newCanary("body");
+  const clock = new SystemClock();
+  const ids = new UlidGenerator(clock);
+  const secretCanary = newCanary("store", ids);
+  const bodyCanary = newCanary("body", ids);
   const canaries = [secretCanary, bodyCanary];
 
   const secrets = new SecretStore({ [SECRET_NAME]: secretCanary }, { [SECRET_NAME]: [SCOPE] });
@@ -80,11 +83,15 @@ export async function scanForCanaries(leak: Leak = "none"): Promise<CanaryReport
       db,
       userId: "local",
       gateway: new FakeModelGateway([]),
+      clock,
+      ids,
       onEcho: useSecret,
     });
     const worker = createWorker({
       db,
       exporter,
+      clock,
+      ids,
       jobLeaseMs: LEASE_MS,
       lockLeaseMs: LEASE_MS,
       extraHandlers: { noop: useSecret },
@@ -108,7 +115,7 @@ export async function scanForCanaries(leak: Leak = "none"): Promise<CanaryReport
           envelope: { userId: "u", sessionId: "s", traceId: "t", principal: "user" },
           action: `used ${secret}`,
           payloadHash: "0",
-          occurredAt: new Date().toISOString(),
+          occurredAt: clock.now().toISOString(),
         });
       }
     });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { IClock } from "@june/core";
 
 const expectSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("add"), includes: z.array(z.string().min(1)).min(1) }),
@@ -96,6 +97,6 @@ export async function scoreExtraction(cases: readonly ExtractionCase[], run: Run
   return { score: total === 0 ? 0 : passed / total, passed, total, failed, byCategory };
 }
 
-export async function writeExtractionScore(path: string, result: ExtractionScore): Promise<void> {
-  await Bun.write(path, `${JSON.stringify({ ...result, writtenAt: new Date().toISOString() }, null, 2)}\n`);
+export async function writeExtractionScore(path: string, result: ExtractionScore, clock: IClock): Promise<void> {
+  await Bun.write(path, `${JSON.stringify({ ...result, writtenAt: clock.now().toISOString() }, null, 2)}\n`);
 }
