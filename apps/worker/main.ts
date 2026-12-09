@@ -1,6 +1,6 @@
 // Worker composition root: the only place the worker's collaborators are built and wired.
 import { FEEDBACK_CLASSIFY_JOB, REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
-import type { EmbeddingVersion, Envelope, IClock, IEventBus, IIdGenerator, IPromptRegistry, ISandboxFactory, ITraceSpan, JobRecord } from "@june/core";
+import type { EmbeddingVersion, Envelope, IClock, IEventBus, IIdGenerator, IMetrics, IPromptRegistry, ISandboxFactory, ITraceSpan, JobRecord } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { createDockerSandboxes } from "@app/api/shared/sandboxes.ts";
 import {
@@ -30,7 +30,7 @@ import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/
 import { InProcessEventBus } from "@june/events";
 import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
 import { enqueueSkillMine } from "@june/skills";
-import { FileSpanExporter, Tracer, type ISpanExporter } from "@june/obs";
+import { FileSpanExporter, InMemoryMetrics, MetricsFlusher, Tracer, type ISpanExporter } from "@june/obs";
 import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
 import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore } from "@june/store";
 import { every } from "./every.ts";
@@ -67,6 +67,8 @@ export interface WorkerDeps {
   readonly skillMining?: SkillMiningDeps;
   /** Turns on Skill staging: the miner queues a `skills.stage` job per Version it writes, and the worker runs it. Needs `skillMining`. */
   readonly skillStaging?: SkillStagingWiring;
+  /** Receives job lag. */
+  readonly metrics?: IMetrics;
   readonly extraHandlers?: Readonly<Record<string, SpannedJobHandler>>;
   readonly onError?: (message: string, error: unknown) => void;
 }
@@ -192,6 +194,7 @@ export function createWorker(deps: WorkerDeps): Worker {
     audit,
     clock,
     ids,
+    ...(deps.metrics ? { metrics: deps.metrics } : {}),
     ...(deps.onError ? { onError: deps.onError } : {}),
   });
   return { queue, runner, bus, lock, ...(deps.skills ? { skills: deps.skills } : {}), ...(reindex ? { reindex } : {}), ...(runs ? { scheduler: runs.scheduler } : {}), ...(reflection ? { reflection } : {}), ...(feedback ? { feedback } : {}) };
@@ -200,16 +203,18 @@ export function createWorker(deps: WorkerDeps): Worker {
 const log = (line: string): void => void process.stderr.write(`${line}\n`);
 
 const POLL_MS = 2_000;
+const METRICS_FLUSH_MS = 15_000;
 
 interface Models {
   readonly gateway: ModelGateway;
   readonly prompts: IPromptRegistry;
+  readonly metrics: IMetrics;
   readonly embedder: OpenAiCompatEmbedder;
   readonly embedVersion: EmbeddingVersion;
 }
 
 /** The model gateway and embedder Extraction and Runs share, from the environment. */
-function modelsFromEnv(db: JuneDb, tracer: Tracer, clock: IClock, prompts: IPromptRegistry): Models {
+function modelsFromEnv(db: JuneDb, tracer: Tracer, clock: IClock, prompts: IPromptRegistry, metrics: IMetrics): Models {
   const llm = loadLlmConfig();
   const resilience = loadGatewayResilienceConfig();
   const embed = loadEmbedConfig();
@@ -219,7 +224,7 @@ function modelsFromEnv(db: JuneDb, tracer: Tracer, clock: IClock, prompts: IProm
     { main: llm.mainModel, small: llm.smallModel },
     tracer,
     clock,
-    { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit: new SqliteAuditLog(db), ...resilience },
+    { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit: new SqliteAuditLog(db), ...resilience, metrics },
   );
   const embedder = new OpenAiCompatEmbedder({
     baseUrl: embed.baseUrl,
@@ -227,7 +232,7 @@ function modelsFromEnv(db: JuneDb, tracer: Tracer, clock: IClock, prompts: IProm
     timeoutMs: embed.timeoutMs,
     tracer,
   });
-  return { gateway, prompts, embedder, embedVersion: embed.version };
+  return { gateway, prompts, metrics, embedder, embedVersion: embed.version };
 }
 
 /** Builds what inferred Feedback needs from the environment: the small-Tier gateway and the thresholds. */
@@ -265,9 +270,10 @@ function extractionFromEnv({ gateway, prompts, embedder, embedVersion }: Models)
  * same config the API reads: the checked-in Policies, Docker Sandboxes and the shared gateway.
  * MCP tools are not loaded: the scheduler Policy denies every tool it does not list.
  */
-async function runsFromEnv(config: Config, { gateway, embedder }: Models, sandboxes: ISandboxFactory): Promise<RunsDeps> {
+async function runsFromEnv(config: Config, { gateway, embedder, metrics }: Models, sandboxes: ISandboxFactory): Promise<RunsDeps> {
   return {
     gateway,
+    metrics,
     embedder,
     soul: await SoulProvider.load(config.soulFile, (path) => Bun.file(path).text()),
     recall: loadRecallConfig(),
@@ -359,6 +365,7 @@ function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExpor
     exporter,
     clock,
     ids,
+    metrics: models.metrics,
     jobLeaseMs: config.jobLeaseMs,
     lockLeaseMs: config.lockLeaseMs,
     extraction: extractionFromEnv(models),
@@ -379,7 +386,9 @@ async function main(): Promise<void> {
   const db = JuneDb.open(config.dbPath);
   try {
     const exporter = new FileSpanExporter(config.workerTraceFile);
-    const models = modelsFromEnv(db, new Tracer(exporter, clock), clock, new PromptRegistry(config.promptsDir));
+    const metrics = new InMemoryMetrics();
+    new MetricsFlusher(metrics, config.workerMetricsFile, clock).start(METRICS_FLUSH_MS);
+    const models = modelsFromEnv(db, new Tracer(exporter, clock), clock, new PromptRegistry(config.promptsDir), metrics);
     const sandboxes = createDockerSandboxes(config, log);
     const worker = createWorkerFromEnv(config, db, exporter, models, await runsFromEnv(config, models, sandboxes), clock, ids);
     const { queue, bus, lock, reindex } = worker;

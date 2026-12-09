@@ -10,6 +10,7 @@ import type {
   ISkillRepository,
   IToolCallRepository,
   ILoopRunner,
+  IMetrics,
   IModelGateway,
   IPromptRegistry,
   ITool,
@@ -29,11 +30,13 @@ export interface ToolGateDeps {
   readonly events: IEventBus;
   readonly policies: Partial<Record<Principal, Policy>>;
   readonly clock: IClock;
+  /** Counts Gate 2 verdicts and model cost. */
+  readonly metrics?: IMetrics;
 }
 
 /** Gate 2. Check order is redaction, then policy (deliberate): the verdict always carries redacted args. */
-export function createToolGate({ audit, events, policies, clock }: ToolGateDeps): IGuard {
-  return new GuardPipeline(2, [new ArgsRedactionCheck(), new ToolPolicyCheck(policies)], audit, events, clock);
+export function createToolGate({ audit, events, policies, clock, metrics }: ToolGateDeps): IGuard {
+  return new GuardPipeline(2, [new ArgsRedactionCheck(), new ToolPolicyCheck(policies)], audit, events, clock, metrics);
 }
 
 export interface LoopDeps extends ToolGateDeps {
@@ -126,6 +129,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner {
       compactor: new ContextCompactor(deps.compaction),
       clock: deps.clock,
       ids: deps.ids,
+      ...(deps.metrics ? { metrics: deps.metrics } : {}),
     },
   );
   return loop;

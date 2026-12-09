@@ -46,6 +46,7 @@ export interface TestLoopOptions {
   readonly skillManage?: LoopDeps["skillManage"];
   /** Replaces the default user Policy. */
   readonly policy?: Policy;
+  readonly metrics?: LoopDeps["metrics"];
 }
 
 export interface TestLoop {
@@ -80,6 +81,7 @@ export function createTestLoop({
   policy: policyOverride,
   schedules,
   skillManage,
+  metrics,
 }: TestLoopOptions): TestLoop {
   const policy = policyOverride ?? defaultUserPolicy(budgets ?? TEST_BUDGETS);
   const sandboxes = new FakeSandboxFactory(sandbox);
@@ -104,6 +106,7 @@ export function createTestLoop({
     clock,
     ids,
     ...(extraTools ? { extraTools } : {}),
+    ...(metrics ? { metrics } : {}),
   });
   return { loop, policy, toolCalls: rows, sandboxes, approvals, clock, ids };
 }

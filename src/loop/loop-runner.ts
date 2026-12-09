@@ -1,4 +1,4 @@
-import { canonicalToolCall, sha256Hex, withSpan, withSpanStream } from "@june/core";
+import { canonicalToolCall, METRIC, sha256Hex, withSpan, withSpanStream } from "@june/core";
 import type {
   ApprovalDecision,
   Envelope,
@@ -8,6 +8,7 @@ import type {
   IClock,
   IGuard,
   IIdGenerator,
+  IMetrics,
   ILoopRunner,
   IModelGateway,
   IToolRuntime,
@@ -72,6 +73,8 @@ export interface LoopSupport {
   /** Clock for the wall-clock budget and event times; tests inject one. */
   readonly clock: IClock;
   readonly ids: IIdGenerator;
+  /** Receives `model.cost_usd` per model call. */
+  readonly metrics?: IMetrics;
 }
 
 /** Facts that hold for the whole run of one Loop. */
@@ -200,6 +203,7 @@ export class LoopRunner implements ILoopRunner {
     progress.usage = addUsage(progress.usage, outcome.usage);
     progress.model = outcome.model || progress.model;
     const stepCost = scope.budget.recordUsage(outcome.model, outcome.usage);
+    if (stepCost > 0) this.support.metrics?.counter(METRIC.modelCostUsd, { model: outcome.model }, stepCost);
     if (outcome.timedOut) return "budget_time";
     if (outcome.calls.length === 0) return "end";
     const exceeded = scope.budget.exceeded();

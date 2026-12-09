@@ -11,6 +11,8 @@ test("applies defaults when optional env is absent", () => {
     dbPath: ".june/data/june.db",
     traceFile: ".june/data/traces.jsonl",
     workerTraceFile: ".june/data/worker-traces.jsonl",
+    metricsFile: ".june/data/metrics.jsonl",
+    workerMetricsFile: ".june/data/worker-metrics.jsonl",
     cliSessionFile: ".june/data/cli-session",
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,

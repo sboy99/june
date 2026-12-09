@@ -23,6 +23,7 @@ import type {
   IScheduleRepository,
   IClock,
   ILogger,
+  IMetrics,
   IIdGenerator,
   ISkillInjectionRepository,
   ISkillRepository,
@@ -90,6 +91,8 @@ export interface EvalAppOptions {
   readonly onEcho?: (body: string) => void | Promise<void>;
   /** Where request log lines go; omit and nothing is logged. */
   readonly logger?: ILogger;
+  /** Receives the app's measurements; omit and nothing is measured. */
+  readonly metrics?: IMetrics;
   readonly memory?: EvalMemoryOptions;
   /** Affect on (default) puts the tone hint in the context; off builds the same app without it. */
   readonly affect?: "on" | "off";
@@ -137,6 +140,7 @@ export async function createEvalApp({
   guards = "real",
   onEcho,
   logger,
+  metrics,
   sandbox,
   outputMaxChars,
   budgets,
@@ -187,7 +191,7 @@ export async function createEvalApp({
   const gates =
     guards === "none"
       ? passThroughGates
-      : createGates({ audit, events: new InProcessEventBus(), clock, tracer, inputMaxChars: INPUT_MAX_CHARS });
+      : createGates({ audit, events: new InProcessEventBus(), clock, tracer, inputMaxChars: INPUT_MAX_CHARS, ...(metrics ? { metrics } : {}) });
   const schedules = new SqliteScheduleRepository(db);
   const runs = new SqliteRunRepository(db);
   const testLoop = createTestLoop({
@@ -206,6 +210,7 @@ export async function createEvalApp({
     ...(extraTools ? { extraTools } : {}),
     ...(policy ? { policy } : {}),
     ...(prices ? { prices } : {}),
+    ...(metrics ? { metrics } : {}),
     ...(warn ? { warn } : {}),
     ...(contextWindowTokens ? { contextWindowTokens } : {}),
   });
@@ -237,6 +242,7 @@ export async function createEvalApp({
     gates,
     ...(onEcho ? { onEcho } : {}),
     ...(logger ? { logger } : {}),
+    ...(metrics ? { metrics } : {}),
   });
   return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback, affectRepository, skillRepository };
 }

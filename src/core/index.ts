@@ -9,6 +9,8 @@ export { selectHistoryWindow } from "./history-window.ts";
 export type * from "./session.ts";
 export type * from "./tool.ts";
 export type * from "./trace.ts";
+export type * from "./metrics.ts";
+export { BREAKER_STATE_VALUE, METRIC } from "./metrics.ts";
 export type * from "./prompts.ts";
 export { fakePrompts, fillPrompt } from "./prompts.ts";
 export type * from "./memory.ts";

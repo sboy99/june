@@ -28,7 +28,7 @@ import { FeedbackRecorder } from "@june/feedback";
 import { connectMcpClient, createHttpTransport } from "@june/mcp";
 import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { redactSecretsAndPii } from "@june/guard";
-import { FileSpanExporter, InMemoryCounter, JsonLogger, Tracer } from "@june/obs";
+import { FileSpanExporter, InMemoryMetrics, JsonLogger, MetricsFlusher, Tracer } from "@june/obs";
 import { PromptRegistry } from "@june/prompts";
 import { SessionManager } from "@june/session";
 import { loadMcpTools } from "@june/tools";
@@ -56,6 +56,7 @@ import { createMemoryWrite } from "./shared/memory.ts";
 import { createDockerSandboxes } from "./shared/sandboxes.ts";
 import { GitSkillReader } from "./shared/skill-reader.ts";
 
+const METRICS_FLUSH_MS = 15_000;
 const config = loadConfig();
 const llm = loadLlmConfig();
 const embed = loadEmbedConfig();
@@ -71,6 +72,8 @@ const db = JuneDb.open(config.dbPath);
 const clock = new SystemClock();
 const ids = new UlidGenerator(clock);
 const tracer = new Tracer(new FileSpanExporter(config.traceFile), clock);
+const metrics = new InMemoryMetrics();
+new MetricsFlusher(metrics, config.metricsFile, clock).start(METRICS_FLUSH_MS);
 const logger = new JsonLogger({ level: config.logLevel, clock, redact: redactSecretsAndPii });
 await new SqliteUserRepository(db).upsert(config.userId, clock.now().toISOString());
 const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
@@ -81,7 +84,7 @@ const gateway = new ModelGateway(
   { main: llm.mainModel, small: llm.smallModel },
   tracer,
   clock,
-  { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit, ...resilience, logger, counter: new InMemoryCounter() },
+  { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit, ...resilience, logger, metrics },
 );
 // Built at startup so missing or invalid embed config fails fast.
 const embedder = new OpenAiCompatEmbedder({
@@ -161,10 +164,12 @@ const loop = createLoop({
   outputMaxChars: config.toolOutputMaxBytes,
   prices: config.prices,
   warn: (message) => logger.warn(message),
+  metrics,
   compaction: { windowTokens: CONTEXT_WINDOW_TOKENS, threshold: COMPACTION_THRESHOLD },
 });
 const app = createApp({
   logger,
+  metrics,
   feedback: new FeedbackRecorder({
     sessions: new SqliteSessionRepository(db),
     messages: new SqliteMessageRepository(db),
@@ -193,7 +198,7 @@ const app = createApp({
   policy: userPolicy,
   toolCalls,
   context,
-  gates: createGates({ audit, events, clock, tracer, inputMaxChars: config.inputMaxChars }),
+  gates: createGates({ audit, events, clock, tracer, inputMaxChars: config.inputMaxChars, metrics }),
 });
 
 Bun.serve({ hostname: config.host, port: config.port, fetch: app.fetch });

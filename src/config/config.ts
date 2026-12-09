@@ -32,6 +32,8 @@ const envSchema = z.object({
   JUNE_DB_PATH: z.string().min(1).optional(),
   JUNE_TRACE_FILE: z.string().min(1).optional(),
   JUNE_WORKER_TRACE_FILE: z.string().min(1).optional(),
+  JUNE_METRICS_FILE: z.string().min(1).optional(),
+  JUNE_WORKER_METRICS_FILE: z.string().min(1).optional(),
   JUNE_JOB_LEASE_MS: z.coerce.number().int().positive().default(DEFAULT_LEASE_MS),
   JUNE_LOCK_LEASE_MS: z.coerce.number().int().positive().default(DEFAULT_LEASE_MS),
   JUNE_USER_ID: z.string().min(1).default(DEFAULT_USER_ID),
@@ -66,6 +68,9 @@ export interface Config {
   readonly dbPath: string;
   readonly traceFile: string;
   readonly workerTraceFile: string;
+  /** The api process appends its metrics here as JSONL. */
+  readonly metricsFile: string;
+  readonly workerMetricsFile: string;
   readonly cliSessionFile: string;
   readonly jobLeaseMs: number;
   readonly lockLeaseMs: number;
@@ -112,6 +117,8 @@ export function loadConfig(env: Env = process.env): Config {
     dbPath: d.JUNE_DB_PATH ?? dataPath("june.db"),
     traceFile: d.JUNE_TRACE_FILE ?? dataPath("traces.jsonl"),
     workerTraceFile: d.JUNE_WORKER_TRACE_FILE ?? dataPath("worker-traces.jsonl"),
+    metricsFile: d.JUNE_METRICS_FILE ?? dataPath("metrics.jsonl"),
+    workerMetricsFile: d.JUNE_WORKER_METRICS_FILE ?? dataPath("worker-metrics.jsonl"),
     cliSessionFile: dataPath("cli-session"),
     jobLeaseMs: d.JUNE_JOB_LEASE_MS,
     lockLeaseMs: d.JUNE_LOCK_LEASE_MS,

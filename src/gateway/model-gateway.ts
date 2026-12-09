@@ -1,12 +1,14 @@
 import { ModelError } from "@june/errors";
 import {
+  BREAKER_STATE_VALUE,
+  METRIC,
   safeErrorText,
   sha256Hex,
   type Chunk,
   type IAuditLog,
   type IClock,
-  type ICounter,
   type ILogger,
+  type IMetrics,
   type IModelGateway,
   type ITracer,
   type ModelRequest,
@@ -19,7 +21,6 @@ import { RetryPolicy, type RetryOptions } from "./retry-policy.ts";
 
 const DEFAULT_BREAKER: BreakerOptions = { failureThreshold: 3, cooldownMs: 30_000 };
 const NO_RETRIES: RetryOptions = { maxRetries: 0, baseDelayMs: 0, maxDelayMs: 0 };
-export const BREAKER_TRANSITION_COUNTER = "model.breaker.transition";
 
 export interface ModelStreamProvider {
   stream(request: ModelRequest, model: string): AsyncIterable<Chunk>;
@@ -42,8 +43,8 @@ export interface GatewayOptions {
   readonly retry?: RetryOptions | undefined;
   /** Receives breaker transitions. */
   readonly logger?: ILogger | undefined;
-  /** Counts breaker transitions. */
-  readonly counter?: ICounter | undefined;
+  /** Receives breaker transitions and state, and the tokens of each call. */
+  readonly metrics?: IMetrics | undefined;
   /** Jitter source for backoff, in [0, 1). Defaults to `Math.random`. */
   readonly random?: (() => number) | undefined;
 }
@@ -130,7 +131,8 @@ export class ModelGateway implements IModelGateway {
   private reportTransition(model: string, from: BreakerState, to: BreakerState): void {
     const log = to === "open" ? this.options.logger?.warn : this.options.logger?.info;
     log?.call(this.options.logger, "model circuit breaker transition", { model, from, to });
-    this.options.counter?.increment(BREAKER_TRANSITION_COUNTER, { model, from, to });
+    this.options.metrics?.counter(METRIC.breakerTransition, { model, from, to });
+    this.options.metrics?.histogram(METRIC.breakerState, BREAKER_STATE_VALUE[to], { model });
   }
 
   /**
@@ -173,6 +175,8 @@ export class ModelGateway implements IModelGateway {
         if (chunk.type === "usage") {
           span.setAttribute("gen_ai.usage.input_tokens", chunk.usage.inputTokens);
           span.setAttribute("gen_ai.usage.output_tokens", chunk.usage.outputTokens);
+          this.options.metrics?.counter(METRIC.modelTokens, { model, direction: "input" }, chunk.usage.inputTokens);
+          this.options.metrics?.counter(METRIC.modelTokens, { model, direction: "output" }, chunk.usage.outputTokens);
         }
         yield chunk;
       }
