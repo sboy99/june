@@ -65,6 +65,14 @@ function describe(error: unknown): string {
 
 const MAX_ARGS_SHOWN = 60;
 
+const MAX_FAILURE_SHOWN = 200;
+
+/** A failed tool's output on one short line, so the person can see why it failed. */
+function failureSummary(output: string): string {
+  const text = output.replace(/\s+/g, " ").trim();
+  return text.length <= MAX_FAILURE_SHOWN ? text : `${text.slice(0, MAX_FAILURE_SHOWN)}...`;
+}
+
 /** Redacted args on one short line. */
 function argsSummary(args: Record<string, unknown>): string {
   const text = JSON.stringify(args);
@@ -101,7 +109,7 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
       else if (event.event === "delta") print(event.data.text);
       else if (event.event === "approval_required") await decide(id, event.data);
       else if (event.event === "tool_call") print(`\n[tool] ${event.data.tool} ${argsSummary(event.data.args)}\n`);
-      else if (event.event === "tool_result") print(`[tool] ${event.data.ok ? "ok" : "failed"}\n`);
+      else if (event.event === "tool_result") print(`[tool] ${event.data.ok ? "ok" : `failed: ${failureSummary(event.data.output)}`}\n`);
       else if (event.event === "error") print(`\n[error] ${event.data.message}`);
     }
     print("\n");
