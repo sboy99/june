@@ -63,3 +63,5 @@ export { fakeClock, fakeIds } from "./fakes.ts";
 export type { FakeClock } from "./fakes.ts";
 export type * from "./health.ts";
 export type * from "./inbound.ts";
+export type * from "./user-data.ts";
+export { USER_DELETED_ACTION } from "./user-data.ts";

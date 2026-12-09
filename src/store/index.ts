@@ -30,3 +30,14 @@ export { skillInjections, skills, skillVersions } from "./schema.ts";
 export { SqliteSkillOutcomeRepository } from "./sqlite-skill-outcome-repository.ts";
 export { SqliteWorkerHeartbeat } from "./sqlite-worker-heartbeat.ts";
 export { SqliteApiTokenRepository, SqliteIdempotencyStore } from "./sqlite-inbound-repositories.ts";
+export { SqliteAuditTombstoner, TOMBSTONE_PREFIX, TOMBSTONED_TABLES } from "./sqlite-audit-tombstoner.ts";
+export { SqliteUnitOfWork } from "./sqlite-unit-of-work.ts";
+export {
+  conversationDataSource,
+  inboundDataSource,
+  jobDataSource,
+  learningDataSource,
+  scheduleDataSource,
+  skillDataSource,
+  toolCallDataSource,
+} from "./sqlite-user-data-sources.ts";

@@ -8,6 +8,8 @@ import { createTestLoop } from "@app/api/shared/test-loop.ts";
 import type { ApprovalPause } from "@june/approvals";
 import { createContext } from "@app/api/shared/context.ts";
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
+import { createUserData } from "@app/api/shared/user-data.ts";
+import type { UserDataService } from "@june/userdata";
 import { loadAffectConfig, loadMemoryWriteConfig, loadRecallConfig, loadSkillUseConfig, type RecallConfig } from "@june/config";
 import { SoulProvider } from "@june/context";
 import { SystemClock, UlidGenerator } from "@june/platform";
@@ -111,6 +113,8 @@ export interface EvalAppOptions {
   readonly ids?: IIdGenerator;
   /** The read-only Skill file reader behind `/skills`; defaults to one that finds nothing. */
   readonly skillFiles?: Pick<ISkillStore, "read">;
+  /** Mounts `POST /user/export` and `DELETE /user` over the production sources, with this Skill directory. */
+  readonly userData?: { readonly skillsDir: string; readonly workspaceRoot: string };
 }
 
 export interface EvalApp {
@@ -136,6 +140,8 @@ export interface EvalApp {
   readonly versions: ActiveVersionCache;
   /** The Skill index the `/skills` routes read; seed Skills here directly. */
   readonly skillRepository: ISkillRepository & ISkillInjectionRepository;
+  /** Present when `userData` was requested. */
+  readonly userData?: UserDataService;
 }
 
 /**
@@ -166,6 +172,7 @@ export async function createEvalApp({
   clock = new SystemClock(),
   ids = new UlidGenerator(clock),
   skillFiles = { read: async () => null },
+  userData: userDataOptions,
 }: EvalAppOptions): Promise<EvalApp> {
   const exporter = new InMemorySpanExporter();
   const tracer = new Tracer(exporter, clock);
@@ -227,7 +234,11 @@ export async function createEvalApp({
     ...(contextWindowTokens ? { contextWindowTokens } : {}),
   });
   const feedback = new SqliteFeedbackRepository(db);
+  const userData = userDataOptions
+    ? createUserData({ db, audit, admin, memories, skills: skillRepository, skillFiles, skillsDir: userDataOptions.skillsDir, workspaceRoot: userDataOptions.workspaceRoot, clock, ids })
+    : undefined;
   const app = createApp({
+    ...(userData ? { userData } : {}),
     jobs: new SqliteJobStore(db),
     skills: skillRepository,
     skillInjections: skillRepository,
@@ -259,5 +270,5 @@ export async function createEvalApp({
     ...(health ? { health } : {}),
     ...inbound,
   });
-  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback, affectRepository, skillRepository };
+  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback, affectRepository, skillRepository, ...(userData ? { userData } : {}) };
 }

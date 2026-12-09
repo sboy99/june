@@ -62,6 +62,7 @@ import { createModels } from "./shared/models.ts";
 import { registerApiShutdown } from "./shared/shutdown.ts";
 import { createDockerSandboxes } from "./shared/sandboxes.ts";
 import { GitSkillReader } from "./shared/skill-reader.ts";
+import { createUserData } from "./shared/user-data.ts";
 
 const METRICS_FLUSH_MS = 15_000;
 const SHUTDOWN_HOOK_TIMEOUT_MS = 40_000;
@@ -183,7 +184,20 @@ const tokenAuth = new TokenAuth(new SqliteApiTokenRepository(db), ids, clock);
 const authMode = await assertAuthPosture(tokenAuth, config.host);
 if (authMode === "open") logger.warn("auth mode open: no API token exists, so every route is unauthenticated; run `june token create` to require one");
 else logger.info("auth mode token: every route except /healthz and /readyz needs a bearer token");
+const userData = createUserData({
+  db,
+  audit,
+  admin,
+  memories: memoryRepository,
+  skills: skillRepository,
+  skillFiles: skillReader,
+  skillsDir: config.skillsDir,
+  workspaceRoot: config.workspaceRoot,
+  clock,
+  ids,
+});
 const app = createApp({
+  userData,
   logger,
   metrics,
   health,
