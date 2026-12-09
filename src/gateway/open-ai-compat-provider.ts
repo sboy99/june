@@ -1,11 +1,11 @@
 import {
   estimateTokens,
-  type Chunk,
   type ModelMessage,
   type ModelRequest,
   type ModelUsage,
   type ToolSpec,
 } from "../core/index.ts";
+import type { ProviderChunk } from "./model-gateway.ts";
 import { errorForStatus, ModelProviderError } from "./model-provider-error.ts";
 import { parseSseData } from "./sse-parser.ts";
 import { fromWireToolName, toWireToolName } from "./wire-tool-name.ts";
@@ -19,7 +19,7 @@ export interface OpenAiCompatOptions {
 
 interface StreamPayload {
   readonly choices?: readonly {
-    readonly delta?: { readonly content?: string | null; readonly tool_calls?: readonly ToolCallDelta[] };
+    readonly delta?: { readonly content?: string | null; readonly reasoning_content?: string | null; readonly tool_calls?: readonly ToolCallDelta[] };
   }[];
   readonly usage?: { readonly prompt_tokens?: number; readonly completion_tokens?: number } | null;
 }
@@ -34,7 +34,7 @@ export class OpenAiCompatProvider {
     this.doFetch = options.fetch ?? fetch;
   }
 
-  async *stream(request: ModelRequest, model: string): AsyncGenerator<Chunk> {
+  async *stream(request: ModelRequest, model: string): AsyncGenerator<ProviderChunk> {
     const body = await this.open(request, model);
     let output = "";
     let usage: ModelUsage | undefined;
@@ -46,6 +46,7 @@ export class OpenAiCompatProvider {
         const text = payload.choices?.[0]?.delta?.content;
         const toolDeltas = payload.choices?.[0]?.delta?.tool_calls;
         if (toolDeltas) toolCalls.add(toolDeltas);
+        if (payload.choices?.[0]?.delta?.reasoning_content) yield { type: "progress" };
         if (text) {
           output += text;
           yield { type: "delta", text };

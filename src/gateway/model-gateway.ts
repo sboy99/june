@@ -25,8 +25,14 @@ import { RetryPolicy, type RetryOptions } from "./retry-policy.ts";
 const DEFAULT_BREAKER: BreakerOptions = { failureThreshold: 3, cooldownMs: DEFAULT_BREAKER_COOLDOWN_MS };
 const NO_RETRIES: RetryOptions = { maxRetries: 0, baseDelayMs: 0, maxDelayMs: 0 };
 
+/**
+ * What a provider streams: the `Chunk`s, plus `progress` for output the caller never sees (a reasoning model's
+ * thinking). The gateway uses it to tell a working model from a stalled one and does not pass it on.
+ */
+export type ProviderChunk = Chunk | { readonly type: "progress" };
+
 export interface ModelStreamProvider {
-  stream(request: ModelRequest, model: string): AsyncIterable<Chunk>;
+  stream(request: ModelRequest, model: string): AsyncIterable<ProviderChunk>;
 }
 
 export type TierModels = Readonly<Record<Tier, string>>;
@@ -154,19 +160,22 @@ export class ModelGateway implements IModelGateway {
     const signal = AbortSignal.any([deadline.signal, controller.signal]);
     const iterator = this.provider.stream({ ...request, signal }, model)[Symbol.asyncIterator]();
     let started = false;
+    let alive = false;
     let judged = false;
     try {
       while (true) {
         const pending = Promise.race([iterator.next(), deadline.expired]);
-        const step = started || timeoutMs === undefined ? await pending : await withTimeout(pending, timeoutMs, controller);
+        const step = alive || timeoutMs === undefined ? await pending : await withTimeout(pending, timeoutMs, controller);
         if (step === DEADLINE_HIT) throw deadline.error();
         if (step.done) {
           judged = true;
           breaker.recordSuccess();
           return;
         }
-        started = true;
+        alive = true;
         const chunk = step.value;
+        if (chunk.type === "progress") continue;
+        started = true;
         if (chunk.type === "usage") this.recordUsage(span, model, chunk.usage);
         yield chunk;
       }
