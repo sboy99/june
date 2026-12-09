@@ -6,6 +6,7 @@ import {
   CONTEXT_WINDOW_TOKENS,
   loadAffectConfig,
   loadConfig,
+  loadInboundConfig,
   loadMcpServersFile,
   loadMemoryWriteConfig,
   mcpSecretScope,
@@ -26,6 +27,7 @@ import { InProcessEventBus } from "@june/events";
 import { FeedbackRecorder } from "@june/feedback";
 import { connectMcpClient, createHttpTransport } from "@june/mcp";
 import { HealthService } from "@june/health";
+import { assertAuthPosture, InboundDeduper, TokenAuth, TokenBucketLimiter } from "@june/inbound";
 import { InFlight, Lifecycle } from "@june/lifecycle";
 import { redactSecretsAndPii } from "@june/guard";
 import { FileSpanExporter, InMemoryMetrics, JsonLogger, MetricsFlusher, Tracer } from "@june/obs";
@@ -34,10 +36,12 @@ import { SessionManager } from "@june/session";
 import { loadMcpTools } from "@june/tools";
 import {
   JuneDb,
+  SqliteApiTokenRepository,
   SqliteApprovalRepository,
   SqliteAffectRepository,
   SqliteAuditLog,
   SqliteFeedbackRepository,
+  SqliteIdempotencyStore,
   SqliteJobStore,
   SqliteMemoryRepository,
   SqliteMessageRepository,
@@ -173,10 +177,19 @@ const health = new HealthService({
   checkVec: () => void db.vecVersion(),
   logger,
 });
+const inboundConfig = loadInboundConfig(env);
+const tokenAuth = new TokenAuth(new SqliteApiTokenRepository(db), ids, clock);
+// A non-loopback HOST with no API token refuses to start (ConfigError); loopback with none stays open and says so.
+const authMode = await assertAuthPosture(tokenAuth, config.host);
+if (authMode === "open") logger.warn("auth mode open: no API token exists, so every route is unauthenticated; run `june token create` to require one");
+else logger.info("auth mode token: every route except /healthz and /readyz needs a bearer token");
 const app = createApp({
   logger,
   metrics,
   health,
+  auth: tokenAuth,
+  limiter: new TokenBucketLimiter(inboundConfig.rate, clock),
+  deduper: new InboundDeduper(new SqliteIdempotencyStore(db), clock, { ttlMs: inboundConfig.idempotencyTtlMs }),
   inFlight,
   feedback: new FeedbackRecorder({
     sessions: new SqliteSessionRepository(db),

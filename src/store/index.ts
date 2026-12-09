@@ -29,3 +29,4 @@ export { InMemorySkillRepository } from "./in-memory-skill-repository.ts";
 export { skillInjections, skills, skillVersions } from "./schema.ts";
 export { SqliteSkillOutcomeRepository } from "./sqlite-skill-outcome-repository.ts";
 export { SqliteWorkerHeartbeat } from "./sqlite-worker-heartbeat.ts";
+export { SqliteApiTokenRepository, SqliteIdempotencyStore } from "./sqlite-inbound-repositories.ts";

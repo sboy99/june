@@ -16,6 +16,7 @@ import {
   loadMemoryWriteConfig,
   loadRecallConfig,
   loadReflectionConfig,
+  loadInboundConfig,
   loadSkillLifecycleConfig,
   loadSkillMinerConfig,
   SecretStore,
@@ -23,6 +24,7 @@ import {
   validateStartup,
 } from "@june/config";
 import { SoulProvider } from "@june/context";
+import { InboundDeduper } from "@june/inbound";
 import { PromptRegistry } from "@june/prompts";
 import { Lifecycle } from "@june/lifecycle";
 import { InProcessEventBus } from "@june/events";
@@ -30,7 +32,7 @@ import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
 import { enqueueSkillMine } from "@june/skills";
 import { FileSpanExporter, InMemoryMetrics, MetricsFlusher, Tracer, type ISpanExporter } from "@june/obs";
 import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
-import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore, SqliteWorkerHeartbeat } from "@june/store";
+import { JuneDb, SqliteAuditLog, SqliteIdempotencyStore, SqliteJobStore, SqliteLockStore, SqliteWorkerHeartbeat } from "@june/store";
 import { every } from "./every.ts";
 import { createExtractor, type ExtractionDeps } from "./extraction.ts";
 import { createFeedback, type FeedbackDeps, type InferredFeedback } from "./feedback.ts";
@@ -288,6 +290,9 @@ function buildSweeps(worker: Pick<Worker, "scheduler" | "reflection" | "feedback
       { clock, firstAfterMs: LIFECYCLE_INTERVAL_MS },
     ),
   ];
+  // Idempotency keys past their TTL are already ignored when claimed; this daily sweep only deletes them.
+  const dedupe = new InboundDeduper(new SqliteIdempotencyStore(db), clock, { ttlMs: loadInboundConfig().idempotencyTtlMs });
+  sweeps.push(every(LIFECYCLE_INTERVAL_MS, async () => logCount("idempotency keys pruned:", await dedupe.prune()), { clock, firstAfterMs: LIFECYCLE_INTERVAL_MS }));
   if (skills) {
     const skillLifecycle = createSkillLifecycle({ db, lock, clock, ids, skills, config: loadSkillLifecycleConfig() });
     sweeps.push(

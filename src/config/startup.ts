@@ -6,6 +6,7 @@ import { loadConfig, type Config, type Env } from "./config.ts";
 import { loadEmbedConfig } from "./embed-config.ts";
 import { loadFeedbackConfig } from "./feedback-config.ts";
 import { loadGatewayResilienceConfig } from "./gateway-resilience-config.ts";
+import { loadInboundConfig } from "./inbound-config.ts";
 import { loadLlmConfig } from "./llm-config.ts";
 import { loadMemoryWriteConfig } from "./memory-write-config.ts";
 import { loadRecallConfig } from "./recall-config.ts";
@@ -77,6 +78,7 @@ const ENV_LOADERS: readonly Loader[] = [
   loadAffectConfig,
   loadFeedbackConfig,
   loadGatewayResilienceConfig,
+  loadInboundConfig,
   loadReflectionConfig,
   loadSkillMinerConfig,
   loadSkillLifecycleConfig,

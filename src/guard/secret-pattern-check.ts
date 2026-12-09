@@ -12,6 +12,7 @@ const SECRET_RULES: readonly RedactionRule[] = [
   { kind: "bearer_token", pattern: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/g },
   { kind: "jwt", pattern: /eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g },
   { kind: "openai_key", pattern: /sk-[A-Za-z0-9_-]{20,}/g },
+  { kind: "june_api_token", pattern: /june_[A-Za-z0-9_-]{32,}/g },
   { kind: "github_token", pattern: /gh[pousr]_[A-Za-z0-9]{20,}/g },
   { kind: "aws_key", pattern: /AKIA[0-9A-Z]{16}\b/g },
 ];

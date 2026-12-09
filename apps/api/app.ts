@@ -3,6 +3,7 @@ import { safeErrorText } from "@june/core";
 import { toApiError } from "./shared/error-mapper.ts";
 import { affectRoutes, type AffectDeps } from "./affect/index.ts";
 import { approvalRoutes, type ApprovalsDeps } from "./approvals/index.ts";
+import { requireToken, type InboundDeps } from "./shared/inbound.ts";
 import { echoRoutes } from "./echo/index.ts";
 import { healthRoutes, type HealthDeps } from "./health/index.ts";
 import { feedbackRoutes, type FeedbackDeps } from "./feedback/index.ts";
@@ -13,11 +14,14 @@ import { sessionRoutes, type SessionsDeps } from "./sessions/index.ts";
 import { skillRoutes, type SkillsDeps } from "./skills/index.ts";
 import type { EchoDeps } from "./echo/index.ts";
 
-export type AppDeps = EchoDeps & SessionsDeps & ApprovalsDeps & MemoriesDeps & SchedulesDeps & RunsDeps & FeedbackDeps & AffectDeps & SkillsDeps & Partial<HealthDeps>;
+export type AppDeps = EchoDeps & SessionsDeps & ApprovalsDeps & MemoriesDeps & SchedulesDeps & RunsDeps & FeedbackDeps & AffectDeps & SkillsDeps & Partial<HealthDeps> & InboundDeps;
 
 /** Builds the Hono app from injected collaborators; the composition root supplies them. */
 export function createApp(deps: AppDeps): Hono {
-  const app = new Hono()
+  const app = new Hono();
+  // Registered first so it guards every route mounted below; health is exempt inside it.
+  if (deps.auth) app.use("*", requireToken(deps.auth));
+  app
     .onError((error, c) => {
       const mapped = toApiError(error);
       const span = deps.tracer.startSpan("api.error");

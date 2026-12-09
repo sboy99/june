@@ -62,3 +62,4 @@ export type * from "./logger.ts";
 export { fakeClock, fakeIds } from "./fakes.ts";
 export type { FakeClock } from "./fakes.ts";
 export type * from "./health.ts";
+export type * from "./inbound.ts";

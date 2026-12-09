@@ -30,12 +30,21 @@ export class ApiError extends Error {
   }
 }
 
+let bearerToken: string | undefined;
+
+/** Sets (or clears) the API token every request carries as `Authorization: Bearer`. Called once at startup. */
+export function useApiToken(token: string | undefined): void {
+  bearerToken = token;
+}
+
+const authHeaders = (): Record<string, string> => (bearerToken ? { authorization: `Bearer ${bearerToken}` } : {});
+
 async function post(apiUrl: string, path: string, body: unknown): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${apiUrl}${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...authHeaders() },
       body: JSON.stringify(body),
     });
   } catch {
@@ -69,7 +78,8 @@ async function apiRequest(
   try {
     response = await fetch(`${apiUrl}${path}`, {
       method,
-      ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+      headers: body === undefined ? authHeaders() : { "content-type": "application/json", ...authHeaders() },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch {
     throw new ApiUnreachable(apiUrl);
