@@ -86,7 +86,7 @@ jobs:
           } > .env
           echo "::add-mask::$JUNE_LLM_API_KEY"
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Build the Sandbox image and the stack
         run: |
           docker compose --profile sandbox-images build sandbox
