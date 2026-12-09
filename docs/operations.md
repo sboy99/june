@@ -46,3 +46,5 @@ Other commands: `docker compose run --rm cli` (REPL), `docker compose --profile 
 ## CI and releases
 
 `ci.yml` checks every pull request. `docker.yml` builds each image on pull requests, fails when an image passes its size budget (api 260 MB, worker 290 MB, cli 220 MB, sandbox 150 MB) or cannot load `sqlite-vec`, and on `main` and `v*` tags pushes multi-arch images to `ghcr.io/sboy99/june-<name>`. `release.yml` creates the GitHub release for a tag.
+
+`nightly.yaml` runs test coverage (thresholds in `bunfig.toml`) and the live evals through `compose.yaml` plus `compose.evals.yaml`; it needs the `JUNE_LLM_*` and `JUNE_EMBED_*` repository secrets and opens a "Nightly evals failed" issue on failure.

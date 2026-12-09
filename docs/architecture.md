@@ -10,6 +10,7 @@ Living document. Update it in the same change whenever the folder structure or t
 ├── CLAUDE.md            Pointer to AGENTS.md
 ├── README.md
 ├── compose.yaml         Self-host stack: api, worker, one-shot cli and seed (profiles), build-only Sandbox images (profile `sandbox-images`), `june-state` volume
+├── compose.evals.yaml   Overlay for the nightly evals: api and worker on the host network, loopback, open auth
 ├── .dockerignore
 ├── GLOSSARY.md          Domain terms
 ├── package.json
@@ -18,6 +19,7 @@ Living document. Update it in the same change whenever the folder structure or t
 ├── .dependency-cruiser.cjs   Module boundary rules
 ├── .github/workflows/ci.yml  CI: bun check, bun test, evals, depcruise
 ├── .github/workflows/docker.yml    Builds the images on pull requests (size budget, sqlite-vec smoke test); pushes multi-arch images to GHCR on main and `v*` tags
+├── .github/workflows/nightly.yaml  Nightly: test coverage with thresholds, and the live evals against the Compose stack (opens an issue on failure)
 ├── .github/workflows/release.yml   GitHub release for a `v*` tag
 ├── docs/
 │   ├── architecture.md  This file

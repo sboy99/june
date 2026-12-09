@@ -1,2 +1,6 @@
 [test]
 pathIgnorePatterns = ["evals/platform/**"]
+# Applies only when coverage is on (`bun test --coverage`, the nightly workflow). Baseline on 2026-12-09:
+# lines 97.5%, functions 95.4%. Raise these when the baseline rises; never lower them to pass a run.
+coverageThreshold = { line = 0.95, function = 0.93 }
+coverageSkipTestFiles = true
