@@ -3,9 +3,10 @@ import type { InFlight } from "@june/lifecycle";
 import type { ContextBuilder } from "@june/context";
 import type { Tracer } from "@june/obs";
 import type { SessionManager } from "@june/session";
+import type { InboundDeps } from "../shared/inbound.ts";
 import { startTurn, type StartedTurn, type TurnGates } from "./turn.ts";
 
-export interface SessionsDeps {
+export interface SessionsDeps extends Pick<InboundDeps, "limiter" | "deduper"> {
   readonly audit: IAuditLog;
   readonly tracer: Tracer;
   readonly clock: IClock;

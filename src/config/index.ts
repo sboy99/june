@@ -30,3 +30,5 @@ export { loadSkillLifecycleConfig } from "./skill-lifecycle-config.ts";
 export type { SkillLifecycleConfig } from "./skill-lifecycle-config.ts";
 export { loadGatewayResilienceConfig } from "./gateway-resilience-config.ts";
 export type { GatewayResilienceConfig } from "./gateway-resilience-config.ts";
+export { loadInboundConfig } from "./inbound-config.ts";
+export type { InboundConfig } from "./inbound-config.ts";

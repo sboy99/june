@@ -1,5 +1,6 @@
 import { createApp } from "@app/api/app.ts";
 import type { HealthDeps } from "@app/api/health/index.ts";
+import type { InboundDeps } from "@app/api/shared/inbound.ts";
 import type { InFlight } from "@june/lifecycle";
 import { createGates } from "@app/api/shared/gates.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
@@ -96,6 +97,8 @@ export interface EvalAppOptions {
   readonly inFlight?: InFlight;
   /** Mounts `/healthz` and `/readyz`. */
   readonly health?: HealthDeps["health"];
+  /** Inbound protection, as `apps/api/main.ts` wires it: bearer tokens, the message rate limit and Idempotency keys. */
+  readonly inbound?: InboundDeps;
   readonly memory?: EvalMemoryOptions;
   /** Affect on (default) puts the tone hint in the context; off builds the same app without it. */
   readonly affect?: "on" | "off";
@@ -145,6 +148,7 @@ export async function createEvalApp({
   logger,
   inFlight,
   health,
+  inbound,
   sandbox,
   outputMaxChars,
   budgets,
@@ -247,6 +251,7 @@ export async function createEvalApp({
     ...(logger ? { logger } : {}),
     ...(inFlight ? { inFlight } : {}),
     ...(health ? { health } : {}),
+    ...inbound,
   });
   return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback, affectRepository, skillRepository };
 }
