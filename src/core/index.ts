@@ -41,7 +41,7 @@ export { isUnattended } from "./unattended.ts";
 export type * from "./loop.ts";
 export type * from "./tool-calls.ts";
 export { sha256Hex, toHex } from "./hash.ts";
-export { DAY_MS, isoAt } from "./time.ts";
+export { DAY_MS, DEFAULT_BREAKER_COOLDOWN_MS, isoAt } from "./time.ts";
 export { HALF_LIFE_BASE, NEUTRAL_LEVEL, NEUTRAL_MOOD, NEUTRAL_RAPPORT, NEUTRAL_TRUST, neutralAffect } from "./neutral.ts";
 export { createToolCallRecorder, type ToolCallRecorder, type ToolCallScope } from "./tool-call-recorder.ts";
 export { canonicalJson, canonicalToolCall } from "./canonical-json.ts";
