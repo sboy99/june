@@ -96,12 +96,15 @@ test("symmetric sends no input_type, whatever the role", async () => {
   expect(seen[0]!.body).toEqual({ model: "embed-small", input: ["a"] });
 });
 
-test.each(["query", "document"] as const)("asymmetric sends input_type %s", async (role) => {
+test.each([
+  ["query", "query"],
+  ["document", "passage"],
+] as const)("asymmetric sends input_type for role %s as %s", async (role, inputType) => {
   const { embedder, seen } = build(echoVectors(3), 1000, "asymmetric");
 
   await embedder.embed(["a"], version, role);
 
-  expect(seen[0]!.body).toEqual({ model: "embed-small", input: ["a"], input_type: role });
+  expect(seen[0]!.body).toEqual({ model: "embed-small", input: ["a"], input_type: inputType });
 });
 
 test("asymmetric embeds as a document when no role is given", async () => {
@@ -109,7 +112,7 @@ test("asymmetric embeds as a document when no role is given", async () => {
 
   await embedder.embed(["a"], version);
 
-  expect(seen[0]!.body).toMatchObject({ input_type: "document" });
+  expect(seen[0]!.body).toMatchObject({ input_type: "passage" });
 });
 
 test("batches at most 64 texts per request and keeps the overall order", async () => {

@@ -2,6 +2,9 @@ import { z } from "zod";
 import { withSpan, type EmbedRole, type EmbedType, type EmbeddingVersion, type IEmbedder, type ITracer } from "../core/index.ts";
 import { EmbedderError, embedderErrorForStatus } from "./embedder-error.ts";
 
+/** The `input_type` an asymmetric endpoint accepts for each role: it rejects `document` and wants `passage`. */
+const INPUT_TYPE_BY_ROLE: Readonly<Record<EmbedRole, "query" | "passage">> = { query: "query", document: "passage" };
+
 /** Most texts sent in one `/embeddings` request. */
 export const EMBED_BATCH_SIZE = 64;
 
@@ -63,7 +66,7 @@ export class OpenAiCompatEmbedder implements IEmbedder {
         method: "POST",
         signal: AbortSignal.timeout(this.options.timeoutMs),
         headers: { "content-type": "application/json", authorization: `Bearer ${this.options.apiKey}` },
-        body: JSON.stringify(this.options.type === "asymmetric" ? { model, input: batch, input_type: role } : { model, input: batch }),
+        body: JSON.stringify(this.options.type === "asymmetric" ? { model, input: batch, input_type: INPUT_TYPE_BY_ROLE[role] } : { model, input: batch }),
       });
     } catch (error) {
       if (error instanceof Error && error.name === "TimeoutError") {
