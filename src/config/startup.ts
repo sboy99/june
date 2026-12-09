@@ -5,6 +5,7 @@ import { loadAffectConfig } from "./affect-config.ts";
 import { loadConfig, type Config, type Env } from "./config.ts";
 import { loadEmbedConfig } from "./embed-config.ts";
 import { loadFeedbackConfig } from "./feedback-config.ts";
+import { loadGatewayResilienceConfig } from "./gateway-resilience-config.ts";
 import { loadLlmConfig } from "./llm-config.ts";
 import { loadMemoryWriteConfig } from "./memory-write-config.ts";
 import { loadRecallConfig } from "./recall-config.ts";
@@ -75,6 +76,7 @@ const ENV_LOADERS: readonly Loader[] = [
   loadMemoryWriteConfig,
   loadAffectConfig,
   loadFeedbackConfig,
+  loadGatewayResilienceConfig,
   loadReflectionConfig,
   loadSkillMinerConfig,
   loadSkillLifecycleConfig,
@@ -118,6 +120,13 @@ async function badResources(config: Config, probes: StartupProbes): Promise<read
   // Tools run in Docker Sandboxes; with the fake model no Tool ever runs.
   if (!config.fakeModel && !probes.commandExists(DOCKER_COMMAND)) bad.push(DOCKER_COMMAND);
   return bad;
+}
+
+/** Throws one ConfigError naming every secret in `reads` that `secrets` will not hand out under its scope. */
+export function assertSecretsReadable(secrets: SecretStore, reads: readonly SecretRead[]): void {
+  const variables = unreadableSecrets(secrets, reads);
+  if (variables.length === 0) return;
+  throw new ConfigError(`Invalid configuration: ${variables.join(", ")}`, { variables });
 }
 
 /**

@@ -1,0 +1,77 @@
+import {
+  loadEmbedConfig,
+  loadGatewayResilienceConfig,
+  loadLlmConfig,
+  MODEL_SCOPE,
+  readEmbedApiKey,
+  type Config,
+  type Env,
+  type SecretStore,
+} from "@june/config";
+import type { EmbeddingVersion, IAuditLog, IClock, ICounter, IEmbedder, ILogger, IModelGateway, ITracer } from "@june/core";
+import { FakeEmbedder, FakeModelGateway, ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
+
+/** What the fake gateway says to every request. */
+export const FAKE_MODEL_REPLY = "Offline mode: this is a canned reply from the fake model.";
+const FAKE_MODEL_NAME = "fake";
+const FAKE_USAGE = { inputTokens: 1, outputTokens: 1 };
+/** The Embedding version offline mode embeds with (`FakeEmbedder` serves any dimension). */
+export const FAKE_EMBEDDING_VERSION: EmbeddingVersion = { model: "fake-embed", dim: 32 };
+
+export interface ModelsDeps {
+  readonly config: Config;
+  readonly env: Env;
+  readonly secrets: SecretStore;
+  readonly tracer: ITracer;
+  readonly clock: IClock;
+  readonly audit: IAuditLog;
+  readonly logger?: ILogger;
+  readonly counter?: ICounter;
+}
+
+export interface Models {
+  readonly gateway: IModelGateway;
+  readonly embedder: IEmbedder;
+  /** The wanted Embedding version. */
+  readonly embedVersion: EmbeddingVersion;
+}
+
+/**
+ * The model gateway and embedder both composition roots share. With `JUNE_FAKE_MODEL=1` they are
+ * the scripted fakes, so the whole app runs offline; otherwise they are built from the environment.
+ */
+export function createModels({ config, env, secrets, tracer, clock, audit, logger, counter }: ModelsDeps): Models {
+  if (config.fakeModel) {
+    return {
+      gateway: new FakeModelGateway([
+        { type: "delta", text: FAKE_MODEL_REPLY },
+        { type: "usage", usage: FAKE_USAGE, model: FAKE_MODEL_NAME },
+      ]),
+      embedder: new FakeEmbedder(),
+      embedVersion: FAKE_EMBEDDING_VERSION,
+    };
+  }
+  const llm = loadLlmConfig(env);
+  const embed = loadEmbedConfig(env);
+  const gateway = new ModelGateway(
+    new OpenAiCompatProvider({ baseUrl: llm.baseUrl, apiKey: secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE) }),
+    { main: llm.mainModel, small: llm.smallModel },
+    tracer,
+    clock,
+    {
+      fallbackModel: llm.fallbackModel,
+      timeoutMs: llm.timeoutMs,
+      audit,
+      ...loadGatewayResilienceConfig(env),
+      ...(logger ? { logger } : {}),
+      ...(counter ? { counter } : {}),
+    },
+  );
+  const embedder = new OpenAiCompatEmbedder({
+    baseUrl: embed.baseUrl,
+    apiKey: readEmbedApiKey(secrets, env),
+    timeoutMs: embed.timeoutMs,
+    tracer,
+  });
+  return { gateway, embedder, embedVersion: embed.version };
+}

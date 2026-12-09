@@ -2,6 +2,7 @@
 import { FEEDBACK_CLASSIFY_JOB, REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, TURN_EXTRACT_JOB } from "@june/core";
 import type { EmbeddingVersion, Envelope, IClock, IEventBus, IIdGenerator, ISandboxFactory, ITraceSpan, JobRecord } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
+import { createModels, type Models } from "@app/api/shared/models.ts";
 import { createDockerSandboxes } from "@app/api/shared/sandboxes.ts";
 import {
   COMPACTION_THRESHOLD,
@@ -12,26 +13,23 @@ import {
   loadFeedbackConfig,
   loadPolicies,
   type Config,
-  loadEmbedConfig,
-  loadGatewayResilienceConfig,
-  loadLlmConfig,
   loadMemoryWriteConfig,
   loadRecallConfig,
   loadReflectionConfig,
   loadSkillLifecycleConfig,
   loadSkillMinerConfig,
-  MODEL_SCOPE,
-  readEmbedApiKey,
   SecretStore,
+  systemProbes,
+  validateStartup,
 } from "@june/config";
 import { SoulProvider } from "@june/context";
-import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
+import { Lifecycle } from "@june/lifecycle";
 import { InProcessEventBus } from "@june/events";
 import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
 import { enqueueSkillMine } from "@june/skills";
 import { FileSpanExporter, Tracer, type ISpanExporter } from "@june/obs";
 import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
-import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore } from "@june/store";
+import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore, SqliteWorkerHeartbeat } from "@june/store";
 import { every } from "./every.ts";
 import { createExtractor, type ExtractionDeps } from "./extraction.ts";
 import { createFeedback, type FeedbackDeps, type InferredFeedback } from "./feedback.ts";
@@ -39,6 +37,7 @@ import { createLifecycle, createSkillLifecycle, LIFECYCLE_INTERVAL_MS } from "./
 import { createReflection, type Reflection, type ReflectionDeps } from "./reflection.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
 import { createRunLoop, createRuns, type Runs, type RunsDeps } from "./runs.ts";
+import { registerWorkerShutdown } from "./shutdown.ts";
 import { createSkillHandlers } from "./skill-jobs.ts";
 import type { Skills, SkillMiningDeps, SkillStagingWiring } from "./skills.ts";
 import { createSkills } from "./skills.ts";
@@ -200,34 +199,6 @@ const log = (line: string): void => void process.stderr.write(`${line}\n`);
 
 const POLL_MS = 2_000;
 
-interface Models {
-  readonly gateway: ModelGateway;
-  readonly embedder: OpenAiCompatEmbedder;
-  readonly embedVersion: EmbeddingVersion;
-}
-
-/** The model gateway and embedder Extraction and Runs share, from the environment. */
-function modelsFromEnv(db: JuneDb, tracer: Tracer, clock: IClock): Models {
-  const llm = loadLlmConfig();
-  const resilience = loadGatewayResilienceConfig();
-  const embed = loadEmbedConfig();
-  const secrets = new SecretStore(process.env, { ...DEFAULT_SECRET_SCOPES });
-  const gateway = new ModelGateway(
-    new OpenAiCompatProvider({ baseUrl: llm.baseUrl, apiKey: secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE) }),
-    { main: llm.mainModel, small: llm.smallModel },
-    tracer,
-    clock,
-    { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs, audit: new SqliteAuditLog(db), ...resilience },
-  );
-  const embedder = new OpenAiCompatEmbedder({
-    baseUrl: embed.baseUrl,
-    apiKey: readEmbedApiKey(secrets),
-    timeoutMs: embed.timeoutMs,
-    tracer,
-  });
-  return { gateway, embedder, embedVersion: embed.version };
-}
-
 /** Builds what inferred Feedback needs from the environment: the small-Tier gateway and the thresholds. */
 function feedbackFromEnv({ gateway }: Models): FeedbackDeps {
   return { gateway, config: loadFeedbackConfig(), affect: loadAffectConfig() };
@@ -326,10 +297,11 @@ function buildSweeps(worker: Pick<Worker, "scheduler" | "reflection" | "feedback
   return sweeps;
 }
 
-/** Polls until `isStopping`: runs the due sweeps, drains the job queue and renews the runner lock. */
-async function pollLoop(worker: Worker, sweeps: readonly Sweep[], isStopping: () => boolean): Promise<void> {
+/** Polls until `isStopping`: beats, runs the due sweeps, drains the job queue and renews the runner lock. */
+async function pollLoop(worker: Worker, sweeps: readonly Sweep[], isStopping: () => boolean, beat: () => Promise<void>): Promise<void> {
   const { runner, lock } = worker;
   while (!isStopping()) {
+    await beat();
     for (const sweep of sweeps) await sweep();
     logCount("worker ran jobs:", await runner.drain());
     await lock.tryAcquire(RUNNER_LOCK);
@@ -368,37 +340,56 @@ function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExpor
   });
 }
 
+const SHUTDOWN_HOOK_TIMEOUT_MS = 40_000;
+
 async function main(): Promise<void> {
-  const config = loadConfig();
+  const env = process.env;
+  await validateStartup({ env, secrets: new SecretStore(env, { ...DEFAULT_SECRET_SCOPES }), probes: systemProbes });
+  const config = loadConfig(env);
   const clock = new SystemClock();
   const ids = new UlidGenerator(clock);
   const db = JuneDb.open(config.dbPath);
+  // Both signals run these hooks in order; the worker's old `stopping` flag is the first one.
+  const lifecycle = new Lifecycle({
+    exit: (code) => process.exit(code),
+    hookTimeoutMs: SHUTDOWN_HOOK_TIMEOUT_MS,
+    onHookError: (name, error) => log(`shutdown hook ${name} failed: ${safeErrorText(error)}`),
+  });
   try {
     const exporter = new FileSpanExporter(config.workerTraceFile);
-    const models = modelsFromEnv(db, new Tracer(exporter, clock), clock);
+    const secrets = new SecretStore(env, { ...DEFAULT_SECRET_SCOPES });
+    const models = createModels({ config, env, secrets, tracer: new Tracer(exporter, clock), clock, audit: new SqliteAuditLog(db) });
     const sandboxes = createDockerSandboxes(config, log);
     const worker = createWorkerFromEnv(config, db, exporter, models, await runsFromEnv(config, models, sandboxes), clock, ids);
     const { queue, bus, lock, reindex } = worker;
+    const heartbeat = new SqliteWorkerHeartbeat(db);
+    const workerId = ids.next();
+    let polling: Promise<void> = Promise.resolve();
+    // The running job finishes, the loop stops, then leases and the runner lock are handed back.
+    registerWorkerShutdown(lifecycle, { polling: () => polling, queue, releaseRunnerLock: () => lock.release(RUNNER_LOCK), sandboxes, db });
+    lifecycle.listen(process);
     if (!(await lock.tryAcquire(RUNNER_LOCK))) {
       log("another worker holds the job-runner lock; exiting");
       process.exitCode = 1;
+      await lifecycle.shutdown("lock held");
       return;
     }
-    let stopping = false;
-    for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void (stopping = true));
-    try {
-      bus.subscribe("job.completed", (e) => log(`job ${e.payload.jobId} completed`));
-      await queue.enqueue("noop");
-      await reindex?.schedule(startupEnvelope(ids));
-      // Extraction catches up on whatever the API queued while the worker was down, then keeps polling.
-      await pollLoop(worker, buildSweeps(worker, db, lock, clock, ids), () => stopping);
-    } finally {
-      // Containers are removed on shutdown; workspaces stay on disk.
-      await sandboxes.disposeAll();
-      await lock.release(RUNNER_LOCK);
-    }
-  } finally {
-    db.close();
+    bus.subscribe("job.completed", (e) => log(`job ${e.payload.jobId} completed`));
+    await queue.enqueue("noop");
+    await reindex?.schedule(startupEnvelope(ids));
+    // Extraction catches up on whatever the API queued while the worker was down, then keeps polling.
+    polling = pollLoop(
+      worker,
+      buildSweeps(worker, db, lock, clock, ids),
+      () => lifecycle.stopping,
+      () => heartbeat.beat(workerId, clock.now().getTime()),
+    );
+    await polling;
+    // Reached only after a signal: the hooks finish and the process exits.
+    await lifecycle.shutdown("poll loop ended");
+  } catch (error) {
+    await lifecycle.shutdown("startup failed");
+    throw error;
   }
 }
 
