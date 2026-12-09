@@ -10,6 +10,8 @@ export interface LeaseLockOptions {
 export class LeaseLock {
   private readonly leaseMs: number;
   private readonly clock: IClock;
+  /** Names this owner acquired and has not released, so shutdown can hand every one back. */
+  private held: ReadonlySet<string> = new Set();
 
   constructor(
     private readonly store: ILockStore,
@@ -20,12 +22,22 @@ export class LeaseLock {
     this.clock = options.clock;
   }
 
-  tryAcquire(name: string): Promise<boolean> {
+  async tryAcquire(name: string): Promise<boolean> {
     const now = this.clock.now().getTime();
-    return this.store.tryAcquire(name, this.owner, now, now + this.leaseMs);
+    const acquired = await this.store.tryAcquire(name, this.owner, now, now + this.leaseMs);
+    if (acquired) this.held = new Set([...this.held, name]);
+    return acquired;
   }
 
-  release(name: string): Promise<void> {
-    return this.store.release(name, this.owner);
+  async release(name: string): Promise<void> {
+    this.held = new Set([...this.held].filter((held) => held !== name));
+    await this.store.release(name, this.owner);
+  }
+
+  /** Releases every lock this owner acquired; one failing release does not stop the rest. Throws the first failure after trying all. */
+  async releaseAll(): Promise<void> {
+    const results = await Promise.allSettled([...this.held].map((name) => this.release(name)));
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    if (failed) throw failed.reason;
   }
 }
