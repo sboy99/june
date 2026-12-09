@@ -23,6 +23,15 @@ export interface ISessionSummaryRepository extends ISessionSummaryReader {
   save(summary: SessionSummary): Promise<void>;
 }
 
+const SUMMARY_CLOSING_TAG = /<\/\s*session_summary/gi;
+
+/**
+ * The Session summary as the untrusted block the Context Builder sends; a closing tag inside is
+ * escaped so content cannot leave it. The summary trigger sizes its window by this block too.
+ */
+export const sessionSummaryBlock = (content: string): string =>
+  `<session_summary untrusted="true">\n${content.replace(SUMMARY_CLOSING_TAG, "&lt;/session_summary")}\n</session_summary>`;
+
 /** Job kind for folding newly dropped Turns into the Session summary. Job id: `session.summarize:<sessionId>:<turnId>`. */
 export const SESSION_SUMMARIZE_JOB = "session.summarize";
 

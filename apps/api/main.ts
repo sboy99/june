@@ -119,6 +119,8 @@ const { context, versions, summaryTrigger } = createContext({
   skills: { repository: skillRepository, files: skillReader, config: skillUse },
   summary: { summaries: new SqliteSessionSummaryRepository(db), tokens: loadSessionSummaryConfig().tokens },
   clock,
+  inputMaxChars: config.inputMaxChars,
+  warn: (message) => logger.warn(message),
 });
 const events = new InProcessEventBus();
 // Forget goes through the same Gate 3 and writer the worker uses, so the viewer is audited like any write.

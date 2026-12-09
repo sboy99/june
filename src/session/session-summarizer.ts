@@ -1,4 +1,4 @@
-import { completeText, fillPrompt, turnsBetween } from "@june/core";
+import { completeText, fillPrompt, truncateToTokens, turnsBetween } from "@june/core";
 import type {
   Envelope,
   IClock,
@@ -14,8 +14,6 @@ import type {
   SessionSummary,
 } from "@june/core";
 
-/** chars/4 is the token estimate everywhere; a reply past the cap is cut at this many chars per token. */
-const CHARS_PER_TOKEN = 4;
 const TAG_CLOSE = /<\/\s*(turns|previous_summary)/gi;
 const escapeTags = (text: string): string => text.replace(TAG_CLOSE, "&lt;/$1");
 
@@ -79,7 +77,8 @@ export class SessionSummarizer {
       },
       "small",
     );
-    const text = response.content.trim().slice(0, summaryTokens * CHARS_PER_TOKEN);
+    // A reply past the cap is cut to it, so the block always fits what the trigger reserved.
+    const text = truncateToTokens(response.content.trim(), summaryTokens);
     if (text === "") throw new Error("Session summary: the model returned an empty summary.");
     return text;
   }

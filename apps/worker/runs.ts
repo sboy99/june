@@ -121,6 +121,7 @@ export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
     embedder,
     tracer,
     clock,
+    inputMaxChars: deps.inputMaxChars,
   });
   const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
   const toolsets = deps.toolsets ? { embedder, versions, config: deps.toolsets } : undefined;

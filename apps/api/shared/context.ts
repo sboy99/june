@@ -1,6 +1,8 @@
 import type { RecallConfig, SkillUseConfig } from "@june/config";
 import { ContextBuilder, SkillMatcher, type SoulProvider } from "@june/context";
+import { charsToTokens } from "@june/core";
 import type { ContextWindow, IClock, IEmbedder, IMemoryRepository, ISessionSummaryReader, ISkillRepository, ISkillStore, IToneSource, ITracer } from "@june/core";
+import { MAX_TONE_HINT_TOKENS } from "@june/affect";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 import { SessionSummaryTrigger } from "@june/session";
 
@@ -28,6 +30,10 @@ export interface ContextDeps {
     readonly tokens: number;
   };
   readonly clock: IClock;
+  /** The longest message Gate 1 lets through (`JUNE_INPUT_MAX_CHARS`); the next Turn is budgeted for it. */
+  readonly inputMaxChars: number;
+  /** Told when an optional context block fails and a Turn goes on without it. */
+  readonly warn?: (message: string) => void;
   /** Overrides the active-version cache TTL (tests). */
   readonly versionTtlMs?: number;
 }
@@ -53,6 +59,8 @@ export function createContext({
   skills,
   summary,
   clock,
+  inputMaxChars,
+  warn,
   versionTtlMs,
 }: ContextDeps): MemoryContextParts {
   const versions = new ActiveVersionCache(memories, { clock, ...(versionTtlMs === undefined ? {} : { ttlMs: versionTtlMs }) });
@@ -65,7 +73,22 @@ export function createContext({
     tokens: skills.config.tokens,
     threshold: skills.config.threshold,
   });
-  const context = new ContextBuilder({ soul, window, memory: { reader, tokens: recall.memoryTokens, minRelevance: recall.minRelevance }, tone, skillMatcher, summaries: summary?.summaries });
+  const context = new ContextBuilder({
+    soul,
+    window,
+    memory: { reader, tokens: recall.memoryTokens, minRelevance: recall.minRelevance },
+    tone,
+    skillMatcher,
+    summaries: summary?.summaries,
+    // Every block of the next Turn at its cap: the summary trigger sizes its window by what is left.
+    nextTurnCaps: {
+      userMessageTokens: charsToTokens(inputMaxChars),
+      // The tone source is the Affect tracker: its hints are at most this long.
+      toneTokens: tone ? MAX_TONE_HINT_TOKENS : 0,
+      skillTokens: skills?.config.tokens ?? 0,
+    },
+    warn,
+  });
   const summaryTrigger = summary && new SessionSummaryTrigger({ summaries: summary.summaries, summaryTokens: summary.tokens, clock });
   return { context, reader, versions, ...(summaryTrigger ? { summaryTrigger } : {}) };
 }

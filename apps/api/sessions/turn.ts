@@ -4,7 +4,7 @@ import {
   estimateToolSpecsTokens,
   withToolTokens,
   SKILL_TOOLS,
-  FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, METRIC, safeErrorText, sha256Hex, TURN_EXTRACT_JOB, turnExtractJobId, withSpan } from "@june/core";
+  FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, METRIC, safeErrorText, sha256Hex, TURN_EXTRACT_JOB, TURN_JOB_MAX_ATTEMPTS, turnExtractJobId, withSpan } from "@june/core";
 import type {
   ContextBudget,
   Envelope,
@@ -197,7 +197,7 @@ async function* stream(
   };
   const startedAtMs = deps.clock.now().getTime();
   let userMessage: Message | undefined;
-  let historyBudget = 0;
+  let summaryBudget = 0;
   let skill: SkillMatch | undefined;
   const log = deps.logger?.child({ ...envelope, spanId: root.spanId });
   log?.info("turn.start");
@@ -210,6 +210,7 @@ async function* stream(
         parent: root,
         onSkill: (match) => (skill = match),
         toolTokens: (match) => estimateToolSpecsTokens(specsFor(match)),
+        maxToolTokens: maxOfferTokens(deps.loop, deps.policy),
       });
       const specs = specsFor(skill);
       const tools = estimateToolSpecsTokens(specs);
@@ -218,7 +219,7 @@ async function* stream(
       span.setAttribute("context.window_tokens", built.window.windowTokens);
       span.setAttribute("context.reserve_tokens", built.window.reserveTokens);
       span.setAttribute("tools.selection", selectionFor(matched, skill).mode);
-      historyBudget = built.historyBudget;
+      summaryBudget = built.nextHistoryBudget;
       return { messages: built.messages, selection: selectionFor(matched, skill), offered: specs.map((s) => s.name) };
     });
     userMessage = await deps.sessions.appendUser(envelope.userId, envelope.sessionId, {
@@ -236,7 +237,7 @@ async function* stream(
     log?.error("turn.failed", { code: draft.failure.code, error: safeErrorText(error) });
   } finally {
     if (userMessage) {
-      await finish(deps, envelope, root, { history: prepared.history, user: userMessage, historyBudget }, {
+      await finish(deps, envelope, root, { history: prepared.history, user: userMessage, summaryBudget }, {
         content: draft.content,
         redactions: mergeRedactions(draft.redactionBatches),
         partial: !draft.completed,
@@ -283,7 +284,10 @@ function selectionFor(matched: ToolSelection, skill: SkillMatch | undefined): To
 async function toolQuery(deps: TurnDeps, envelope: Envelope, prepared: Prepared): Promise<ToolQuery> {
   const previous = prepared.history.findLast((m) => m.role === "user");
   if (!previous) return { text: prepared.text };
-  const calls = await deps.toolCalls.listBySession(envelope.userId, envelope.sessionId).catch(() => []);
+  const calls = await deps.toolCalls.listBySession(envelope.userId, envelope.sessionId).catch((error: unknown) => {
+    deps.logger?.warn("tools.carry_over_failed", { error: safeErrorText(error) });
+    return [];
+  });
   const calledTools = calls.filter((c) => c.messageId === previous.id && c.parentToolCallId === null).map((c) => c.tool);
   return { text: prepared.text, previous: previous.content, calledTools };
 }
@@ -407,11 +411,20 @@ function mergeRedactions(batches: readonly (readonly Redaction[])[]): readonly R
   return [...counts].map(([kind, count]) => ({ kind, count }));
 }
 
-/** The Session before this Turn, the Turn's stored user message, and what its context gave summary and history. */
+/** The Session before this Turn, the Turn's stored user message, and the smallest summary-and-history budget the next Turn can get. */
 interface FinishedTurn {
   readonly history: readonly Message[];
   readonly user: Message;
-  readonly historyBudget: number;
+  readonly summaryBudget: number;
+}
+
+/**
+ * The most tool-definition tokens any Loop of the Policy may be offered: every granted tool (a
+ * fallback selection) plus a `tools.load` listing every granted toolset. Sizes the next Turn.
+ */
+function maxOfferTokens(loop: IToolOffer, policy: Policy): number {
+  const nothingSelected: ToolSelection = { mode: "matched", toolsets: [] };
+  return estimateToolSpecsTokens(loop.offeredSpecs(policy)) + estimateToolSpecsTokens(loop.offeredSpecs(policy, nothingSelected));
 }
 
 async function finish(
@@ -449,16 +462,16 @@ async function finish(
  */
 async function summaryJobFor(deps: TurnDeps, envelope: Envelope, turn: FinishedTurn, reply: string): Promise<NewJob | null> {
   if (!deps.summaryTrigger) return null;
-  const replyMessage: Message = { ...turn.user, id: `${turn.user.id}:reply`, role: "assistant", content: reply };
+  // The reply is not stored yet (it commits with the job), so it is windowed under a placeholder id
+  // that no Turn id can equal: only user message ids name a Turn.
+  const unstoredReply: Message = { ...turn.user, id: `${turn.user.id}:unstored-reply`, role: "assistant", content: reply };
   try {
-    return await deps.summaryTrigger.job(envelope, turn.user.id, [...turn.history, turn.user, replyMessage], turn.historyBudget);
+    return await deps.summaryTrigger.job(envelope, turn.user.id, [...turn.history, turn.user, unstoredReply], turn.summaryBudget);
   } catch (error) {
     deps.logger?.warn("session_summary.trigger_failed", { error: safeErrorText(error) });
     return null;
   }
 }
-
-const EXTRACT_MAX_ATTEMPTS = 3;
 
 /** The worker jobs of a finished Turn: Extraction and Feedback classification (ADR-0005). */
 function turnJobs(deps: TurnDeps, envelope: Envelope, turnId: string): readonly NewJob[] {
@@ -474,7 +487,7 @@ function turnJobs(deps: TurnDeps, envelope: Envelope, turnId: string): readonly 
     id,
     kind,
     payload: JSON.stringify(payload),
-    maxAttempts: EXTRACT_MAX_ATTEMPTS,
+    maxAttempts: TURN_JOB_MAX_ATTEMPTS,
     runAt: now,
     now,
   });

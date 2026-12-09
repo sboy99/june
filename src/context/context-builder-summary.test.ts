@@ -94,6 +94,37 @@ test("the summary's tokens come out of the history budget and are reported", asy
   expect(budget.tokens.session_summary).toBe(blockTokens);
 });
 
+test("the next Turn's history budget assumes every block at its cap, so a Turn it drops is summarized in advance", async () => {
+  const caps = { userMessageTokens: 50, toneTokens: 20, skillTokens: 40 };
+  const memory = { reader: { recall: async () => [] }, tokens: 30 };
+  const builder = new ContextBuilder({ soul: await soul(), window: window(1000), memory, tone, summaries: reader("summary"), nextTurnCaps: caps });
+
+  const built = await builder.build([], "next", { envelope, toolTokens: () => 10, maxToolTokens: 100 });
+
+  expect(built.nextHistoryBudget).toBe(1000 - estimateTokens("SOUL") - 100 - 30 - 40 - 20 - 50);
+  expect(built.nextHistoryBudget).toBeLessThanOrEqual(built.historyBudget);
+});
+
+test("without caps the next Turn is sized by this Turn's blocks, the Memories at their cap", async () => {
+  const memory = { reader: { recall: async () => [] }, tokens: 30 };
+  const builder = new ContextBuilder({ soul: await soul(), window: window(1000), memory, tone });
+
+  const built = await builder.build([], "next", { envelope });
+
+  expect(built.nextHistoryBudget).toBe(1000 - SOUL_AND_MESSAGE - estimateTokens(HINT) - 30);
+});
+
+test("a failed summary read is reported through warn and the Turn goes on without it", async () => {
+  const warnings: string[] = [];
+  const failing: ISessionSummaryReader = { find: async () => Promise.reject(new Error("locked")) };
+  const builder = new ContextBuilder({ soul: await soul(), window: window(1000), summaries: failing, warn: (m) => warnings.push(m) });
+
+  const { messages } = await builder.build([], "next", { envelope });
+
+  expect(messages.map((m) => m.content)).toEqual(["SOUL", "next"]);
+  expect(warnings).toEqual(["context.session_summary failed: Error: locked"]);
+});
+
 test("reports what the Session summary and the history had together, after the other blocks", async () => {
   const builder = new ContextBuilder({ soul: await soul(), window: window(1000), tone, summaries: reader("summary") });
 

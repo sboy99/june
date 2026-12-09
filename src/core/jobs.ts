@@ -55,6 +55,9 @@ export interface ILockStore {
   release(name: string, owner: string): Promise<void>;
 }
 
+/** Attempts for every job committed with a Turn's reply (Extraction, Feedback classification, Session summary). */
+export const TURN_JOB_MAX_ATTEMPTS = 3;
+
 /** Job kind for Extraction of one finished Turn (ADR-0005). Job id: `memory.extract:<turnId>`. */
 export const TURN_EXTRACT_JOB = "memory.extract";
 

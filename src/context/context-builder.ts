@@ -1,4 +1,4 @@
-import { contextBudget, estimateTokens, inputBudgetTokens, selectHistoryWindow } from "@june/core";
+import { contextBudget, estimateTokens, inputBudgetTokens, safeErrorText, selectHistoryWindow, sessionSummaryBlock } from "@june/core";
 import type {
   ContextBudget,
   ContextWindow,
@@ -23,11 +23,6 @@ const OPEN_TAG = '<memories untrusted="true">';
 const CLOSE_TAG = "</memories>";
 const CLOSING_TAG = /<\/\s*memories/gi;
 const ISO_DATE_LENGTH = 10;
-const SUMMARY_CLOSING_TAG = /<\/\s*session_summary/gi;
-
-/** The Session summary as an untrusted block; a closing tag inside is escaped so content cannot leave it. */
-const summaryBlock = (content: string): string =>
-  `<session_summary untrusted="true">\n${content.replace(SUMMARY_CLOSING_TAG, "&lt;/session_summary")}\n</session_summary>`;
 
 export interface MemoryContext {
   readonly reader: IMemoryReader;
@@ -51,6 +46,8 @@ export interface ContextTurn {
    * come out of the history budget. A Skill's Tool ceiling decides the toolsets, so it is asked after matching.
    */
   readonly toolTokens?: (skill: SkillMatch | undefined) => number;
+  /** The most tool-definition tokens any Loop of this Policy may be offered; sizes the next Turn. Default: this Turn's. */
+  readonly maxToolTokens?: number;
 }
 
 /** One line per Memory; a closing tag is escaped and newlines flattened so content cannot leave the block. */
@@ -69,6 +66,12 @@ export interface BuiltContext {
   readonly window: ContextWindow;
   /** Tokens the Session summary and the history had together: what `window − reserve` left after everything else. */
   readonly historyBudget: number;
+  /**
+   * The smallest summary-and-history budget the next Turn can get: `window − reserve` less the
+   * Soul and every other block at its cap. The Session summary trigger sizes its window by it, so
+   * any Turn the next context drops is already summarized (overlap is possible, a gap is not).
+   */
+  readonly nextHistoryBudget: number;
 }
 
 const tokensOf = (text: string | null): number => (text ? estimateTokens(text) : 0);
@@ -145,14 +148,23 @@ export class ContextBuilder {
     const matched = turn ? await this.skillBlock(userMessage, turn) : null;
     const skill = matched?.block ?? null;
     const summary = turn ? await this.sessionSummary(turn.envelope) : null;
-    const spent =
-      estimateTokens(this.deps.soul.text) +
-      (turn?.toolTokens?.(matched?.match) ?? 0) +
-      tokensOf(reserved) +
-      tokensOf(hint) +
-      tokensOf(skill) +
-      estimateTokens(userMessage);
+    const soulTokens = estimateTokens(this.deps.soul.text);
+    const toolTokens = turn?.toolTokens?.(matched?.match) ?? 0;
+    const spent = soulTokens + toolTokens + tokensOf(reserved) + tokensOf(hint) + tokensOf(skill) + estimateTokens(userMessage);
     const historyBudget = Math.max(0, inputBudgetTokens(this.deps.window) - spent);
+    const caps = this.deps.nextTurnCaps ?? {
+      userMessageTokens: estimateTokens(userMessage),
+      toneTokens: tokensOf(hint),
+      skillTokens: tokensOf(skill),
+    };
+    const nextSpent =
+      soulTokens +
+      Math.max(toolTokens, turn?.maxToolTokens ?? 0) +
+      (this.deps.memory?.tokens ?? 0) +
+      caps.toneTokens +
+      caps.skillTokens +
+      caps.userMessageTokens;
+    const nextHistoryBudget = Math.min(historyBudget, Math.max(0, inputBudgetTokens(this.deps.window) - nextSpent));
     const kept = selectHistoryWindow(history, Math.max(0, historyBudget - tokensOf(summary)));
     const block = memoryBlock(outsideWindow(recalled, kept), tokensOf(reserved));
     // Stable first (a cacheable prefix), query-specific last, next to the question (ADR-0012).
@@ -175,7 +187,13 @@ export class ContextBuilder {
       history: kept.reduce((sum, m) => sum + estimateTokens(m.content), 0),
       user_message: estimateTokens(userMessage),
     });
-    return { messages, budget, window: this.deps.window, historyBudget };
+    return { messages, budget, window: this.deps.window, historyBudget, nextHistoryBudget };
+  }
+
+  /** A failed optional block: told through `warn`, and the Turn goes on without it. */
+  private without(block: string, error: unknown): null {
+    this.deps.warn?.(`context.${block} failed: ${safeErrorText(error)}`);
+    return null;
   }
 
   /** The Session's summary block; none yet, or a failed read, means a Turn without it. */
@@ -183,9 +201,9 @@ export class ContextBuilder {
     if (!this.deps.summaries) return null;
     try {
       const summary = await this.deps.summaries.find(userId, sessionId);
-      return summary ? summaryBlock(summary.content) : null;
-    } catch {
-      return null;
+      return summary ? sessionSummaryBlock(summary.content) : null;
+    } catch (error) {
+      return this.without("session_summary", error);
     }
   }
 
@@ -197,8 +215,8 @@ export class ContextBuilder {
       if (!matched) return null;
       turn.onSkill?.(matched.match);
       return matched;
-    } catch {
-      return null;
+    } catch (error) {
+      return this.without("skill", error);
     }
   }
 
@@ -207,8 +225,8 @@ export class ContextBuilder {
     if (!this.deps.tone) return null;
     try {
       return await this.deps.tone.toneHint(userId);
-    } catch {
-      return null;
+    } catch (error) {
+      return this.without("tone", error);
     }
   }
 

@@ -4,7 +4,7 @@ export type * from "./guard.ts";
 export type * from "./model.ts";
 export { completeText } from "./model.ts";
 export { cosineSimilarity } from "./cosine.ts";
-export { estimateTokens, truncateToTokens } from "./estimate-tokens.ts";
+export { charsToTokens, estimateTokens, truncateToTokens } from "./estimate-tokens.ts";
 export {
   CONTEXT_COMPONENTS,
   contextBudget,
@@ -45,10 +45,11 @@ export {
   skillMineJobId,
   skillStageJobId,
   TURN_EXTRACT_JOB,
+  TURN_JOB_MAX_ATTEMPTS,
   turnExtractJobId,
 } from "./jobs.ts";
 export type * from "./session-summary.ts";
-export { SESSION_SUMMARIZE_JOB, sessionSummarizeJobId } from "./session-summary.ts";
+export { SESSION_SUMMARIZE_JOB, sessionSummarizeJobId, sessionSummaryBlock } from "./session-summary.ts";
 export type * from "./embedding.ts";
 export { embeddingVersionKey, parseEmbeddingVersion } from "./embedding.ts";
 export type * from "./sandbox.ts";
