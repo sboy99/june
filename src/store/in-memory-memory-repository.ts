@@ -147,6 +147,20 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
     this.ops = [...this.ops, record];
   }
 
+  async listAll(userId: string): Promise<readonly Memory[]> {
+    return this.memories.filter((m) => m.userId === userId);
+  }
+
+  async listOps(userId: string): Promise<readonly MemoryOpRecord[]> {
+    return this.ops.filter((op) => op.userId === userId);
+  }
+
+  async deleteOps(userId: string): Promise<number> {
+    const removed = this.ops.filter((op) => op.userId === userId).length;
+    this.ops = this.ops.filter((op) => op.userId !== userId);
+    return removed;
+  }
+
   async listOpsByTrace(userId: string, traceId: string): Promise<readonly MemoryOpRecord[]> {
     return this.ops.filter((op) => op.userId === userId && op.traceId === traceId);
   }

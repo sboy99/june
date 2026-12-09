@@ -12,9 +12,10 @@ import { runRoutes, type RunsDeps } from "./runs/index.ts";
 import { scheduleRoutes, type SchedulesDeps } from "./schedules/index.ts";
 import { sessionRoutes, type SessionsDeps } from "./sessions/index.ts";
 import { skillRoutes, type SkillsDeps } from "./skills/index.ts";
+import { userRoutes, type UserDeps } from "./user/index.ts";
 import type { EchoDeps } from "./echo/index.ts";
 
-export type AppDeps = EchoDeps & SessionsDeps & ApprovalsDeps & MemoriesDeps & SchedulesDeps & RunsDeps & FeedbackDeps & AffectDeps & SkillsDeps & Partial<HealthDeps> & InboundDeps;
+export type AppDeps = EchoDeps & SessionsDeps & ApprovalsDeps & MemoriesDeps & SchedulesDeps & RunsDeps & FeedbackDeps & AffectDeps & SkillsDeps & Partial<HealthDeps> & InboundDeps & Partial<Pick<UserDeps, "userData">>;
 
 /** Builds the Hono app from injected collaborators; the composition root supplies them. */
 export function createApp(deps: AppDeps): Hono {
@@ -39,6 +40,8 @@ export function createApp(deps: AppDeps): Hono {
     .route("/runs", runRoutes(deps))
     .route("/feedback", feedbackRoutes(deps))
     .route("/affect", affectRoutes(deps));
+  // User data export and delete are mounted only when the composition root supplies a `UserDataService`.
+  const withUser = deps.userData ? app.route("/user", userRoutes({ userId: deps.userId, userData: deps.userData })) : app;
   // Probes are mounted only when the composition root supplies a HealthService.
-  return deps.health ? app.route("/", healthRoutes({ health: deps.health })) : app;
+  return deps.health ? withUser.route("/", healthRoutes({ health: deps.health })) : withUser;
 }

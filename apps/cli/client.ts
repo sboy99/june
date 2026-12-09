@@ -71,14 +71,15 @@ export interface MemoryItem {
 async function apiRequest(
   apiUrl: string,
   path: string,
-  method: "GET" | "DELETE" | "PATCH",
+  method: "GET" | "DELETE" | "PATCH" | "POST",
   body?: unknown,
+  extraHeaders: Record<string, string> = {},
 ): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${apiUrl}${path}`, {
       method,
-      headers: body === undefined ? authHeaders() : { "content-type": "application/json", ...authHeaders() },
+      headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...authHeaders(), ...extraHeaders },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch {
@@ -107,6 +108,22 @@ export async function deleteMemory(apiUrl: string, memoryId: string): Promise<vo
 /** Forgets every Memory, and the Feedback and Affect, of the configured user. */
 export async function deleteAllMemories(apiUrl: string): Promise<void> {
   await apiRequest(apiUrl, "/memories", "DELETE");
+}
+
+/** What `DELETE /user` removed: rows per source, and how many audit rows were tombstoned. */
+export interface DeleteSummary {
+  readonly counts: Readonly<Record<string, number>>;
+  readonly auditRowsTombstoned: number;
+}
+
+/** The configured user's whole export, as the JSON text the API sent. */
+export async function exportUserData(apiUrl: string): Promise<string> {
+  return (await apiRequest(apiUrl, "/user/export", "POST")).text();
+}
+
+/** Deletes everything the API holds for the configured user; `userId` is the confirmation header. */
+export async function deleteUserData(apiUrl: string, userId: string): Promise<DeleteSummary> {
+  return (await (await apiRequest(apiUrl, "/user", "DELETE", undefined, { "X-Confirm-Delete": userId })).json()) as DeleteSummary;
 }
 
 export interface ScheduleItem {

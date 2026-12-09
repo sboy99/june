@@ -199,4 +199,10 @@ export interface IMemoryRepository {
   appendOp(record: MemoryOpRecord): Promise<void>;
   /** The user's `memory_ops` rows of one trace, in append order (Extraction idempotency). */
   listOpsByTrace(userId: string, traceId: string): Promise<readonly MemoryOpRecord[]>;
+  /** Every Memory row of the user, live, expired and superseded, oldest first, without vectors (export). */
+  listAll(userId: string): Promise<readonly Memory[]>;
+  /** Every `memory_ops` row of the user in append order (export). */
+  listOps(userId: string): Promise<readonly MemoryOpRecord[]>;
+  /** User delete only: removes the user's `memory_ops` rows, the one exception to append-only. Returns how many. */
+  deleteOps(userId: string): Promise<number>;
 }

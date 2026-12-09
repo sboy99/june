@@ -5,9 +5,10 @@ import { loadConfig } from "@june/config";
 import { TokenAuth } from "@june/inbound";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { JuneDb, SqliteApiTokenRepository } from "@june/store";
-import { useApiToken } from "./client.ts";
+import { deleteUserData, exportUserData, useApiToken } from "./client.ts";
 import { runRepl } from "./repl.ts";
 import { readApiToken, runTokenCommand } from "./token.ts";
+import { runUserDataCommand } from "./user-data.ts";
 
 const DEFAULT_API_URL = "http://127.0.0.1:3000";
 
@@ -31,6 +32,20 @@ try {
   process.exit(1);
 }
 const apiUrl = process.env.JUNE_API_URL ?? DEFAULT_API_URL;
+
+// `june export` and `june delete --yes` are one-shot commands over the API, not the REPL.
+const [command, ...commandArgs] = process.argv.slice(2);
+if (command === "export" || command === "delete") {
+  process.exit(
+    await runUserDataCommand(command, commandArgs, {
+      userId,
+      print: (text) => process.stdout.write(text),
+      writeFile: (path, text) => Bun.write(path, text).then(() => undefined),
+      exportData: () => exportUserData(apiUrl),
+      deleteData: (id) => deleteUserData(apiUrl, id),
+    }),
+  );
+}
 const rl = createInterface({ input: process.stdin, output: process.stdout, prompt: "> " });
 
 async function* promptLines(): AsyncGenerator<string> {

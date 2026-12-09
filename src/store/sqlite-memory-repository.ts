@@ -16,6 +16,7 @@ import { ftsAnyWordQuery } from "./memory-text.ts";
 import { allVecTables, prepareVectors, vecTableExists, vecTableName, writeVector } from "./memory-vector-tables.ts";
 import { kv, memories, memoryOps } from "./schema.ts";
 
+const OPS_DELETE_KEY = "user_delete.memory_ops";
 const ACTIVE_VERSION_KEY = "memory.active_embedding_version";
 /** Same test as `isLive`, in SQL over the raw `memories m` alias. */
 const LIVE_SQL = "m.superseded_by IS NULL AND (m.expires_at IS NULL OR m.expires_at > ?)";
@@ -188,6 +189,26 @@ export class SqliteMemoryRepository implements IMemoryRepository {
       .where(and(eq(memoryOps.userId, userId), eq(memoryOps.traceId, traceId)))
       .orderBy(sql`rowid`)
       .all();
+  }
+
+  async listAll(userId: string): Promise<readonly Memory[]> {
+    return this.db.orm.select().from(memories).where(eq(memories.userId, userId)).orderBy(sql`rowid`).all();
+  }
+
+  async listOps(userId: string): Promise<readonly MemoryOpRecord[]> {
+    return this.db.orm.select().from(memoryOps).where(eq(memoryOps.userId, userId)).orderBy(sql`rowid`).all();
+  }
+
+  async deleteOps(userId: string): Promise<number> {
+    return this.db.transaction(() => {
+      // The memory_ops trigger lets a delete through only while this key names the row's user.
+      this.db.orm.insert(kv).values({ key: OPS_DELETE_KEY, value: userId }).onConflictDoUpdate({ target: kv.key, set: { value: userId } }).run();
+      try {
+        return this.db.orm.delete(memoryOps).where(eq(memoryOps.userId, userId)).returning({ id: memoryOps.id }).all().length;
+      } finally {
+        this.db.orm.delete(kv).where(eq(kv.key, OPS_DELETE_KEY)).run();
+      }
+    });
   }
 
   /** The Memory and everything it superseded, transitively (rows whose `superseded_by` leads to it). */
