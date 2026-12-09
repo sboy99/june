@@ -21,6 +21,7 @@ Living document. Update it in the same change whenever the folder structure or t
 ├── .github/workflows/docker.yml    Builds the images on pull requests (size budget, sqlite-vec smoke test); pushes multi-arch images to GHCR on main and `v*` tags
 ├── .github/workflows/nightly.yaml  Nightly: test coverage with thresholds, and the live evals against the Compose stack (opens an issue on failure)
 ├── .github/workflows/release.yml   GitHub release for a `v*` tag
+├── .github/dependabot.yml          Weekly updates for Actions, bun packages and Docker base images
 ├── docs/
 │   ├── architecture.md  This file
 │   ├── diagram.md       Detailed diagram explanations
