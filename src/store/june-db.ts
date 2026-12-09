@@ -58,6 +58,16 @@ export class JuneDb {
     this.sqlite.close();
   }
 
+  /** Throws unless the database is open and answering. */
+  ping(): void {
+    this.sqlite.query("SELECT 1").get();
+  }
+
+  /** Folds the WAL into the main file and truncates it. Call before `close` on shutdown. */
+  checkpoint(): void {
+    this.sqlite.run("PRAGMA wal_checkpoint(TRUNCATE)");
+  }
+
   exec(sql: string): void {
     this.sqlite.run(sql);
   }

@@ -41,6 +41,11 @@ export interface IJobStore {
   /** Only affects a running job. `retryAt` null means attempts are exhausted: terminal failure. */
   markFailed(id: string, now: number, error: string, retryAt: number | null): Promise<void>;
   get(id: string): Promise<JobRecord | null>;
+  /**
+   * Hands running jobs back (shutdown): each goes to pending with no lease, and the attempt the
+   * interruption cost is refunded. Only affects running jobs.
+   */
+  releaseLeases(ids: readonly string[], now: number): Promise<void>;
 }
 
 /** Persistence for named lease locks. Each method is atomic. */

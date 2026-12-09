@@ -1,4 +1,6 @@
 import { createApp } from "@app/api/app.ts";
+import type { HealthDeps } from "@app/api/health/index.ts";
+import type { InFlight } from "@june/lifecycle";
 import { createGates } from "@app/api/shared/gates.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { createTestLoop } from "@app/api/shared/test-loop.ts";
@@ -90,6 +92,10 @@ export interface EvalAppOptions {
   readonly onEcho?: (body: string) => void | Promise<void>;
   /** Where request log lines go; omit and nothing is logged. */
   readonly logger?: ILogger;
+  /** Tracks running Turns, as the API does, so a shutdown can drain them. */
+  readonly inFlight?: InFlight;
+  /** Mounts `/healthz` and `/readyz`. */
+  readonly health?: HealthDeps["health"];
   readonly memory?: EvalMemoryOptions;
   /** Affect on (default) puts the tone hint in the context; off builds the same app without it. */
   readonly affect?: "on" | "off";
@@ -137,6 +143,8 @@ export async function createEvalApp({
   guards = "real",
   onEcho,
   logger,
+  inFlight,
+  health,
   sandbox,
   outputMaxChars,
   budgets,
@@ -237,6 +245,8 @@ export async function createEvalApp({
     gates,
     ...(onEcho ? { onEcho } : {}),
     ...(logger ? { logger } : {}),
+    ...(inFlight ? { inFlight } : {}),
+    ...(health ? { health } : {}),
   });
   return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback, affectRepository, skillRepository };
 }

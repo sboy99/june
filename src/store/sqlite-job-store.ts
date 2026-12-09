@@ -1,5 +1,5 @@
 import type { IJobStore, JobRecord, NewJob } from "@june/core";
-import { and, eq, gt, isNotNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import type { JuneDb } from "./june-db.ts";
 import { jobs } from "./schema.ts";
 
@@ -94,5 +94,14 @@ export class SqliteJobStore implements IJobStore {
   async get(id: string): Promise<JobRecord | null> {
     const row = this.db.orm.select().from(jobs).where(eq(jobs.id, id)).get();
     return row ? toRecord(row) : null;
+  }
+
+  async releaseLeases(ids: readonly string[], now: number): Promise<void> {
+    if (ids.length === 0) return;
+    this.db.orm
+      .update(jobs)
+      .set({ status: "pending", leaseUntil: null, attempts: sql`max(${jobs.attempts} - 1, 0)`, updatedAt: now })
+      .where(and(inArray(jobs.id, [...ids]), eq(jobs.status, "running")))
+      .run();
   }
 }

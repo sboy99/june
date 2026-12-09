@@ -99,6 +99,13 @@
       "when": 1796773260821,
       "tag": "0013_stage6_skill_promoted",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796791650843,
+      "tag": "0014_stage1b_worker_heartbeat",
+      "breakpoints": true
     }
   ]
 }

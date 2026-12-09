@@ -10,5 +10,6 @@ export const emptySkills: Pick<SkillsDeps, "skills" | "skillFiles" | "jobs"> = {
     markDone: async () => {},
     markFailed: async () => {},
     get: async () => null,
+    releaseLeases: async () => {},
   },
 };
