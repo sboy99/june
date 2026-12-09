@@ -9,6 +9,7 @@ Living document. Update it in the same change whenever the folder structure or t
 ├── AGENTS.md            Agent instructions (CLAUDE.md points here)
 ├── CLAUDE.md            Pointer to AGENTS.md
 ├── README.md
+├── compose.yaml         Self-host stack: api, worker, one-shot cli and seed (profiles), build-only Sandbox images (profile `sandbox-images`), `june-state` volume
 ├── .dockerignore
 ├── GLOSSARY.md          Domain terms
 ├── package.json
@@ -31,7 +32,7 @@ Living document. Update it in the same change whenever the folder structure or t
 │   ├── seed/            main.ts (`bun run seed`) and `seedSampleData`: one session with a short conversation and three memories for `JUNE_USER_ID`, written through the real memory writer; skips a user who already has memories. Honors `JUNE_FAKE_MODEL=1`.
 │   └── cli/             Dockerfile (bundle with the store, for `token create`), main.ts (`bun run cli`), repl.ts (REPL loop), client.ts (HTTP and SSE events), memories.ts (formats the `/memories` list and resolves a short id for `/forget`), schedules.ts (formats `/schedules` and `/runs` and resolves a short Schedule id), sse.ts (SSE parser), token.ts (`readApiToken`: `JUNE_API_TOKEN` or the mode-600 file `<JUNE_HOME>/api-token`, sent as a bearer token by `client.ts`; `runTokenCommand`: `bun run cli token create` prints the plaintext once, `token revoke <id>`, both straight on the database because the API may already demand a token). user-data.ts (`runUserDataCommand`: `bun run cli export [--out <file>]` prints or writes the export JSON, `bun run cli delete --yes` sends `DELETE /user` with `X-Confirm-Delete: <JUNE_USER_ID>` and prints per-source counts; without `--yes` it refuses and calls nothing; both go through the API with the bearer token). Thin client: no collaborators, no composition root; keeps the session id in `.june/data/cli-session`
 ├── prompts/             Every prompt the modules send, one `<name>.md` each, loaded by `PromptRegistry`
-├── scripts/             `restore-snapshot.ts` (`bun run restore`), `check-image-size.sh` and `smoke-image.sh` (image size budget and sqlite-vec load check)
+├── scripts/             `restore-snapshot.ts` (`bun run restore`), `compose-preflight.sh` (checks `.env` and that the Docker daemon sees the June home), `check-image-size.sh` and `smoke-image.sh` (image size budget and sqlite-vec load check)
 ├── deploy/              README.md (S1b: the 14-day log retention rule, journald and Docker log settings, and what a user delete cannot reach: log lines, trace files, snapshots, Skill git history)
 ├── deploy/sandbox/      Dockerfile for the Sandbox image (`docker build -t june-sandbox:latest deploy/sandbox`)
 │   └── browser/         Dockerfile, `browse.mjs` and `package.json` for the heavier browser Sandbox image, built separately (`docker build -t june-sandbox-browser:latest deploy/sandbox/browser`, name in `JUNE_BROWSER_IMAGE`). Playwright runs there as its own Node process, not under Bun

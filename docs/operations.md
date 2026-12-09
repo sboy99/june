@@ -26,3 +26,19 @@ Each process appends its metrics to a JSONL file (`.june/data/metrics.jsonl` for
 Delete does not reach log lines, trace and metrics files, migration snapshots or the skills git history. `deploy/README.md` sets the 14-day retention for logs and shows the journald and Docker settings, and lists what to clear by hand.
 
 The Tombstone key is a random secret in `kv` (`audit.tombstone_key`), made on the first delete. Restoring an older snapshot brings back the older key; a delete run before and after a restore can then map one user to two Tombstones.
+
+## Docker Compose
+
+`compose.yaml` runs the API and worker on one Docker host (ADR-0011). Images: `apps/{api,worker,cli}/Dockerfile`, built from the repo root; Sandbox images: `deploy/sandbox`.
+
+First run:
+
+1. In `.env`, set the model variables and, for Compose, `HOST_UID`, `HOST_GID` (`id -u`, `id -g`), `DOCKER_GID` (Linux: `stat -c %g /var/run/docker.sock`; Docker Desktop: `0`) and `JUNE_HOST_DIR` (absolute path of your June home).
+2. `docker compose --profile sandbox-images build` builds the two Sandbox images.
+3. `scripts/compose-preflight.sh` checks `.env`, creates the June home folders and proves the Docker daemon sees `JUNE_HOST_DIR`. On Docker Desktop the folder must be under a shared path.
+4. `docker compose run --rm cli token create` prints an API token once. The API listens on `0.0.0.0` in its container and refuses to start without a token. Save it to `<JUNE_HOST_DIR>/api-token` (mode 600) for the CLI.
+5. `docker compose up -d --build`. The API is on `127.0.0.1:${PORT:-3000}`, never on the network.
+
+Where data lives: workspaces and Skills are in `JUNE_HOST_DIR` on your disk, so files a Tool writes show up there. `june.db`, snapshots, traces and metrics are in the `june-state` volume (SQLite WAL is not safe on a macOS bind mount). Back up the database with `docker run --rm -v june_june-state:/state -v "$PWD":/out alpine cp /state/june.db /out/` while the stack is stopped, or with `docker compose run --rm cli export`.  Migration snapshots are in the same volume under `snapshots/`; to restore one, copy it over `june.db` with the stack stopped.
+
+Other commands: `docker compose run --rm cli` (REPL), `docker compose --profile seed run --rm seed` (sample data), `docker compose logs -f worker`. Container logs rotate at 14 files of 10 MB.
