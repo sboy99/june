@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadMemoryWriteConfig } from "@june/config";
-import { SKILL_MINE_JOB, skillMineJobId } from "@june/core";
+import { SKILL_MINE_JOB, skillMineJobId, fakeClock, fakeIds, fakePrompts } from "@june/core";
 import type { Message } from "@june/core";
 import { FakeEmbedder, FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
@@ -61,17 +61,18 @@ async function setup(minerReply: readonly FakeStep[], toolCallCount = 3) {
   }
   const skills = createSkills(db, join(dir, "skills"));
   const gateway = FakeModelGateway.steps([reply({}), minerReply]);
-  const worker = createWorker({
+  const worker = createWorker({ ids: fakeIds(),
     db,
     exporter: new InMemorySpanExporter(),
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
-    clock: () => T0 + 3_600_000,
+    clock: fakeClock(T0 + 3_600_000),
     onError: () => {},
     skills,
-    skillMining: { gateway, config: { minToolCalls: 3 } },
+    skillMining: { gateway, prompts: fakePrompts(), config: { minToolCalls: 3 } },
     reflection: {
       gateway,
+      prompts: fakePrompts(),
       embedder: new FakeEmbedder(),
       wantedVersion: { model: "fake-embed", dim: 32 },
       writeConfig: loadMemoryWriteConfig({}),

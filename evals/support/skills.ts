@@ -12,14 +12,14 @@ import {
   unattendedPolicy,
 } from "@june/config";
 import { SoulProvider } from "@june/context";
-import type { Budgets, Chunk, IModelGateway, ModelMessage, ModelRequest, Policy, ToolRule } from "@june/core";
+import { type Budgets, type Chunk, type IModelGateway, type ModelMessage, type ModelRequest, type Policy, type ToolRule, fakeClock, fakePrompts } from "@june/core";
+import { SystemClock, UlidGenerator } from "@june/platform";
 import { InProcessEventBus } from "@june/events";
 import { FakeEmbedder, FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { FakeSandboxFactory } from "@june/sandbox";
 import { SqliteAuditLog, type JuneDb } from "@june/store";
 import { EVAL_EMBEDDING_VERSION } from "./eval-app.ts";
-import { fakeClock } from "./runs.ts";
 
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
@@ -121,26 +121,29 @@ export async function createSkillPipeline({ db, dir, creatorGrant, mining, judge
     warn: () => {},
   };
   const exporter = new InMemorySpanExporter();
-  const loop = createRunLoop(runsDeps, { audit: new SqliteAuditLog(db), events: new InProcessEventBus(), tracer: new Tracer(exporter) });
-  const clock = fakeClock(Date.now() + HOUR_MS);
+  const clock = fakeClock(new SystemClock().now().getTime() + HOUR_MS);
+  const ids = new UlidGenerator(clock);
+  const loop = createRunLoop(runsDeps, { audit: new SqliteAuditLog(db), events: new InProcessEventBus(), tracer: new Tracer(exporter, clock), clock, ids });
   const worker = createWorker({
     db,
     exporter,
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
-    clock: clock.read,
+    clock,
+    ids,
     onError: () => {},
     skills,
     reflection: {
       gateway: FakeModelGateway.steps([jsonStep({})]),
+      prompts: fakePrompts(),
       embedder: new FakeEmbedder(),
       wantedVersion: EVAL_EMBEDDING_VERSION,
       writeConfig: loadMemoryWriteConfig({}),
       config: { windowTurns: 2, idleMs: 10 * MINUTE_MS },
       rapportDelta: DEFAULT_AFFECT_CONFIG.rapportDelta,
     },
-    skillMining: { gateway: isGateway(mining) ? mining : FakeModelGateway.steps(mining), config: loadSkillMinerConfig({}) },
-    skillStaging: { loop, sandboxes, gateway: typeof judge === "string" ? new FakeModelGateway(say(judge)) : judge, unattendedPolicy: scheduler, creatorGrant: creatorGrant ?? userPolicy.grant },
+    skillMining: { gateway: isGateway(mining) ? mining : FakeModelGateway.steps(mining), prompts: fakePrompts(), config: loadSkillMinerConfig({}) },
+    skillStaging: { loop, sandboxes, prompts: fakePrompts(), gateway: typeof judge === "string" ? new FakeModelGateway(say(judge)) : judge, unattendedPolicy: scheduler, creatorGrant: creatorGrant ?? userPolicy.grant },
   });
   /** Reflection (its Window is 2 Turns), then the miner it queues, then staging. */
   const mine = async (): Promise<void> => {

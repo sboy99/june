@@ -11,6 +11,8 @@ test("applies defaults when optional env is absent", () => {
     dbPath: ".june/data/june.db",
     traceFile: ".june/data/traces.jsonl",
     workerTraceFile: ".june/data/worker-traces.jsonl",
+    metricsFile: ".june/data/metrics.jsonl",
+    workerMetricsFile: ".june/data/worker-metrics.jsonl",
     cliSessionFile: ".june/data/cli-session",
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
@@ -19,6 +21,7 @@ test("applies defaults when optional env is absent", () => {
     historyTokens: 8000,
     inputMaxChars: 20_000,
     soulFile: "soul.md",
+    promptsDir: "prompts",
     sandboxRuntime: undefined,
     sandboxImage: "june-sandbox:latest",
     browserImage: "june-sandbox-browser:latest",
@@ -29,6 +32,7 @@ test("applies defaults when optional env is absent", () => {
     sandboxMemory: "512m",
     mcpServersFile: undefined,
     toolOutputMaxBytes: 8192,
+    fakeModel: false,
     budgets: {
       maxSteps: 12,
       maxTokens: 60_000,
@@ -80,6 +84,7 @@ test("reads sandbox variables from env", () => {
     sandboxMemory: "1g",
     mcpServersFile: undefined,
     toolOutputMaxBytes: 8192,
+    fakeModel: false,
   });
 });
 

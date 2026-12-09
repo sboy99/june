@@ -1,7 +1,9 @@
+import { fakeClock } from "@june/core";
+
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeModelGateway } from "@june/gateway";
 import { JuneDb, SqliteScheduleRepository } from "@june/store";
-import { FIRE_MS, answer, createRunWorker, fakeClock, seedSchedule } from "../support/runs.ts";
+import { FIRE_MS, answer, createRunWorker, seedSchedule } from "../support/runs.ts";
 
 const USER = "scheduled-user";
 const TICK_MS = 15_000;
@@ -26,10 +28,10 @@ test("a Schedule fires within one minute of its time across a restart, exactly o
   // The worker ticks every 15 s. It is restarted (a new worker over the same database) mid-way.
   for (let i = 0; i < 12; i += 1) {
     if (i === 2) env = await createRunWorker({ db, gateway, clock, userId: USER });
-    await env.scheduler.tick(clock.now);
+    await env.scheduler.tick(clock.ms);
     await env.worker.runner.drain();
-    if (firedAt === null && db.rows("runs").length > 0) firedAt = clock.now;
-    clock.now += TICK_MS;
+    if (firedAt === null && db.rows("runs").length > 0) firedAt = clock.ms;
+    clock.advance(TICK_MS);
   }
 
   expect(firedAt).not.toBeNull();
@@ -45,12 +47,12 @@ test("a worker that restarts between the tick and the Run still delivers once", 
   const gateway = FakeModelGateway.steps(answer("done"));
   const schedule = await seedSchedule(db, USER);
   const first = await createRunWorker({ db, gateway, clock, userId: USER });
-  await first.scheduler.tick(clock.now);
+  await first.scheduler.tick(clock.ms);
 
   const second = await createRunWorker({ db, gateway, clock, userId: USER });
   for (let i = 0; i < 3; i += 1) {
-    clock.now += TICK_MS;
-    await second.scheduler.tick(clock.now);
+    clock.advance(TICK_MS);
+    await second.scheduler.tick(clock.ms);
     await second.worker.runner.drain();
   }
 
@@ -63,7 +65,7 @@ test("a Run's result reaches the origin Session, tagged as a scheduled result, f
   const schedule = await seedSchedule(db, USER);
   const env = await createRunWorker({ db, gateway: FakeModelGateway.steps(answer("Inbox: 3 new mails.")), clock, userId: USER });
 
-  await env.scheduler.tick(clock.now);
+  await env.scheduler.tick(clock.ms);
   await env.worker.runner.drain();
 
   const run = db.rows("runs")[0]!;
@@ -79,7 +81,7 @@ test("a deleted Schedule's queued Job skips itself with no Run and no delivery",
   const schedule = await seedSchedule(db, USER);
   const gateway = FakeModelGateway.steps(answer("never"));
   const env = await createRunWorker({ db, gateway, clock, userId: USER });
-  await env.scheduler.tick(clock.now);
+  await env.scheduler.tick(clock.ms);
   await new SqliteScheduleRepository(db).delete(USER, schedule.id);
 
   await env.worker.runner.drain();
@@ -95,7 +97,7 @@ test("a paused Schedule's queued Job skips itself with no Run and no delivery", 
   const schedule = await seedSchedule(db, USER);
   const gateway = FakeModelGateway.steps(answer("never"));
   const env = await createRunWorker({ db, gateway, clock, userId: USER });
-  await env.scheduler.tick(clock.now);
+  await env.scheduler.tick(clock.ms);
   await new SqliteScheduleRepository(db).setStatus(USER, schedule.id, "paused");
 
   await env.worker.runner.drain();

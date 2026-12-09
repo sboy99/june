@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { afterEach, expect, test } from "bun:test";
 import type { Chunk, ITraceSpanOptions, ITracer, ModelRequest } from "../core/index.ts";
 import { ModelGateway } from "./model-gateway.ts";
@@ -48,7 +50,7 @@ function recordingTracer() {
 function build(s: LocalLlmServer) {
   const { spans, tracer } = recordingTracer();
   const provider = new OpenAiCompatProvider({ baseUrl: s.baseUrl, apiKey: "sk-secret-CANARY" });
-  return { exporter: { spans }, gateway: new ModelGateway(provider, models, tracer) };
+  return { exporter: { spans }, gateway: new ModelGateway(provider, models, tracer, fakeClock()) };
 }
 
 async function collect(it: AsyncIterable<Chunk>): Promise<Chunk[]> {
@@ -68,6 +70,24 @@ test("streams deltas in order then reports server usage", async () => {
     { type: "delta", text: "lo" },
     { type: "usage", usage: { inputTokens: 11, outputTokens: 2 }, model: "big-model" },
   ]);
+});
+
+test("the chat span carries the prompt version id of the request", async () => {
+  server = startLocalLlmServer({ body: await fixture("with-usage.sse") });
+  const { gateway, exporter } = build(server);
+
+  await collect(gateway.stream({ ...request, promptVersionId: "abc123" }, "main"));
+
+  expect(exporter.spans[0]!.attributes["prompt.version_id"]).toBe("abc123");
+});
+
+test("the chat span has no prompt version attribute when the request names none", async () => {
+  server = startLocalLlmServer({ body: await fixture("with-usage.sse") });
+  const { gateway, exporter } = build(server);
+
+  await collect(gateway.stream(request, "main"));
+
+  expect(exporter.spans[0]!.attributes).not.toHaveProperty("prompt.version_id");
 });
 
 test("sends bearer key, stream flag and include_usage", async () => {

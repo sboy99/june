@@ -3,7 +3,9 @@ import { createToolCallRecorder, isUnattended } from "@june/core";
 import type {
   ChildSpend,
   Envelope,
+  IClock,
   ILoopRunner,
+  IPromptRegistry,
   IToolCallRepository,
   ModelMessage,
   Policy,
@@ -15,8 +17,6 @@ import type {
 import { BaseTool } from "./base-tool.ts";
 import { ToolError } from "./tool-error.ts";
 
-const SUBAGENT_INSTRUCTIONS =
-  "You are a sub-agent given one task. Do it with the tools you have, then reply with the final answer only.";
 const NO_DELEGATION_TEXT = "delegate_task has no delegation context in this Loop.";
 const NO_PARENT_CALL_TEXT = "delegate_task cannot find its own stored call.";
 const STOPPED_PREFIX = "sub-agent stopped: ";
@@ -33,8 +33,10 @@ export interface DelegateTaskDeps {
   /** Child Tool calls are stored here, linked to the parent's call. */
   readonly toolCalls: IToolCallRepository;
   /** `intersectGrants` from `src/guard`; injected because a module imports only core. */
-  /** Epoch ms; stamps the child's stored Tool calls. */
-  readonly now: () => number;
+  /** Stamps the child's stored Tool calls. */
+  readonly clock: IClock;
+  /** Holds the `subagent` prompt. */
+  readonly prompts: IPromptRegistry;
   readonly intersectGrants: (a: readonly ToolRule[], b: readonly ToolRule[]) => readonly ToolRule[];
 }
 
@@ -71,13 +73,13 @@ export class DelegateTaskTool extends BaseTool<DelegateTaskArgs> {
     };
     const child: Envelope = { ...envelope, principal: "subagent" };
     const context: readonly ModelMessage[] = [
-      { role: "system", content: SUBAGENT_INSTRUCTIONS },
+      { role: "system", content: this.deps.prompts.get("subagent").text },
       { role: "user", content: task },
     ];
     const signal = ctx.signal ?? new AbortController().signal;
     const events = this.deps.loop().run(child, context, policy, signal, delegation.span);
 
-    const recorder = createToolCallRecorder(this.deps.toolCalls, this.deps.now, {
+    const recorder = createToolCallRecorder(this.deps.toolCalls, this.deps.clock, {
       envelope: child,
       messageId: parentRow.messageId,
       parentToolCallId: delegation.toolCallId,

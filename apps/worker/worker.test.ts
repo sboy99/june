@@ -1,14 +1,16 @@
+import { fakeClock, fakeIds, type FakeClock } from "@june/core";
+
 import { afterEach, expect, test } from "bun:test";
 import { InMemorySpanExporter } from "@june/obs";
 import { JuneDb } from "@june/store";
 import { createWorker } from "./main.ts";
 
 const dbs: JuneDb[] = [];
-function setup(clock: { now: number }) {
+function setup(clock: FakeClock) {
   const db = JuneDb.open(":memory:");
   dbs.push(db);
   const exporter = new InMemorySpanExporter();
-  const worker = createWorker({ db, exporter, jobLeaseMs: 30_000, lockLeaseMs: 30_000, clock: () => clock.now, onError: () => {},
+  const worker = createWorker({ ids: fakeIds(), db, exporter, jobLeaseMs: 30_000, lockLeaseMs: 30_000, clock, onError: () => {},
     extraHandlers: {
       "always-fails": async () => {
         throw new Error("boom");
@@ -22,7 +24,7 @@ afterEach(() => {
 });
 
 test("runs a no-op job to completion with a span, an audit row and a bus event", async () => {
-  const clock = { now: 1_000 };
+  const clock = fakeClock(1_000);
   const { queue, runner, bus, db, exporter } = setup(clock);
   const events: string[] = [];
   bus.subscribe("job.completed", (e) => void events.push(e.payload.jobId));
@@ -40,7 +42,7 @@ test("runs a no-op job to completion with a span, an audit row and a bus event",
 });
 
 test("a failing job retries with backoff up to the attempt limit, then fails", async () => {
-  const clock = { now: 1_000 };
+  const clock = fakeClock(1_000);
   const { queue, runner } = setup(clock);
   const job = await queue.enqueue("always-fails", { maxAttempts: 3 });
 
@@ -48,24 +50,24 @@ test("a failing job retries with backoff up to the attempt limit, then fails", a
   expect(await queue.get(job.id)).toMatchObject({ status: "pending", attempts: 1 });
   expect(await runner.drain()).toBe(0);
 
-  clock.now += 1_000;
+  clock.advance(1_000);
   expect(await runner.drain()).toBe(1);
-  clock.now += 2_000;
+  clock.advance(2_000);
   expect(await runner.drain()).toBe(1);
 
   expect(await queue.get(job.id)).toMatchObject({ status: "failed", attempts: 3 });
-  clock.now += 100_000;
+  clock.advance(100_000);
   expect(await runner.drain()).toBe(0);
 });
 
 test("a job whose runner died is reclaimed after its lease expires", async () => {
-  const clock = { now: 1_000 };
+  const clock = fakeClock(1_000);
   const { queue, runner } = setup(clock);
   const job = await queue.enqueue("noop");
   await queue.claim();
 
   expect(await runner.drain()).toBe(0);
-  clock.now += 31_000;
+  clock.advance(31_000);
   expect(await runner.drain()).toBe(1);
   expect(await queue.get(job.id)).toMatchObject({ status: "done", attempts: 2 });
 });

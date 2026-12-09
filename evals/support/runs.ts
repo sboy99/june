@@ -1,7 +1,8 @@
 import { createWorker } from "@app/worker/main.ts";
 import { COMPACTION_THRESHOLD, CONTEXT_WINDOW_TOKENS, defaultUserPolicy, loadRecallConfig, unattendedPolicy } from "@june/config";
 import { SoulProvider } from "@june/context";
-import type { Budgets, IModelGateway, Schedule } from "@june/core";
+import type { Budgets, FakeClock, IModelGateway, Schedule } from "@june/core";
+import { SystemClock, UlidGenerator } from "@june/platform";
 import { FakeEmbedder, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
 import { FakeSandboxFactory } from "@june/sandbox";
@@ -16,16 +17,6 @@ export const FIRE_MS = Date.parse(FIRE);
 /** A scripted single-Step answer. */
 export const answer = (text: string): readonly (readonly FakeStep[])[] => [[{ type: "delta", text }, RUN_USAGE]];
 
-/** A fake clock the worker, its Scheduler and its alerts read. Tests move it by hand. */
-export interface FakeClock {
-  now: number;
-  readonly read: () => number;
-}
-export function fakeClock(start: number): FakeClock {
-  const clock = { now: start, read: () => clock.now };
-  return clock;
-}
-
 export interface RunWorkerOptions {
   readonly db: JuneDb;
   readonly gateway: IModelGateway;
@@ -35,13 +26,14 @@ export interface RunWorkerOptions {
 
 /** The production worker wiring (`createWorker` with `runs`) over the eval database; a restart is a second call. */
 export async function createRunWorker({ db, gateway, clock, userId }: RunWorkerOptions) {
-  await new SqliteUserRepository(db).upsert(userId, new Date(clock.now).toISOString());
+  await new SqliteUserRepository(db).upsert(userId, clock.now().toISOString());
   const worker = createWorker({
     db,
     exporter: new InMemorySpanExporter(),
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
-    clock: clock.read,
+    clock,
+    ids: new UlidGenerator(clock),
     onError: () => {},
     runs: {
       gateway,
@@ -68,7 +60,7 @@ export async function createRunWorker({ db, gateway, clock, userId }: RunWorkerO
 /** Seeds an active Schedule due at `FIRE`, with an origin Session for `userId`. */
 export async function seedSchedule(db: JuneDb, userId: string, overrides: Partial<Schedule> = {}): Promise<Schedule> {
   await new SqliteUserRepository(db).upsert(userId, "2026-02-28T00:00:00.000Z");
-  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
+  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), new UlidGenerator(new SystemClock()), new SystemClock());
   const origin = await sessions.create(userId, "api");
   const schedule: Schedule = {
     id: "sch1",

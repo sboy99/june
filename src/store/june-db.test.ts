@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AuditEntry, IAuditLog } from "@june/core";
@@ -92,4 +92,23 @@ test("audit_log rejects updates and deletes", async () => {
   expect(() => db.exec("UPDATE audit_log SET action = 'x'")).toThrow(/append.only/i);
   expect(() => db.exec("DELETE FROM audit_log")).toThrow(/append.only/i);
   expect(db.rows("audit_log")).toHaveLength(1);
+});
+
+test("checkpoint folds the WAL into the main file and leaves the WAL empty", () => {
+  const db = openTempDb();
+  db.exec("CREATE TABLE t (x TEXT)");
+  for (let i = 0; i < 50; i += 1) db.run("INSERT INTO t (x) VALUES (?)", `row-${i}`);
+  const walPath = join(dirs[dirs.length - 1]!, "june.db-wal");
+  expect(statSync(walPath).size).toBeGreaterThan(0);
+
+  db.checkpoint();
+
+  expect(statSync(walPath).size).toBe(0);
+});
+
+test("ping succeeds while open and throws once closed", () => {
+  const db = openTempDb();
+  expect(() => db.ping()).not.toThrow();
+  db.close();
+  expect(() => db.ping()).toThrow();
 });

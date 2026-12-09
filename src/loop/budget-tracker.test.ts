@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Budgets } from "@june/core";
+import { type Budgets, fakeClock } from "@june/core";
 import { BudgetTracker } from "./budget-tracker.ts";
 import { PriceTable } from "./price-table.ts";
 
@@ -7,8 +7,8 @@ const BUDGETS: Budgets = { maxSteps: 3, maxTokens: 100, maxCostUsd: 0.01, maxWal
 const PRICES = new PriceTable({ m: { inputPerMillion: 1, outputPerMillion: 2 } }, () => {});
 
 function tracker(budgets: Partial<Budgets> = {}) {
-  const clock = { now: 0 };
-  return { clock, budget: new BudgetTracker({ ...BUDGETS, ...budgets }, PRICES, () => clock.now) };
+  const clock = fakeClock(0);
+  return { clock, budget: new BudgetTracker({ ...BUDGETS, ...budgets }, PRICES, clock) };
 }
 
 test("nothing is exceeded before any work", () => {
@@ -43,20 +43,20 @@ test("cost comes from the price table and stops the Loop", () => {
 
 test("wall-clock stops the Loop", () => {
   const { budget, clock } = tracker();
-  clock.now = 999;
+  clock.set(999);
   expect(budget.exceeded()).toBeUndefined();
-  clock.now = 1000;
+  clock.set(1000);
   expect(budget.exceeded()).toBe("budget_time");
 });
 
 test("time spent in pausedDuring does not count against wall-clock", async () => {
   const { budget, clock } = tracker();
-  clock.now = 400;
+  clock.set(400);
   await budget.pausedDuring(async () => {
-    clock.now = 5000;
+    clock.set(5000);
   });
   expect(budget.elapsedMs).toBe(400);
-  clock.now = 5500;
+  clock.set(5500);
   expect(budget.elapsedMs).toBe(900);
   expect(budget.exceeded()).toBeUndefined();
 });
@@ -65,11 +65,11 @@ test("pausedDuring resumes the clock even when the wait throws", async () => {
   const { budget, clock } = tracker();
   await budget
     .pausedDuring(async () => {
-      clock.now = 3000;
+      clock.set(3000);
       throw new Error("boom");
     })
     .catch(() => {});
-  clock.now = 3100;
+  clock.set(3100);
   expect(budget.elapsedMs).toBe(100);
 });
 

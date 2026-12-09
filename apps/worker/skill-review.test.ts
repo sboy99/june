@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SKILL_FORGET_JOB, SKILL_REVIEW_JOB } from "@june/core";
+import { SKILL_FORGET_JOB, SKILL_REVIEW_JOB, fakeClock, fakeIds } from "@june/core";
 import type { SkillFiles, SkillForgetPayload, SkillReviewPayload, SkillStatus } from "@june/core";
 import { InMemorySpanExporter } from "@june/obs";
 import { JuneDb, SqliteUserRepository } from "@june/store";
@@ -28,7 +28,7 @@ async function setup() {
   dbs.push(db);
   for (const user of ["local", "other"]) await new SqliteUserRepository(db).upsert(user, NOW);
   const skills = createSkills(db, join(dir, "skills"));
-  const worker = createWorker({ db, exporter: new InMemorySpanExporter(), jobLeaseMs: 30_000, lockLeaseMs: 30_000, onError: () => {}, skills });
+  const worker = createWorker({ clock: fakeClock(Date.now()), ids: fakeIds(), db, exporter: new InMemorySpanExporter(), jobLeaseMs: 30_000, lockLeaseMs: 30_000, onError: () => {}, skills });
 
   /** Writes one more Version of a Skill: a commit and its row, with the given eval score. */
   const addVersion = async (userId: string, name: string, body: string, evalScore: number, status: SkillStatus = "draft") => {

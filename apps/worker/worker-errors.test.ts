@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { afterEach, expect, test } from "bun:test";
 import { InMemorySpanExporter } from "@june/obs";
 import { JuneDb } from "@june/store";
@@ -10,12 +12,12 @@ function setup(kind: string, thrown: unknown) {
   const db = JuneDb.open(":memory:");
   dbs.push(db);
   const exporter = new InMemorySpanExporter();
-  const worker = createWorker({
+  const worker = createWorker({ ids: fakeIds(),
     db,
     exporter,
     jobLeaseMs: LEASE_MS,
     lockLeaseMs: LEASE_MS,
-    clock: () => 1_000,
+    clock: fakeClock(1_000),
     onError: () => {},
     extraHandlers: {
       [kind]: async () => {

@@ -1,16 +1,19 @@
-import { canonicalToolCall, sha256Hex, withSpan, withSpanStream } from "@june/core";
+import { canonicalToolCall, METRIC, sha256Hex, withSpan, withSpanStream } from "@june/core";
 import type {
   ApprovalDecision,
   Envelope,
   GuardVerdict,
   IApprovalPause,
   IAuditLog,
+  IClock,
   IGuard,
+  IIdGenerator,
+  IMetrics,
   ILoopRunner,
   IModelGateway,
-  ITraceSpan,
-  ITracer,
   IToolRuntime,
+  ITracer,
+  ITraceSpan,
   LoopEvent,
   ModelMessage,
   ModelUsage,
@@ -67,8 +70,11 @@ export interface LoopSupport {
   readonly approvals: IApprovalPause;
   readonly prices: PriceTable;
   readonly compactor: ContextCompactor;
-  /** Clock for the wall-clock budget; tests inject one. */
-  readonly now?: () => number;
+  /** Clock for the wall-clock budget and event times; tests inject one. */
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
+  /** Receives `model.cost_usd` per model call. */
+  readonly metrics?: IMetrics;
 }
 
 /** Facts that hold for the whole run of one Loop. */
@@ -146,7 +152,7 @@ export class LoopRunner implements ILoopRunner {
   ): AsyncGenerator<LoopEvent> {
     const options = { traceId: envelope.traceId, ...(parentSpan ? { parent: parentSpan } : {}) };
     return withSpanStream(this.tracer, "loop", options, (span) => {
-      const budget = new BudgetTracker(policy.budgets, this.support.prices, this.support.now);
+      const budget = new BudgetTracker(policy.budgets, this.support.prices, this.support.clock);
       const specs = offeredTools(policy, this.tools.list());
       return this.runLoop({ envelope, policy, signal, span, budget, specs }, context);
     });
@@ -197,6 +203,7 @@ export class LoopRunner implements ILoopRunner {
     progress.usage = addUsage(progress.usage, outcome.usage);
     progress.model = outcome.model || progress.model;
     const stepCost = scope.budget.recordUsage(outcome.model, outcome.usage);
+    if (stepCost > 0) this.support.metrics?.counter(METRIC.modelCostUsd, { model: outcome.model }, stepCost);
     if (outcome.timedOut) return "budget_time";
     if (outcome.calls.length === 0) return "end";
     const exceeded = scope.budget.exceeded();
@@ -288,7 +295,7 @@ export class LoopRunner implements ILoopRunner {
     const plan: CallPlan = {
       verdict,
       action,
-      recordId: crypto.randomUUID(),
+      recordId: this.support.ids.next(),
       shown: { callId: this.stored.name(call.callId), toolName: this.stored.name(call.toolName) },
       storedArgs: this.stored.args("redactedArgs" in verdict && verdict.redactedArgs ? verdict.redactedArgs : {}),
       costUsd,
@@ -353,7 +360,7 @@ export class LoopRunner implements ILoopRunner {
       envelope,
       action: "loop.stopped",
       payloadHash: await sha256Hex(stopReason),
-      occurredAt: new Date().toISOString(),
+      occurredAt: this.support.clock.now().toISOString(),
     });
   }
 

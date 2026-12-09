@@ -9,6 +9,9 @@ import {
 import type { EmbeddingVersion, IEmbedder, IModelGateway } from "@june/core";
 import { ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { SystemClock } from "@june/platform";
+
+const clock = new SystemClock();
 
 /** The real embedder and its Embedding version from `JUNE_EMBED_*`, for live Evals. */
 export function liveEmbedder(env: NodeJS.ProcessEnv = process.env): { embedder: IEmbedder; version: EmbeddingVersion } {
@@ -18,7 +21,7 @@ export function liveEmbedder(env: NodeJS.ProcessEnv = process.env): { embedder: 
     baseUrl: embed.baseUrl,
     apiKey: readEmbedApiKey(secrets),
     timeoutMs: embed.timeoutMs,
-    tracer: new Tracer(new InMemorySpanExporter()),
+    tracer: new Tracer(new InMemorySpanExporter(), clock),
   });
   return { embedder, version: embed.version };
 }
@@ -30,7 +33,8 @@ export function liveGateway(env: NodeJS.ProcessEnv = process.env): IModelGateway
   return new ModelGateway(
     new OpenAiCompatProvider({ baseUrl: llm.baseUrl, apiKey: secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE) }),
     { main: llm.mainModel, small: llm.smallModel },
-    new Tracer(new InMemorySpanExporter()),
+    new Tracer(new InMemorySpanExporter(), clock),
+    clock,
     { fallbackModel: llm.fallbackModel, timeoutMs: llm.timeoutMs },
   );
 }

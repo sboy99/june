@@ -1,3 +1,4 @@
+import { SystemClock } from "@june/platform";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { liveEnabled } from "../run.ts";
@@ -16,7 +17,7 @@ test.skipIf(!liveEnabled())(
     const cases = await loadExtractionCases(join(import.meta.dir, "extraction.json"));
     const gateway = liveGateway();
     const result = await scoreExtraction(cases, (testCase) => runExtractionCase(testCase, { gateway }));
-    await writeExtractionScore(join(import.meta.dir, "extraction-score.json"), result);
+    await writeExtractionScore(join(import.meta.dir, "extraction-score.json"), result, new SystemClock());
     process.stderr.write(`extraction quality ${result.passed}/${result.total}; failed: ${result.failed.join(", ") || "none"}\n`);
     expect(result.total).toBe(cases.length);
   },

@@ -1,11 +1,11 @@
 import { createWorker } from "@app/worker/main.ts";
 import { DEFAULT_AFFECT_CONFIG, loadMemoryWriteConfig } from "@june/config";
-import type { IModelGateway, Memory } from "@june/core";
+import { isoAt, type IModelGateway, type Memory, fakeClock, type FakeClock, fakePrompts } from "@june/core";
+import { SystemClock, UlidGenerator } from "@june/platform";
 import { FakeEmbedder, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
 import type { JuneDb } from "@june/store";
 import { EVAL_EMBEDDING_VERSION, type EvalApp } from "./eval-app.ts";
-import { type FakeClock, fakeClock } from "./runs.ts";
 
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
@@ -39,23 +39,25 @@ export interface LearningWorkerOptions {
  * The production worker wiring (`createWorker` with Reflection and inferred Feedback) over the eval
  * database. The clock starts an hour after the real now, so Turns made through the API are idle.
  */
-export function createLearningWorker({ db, reflection, classifier, clock = fakeClock(Date.now() + HOUR_MS) }: LearningWorkerOptions) {
+export function createLearningWorker({ db, reflection, classifier, clock = fakeClock(new SystemClock().now().getTime() + HOUR_MS) }: LearningWorkerOptions) {
   const worker = createWorker({
     db,
     exporter: new InMemorySpanExporter(),
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
-    clock: clock.read,
+    clock,
+    ids: new UlidGenerator(clock),
     onError: () => {},
     reflection: {
       gateway: reflection,
+      prompts: fakePrompts(),
       embedder: new FakeEmbedder(),
       wantedVersion: EVAL_EMBEDDING_VERSION,
       writeConfig: loadMemoryWriteConfig({}),
       config: { windowTurns: WINDOW_TURNS, idleMs: 10 * MINUTE_MS },
       rapportDelta: DEFAULT_AFFECT_CONFIG.rapportDelta,
     },
-    ...(classifier ? { feedback: { gateway: classifier, config: FEEDBACK_CONFIG, affect: DEFAULT_AFFECT_CONFIG } } : {}),
+    ...(classifier ? { feedback: { gateway: classifier, prompts: fakePrompts(), config: FEEDBACK_CONFIG, affect: DEFAULT_AFFECT_CONFIG } } : {}),
   });
   return { ...worker, clock };
 }
@@ -71,7 +73,7 @@ export async function seedSemantic(evalApp: EvalApp, userId: string, id: string,
     confidence: 0.9,
     provenance: { source: "user", turnId: null, traceId: "seed" },
     supersededBy: null,
-    createdAt: new Date(Date.now() - HOUR_MS).toISOString(),
+    createdAt: isoAt(new SystemClock().now().getTime() - HOUR_MS),
     expiresAt: null,
     lastRecalledAt: null,
     ...overrides,

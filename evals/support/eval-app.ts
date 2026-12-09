@@ -1,12 +1,18 @@
 import { createApp } from "@app/api/app.ts";
+import type { HealthDeps } from "@app/api/health/index.ts";
+import type { InboundDeps } from "@app/api/shared/inbound.ts";
+import type { InFlight } from "@june/lifecycle";
 import { createGates } from "@app/api/shared/gates.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { createTestLoop } from "@app/api/shared/test-loop.ts";
 import type { ApprovalPause } from "@june/approvals";
 import { createContext } from "@app/api/shared/context.ts";
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
+import { createUserData } from "@app/api/shared/user-data.ts";
+import type { UserDataService } from "@june/userdata";
 import { loadAffectConfig, loadMemoryWriteConfig, loadRecallConfig, loadSkillUseConfig, type RecallConfig } from "@june/config";
 import { SoulProvider } from "@june/context";
+import { SystemClock, UlidGenerator } from "@june/platform";
 import type {
   Budgets,
   EmbeddingVersion,
@@ -20,6 +26,10 @@ import type {
   ModelPriceTable,
   IRunRepository,
   IScheduleRepository,
+  IClock,
+  ILogger,
+  IMetrics,
+  IIdGenerator,
   ISkillInjectionRepository,
   ISkillRepository,
   ISkillStore,
@@ -84,13 +94,27 @@ export interface EvalAppOptions {
   readonly warn?: (message: string) => void;
   readonly contextWindowTokens?: number;
   readonly onEcho?: (body: string) => void | Promise<void>;
+  /** Where request log lines go; omit and nothing is logged. */
+  readonly logger?: ILogger;
+  /** Receives the app's measurements; omit and nothing is measured. */
+  readonly metrics?: IMetrics;
+  /** Tracks running Turns, as the API does, so a shutdown can drain them. */
+  readonly inFlight?: InFlight;
+  /** Mounts `/healthz` and `/readyz`. */
+  readonly health?: HealthDeps["health"];
+  /** Inbound protection, as `apps/api/main.ts` wires it: bearer tokens, the message rate limit and Idempotency keys. */
+  readonly inbound?: InboundDeps;
   readonly memory?: EvalMemoryOptions;
   /** Affect on (default) puts the tone hint in the context; off builds the same app without it. */
   readonly affect?: "on" | "off";
-  /** Clock for Affect decay and Feedback timestamps; defaults to `Date.now`. */
-  readonly clock?: () => number;
+  /** Clock for Affect decay, Feedback timestamps and the app; defaults to the system clock. */
+  readonly clock?: IClock;
+  /** Ids for new rows; defaults to ULIDs over `clock`. */
+  readonly ids?: IIdGenerator;
   /** The read-only Skill file reader behind `/skills`; defaults to one that finds nothing. */
   readonly skillFiles?: Pick<ISkillStore, "read">;
+  /** Mounts `POST /user/export` and `DELETE /user` over the production sources, with this Skill directory. */
+  readonly userData?: { readonly skillsDir: string; readonly workspaceRoot: string };
 }
 
 export interface EvalApp {
@@ -116,6 +140,8 @@ export interface EvalApp {
   readonly versions: ActiveVersionCache;
   /** The Skill index the `/skills` routes read; seed Skills here directly. */
   readonly skillRepository: ISkillRepository & ISkillInjectionRepository;
+  /** Present when `userData` was requested. */
+  readonly userData?: UserDataService;
 }
 
 /**
@@ -128,6 +154,11 @@ export async function createEvalApp({
   gateway,
   guards = "real",
   onEcho,
+  logger,
+  metrics,
+  inFlight,
+  health,
+  inbound,
   sandbox,
   outputMaxChars,
   budgets,
@@ -138,14 +169,16 @@ export async function createEvalApp({
   contextWindowTokens,
   memory = {},
   affect: affectMode = "on",
-  clock = Date.now,
+  clock = new SystemClock(),
+  ids = new UlidGenerator(clock),
   skillFiles = { read: async () => null },
+  userData: userDataOptions,
 }: EvalAppOptions): Promise<EvalApp> {
   const exporter = new InMemorySpanExporter();
-  const tracer = new Tracer(exporter);
+  const tracer = new Tracer(exporter, clock);
   const audit = new SqliteAuditLog(db);
-  await new SqliteUserRepository(db).upsert(userId, new Date().toISOString());
-  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db));
+  await new SqliteUserRepository(db).upsert(userId, clock.now().toISOString());
+  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
   const soul = await SoulProvider.load("soul", async () => "soul");
   const memories = new SqliteMemoryRepository(db);
   const embedder = memory.embedder ?? new FakeEmbedder();
@@ -156,6 +189,8 @@ export async function createEvalApp({
     audit,
     events: new InProcessEventBus(),
     config: loadMemoryWriteConfig({}),
+    clock,
+    ids,
   });
   const affectRepository = new SqliteAffectRepository(db);
   const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig({}), clock });
@@ -169,17 +204,20 @@ export async function createEvalApp({
     memories,
     embedder,
     tracer,
+    clock,
     versionTtlMs: memory.versionTtlMs ?? 0,
   });
   const gates =
     guards === "none"
       ? passThroughGates
-      : createGates({ audit, events: new InProcessEventBus(), tracer, inputMaxChars: INPUT_MAX_CHARS });
+      : createGates({ audit, events: new InProcessEventBus(), clock, tracer, inputMaxChars: INPUT_MAX_CHARS, ...(metrics ? { metrics } : {}) });
   const schedules = new SqliteScheduleRepository(db);
   const runs = new SqliteRunRepository(db);
   const testLoop = createTestLoop({
     schedules,
     skillManage: { skills: skillRepository, jobs: new SqliteJobStore(db) },
+    clock,
+    ids,
     gateway,
     audit,
     tracer,
@@ -191,11 +229,16 @@ export async function createEvalApp({
     ...(extraTools ? { extraTools } : {}),
     ...(policy ? { policy } : {}),
     ...(prices ? { prices } : {}),
+    ...(metrics ? { metrics } : {}),
     ...(warn ? { warn } : {}),
     ...(contextWindowTokens ? { contextWindowTokens } : {}),
   });
   const feedback = new SqliteFeedbackRepository(db);
+  const userData = userDataOptions
+    ? createUserData({ db, audit, admin, memories, skills: skillRepository, skillFiles, skillsDir: userDataOptions.skillsDir, workspaceRoot: userDataOptions.workspaceRoot, clock, ids })
+    : undefined;
   const app = createApp({
+    ...(userData ? { userData } : {}),
     jobs: new SqliteJobStore(db),
     skills: skillRepository,
     skillInjections: skillRepository,
@@ -206,6 +249,7 @@ export async function createEvalApp({
       feedback,
       affect,
       clock,
+      ids,
     }),
     affect,
     learning: { feedback, affect: affectRepository },
@@ -220,6 +264,11 @@ export async function createEvalApp({
     context,
     gates,
     ...(onEcho ? { onEcho } : {}),
+    ...(logger ? { logger } : {}),
+    ...(metrics ? { metrics } : {}),
+    ...(inFlight ? { inFlight } : {}),
+    ...(health ? { health } : {}),
+    ...inbound,
   });
-  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback, affectRepository, skillRepository };
+  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback, affectRepository, skillRepository, ...(userData ? { userData } : {}) };
 }

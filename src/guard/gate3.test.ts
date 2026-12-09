@@ -1,3 +1,5 @@
+import { fakeClock } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type { AuditEntry, Envelope, IAuditLog, IEventBus, JuneEvent, MemoryOp, NewMemory, Provenance } from "@june/core";
 import {
@@ -22,8 +24,7 @@ function setup() {
     3,
     [new SizeCapCheck(MAX_CHARS), new SecretPatternCheck(), new PiiPatternCheck(), new ProvenanceCheck(), new EmptyMemoryCheck()],
     audit,
-    bus,
-  );
+    bus, fakeClock());
   const check = (memoryOp: MemoryOp) =>
     gate.check({ gate: 3, envelope, content: memoryOp.op === "forget" ? "" : memoryOp.memory.content, memoryOp });
   return { check, entries, events };
@@ -123,7 +124,7 @@ test("a Gate 3 input without a Memory op is denied", async () => {
   const gate = new GuardPipeline(3, [new ProvenanceCheck()], { append: async (e) => void entries.push(e) }, {
     publish: async () => {},
     subscribe: () => () => {},
-  });
+  }, fakeClock());
   expect(await gate.check({ gate: 3, envelope, content: "x" })).toMatchObject({ action: "deny" });
 });
 

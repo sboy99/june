@@ -11,7 +11,7 @@ export function echoRoutes(deps: EchoDeps): Hono {
     const body = await echo(deps, {
       body: await c.req.text(),
       userId: c.req.header("x-user-id") || DEFAULT_USER_ID,
-      sessionId: c.req.header("x-session-id") || crypto.randomUUID(),
+      sessionId: c.req.header("x-session-id") || deps.ids.next(),
     });
     return new Response(body, {
       headers: { "content-type": c.req.header("content-type") ?? "text/plain" },

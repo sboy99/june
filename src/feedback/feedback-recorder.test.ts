@@ -1,3 +1,5 @@
+import { fakeClock, fakeIds } from "@june/core";
+
 import { expect, test } from "bun:test";
 import type { Feedback, IFeedbackRepository, IMessageRepository, ISessionRepository, Message, Session } from "@june/core";
 import { FeedbackRecorder } from "./feedback-recorder.ts";
@@ -39,8 +41,8 @@ function setup(sessions: readonly Session[], messages: readonly Message[]) {
     sessions: sessionRepo,
     messages: messageRepo,
     feedback,
-    clock: () => NOW,
-    newId: () => "fb1",
+    clock: fakeClock(NOW),
+    ids: fakeIds(() => "fb1"),
     affect: { applyFeedback: async (userId, kind, turnId) => void applied.push(`${userId}:${kind}:${turnId}`) },
   });
   return { recorder, stored, applied };

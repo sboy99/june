@@ -16,7 +16,7 @@ import type {
   ReflectionPayload,
 } from "@june/core";
 import type { Affect, IAffectRepository } from "@june/core";
-import { REFLECTION_JOB } from "@june/core";
+import { REFLECTION_JOB, fakeClock, fakeIds, fakePrompts } from "@june/core";
 import { ReflectionAgent } from "./reflection-agent.ts";
 import { ReflectionBusy, Reflector } from "./reflector.ts";
 import { FakeRuns } from "./test-fakes.ts";
@@ -144,7 +144,7 @@ function setup(replies: string[], options: { memories?: Memory[]; feedback?: Fee
   const lock = new FakeLock();
   const memories = options.memories ?? [memory("m1")];
   const reflector = new Reflector({
-    agent: new ReflectionAgent(gateway),
+    agent: new ReflectionAgent(gateway, fakePrompts()),
     messages: {
       listChatSince: async (_u, since, limit) => CHAT.filter((m) => since === null || m.createdAt > since).slice(0, limit),
       listUserIds: async () => ["local"],
@@ -159,11 +159,11 @@ function setup(replies: string[], options: { memories?: Memory[]; feedback?: Fee
     lock,
     tracer,
     ...(options.affect ? { rapport: { affect: options.affect, delta: RAPPORT_DELTA } } : {}),
-    clock: () => T0 + 10_000,
-    newId: (() => {
+    clock: fakeClock(T0 + 10_000),
+    ids: fakeIds((() => {
       let n = 0;
       return () => `run${++n}`;
-    })(),
+    })()),
   });
   return { reflector, gateway, writer, runs, lock };
 }

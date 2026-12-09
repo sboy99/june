@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { IClock } from "@june/core";
 
 export const GOLDEN_THRESHOLD = 0.8;
 
@@ -67,7 +68,7 @@ export async function loadGoldenCases(path: string): Promise<readonly GoldenCase
   return z.array(caseSchema).parse(await Bun.file(path).json());
 }
 
-export async function writeScore(path: string, result: GoldenResult): Promise<void> {
-  const record = { ...result, writtenAt: new Date().toISOString() };
+export async function writeScore(path: string, result: GoldenResult, clock: IClock): Promise<void> {
+  const record = { ...result, writtenAt: clock.now().toISOString() };
   await Bun.write(path, `${JSON.stringify(record, null, 2)}\n`);
 }

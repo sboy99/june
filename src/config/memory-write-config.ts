@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
 const DEFAULT_EPISODIC_TTL_DAYS = 180;
@@ -25,8 +26,7 @@ export interface MemoryWriteConfig {
 export function loadMemoryWriteConfig(env: Env = process.env): MemoryWriteConfig {
   const result = memoryWriteEnvSchema.safeParse(env);
   if (!result.success) {
-    const names = [...new Set(result.error.issues.map((i) => String(i.path[0])))];
-    throw new Error(`Invalid configuration: ${names.join(", ")}`);
+    throw invalidConfig(result.error.issues);
   }
   return { episodicTtlDays: result.data.JUNE_EPISODIC_TTL_DAYS, maxChars: result.data.JUNE_MEMORY_MAX_CHARS };
 }

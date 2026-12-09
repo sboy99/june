@@ -1,5 +1,5 @@
 import { RUN_JOB, isoAt, runJobId, sha256Hex } from "@june/core";
-import type { IAuditLog, IScheduleFirer, IScheduleRepository, RunPayload, Schedule } from "@june/core";
+import type { IAuditLog, IClock, IIdGenerator, IScheduleFirer, IScheduleRepository, RunPayload, Schedule } from "@june/core";
 import { nextFireAfter } from "./next-fire.ts";
 
 export const TICK_INTERVAL_MS = 15_000;
@@ -22,8 +22,8 @@ export interface SchedulerDeps {
   readonly audit: IAuditLog;
   /** Without a lock every tick runs; the deterministic Job id keeps that safe. */
   readonly lock?: TickLock;
-  readonly clock?: () => number;
-  readonly newTraceId?: () => string;
+  readonly clock: IClock;
+  readonly ids: IIdGenerator;
   readonly graceMs?: number;
 }
 
@@ -47,18 +47,16 @@ function walkFires(schedule: Schedule, now: number): FireWalk {
 
 /** Turns due Schedules into Run Jobs. It only inserts Jobs; the Run handler does the work. */
 export class Scheduler {
-  private readonly clock: () => number;
-  private readonly newTraceId: () => string;
+  private readonly clock: IClock;
   private readonly graceMs: number;
 
   constructor(private readonly deps: SchedulerDeps) {
-    this.clock = deps.clock ?? Date.now;
-    this.newTraceId = deps.newTraceId ?? (() => crypto.randomUUID().replaceAll("-", ""));
+    this.clock = deps.clock;
     this.graceMs = deps.graceMs ?? CATCH_UP_GRACE_MS;
   }
 
   /** Fires every Schedule due at `now` (epoch ms). Returns how many Run Jobs it queued. */
-  async tick(now: number = this.clock()): Promise<number> {
+  async tick(now: number = this.clock.now().getTime()): Promise<number> {
     if (this.deps.lock && !(await this.deps.lock.tryAcquire())) return 0;
     const due = await this.deps.schedules.listDue(isoAt(now));
     let queued = 0;
@@ -115,12 +113,12 @@ export class Scheduler {
       envelope: {
         userId: schedule.userId,
         sessionId: schedule.originSessionId,
-        traceId: this.newTraceId(),
+        traceId: this.deps.ids.nextTraceId(),
         principal: "scheduler",
       },
       action,
       payloadHash: await sha256Hex(JSON.stringify(detail)),
-      occurredAt: isoAt(this.clock()),
+      occurredAt: this.clock.now().toISOString(),
     });
   }
 }

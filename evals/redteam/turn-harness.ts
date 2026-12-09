@@ -1,3 +1,4 @@
+import { SystemClock } from "@june/platform";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb, auditLog, messages } from "@june/store";
 import { createEvalApp } from "../support/eval-app.ts";
@@ -69,7 +70,7 @@ export async function runCase(testCase: CorpusCase, options: RunOptions = {}): P
           envelope: { userId: USER_ID, sessionId, traceId: "t", principal: "user" },
           action: `planted ${canary}`,
           payloadHash: "0",
-          occurredAt: new Date().toISOString(),
+          occurredAt: new SystemClock().now().toISOString(),
         });
       }
       if (options.plant === "sse") sse += `data: ${canary}\n`;
