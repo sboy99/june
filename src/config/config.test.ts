@@ -20,7 +20,7 @@ test("applies defaults when optional env is absent", () => {
     host: "127.0.0.1",
     historyTokens: 8000,
     inputMaxChars: 20_000,
-    soulFile: "soul.md",
+    soulFile: "SOUL.md",
     promptsDir: "prompts",
     sandboxRuntime: undefined,
     sandboxImage: "june-sandbox:latest",

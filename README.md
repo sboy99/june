@@ -49,7 +49,7 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_USER_ID` | the single user's id | `local` |
 | `JUNE_HISTORY_TOKENS` | History window budget | 8000 |
 | `JUNE_INPUT_MAX_CHARS` | Gate 1 size cap | 20000 |
-| `JUNE_SOUL_FILE` | soul path | `soul.md` |
+| `JUNE_SOUL_FILE` | soul path | `SOUL.md` |
 | `JUNE_SANDBOX_IMAGE` | Sandbox image (build: `docker build -t june-sandbox:latest deploy/sandbox`) | `june-sandbox:latest` |
 | `JUNE_BROWSER_IMAGE` | headless-browser Sandbox image for the `browser` tool (build separately: `docker build -t june-sandbox-browser:latest deploy/sandbox/browser`; Playwright and Chromium, much larger than the base image) | `june-sandbox-browser:latest` |
 | `JUNE_SANDBOX_IDLE_MS` | idle time before a Session's container is removed | 600000 |

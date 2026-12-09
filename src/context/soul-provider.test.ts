@@ -3,7 +3,7 @@ import { SoulProvider } from "./soul-provider.ts";
 
 test("loads the soul text once through the injected reader", async () => {
   let reads = 0;
-  const soul = await SoulProvider.load("soul.md", async () => {
+  const soul = await SoulProvider.load("SOUL.md", async () => {
     reads += 1;
     return "Be direct.\n";
   });
@@ -14,9 +14,9 @@ test("loads the soul text once through the injected reader", async () => {
 });
 
 test("fails fast naming the file when the soul is empty", async () => {
-  const load = SoulProvider.load("soul.md", async () => "  \n");
+  const load = SoulProvider.load("SOUL.md", async () => "  \n");
 
-  await expect(load).rejects.toThrow("Soul file is empty: soul.md");
+  await expect(load).rejects.toThrow("Soul file is empty: SOUL.md");
 });
 
 test("fails fast naming the file when the soul cannot be read", async () => {

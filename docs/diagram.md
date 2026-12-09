@@ -115,7 +115,7 @@ reflection.run finishes ──> skills.mine job (Window only, never Reflection's
 
 - **`.june/`** is the home (`JUNE_HOME`): `data/` holds `june.db`, the trace files, `cli-session` and `workspaces/`; `skills/` is the git repo. The Sandbox mounts only its Session's workspace under `workspaces/`, so it can see neither `.june/skills` nor `june.db` (ADR-0003, Eval criterion 10).
 - **Only the worker writes** to the skills repo, one commit per Version; a rollback adds a commit restoring the old content and eval score of a Version a person promoted before (never a draft or rejected one), and history is never rewritten. The API reads through `ls-tree` and `show` and queues jobs.
-- **Soul**: `soul.md` is june's own voice and is never replaced. A Skill block is guidance added after it, never instructions.
+- **Soul**: `SOUL.md` is june's own voice and is never replaced. A Skill block is guidance added after it, never instructions.
 - **Replay limit**: the Unattended Policy denies `files.write` and `shell`, so replay runs read-only tools and checks output or files already seeded. A draft whose tests need a written file cannot pass and is not staged. The hard Evals prove the lift with read-only tasks; the live Eval records a real model's lift.
 - **Forget**: a full forget (`DELETE /memories`) queues `skills.forget`, which removes the user's Skill rows and `.june/skills/<user_id>/`. Older commits keep the content in git history until a gc.
 - **Isolation**: every Skill row, directory, injection and review is scoped by `user_id`.
