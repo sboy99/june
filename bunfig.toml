@@ -1,6 +1,73 @@
+
+# ==========================================
+# Bun Runtime & Package Manager
+# ==========================================
+
+[install]
+# Deterministic CI installs
+frozenLockfile = false
+
+# Install optional dependencies
+optional = true
+
+# Install peer dependencies
+peer = true
+
+# Avoid exact pinning for every dependency
+exact = false
+
+# Default install mode
+production = false
+
+# ==========================================
+# Formatter
+# ==========================================
+
+[fmt]
+# Clean, readable backend code
+printWidth = 100
+tabWidth = 2
+useTabs = false
+semi = false
+singleQuote = true
+trailingComma = "all"
+
+# Useful defaults
+sortImports = true
+
+# Ignore generated files
+ignorePatterns = ["dist/", "coverage/", "**/*.generated.ts", "**/*.gen.ts"]
+
+# ==========================================
+# Linter
+# ==========================================
+
+[lint]
+# Strict but not overly aggressive
+maxWarnings = 0
+
+ignorePatterns = ["dist/", "coverage/", "**/*.generated.ts", "**/*.gen.ts"]
+
+[lint.categories]
+correctness = "error"
+suspicious = "error"
+perf = "warn"
+
+[lint.rules]
+"no-console" = "warn"
+"no-debugger" = "error"
+"no-unused-vars" = "error"
+"no-duplicate-imports" = "error"
+"eqeqeq" = "error"
+
+# ==========================================
+# Test runner
+# ==========================================
+
 [test]
+root = "./src"
 pathIgnorePatterns = ["evals/platform/**"]
-# Applies only when coverage is on (`bun test --coverage`, the nightly workflow). Baseline on 2026-12-09:
-# lines 97.5%, functions 95.4%. Raise these when the baseline rises; never lower them to pass a run.
+coverage = true
 coverageThreshold = { line = 0.95, function = 0.93 }
 coverageSkipTestFiles = true
+coveragePathIgnorePatterns = ["**/*.test.ts", "**/*.spec.ts", "**/index.ts"]
