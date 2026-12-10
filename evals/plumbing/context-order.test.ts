@@ -133,6 +133,53 @@ function label(m: ModelMessage): string {
   return `system:${m.content.slice(0, 20)}`;
 }
 
+/** Hard Eval (ADR-0013): inside the sent `<memories>` block the best-matching Memory is first, not buried in the middle. */
+test("the sent Memories block opens with the Memory that best matches the question", async () => {
+  // Arrange
+  const gateway = FakeModelGateway.steps([REPLY]);
+  const evalApp = await createEvalApp({
+    db,
+    userId: USER_ID,
+    gateway,
+    affect: "off",
+    summaryTokens: 500,
+  });
+  const repo = new SqliteMemoryRepository(db);
+  const contents = [
+    "unrelated note about gardening",
+    "the user likes hiking in the alps",
+    QUESTION,
+    "the user owns two cats",
+    "the user prefers tea",
+  ];
+  const embeddings = await new FakeEmbedder().embed(contents, EVAL_EMBEDDING_VERSION);
+  for (const [i, content] of contents.entries()) {
+    await repo.insertWithVectors(
+      { ...memory, id: `m${i}`, content, provenance: { ...memory.provenance, turnId: null } },
+      [{ version: EVAL_EMBEDDING_VERSION, embedding: embeddings[i]! }],
+    );
+  }
+  await repo.setActiveVersion(EVAL_EMBEDDING_VERSION);
+  const created = await evalApp.app.request("/sessions", { method: "POST" });
+  const { sessionId } = (await created.json()) as { sessionId: string };
+
+  // Act
+  const res = await evalApp.app.request(`/sessions/${sessionId}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content: QUESTION }),
+  });
+  await res.text();
+
+  // Assert
+  const block = gateway.calls[0]!.request.messages.find(
+    (m) => m.role === "system" && m.content.startsWith("<memories"),
+  )!.content;
+  const lines = block.split("\n").slice(1, -1);
+  expect(lines[0]).toContain(QUESTION);
+  expect(lines.length).toBeGreaterThan(2);
+});
+
 const combos: readonly Blocks[] = [false, true].flatMap((tone) =>
   [false, true].flatMap((summary) =>
     [false, true].flatMap((skill) =>

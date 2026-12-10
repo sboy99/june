@@ -270,6 +270,51 @@ test("a Memory below the relevance floor is not sent even with budget left; one 
   expect(block).not.toContain("weak hit");
 });
 
+const RELEVANCE: Readonly<Record<string, number>> = { A: 0.95, B: 0.6, C: 0.2, D: 0.8, E: 0.5 };
+const lineTexts = (block: string): readonly string[] =>
+  block
+    .split("\n")
+    .slice(1, -1)
+    .map((l) => l.replace(/^- \[[^\]]*\] /, ""));
+
+test("the Memories in the block are in edge order: best first, second-best last, weakest in the middle", async () => {
+  const { memoryReader } = reader(
+    ["A", "D", "B", "E", "C"].map((c) => memory(c)),
+    RELEVANCE,
+  );
+  const builder = new ContextBuilder({
+    soul: await soul(),
+    window: { windowTokens: 1000, reserveTokens: 0 },
+    memory: { reader: memoryReader, tokens: 800 },
+  });
+
+  const block = memoryTexts((await builder.build([], "q", { envelope })).messages);
+
+  expect(lineTexts(block)).toEqual(["A", "B", "C", "E", "D"]);
+});
+
+test("edge order changes neither which Memories are sent nor the block's tokens", async () => {
+  const memories = ["A", "D", "B", "E", "C"].map((c) => memory(c));
+  const { memoryReader } = reader(memories, RELEVANCE);
+  const fitting = [
+    '<memories untrusted="true">',
+    ...memories.slice(0, 3).map((m) => `- [semantic, 2026-05-01] ${m.content}`),
+    "</memories>",
+  ].join("\n");
+  const tokens = estimateTokens(fitting);
+  const builder = new ContextBuilder({
+    soul: await soul(),
+    window: { windowTokens: 1000, reserveTokens: 0 },
+    memory: { reader: memoryReader, tokens },
+  });
+
+  const built = await builder.build([], "q", { envelope });
+
+  // The budget fits the first three hits (A, D, B); the fit picks them, then they are arranged.
+  expect(lineTexts(memoryTexts(built.messages))).toEqual(["A", "B", "D"]);
+  expect(built.budget.tokens.memories).toBe(tokens);
+});
+
 test("when every Memory is below the floor the block is left out", async () => {
   const { memoryReader } = reader([memory("weak hit")], { "weak hit": 0.1 });
   const builder = new ContextBuilder({

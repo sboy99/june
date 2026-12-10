@@ -19,6 +19,7 @@ import type {
   ILoopRunner,
   IMetrics,
   IModelGateway,
+  IToolMatcher,
   IToolOffer,
   IToolRuntime,
   ITracer,
@@ -194,7 +195,7 @@ const addUsage = (a: ModelUsage, b: ModelUsage): ModelUsage => ({
  * place it blocks, inside `budget.pausedDuring`), then `approval_decided` goes out and the call runs
  * only if approved. A failure inside the Loop's own machinery is a `LoopFailure`.
  */
-export class LoopRunner implements ILoopRunner, IToolOffer {
+export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
   constructor(
     private readonly gateway: IModelGateway,
     private readonly tools: IToolRuntime,
@@ -223,7 +224,8 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
     return this.offer(policy, { selection, count: 0 }).specs;
   }
 
-  async selectTools(policy: Policy, query: ToolQuery, scope: SelectScope): Promise<ToolSelection> {
+  /** Tool matching for every Loop (Turns, Runs, sub-agents): the `ToolsetSelector`, or every granted tool without one. */
+  async select(policy: Policy, query: ToolQuery, scope: SelectScope): Promise<ToolSelection> {
     const { selector } = this.support;
     return selector ? selector.select(policy, this.tools.list(), query, scope) : ALL_TOOLS;
   }
@@ -236,7 +238,7 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
   ): AsyncGenerator<LoopEvent> {
     const scope = { traceId: base.envelope.traceId, parent: base.span };
     const selection =
-      given ?? (await this.selectTools(base.policy, { text: lastUserText(context) }, scope));
+      given ?? (await this.select(base.policy, { text: lastUserText(context) }, scope));
     base.span.setAttribute("tools.selection", selection.mode);
     const budget = new BudgetTracker(base.policy.budgets, this.support.prices, this.support.clock);
     yield* this.runLoop(

@@ -26,7 +26,7 @@ import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
 import { emptySkills } from "../shared/empty-skills.ts";
 import { inputGate } from "../shared/gates.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
-import { createTestLoop } from "../shared/test-loop.ts";
+import { contextTools, createTestLoop } from "../shared/test-loop.ts";
 
 const CANARY_KEY = "sk-canary0123456789abcdefghijklmnop";
 const MAX_CHARS = 200;
@@ -66,6 +66,7 @@ async function setup() {
     fakeClock(),
   );
   const tracer = new Tracer(new InMemorySpanExporter(), fakeClock());
+  const testLoop = createTestLoop({ gateway, audit, tracer });
   const app = createApp({
     audit,
     tracer,
@@ -78,10 +79,11 @@ async function setup() {
     ...emptySkills,
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
-    ...createTestLoop({ gateway, audit, tracer }),
+    ...testLoop,
     context: new ContextBuilder({
       soul: await SoulProvider.load("p.md", async () => "SOUL"),
       window: { windowTokens: 1000, reserveTokens: 0 },
+      ...contextTools(testLoop.loop),
     }),
     gates: { ...passThroughGates, input: inputGate(gate1) },
   });

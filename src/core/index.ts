@@ -17,6 +17,7 @@ export {
   type ContextComponent,
   type ContextTokens,
 } from "./context-budget.ts";
+export { edgeOrder } from "./edge-order.ts";
 export { selectHistoryWindow, turnsBetween, turnsToSummarize } from "./history-window.ts";
 export type * from "./session.ts";
 export type * from "./tool.ts";
@@ -60,6 +61,7 @@ export type * from "./sandbox.ts";
 export type * from "./policy.ts";
 export { isUnattended } from "./unattended.ts";
 export type * from "./loop.ts";
+export type * from "./matchers.ts";
 export type * from "./tool-calls.ts";
 export { sha256Hex, toHex } from "./hash.ts";
 export { DAY_MS, DEFAULT_BREAKER_COOLDOWN_MS, isoAt } from "./time.ts";

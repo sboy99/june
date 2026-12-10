@@ -6,7 +6,7 @@ import { noFeedback } from "@app/api/shared/empty-feedback.ts";
 import { emptyMemoryAdmin, noLearning } from "@app/api/shared/empty-memory-admin.ts";
 import { emptySkills } from "@app/api/shared/empty-skills.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
-import { createTestLoop } from "@app/api/shared/test-loop.ts";
+import { contextTools, createTestLoop } from "@app/api/shared/test-loop.ts";
 import { ContextBuilder, SoulProvider } from "@june/context";
 import { fakeClock, fakeIds } from "@june/core";
 import {
@@ -68,6 +68,7 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
         audit,
       },
     );
+    const testLoop = createTestLoop({ gateway, audit, tracer });
     const app = createApp({
       admin: emptyMemoryAdmin,
       feedback: noFeedback,
@@ -80,8 +81,12 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
       tracer,
       sessions,
       userId: USER_ID,
-      ...createTestLoop({ gateway, audit, tracer }),
-      context: new ContextBuilder({ soul, window: { windowTokens: 1000, reserveTokens: 0 } }),
+      ...testLoop,
+      context: new ContextBuilder({
+        soul,
+        window: { windowTokens: 1000, reserveTokens: 0 },
+        ...contextTools(testLoop.loop),
+      }),
       gates: passThroughGates,
     });
 

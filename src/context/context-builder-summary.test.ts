@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 
-import { estimateTokens } from "@june/core";
+import { estimateTokens, estimateToolSpecsTokens } from "@june/core";
 import type {
   Envelope,
   ISessionSummaryReader,
   IToneSource,
   Message,
+  Policy,
   SessionSummary,
+  ToolSelection,
 } from "@june/core";
 
 import { ContextBuilder } from "./context-builder.ts";
@@ -15,6 +17,11 @@ import { SoulProvider } from "./soul-provider.ts";
 const envelope: Envelope = { userId: "u1", sessionId: "s1", traceId: "t", principal: "user" };
 const HINT = "Tone only: be gentle.";
 const tone: IToneSource = { toneHint: async () => HINT };
+const policy: Policy = {
+  principal: "user",
+  grant: [],
+  budgets: { maxSteps: 1, maxTokens: 1, maxCostUsd: 1, maxWallMs: 1, approvalTimeoutMs: 1 },
+};
 
 const message = (role: Message["role"], content: string): Message => ({
   id: crypto.randomUUID(),
@@ -144,6 +151,16 @@ test("the summary's tokens come out of the history budget and are reported", asy
 test("the next Turn's history budget assumes every block at its cap, so a Turn it drops is summarized in advance", async () => {
   const caps = { userMessageTokens: 50, toneTokens: 20, skillTokens: 40 };
   const memory = { reader: { recall: async () => [] }, tokens: 30 };
+  // This Turn is offered one small tool; every granted tool (the largest offer) is much bigger.
+  const small = [{ name: "a", description: "a", parameters: {} }];
+  const every = [{ name: "b", description: "b".repeat(400), parameters: {} }];
+  const toolOffer = {
+    offeredSpecs: (_p: Policy, selection?: ToolSelection) =>
+      selection === undefined ? every : selection.toolsets?.length ? small : [],
+  };
+  const toolMatcher = {
+    select: async (): Promise<ToolSelection> => ({ mode: "matched", toolsets: ["a"] }),
+  };
   const builder = new ContextBuilder({
     soul: await soul(),
     window: window(1000),
@@ -151,15 +168,16 @@ test("the next Turn's history budget assumes every block at its cap, so a Turn i
     tone,
     summaries: reader("summary"),
     nextTurnCaps: caps,
+    toolOffer,
+    toolMatcher,
+    narrowToCeiling: (g) => g,
   });
 
-  const built = await builder.build([], "next", {
-    envelope,
-    toolTokens: () => 10,
-    maxToolTokens: 100,
-  });
+  const built = await builder.build([], "next", { envelope, policy });
 
-  expect(built.nextHistoryBudget).toBe(1000 - estimateTokens("SOUL") - 100 - 30 - 40 - 20 - 50);
+  expect(built.nextHistoryBudget).toBe(
+    1000 - estimateTokens("SOUL") - estimateToolSpecsTokens(every) - 30 - 40 - 20 - 50,
+  );
   expect(built.nextHistoryBudget).toBeLessThanOrEqual(built.historyBudget);
 });
 

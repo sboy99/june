@@ -12,8 +12,8 @@ import type {
   IEmbedder,
   ITool,
   ITracer,
-  ITraceSpan,
   Policy,
+  ToolMatchScope,
   ToolQuery,
   ToolSelection,
 } from "@june/core";
@@ -40,10 +40,8 @@ export interface ToolsetSelectorDeps {
   readonly warn?: (message: string) => void;
 }
 
-export interface SelectScope {
-  readonly traceId?: string;
-  readonly parent?: ITraceSpan;
-}
+/** Where a selection is traced: core's `ToolMatchScope`. */
+export type SelectScope = ToolMatchScope;
 
 interface Toolset {
   readonly name: string;

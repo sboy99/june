@@ -60,6 +60,19 @@ test("documents are never cached, and the cache holds a bounded number of querie
   expect(inner.calls.map((c) => c.texts[0])).toEqual(["doc", "doc", "q1", "q2", "q3", "q1"]);
 });
 
+test("concurrent embeds of one query (Skill and tool matching in parallel) share a single call", async () => {
+  const inner = new Counting();
+  const cache = new QueryEmbeddingCache(inner);
+
+  const [a, b] = await Promise.all([
+    cache.embed(["write my report"], V1, "query"),
+    cache.embed(["write my report"], V1, "query"),
+  ]);
+
+  expect(a).toEqual(b!);
+  expect(inner.calls.map((c) => c.texts)).toEqual([["write my report"]]);
+});
+
 test("a failed embed is not cached", async () => {
   let fail = true;
   const inner: IEmbedder = {

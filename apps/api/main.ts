@@ -55,7 +55,7 @@ import {
 import { loadMcpTools } from "@june/tools";
 
 import { createApp } from "./app.ts";
-import { createContext } from "./shared/context.ts";
+import { createContext, createVersionCache } from "./shared/context.ts";
 import { createGates } from "./shared/gates.ts";
 import { createLoop } from "./shared/loop.ts";
 import { createMemoryWrite } from "./shared/memory.ts";
@@ -128,32 +128,11 @@ const skillReader = new GitSkillReader(config.skillsDir);
 // Affect changes tone only: the Context builder reads it for one hint; Gate 2 and the Policy never do.
 const affectRepository = new SqliteAffectRepository(db);
 const feedbackRepository = new SqliteFeedbackRepository(db);
-const affect = new AffectTracker({
-  affect: affectRepository,
-  config: loadAffectConfig(),
-  clock,
-});
-// ContextBuilder v2: recalls once per Turn with the active Embedding version (read from kv, cached briefly).
-// Toolset selection embeds each Turn's message first; Recall and Skill matching read it back from here.
+const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig(), clock });
+// The context recalls once per Turn with the active Embedding version (read from kv, cached briefly).
+// Recall, Skill matching and toolset selection embed each Turn's message once and share it from here.
 const queryEmbedder = new QueryEmbeddingCache(embedder);
-// The Session summary sits before the history; a reply that pushes Turns out of the window queues its refresh.
-const { context, versions, summaryTrigger } = createContext({
-  soul,
-  window: windows.main,
-  recall,
-  memories: memoryRepository,
-  embedder: queryEmbedder,
-  tracer,
-  tone: affect,
-  skills: { repository: skillRepository, files: skillReader, config: skillUse },
-  summary: {
-    summaries: new SqliteSessionSummaryRepository(db),
-    tokens: loadSessionSummaryConfig().tokens,
-  },
-  clock,
-  inputMaxChars: config.inputMaxChars,
-  warn: (message) => logger.warn(message),
-});
+const versions = createVersionCache(memoryRepository, clock);
 const events = new InProcessEventBus();
 // Forget goes through the same Gate 3 and writer the worker uses, so the viewer is audited like any write.
 const { admin } = createMemoryWrite({
@@ -218,6 +197,27 @@ const loop = createLoop({
   },
 });
 assertContextFits(windows, soul, loop, userPolicy);
+// The Session summary sits before the history; a reply that pushes Turns out of the window queues its refresh.
+// The Loop matches and prices the tools; the context combines that with Skill matching.
+const { context, summaryTrigger } = createContext({
+  soul,
+  window: windows.main,
+  recall,
+  memories: memoryRepository,
+  versions,
+  embedder: queryEmbedder,
+  tracer,
+  tone: affect,
+  skills: { repository: skillRepository, files: skillReader, config: skillUse },
+  summary: {
+    summaries: new SqliteSessionSummaryRepository(db),
+    tokens: loadSessionSummaryConfig().tokens,
+  },
+  clock,
+  inputMaxChars: config.inputMaxChars,
+  warn: (message) => logger.warn(message),
+  tools: loop,
+});
 const inFlight = new InFlight();
 const health = new HealthService({
   clock,
@@ -308,10 +308,7 @@ const lifecycle = new Lifecycle({
   exit: (code) => process.exit(code),
   hookTimeoutMs: SHUTDOWN_HOOK_TIMEOUT_MS,
   onHookError: (name, error) =>
-    logger.error("shutdown.hook_failed", {
-      hook: name,
-      error: safeErrorText(error),
-    }),
+    logger.error("shutdown.hook_failed", { hook: name, error: safeErrorText(error) }),
 });
 registerApiShutdown(lifecycle, { server, inFlight, sandboxes, db });
 lifecycle.listen(process);

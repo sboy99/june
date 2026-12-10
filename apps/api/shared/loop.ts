@@ -19,6 +19,7 @@ import type {
   ISkillRepository,
   ITool,
   IToolCallRepository,
+  IToolMatcher,
   IToolOffer,
   ITracer,
   ModelPriceTable,
@@ -137,7 +138,7 @@ function createSelector(deps: LoopDeps): ToolsetSelector | undefined {
  * Factory for the production Loop: Gate 2, the tool registry and the stored-form redactor.
  * `main.ts` and the evals both call it, so an eval cannot run against a different Loop.
  */
-export function createLoop(deps: LoopDeps): ILoopRunner & IToolOffer {
+export function createLoop(deps: LoopDeps): ILoopRunner & IToolOffer & IToolMatcher {
   // The network Grant for the browser tool is its Policy rule: a non-deny rule for `browser`.
   const browserGranted = (principal: Principal): boolean =>
     deps.policies[principal]?.grant.some(

@@ -1,5 +1,13 @@
 import { cosineSimilarity, embeddingVersionKey, estimateTokens } from "@june/core";
-import type { EmbeddingVersion, IEmbedder, ISkillRepository, ISkillStore } from "@june/core";
+import type {
+  EmbeddingVersion,
+  IEmbedder,
+  ISkillMatcher,
+  ISkillRepository,
+  ISkillStore,
+  MatchedSkill,
+  SkillMatch,
+} from "@june/core";
 
 const OPEN_TAG = (name: string): string => `<skill name="${name}" guidance="true">`;
 const CLOSE_TAG = "</skill>";
@@ -20,19 +28,6 @@ export interface SkillContext {
   readonly tokens: number;
   /** Minimum cosine similarity for a Skill to be injected (`JUNE_SKILL_THRESHOLD`). */
   readonly threshold: number;
-}
-
-/** The Skill put into a Turn: what the caller records and narrows the Grant with. */
-export interface SkillMatch {
-  readonly name: string;
-  readonly version: number;
-  readonly toolCeiling: readonly string[];
-  readonly similarity: number;
-}
-
-export interface MatchedSkill {
-  readonly match: SkillMatch;
-  readonly block: string;
 }
 
 interface Candidate {
@@ -60,7 +55,7 @@ function skillBlock(name: string, body: string): string {
  * `active`, or `staged` with a newer Version waiting for review (that Version is never injected, only
  * the active one). A deprecated or never-active Skill is never injected.
  */
-export class SkillMatcher {
+export class SkillMatcher implements ISkillMatcher {
   /** Description vectors by commit and Embedding version; a commit's content never changes. */
   private readonly vectors = new Map<string, Float32Array>();
 

@@ -7,3 +7,5 @@ Two reasons. First, models attend least to the middle of a long context ("lost i
 We considered folding the Skill and Memories into the user message. That would blur the trust boundary: the blocks are untrusted data or guidance, not something the user said, and Gate 1 and the stored message would no longer match what the user typed. So they stay separate system messages, each left out when empty.
 
 Consequences: `context-builder-order.test.ts` and the hard eval `evals/plumbing/context-order.test.ts` pin the order with and without each optional block; tests that read a block by position (`messages[1]`) now find it at the end; the token budget is unchanged (blocks still come out of the history budget before the window is cut); and the live golden set and task suite are to be compared before and after this change, with scores in `last-context-score.json`.
+
+The order of items inside the ranked `<memories>` block is [ADR-0013](0013-ranked-blocks-use-edge-order.md).

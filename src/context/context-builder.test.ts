@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
-import type { Message } from "@june/core";
+import { estimateToolSpecsTokens } from "@june/core";
+import type { Message, Policy } from "@june/core";
 
 import { ContextBuilder } from "./context-builder.ts";
 import { SoulProvider } from "./soul-provider.ts";
@@ -105,24 +106,39 @@ test("a reply-less trailing user message is its own Turn and is kept when it fit
 test("the history budget is window − reserve − Soul − tools − new message", async () => {
   const soul = await SoulProvider.load("p.md", async () => "Be direct.");
   const history = [message("user", "aaaaaaaa"), message("assistant", "bbbbbbbb")];
-  const turn = {
-    envelope: { userId: "u", sessionId: "s", traceId: "t", principal: "user" as const },
+  const envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" as const };
+  const policy: Policy = {
+    principal: "user",
+    grant: [],
+    budgets: { maxSteps: 1, maxTokens: 1, maxCostUsd: 1, maxWallMs: 1, approvalTimeoutMs: 1 },
+  };
+  const specs = [{ name: "t", description: "a tool", parameters: {} }];
+  const toolTokens = estimateToolSpecsTokens(specs);
+  const tools = {
+    toolOffer: { offeredSpecs: () => specs },
+    narrowToCeiling: (g: Policy["grant"]) => g,
   };
   const contents = async (
     window: { windowTokens: number; reserveTokens: number },
-    toolTokens = 0,
+    withTools = false,
   ) =>
     (
-      await new ContextBuilder({ soul, window }).build(history, "next", {
-        ...turn,
-        toolTokens: () => toolTokens,
-      })
+      await new ContextBuilder({ soul, window, ...tools }).build(
+        history,
+        "next",
+        withTools ? { envelope, policy } : { envelope },
+      )
     ).messages.map((m) => m.content);
 
   expect(await contents({ windowTokens: 8, reserveTokens: 0 })).toContain("aaaaaaaa");
   expect(await contents({ windowTokens: 8, reserveTokens: 1 })).not.toContain("aaaaaaaa");
   expect(await contents({ windowTokens: 108, reserveTokens: 100 })).toContain("aaaaaaaa");
-  expect(await contents({ windowTokens: 108, reserveTokens: 100 }, 1)).not.toContain("aaaaaaaa");
+  expect(await contents({ windowTokens: 108 + toolTokens, reserveTokens: 100 }, true)).toContain(
+    "aaaaaaaa",
+  );
+  expect(
+    await contents({ windowTokens: 107 + toolTokens, reserveTokens: 100 }, true),
+  ).not.toContain("aaaaaaaa");
 });
 
 test("the built context reports the window it was cut for", async () => {

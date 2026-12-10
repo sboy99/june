@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { fakeClock } from "@june/core";
+import { fakeClock, SKILL_TOOLS } from "@june/core";
 import type {
   Envelope,
   ILoopRunner,
@@ -13,6 +13,9 @@ import type {
   Run,
   RunAlert,
   Schedule,
+  SkillInjection,
+  SkillMatch,
+  ToolSelection,
 } from "@june/core";
 
 import { RunJobHandler, type RunSessions } from "./run-job-handler.ts";
@@ -66,6 +69,7 @@ interface Options {
   readonly failFinishOnce?: boolean;
   readonly failAlertOnce?: boolean;
   readonly existingRun?: Run;
+  readonly skill?: SkillMatch;
 }
 
 function build({
@@ -74,6 +78,7 @@ function build({
   failFinishOnce = false,
   failAlertOnce = false,
   existingRun,
+  skill,
 }: Options) {
   const messages: Message[] = [];
   const alerts: RunAlert[] = [];
@@ -108,8 +113,11 @@ function build({
     messages.push(message);
     return message;
   }
+  const loopCalls: { policy: Policy; selection: ToolSelection | undefined }[] = [];
+  const injections: SkillInjection[] = [];
   const loop: ILoopRunner = {
-    run: async function* () {
+    run: async function* (_envelope, _context, policy, _signal, _parent, selection) {
+      loopCalls.push({ policy, selection });
       yield* events;
       if (failLoopAfter) throw new Error("model down");
     },
@@ -143,15 +151,24 @@ function build({
     },
     tracer: {} as ITracer,
     loop,
-    policy: {} as Policy,
-    context: { build: async () => ({ messages: [] }) },
+    policy: {
+      grant: [
+        { tool: "web.search", verdict: "allow" },
+        { tool: "fs.write", verdict: "allow" },
+      ],
+    } as unknown as Policy,
+    context: { build: async () => ({ messages: [], ...(skill ? { skill } : {}) }) },
+    narrowToCeiling: (grant, ceiling) => grant.filter((rule) => ceiling.includes(rule.tool)),
+    skillInjections: {
+      record: async (injection: SkillInjection) => void injections.push(injection),
+    } as never,
     gates: {
       input: async (content) => ({ action: "allow", text: content, redactions: [] }),
       reply: (stream) => stream,
     },
     clock: fakeClock(NOW),
   });
-  return { handler, messages, alerts, runs };
+  return { handler, messages, alerts, runs, loopCalls, injections };
 }
 
 test("a retry after a failed finish does not deliver the result twice", async () => {
@@ -196,4 +213,44 @@ test("an alert that fails once is not lost: the Run stays open and the retry rai
 
   expect(runs[0]?.status).toBe("succeeded");
   expect(alerts).toHaveLength(1);
+});
+
+test("a Run with a matched Skill runs under the Grant narrowed to its Tool ceiling and records the injection", async () => {
+  const skill: SkillMatch = {
+    name: "digest",
+    version: 3,
+    similarity: 0.8,
+    toolCeiling: ["web.search"],
+  } as SkillMatch;
+  const { handler, loopCalls, injections, messages } = build({
+    events: [{ type: "delta", text: "ok" }, done],
+    skill,
+  });
+
+  await handler.handle(job(1), envelope, span);
+
+  expect(loopCalls[0]?.policy.grant.map((r) => r.tool)).toEqual(["web.search"]);
+  expect(loopCalls[0]?.selection).toEqual(SKILL_TOOLS);
+  const userTurn = messages.find((m) => m.role === "user");
+  expect(injections).toEqual([
+    expect.objectContaining({
+      userId: USER,
+      turnId: userTurn?.id,
+      skillName: "digest",
+      version: 3,
+      similarity: 0.8,
+    }),
+  ]);
+});
+
+test("a Run with no matched Skill keeps the whole Grant and records nothing", async () => {
+  const { handler, loopCalls, injections } = build({
+    events: [{ type: "delta", text: "ok" }, done],
+  });
+
+  await handler.handle(job(1), envelope, span);
+
+  expect(loopCalls[0]?.policy.grant).toHaveLength(2);
+  expect(loopCalls[0]?.selection).toBeUndefined();
+  expect(injections).toHaveLength(0);
 });

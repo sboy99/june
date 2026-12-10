@@ -1,6 +1,6 @@
 import { createApp } from "@app/api/app.ts";
 import type { HealthDeps } from "@app/api/health/index.ts";
-import { createContext } from "@app/api/shared/context.ts";
+import { createContext, createVersionCache } from "@app/api/shared/context.ts";
 import { createGates } from "@app/api/shared/gates.ts";
 import type { InboundDeps } from "@app/api/shared/inbound.ts";
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
@@ -225,24 +225,9 @@ export async function createEvalApp({
     clock,
   });
   const skillRepository = new SqliteSkillRepository(db);
-  // As in main.ts: toolset selection embeds the query once and Recall reads it back.
+  // As in main.ts: Recall, Skill matching and toolset selection embed the query once and share it.
   const queryEmbedder = new QueryEmbeddingCache(embedder);
-  const { context, versions, summaryTrigger } = createContext({
-    skills: { repository: skillRepository, files: skillFiles, config: loadSkillUseConfig({}) },
-    ...(affectMode === "on" ? { tone: affect } : {}),
-    soul,
-    window,
-    ...(summaryTokens === undefined
-      ? {}
-      : { summary: { summaries: new SqliteSessionSummaryRepository(db), tokens: summaryTokens } }),
-    recall: memory.recall ?? loadRecallConfig({}),
-    memories,
-    embedder: queryEmbedder,
-    tracer,
-    clock,
-    inputMaxChars,
-    versionTtlMs: memory.versionTtlMs ?? 0,
-  });
+  const versions = createVersionCache(memories, clock, memory.versionTtlMs ?? 0);
   const gates =
     guards === "none"
       ? passThroughGates
@@ -281,6 +266,23 @@ export async function createEvalApp({
     ...(metrics ? { metrics } : {}),
     ...(warn ? { warn } : {}),
     window,
+  });
+  const { context, summaryTrigger } = createContext({
+    skills: { repository: skillRepository, files: skillFiles, config: loadSkillUseConfig({}) },
+    ...(affectMode === "on" ? { tone: affect } : {}),
+    soul,
+    window,
+    ...(summaryTokens === undefined
+      ? {}
+      : { summary: { summaries: new SqliteSessionSummaryRepository(db), tokens: summaryTokens } }),
+    recall: memory.recall ?? loadRecallConfig({}),
+    memories,
+    versions,
+    embedder: queryEmbedder,
+    tracer,
+    clock,
+    inputMaxChars,
+    tools: testLoop.loop,
   });
   const feedback = new SqliteFeedbackRepository(db);
   const userData = userDataOptions
