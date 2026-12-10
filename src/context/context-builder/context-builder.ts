@@ -60,15 +60,19 @@ export class ContextBuilder {
     return this.assemble(history, userMessage, found);
   }
 
-  /** Recall, tone, Skill and tool matching (in parallel: neither knows the other), then the Session summary. */
+  /**
+   * Recall, tone, Skill matching, tool matching and the Session summary run in parallel: none reads
+   * another's result. Each catches its own failure, so none rejects. Only the tool offer waits, as
+   * "Skill wins" needs both the Skill and the tool selection.
+   */
   private async lookUp(text: string, turn: ContextTurn): Promise<Found> {
-    const recalled = await this.parts.memories.recall(text, turn);
-    const hint = await this.toneHint(turn.envelope.userId);
-    const [skill, selection] = await Promise.all([
+    const [recalled, hint, skill, selection, summary] = await Promise.all([
+      this.parts.memories.recall(text, turn),
+      this.toneHint(turn.envelope.userId),
       this.parts.skill.match(text, turn),
       this.parts.tools.select(text, turn),
+      this.sessionSummary(turn.envelope),
     ]);
-    const summary = await this.sessionSummary(turn.envelope);
     const tools = this.parts.tools.offer(turn, selection, skill?.match);
     return { recalled, hint, skill, summary, tools };
   }
