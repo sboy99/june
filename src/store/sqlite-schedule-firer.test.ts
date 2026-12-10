@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
+
 import type { NewJob, Schedule } from "@june/core";
+
 import { JuneDb } from "./june-db.ts";
 import { SqliteScheduleFirer } from "./sqlite-schedule-firer.ts";
 import { SqliteScheduleRepository } from "./sqlite-schedule-repositories.ts";
@@ -35,7 +37,12 @@ async function setup(overrides: Partial<Schedule> = {}) {
   const db = JuneDb.open(":memory:");
   dbs.push(db);
   await new SqliteUserRepository(db).upsert("local", "2026-03-01T00:00:00.000Z");
-  await new SqliteSessionRepository(db).insert({ id: "s1", userId: "local", channel: "api", createdAt: "2026-03-01T00:00:00.000Z" });
+  await new SqliteSessionRepository(db).insert({
+    id: "s1",
+    userId: "local",
+    channel: "api",
+    createdAt: "2026-03-01T00:00:00.000Z",
+  });
   const schedules = new SqliteScheduleRepository(db);
   await schedules.insert({ ...schedule, ...overrides });
   return { db, schedules, firer: new SqliteScheduleFirer(db) };
@@ -55,7 +62,12 @@ test("firing from a stale next fire time changes nothing", async () => {
   const { db, schedules, firer } = await setup();
   await firer.fire("sch1", schedule.nextRunAt, "2026-03-01T10:15:00.000Z", job());
 
-  const again = await firer.fire("sch1", schedule.nextRunAt, "2026-03-01T10:15:00.000Z", job("other"));
+  const again = await firer.fire(
+    "sch1",
+    schedule.nextRunAt,
+    "2026-03-01T10:15:00.000Z",
+    job("other"),
+  );
 
   expect(again).toBe(false);
   expect(db.rows("jobs")).toHaveLength(1);
@@ -73,7 +85,12 @@ test("a paused or deleted Schedule is not fired", async () => {
 
 test("a Job with an existing id is ignored but the Schedule still advances", async () => {
   const { db, schedules, firer } = await setup();
-  await new SqliteScheduleFirer(db).fire("sch1", schedule.nextRunAt, "2026-03-01T10:15:00.000Z", job());
+  await new SqliteScheduleFirer(db).fire(
+    "sch1",
+    schedule.nextRunAt,
+    "2026-03-01T10:15:00.000Z",
+    job(),
+  );
   await schedules.setStatus("local", "sch1", "active", schedule.nextRunAt);
 
   const fired = await firer.fire("sch1", schedule.nextRunAt, "2026-03-01T10:15:00.000Z", job());

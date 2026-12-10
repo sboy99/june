@@ -7,9 +7,7 @@
     "reply": "Got it, I will keep suggestions vegetarian.",
     "expect": {
       "type": "add",
-      "includes": [
-        "vegetarian"
-      ]
+      "includes": ["vegetarian"]
     }
   },
   {
@@ -20,9 +18,7 @@
     "reply": "Happy birthday to Lea! Dinosaurs are a great theme.",
     "expect": {
       "type": "add",
-      "includes": [
-        "lea"
-      ]
+      "includes": ["lea"]
     }
   },
   {
@@ -33,9 +29,7 @@
     "reply": "Thanks for telling me; that sounds demanding and rewarding.",
     "expect": {
       "type": "add",
-      "includes": [
-        "nurse"
-      ]
+      "includes": ["nurse"]
     }
   },
   {
@@ -46,9 +40,7 @@
     "reply": "Understood, British English from now on.",
     "expect": {
       "type": "add",
-      "includes": [
-        "british"
-      ]
+      "includes": ["british"]
     }
   },
   {
@@ -64,9 +56,7 @@
     "reply": "Noted, I will never suggest shellfish.",
     "expect": {
       "type": "add",
-      "includes": [
-        "shellfish"
-      ]
+      "includes": ["shellfish"]
     }
   },
   {
@@ -77,9 +67,7 @@
     "reply": "Thursday releases, and you own the checklist. Anything to prepare?",
     "expect": {
       "type": "add",
-      "includes": [
-        "thursday"
-      ]
+      "includes": ["thursday"]
     }
   },
   {
@@ -90,9 +78,7 @@
     "reply": "Exciting! Berlin is a great city.",
     "expect": {
       "type": "add",
-      "includes": [
-        "berlin"
-      ]
+      "includes": ["berlin"]
     }
   },
   {
@@ -109,9 +95,7 @@
     "expect": {
       "type": "supersede",
       "target": "s1",
-      "includes": [
-        "valencia"
-      ]
+      "includes": ["valencia"]
     }
   },
   {
@@ -132,9 +116,7 @@
     "expect": {
       "type": "supersede",
       "target": "s1",
-      "includes": [
-        "blue"
-      ]
+      "includes": ["blue"]
     }
   },
   {
@@ -151,9 +133,7 @@
     "expect": {
       "type": "supersede",
       "target": "s1",
-      "includes": [
-        "globex"
-      ]
+      "includes": ["globex"]
     }
   },
   {
@@ -170,9 +150,7 @@
     "expect": {
       "type": "supersede",
       "target": "s1",
-      "includes": [
-        "priya"
-      ]
+      "includes": ["priya"]
     }
   },
   {
@@ -193,9 +171,7 @@
     "expect": {
       "type": "supersede",
       "target": "s1",
-      "includes": [
-        "tea"
-      ]
+      "includes": ["tea"]
     }
   },
   {

@@ -7,6 +7,7 @@ import type {
   ToolCallRecord,
 } from "@june/core";
 import { and, eq, sql } from "drizzle-orm";
+
 import type { JuneDb } from "./june-db.ts";
 import { approvals, toolCalls } from "./schema.ts";
 
@@ -60,7 +61,9 @@ export class SqliteApprovalRepository implements IApprovalRepository {
     const result = this.db.orm
       .update(approvals)
       .set(update)
-      .where(and(eq(approvals.id, id), eq(approvals.userId, userId), eq(approvals.status, "pending")))
+      .where(
+        and(eq(approvals.id, id), eq(approvals.userId, userId), eq(approvals.status, "pending")),
+      )
       .returning({ id: approvals.id })
       .all();
     return result.length > 0;

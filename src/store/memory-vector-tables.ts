@@ -1,4 +1,5 @@
 import { embeddingVersionKey, type MemoryVector } from "@june/core";
+
 import type { JuneDb } from "./june-db.ts";
 import { assertVectorDim } from "./memory-text.ts";
 
@@ -19,7 +20,10 @@ export function ensureVecTable(db: JuneDb, dim: number): void {
 }
 
 export function vecTableExists(db: JuneDb, dim: number): boolean {
-  const rows = db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE name = ?", vecTableName(dim));
+  const rows = db.all<{ name: string }>(
+    "SELECT name FROM sqlite_master WHERE name = ?",
+    vecTableName(dim),
+  );
   return rows.length > 0;
 }
 
@@ -36,7 +40,12 @@ export function writeVector(db: JuneDb, memoryId: string, vector: MemoryVector):
   const table = vecTableName(vector.version.dim);
   const version = embeddingVersionKey(vector.version);
   db.run(`DELETE FROM ${table} WHERE version = ? AND memory_id = ?`, version, memoryId);
-  db.run(`INSERT INTO ${table}(version, memory_id, embedding) VALUES (?, ?, ?)`, version, memoryId, vector.embedding);
+  db.run(
+    `INSERT INTO ${table}(version, memory_id, embedding) VALUES (?, ?, ?)`,
+    version,
+    memoryId,
+    vector.embedding,
+  );
 }
 
 /** Checks dimensions and creates the needed tables before a write transaction starts. */

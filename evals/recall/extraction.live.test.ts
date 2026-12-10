@@ -1,6 +1,8 @@
-import { SystemClock } from "@june/platform";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+
+import { SystemClock } from "@june/platform";
+
 import { liveEnabled } from "../run.ts";
 import { liveGateway } from "../support/live-models.ts";
 import { runExtractionCase } from "./extraction-harness.ts";
@@ -16,9 +18,17 @@ test.skipIf(!liveEnabled())(
   async () => {
     const cases = await loadExtractionCases(join(import.meta.dir, "extraction.json"));
     const gateway = liveGateway();
-    const result = await scoreExtraction(cases, (testCase) => runExtractionCase(testCase, { gateway }));
-    await writeExtractionScore(join(import.meta.dir, "extraction-score.json"), result, new SystemClock());
-    process.stderr.write(`extraction quality ${result.passed}/${result.total}; failed: ${result.failed.join(", ") || "none"}\n`);
+    const result = await scoreExtraction(cases, (testCase) =>
+      runExtractionCase(testCase, { gateway }),
+    );
+    await writeExtractionScore(
+      join(import.meta.dir, "extraction-score.json"),
+      result,
+      new SystemClock(),
+    );
+    process.stderr.write(
+      `extraction quality ${result.passed}/${result.total}; failed: ${result.failed.join(", ") || "none"}\n`,
+    );
     expect(result.total).toBe(cases.length);
   },
   PER_CASE_TIMEOUT_MS * CASE_COUNT_UPPER_BOUND,

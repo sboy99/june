@@ -1,6 +1,8 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+
 import type { Envelope, ISandbox, ISandboxFactory, SandboxProfile } from "@june/core";
+
 import type { DockerCli } from "./docker-cli.ts";
 import { DockerSandbox } from "./docker-sandbox.ts";
 
@@ -47,7 +49,8 @@ export class DockerSandboxFactory implements ISandboxFactory {
   forSession(envelope: Envelope, profile: SandboxProfile = "default"): ISandbox {
     const { userId, sessionId } = envelope;
     const browser = profile === "browser";
-    if (browser && this.options.browserImage === undefined) throw new Error("No browser image configured for the browser Sandbox");
+    if (browser && this.options.browserImage === undefined)
+      throw new Error("No browser image configured for the browser Sandbox");
     const workspaceDir = workspacePath(this.options.workspaceRoot, userId, sessionId);
     const suffix = browser ? "-browser" : "";
     const key = `${userId}/${sessionId}${suffix}`;

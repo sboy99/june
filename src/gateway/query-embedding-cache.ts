@@ -1,5 +1,5 @@
 import { embeddingCacheKey } from "../core/index.ts";
-import type { EmbedRole, EmbeddingVersion, IEmbedder } from "../core/index.ts";
+import type { EmbeddingVersion, EmbedRole, IEmbedder } from "../core/index.ts";
 
 /** Enough for the queries of the Turns in flight: each Turn embeds its message and the previous one. */
 const DEFAULT_MAX_ENTRIES = 256;
@@ -16,7 +16,11 @@ export class QueryEmbeddingCache implements IEmbedder {
     private readonly maxEntries = DEFAULT_MAX_ENTRIES,
   ) {}
 
-  async embed(texts: readonly string[], version: EmbeddingVersion, role?: EmbedRole): Promise<readonly Float32Array[]> {
+  async embed(
+    texts: readonly string[],
+    version: EmbeddingVersion,
+    role?: EmbedRole,
+  ): Promise<readonly Float32Array[]> {
     if (role !== "query") return this.inner.embed(texts, version, role);
     const keyOf = (text: string): string => embeddingCacheKey(version, text);
     const missing = [...new Set(texts.filter((t) => !this.vectors.has(keyOf(t))))];

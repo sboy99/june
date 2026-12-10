@@ -2,7 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { Envelope } from "@june/core";
+
 import type { DockerCli, DockerRunResult } from "./docker-cli.ts";
 import { DockerSandboxFactory, workspacePath } from "./sandbox-factory.ts";
 
@@ -12,7 +14,10 @@ afterEach(() => {
 });
 
 const envelope = (userId: string, sessionId: string): Envelope => ({
-  userId, sessionId, traceId: "t", principal: "user",
+  userId,
+  sessionId,
+  traceId: "t",
+  principal: "user",
 });
 
 function setup() {
@@ -87,7 +92,14 @@ function browserSetup() {
     },
   };
   const factory = new DockerSandboxFactory(
-    { workspaceRoot: root, image: "img", browserImage: "browser-img", idleMs: 60_000, cpus: "1", memory: "256m" },
+    {
+      workspaceRoot: root,
+      image: "img",
+      browserImage: "browser-img",
+      idleMs: 60_000,
+      cpus: "1",
+      memory: "256m",
+    },
     docker,
   );
   return { calls, factory };
@@ -109,7 +121,9 @@ test("the browser profile is a separate container with network and the browser i
   expect(run).not.toContain("--network=none");
   expect(run).toContain("browser-img");
   expect(run).toContain("june-sbx-u-s-browser");
-  expect(factory.forSession(envelope("u", "s"), "browser")).not.toBe(factory.forSession(envelope("u", "s")));
+  expect(factory.forSession(envelope("u", "s"), "browser")).not.toBe(
+    factory.forSession(envelope("u", "s")),
+  );
   await factory.disposeAll();
 });
 

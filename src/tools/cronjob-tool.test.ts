@@ -1,8 +1,9 @@
-import { fakeClock, fakeIds } from "@june/core";
-
 import { expect, test } from "bun:test";
+
+import { fakeClock, fakeIds } from "@june/core";
 import type { Envelope, IScheduleRepository, Schedule } from "@june/core";
-import { CronjobTool, type CronjobDeps } from "./cronjob-tool.ts";
+
+import { type CronjobDeps, CronjobTool } from "./cronjob-tool.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s1", traceId: "t", principal: "user" };
 const NOW = Date.parse("2026-01-01T00:00:00Z");
@@ -14,7 +15,8 @@ function memoryRepo(): IScheduleRepository & { rows: Schedule[] } {
     rows,
     insert: async (s) => void rows.push(s),
     insertIfUnderLimit: async (s, max) => {
-      if (rows.filter((r) => r.userId === s.userId && r.status === "active").length >= max) return false;
+      if (rows.filter((r) => r.userId === s.userId && r.status === "active").length >= max)
+        return false;
       rows.push(s);
       return true;
     },
@@ -36,7 +38,8 @@ function build(overrides: Partial<CronjobDeps> = {}) {
   const tool = new CronjobTool({
     schedules,
     // Fires on the hour in UTC, whatever the expression; the interval check is tested separately.
-    nextFireAfter: (cron, _tz, after) => (cron === "bad" ? null : (Math.floor(after / HOUR) + 1) * HOUR),
+    nextFireAfter: (cron, _tz, after) =>
+      cron === "bad" ? null : (Math.floor(after / HOUR) + 1) * HOUR,
     redact: (text) => text.replaceAll("sk-secret", "[REDACTED]"),
     clock: fakeClock(NOW),
     ids: fakeIds(() => `id${++n}`),
@@ -95,7 +98,9 @@ test("a missing create field is a failed result", async () => {
 });
 
 test("an interval under 15 minutes is rejected", async () => {
-  const { tool, schedules } = build({ nextFireAfter: (_c, _z, after) => (Math.floor(after / 600_000) + 1) * 600_000 });
+  const { tool, schedules } = build({
+    nextFireAfter: (_c, _z, after) => (Math.floor(after / 600_000) + 1) * 600_000,
+  });
 
   const result = await tool.execute(create, envelope);
 

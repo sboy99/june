@@ -1,6 +1,7 @@
+import type { SkillReviewAction } from "@june/core";
 import { Hono } from "hono";
 import type { Context } from "hono";
-import type { SkillReviewAction } from "@june/core";
+
 import { parseName, parseStatus, parseVersion } from "./parser.ts";
 import { listSkills, requestReview, showSkill, type SkillsDeps } from "./service.ts";
 
@@ -29,7 +30,8 @@ export function skillRoutes(deps: SkillsDeps): Hono {
     return detail ? c.json(detail) : c.json(NOT_FOUND, 404);
   });
 
-  for (const action of REVIEW_ACTIONS) routes.post(`/:name/${action}`, (c) => review(c, deps, action));
+  for (const action of REVIEW_ACTIONS)
+    routes.post(`/:name/${action}`, (c) => review(c, deps, action));
 
   return routes;
 }
@@ -37,7 +39,9 @@ export function skillRoutes(deps: SkillsDeps): Hono {
 async function review(c: Context, deps: SkillsDeps, action: SkillReviewAction): Promise<Response> {
   const name = parseName(c.req.param("name") ?? "");
   const body: unknown = await c.req.json().catch(() => ({}));
-  const version = parseVersion(typeof body === "object" && body !== null ? (body as { version?: unknown }).version : undefined);
+  const version = parseVersion(
+    typeof body === "object" && body !== null ? (body as { version?: unknown }).version : undefined,
+  );
   if (!name.ok) return c.json({ error: name.error }, 400);
   if (!version.ok) return c.json({ error: version.error }, 400);
   const outcome = await requestReview(deps, name.value, action, version.value);

@@ -1,4 +1,5 @@
 import type { GuardInput } from "@june/core";
+
 import { Check, type CheckResult } from "./check.ts";
 import { REDACTION_MARKER_PATTERN } from "./pattern-redactor.ts";
 
@@ -12,7 +13,8 @@ const NOTHING_LEFT = /^[\s,.;:()"'-]*$/;
 export class EmptyMemoryCheck extends Check {
   check(content: string, input?: GuardInput): CheckResult {
     if (input?.memoryOp?.op === "forget") return { action: "pass" };
-    if (!NOTHING_LEFT.test(content.replace(REDACTION_MARKER_PATTERN, ""))) return { action: "pass" };
+    if (!NOTHING_LEFT.test(content.replace(REDACTION_MARKER_PATTERN, "")))
+      return { action: "pass" };
     return { action: "deny", reason: "Memory is empty after redaction." };
   }
 }

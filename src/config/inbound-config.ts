@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
@@ -7,7 +8,10 @@ const DEFAULT_RATE_BURST = 10;
 const DEFAULT_IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
 const positive = (fallback: number) =>
-  z.preprocess((value) => (value === "" ? undefined : value), z.coerce.number().int().positive().default(fallback));
+  z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.coerce.number().int().positive().default(fallback),
+  );
 
 const inboundEnvSchema = z.object({
   JUNE_RATE_LIMIT_PER_MIN: positive(DEFAULT_RATE_PER_MIN),

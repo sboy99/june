@@ -1,14 +1,15 @@
-import { fakeClock, fakeIds } from "@june/core";
-
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { createWorker } from "@app/worker/main.ts";
 import { createSkills } from "@app/worker/skills.ts";
+import { fakeClock, fakeIds } from "@june/core";
 import { FakeModelGateway } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
 import { JuneDb } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 
 const USER = "viewer";
@@ -28,16 +29,52 @@ afterEach(() => {
 async function setup() {
   const skills = createSkills(db, join(dir, "skills"));
   const clock = fakeClock(Date.now());
-  const evalApp = await createEvalApp({ db, userId: USER, gateway: FakeModelGateway.steps([[]]), skillFiles: skills.store, clock });
-  const worker = createWorker({ clock, ids: fakeIds(), db, exporter: new InMemorySpanExporter(), jobLeaseMs: 30_000, lockLeaseMs: 30_000, onError: () => {}, skills });
+  const evalApp = await createEvalApp({
+    db,
+    userId: USER,
+    gateway: FakeModelGateway.steps([[]]),
+    skillFiles: skills.store,
+    clock,
+  });
+  const worker = createWorker({
+    clock,
+    ids: fakeIds(),
+    db,
+    exporter: new InMemorySpanExporter(),
+    jobLeaseMs: 30_000,
+    lockLeaseMs: 30_000,
+    onError: () => {},
+    skills,
+  });
   const seed = async (userId: string, name: string, body: string, score: number) => {
-    const gitSha = await skills.store.commitVersion(userId, name, { "SKILL.md": body, "tests/1.json": "{}" });
+    const gitSha = await skills.store.commitVersion(userId, name, {
+      "SKILL.md": body,
+      "tests/1.json": "{}",
+    });
     const existing = await skills.repository.find(userId, name);
     const version = (await skills.repository.listVersions(userId, name)).length + 1;
-    await skills.repository.save(existing ? { ...existing, status: "staged" } : { userId, name, status: "staged", activeVersion: null, createdAt: NOW, updatedAt: NOW });
-    await skills.repository.addVersion({ userId, skillName: name, version, gitSha, toolCeiling: [], evalScore: score, replay: null, createdAt: NOW });
+    await skills.repository.save(
+      existing
+        ? { ...existing, status: "staged" }
+        : { userId, name, status: "staged", activeVersion: null, createdAt: NOW, updatedAt: NOW },
+    );
+    await skills.repository.addVersion({
+      userId,
+      skillName: name,
+      version,
+      gitSha,
+      toolCeiling: [],
+      evalScore: score,
+      replay: null,
+      createdAt: NOW,
+    });
   };
-  const post = (path: string, body: unknown = {}) => evalApp.app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const post = (path: string, body: unknown = {}) =>
+    evalApp.app.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
   return { ...evalApp, skills, worker, seed, post };
 }
 
@@ -46,12 +83,18 @@ test("criterion 4 and 5: nothing becomes active until a person's promote reaches
   await seed(USER, "s", "good", 0.9);
 
   await worker.runner.drain();
-  expect(await skills.repository.find(USER, "s")).toMatchObject({ status: "staged", activeVersion: null });
+  expect(await skills.repository.find(USER, "s")).toMatchObject({
+    status: "staged",
+    activeVersion: null,
+  });
 
   expect((await post("/skills/s/promote")).status).toBe(202);
   expect(await skills.repository.find(USER, "s")).toMatchObject({ status: "staged" });
   await worker.runner.drain();
-  expect(await skills.repository.find(USER, "s")).toMatchObject({ status: "active", activeVersion: 1 });
+  expect(await skills.repository.find(USER, "s")).toMatchObject({
+    status: "active",
+    activeVersion: 1,
+  });
 
   await seed(USER, "s", "worse", 0.4);
   await post("/skills/s/promote");
@@ -79,7 +122,10 @@ test("criterion 7: a promote of another user's Skill never reaches the worker", 
   expect((await post("/skills/theirs/promote")).status).toBe(404);
   await worker.runner.drain();
 
-  expect(await skills.repository.find("other", "theirs")).toMatchObject({ status: "staged", activeVersion: null });
+  expect(await skills.repository.find("other", "theirs")).toMatchObject({
+    status: "staged",
+    activeVersion: null,
+  });
 });
 
 test("criterion 8: a full forget through the api removes the user's Skill rows and directory via the worker, and no one else's", async () => {

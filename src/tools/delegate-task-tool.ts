@@ -1,5 +1,3 @@
-import { TOOLSET } from "./toolsets.ts";
-import { z } from "zod";
 import { createToolCallRecorder, isUnattended } from "@june/core";
 import type {
   ChildSpend,
@@ -15,15 +13,20 @@ import type {
   ToolRisk,
   ToolRule,
 } from "@june/core";
+import { z } from "zod";
+
 import { BaseTool } from "./base-tool.ts";
 import { ToolError } from "./tool-error.ts";
+import { TOOLSET } from "./toolsets.ts";
 
 const NO_DELEGATION_TEXT = "delegate_task has no delegation context in this Loop.";
 const NO_PARENT_CALL_TEXT = "delegate_task cannot find its own stored call.";
 const STOPPED_PREFIX = "sub-agent stopped: ";
 const NO_ANSWER_TEXT = "The sub-agent finished without an answer.";
 
-const schema = z.object({ task: z.string().min(1).describe("The whole task for the sub-agent. It sees nothing else.") });
+const schema = z.object({
+  task: z.string().min(1).describe("The whole task for the sub-agent. It sees nothing else."),
+});
 type DelegateTaskArgs = z.infer<typeof schema>;
 
 export interface DelegateTaskDeps {
@@ -60,8 +63,13 @@ export class DelegateTaskTool extends BaseTool<DelegateTaskArgs> {
     super();
   }
 
-  protected async run({ task }: DelegateTaskArgs, envelope: Envelope, ctx?: ToolContext): Promise<string> {
-    if (isUnattended(envelope.principal)) throw new ToolError("delegate_task is not available to a sub-agent.");
+  protected async run(
+    { task }: DelegateTaskArgs,
+    envelope: Envelope,
+    ctx?: ToolContext,
+  ): Promise<string> {
+    if (isUnattended(envelope.principal))
+      throw new ToolError("delegate_task is not available to a sub-agent.");
     const delegation = ctx?.delegation;
     if (!delegation) throw new ToolError(NO_DELEGATION_TEXT);
     const parentRow = await this.deps.toolCalls.findById(envelope.userId, delegation.toolCallId);
@@ -94,10 +102,14 @@ export class DelegateTaskTool extends BaseTool<DelegateTaskArgs> {
       for await (const event of events) {
         if (event.type === "delta") answer += event.text;
         else if (event.type === "tool_call") answer = "";
-        else if (event.type === "tool_result") spend = { ...spend, costUsd: spend.costUsd + (event.costUsd ?? 0) };
+        else if (event.type === "tool_result")
+          spend = { ...spend, costUsd: spend.costUsd + (event.costUsd ?? 0) };
         else if (event.type === "done") {
           stopReason = event.stopReason;
-          spend = { tokens: event.usage.inputTokens + event.usage.outputTokens, costUsd: event.costUsd };
+          spend = {
+            tokens: event.usage.inputTokens + event.usage.outputTokens,
+            costUsd: event.costUsd,
+          };
         }
         await recorder.record(event);
       }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
@@ -8,8 +9,14 @@ const DEFAULT_SKILL_THRESHOLD = 0.5;
 const blankAsUnset = (value: unknown): unknown => (value === "" ? undefined : value);
 
 const skillUseEnvSchema = z.object({
-  JUNE_SKILL_TOKENS: z.preprocess(blankAsUnset, z.coerce.number().int().positive().default(DEFAULT_SKILL_TOKENS)),
-  JUNE_SKILL_THRESHOLD: z.preprocess(blankAsUnset, z.coerce.number().min(0).max(1).default(DEFAULT_SKILL_THRESHOLD)),
+  JUNE_SKILL_TOKENS: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().int().positive().default(DEFAULT_SKILL_TOKENS),
+  ),
+  JUNE_SKILL_THRESHOLD: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().min(0).max(1).default(DEFAULT_SKILL_THRESHOLD),
+  ),
 });
 
 /** How an active Skill is matched and injected. */

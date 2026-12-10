@@ -7,6 +7,7 @@ import type {
   ScheduleStatus,
 } from "@june/core";
 import { and, desc, eq, lte, sql } from "drizzle-orm";
+
 import type { JuneDb } from "./june-db.ts";
 import { runs, schedules } from "./schema.ts";
 
@@ -56,7 +57,12 @@ export class SqliteScheduleRepository implements IScheduleRepository {
     return result.length > 0;
   }
 
-  async setStatus(userId: string, id: string, status: ScheduleStatus, nextRunAt?: string): Promise<boolean> {
+  async setStatus(
+    userId: string,
+    id: string,
+    status: ScheduleStatus,
+    nextRunAt?: string,
+  ): Promise<boolean> {
     const result = this.db.orm
       .update(schedules)
       .set(nextRunAt === undefined ? { status } : { status, nextRunAt })
@@ -74,7 +80,6 @@ export class SqliteScheduleRepository implements IScheduleRepository {
       .orderBy(schedules.nextRunAt, sql`rowid`)
       .all();
   }
-
 }
 
 export class SqliteRunRepository implements IRunRepository {

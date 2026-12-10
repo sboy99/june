@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+
 import { JuneDb } from "./june-db.ts";
 import { SqliteWorkerHeartbeat } from "./sqlite-worker-heartbeat.ts";
 

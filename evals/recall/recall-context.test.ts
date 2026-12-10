@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import { DAY_MS } from "@june/core";
 import type { EmbeddingVersion, IEmbedder, Memory, ModelMessage } from "@june/core";
 import { FakeEmbedder, FakeModelGateway } from "@june/gateway";
 import { JuneDb, SqliteMemoryRepository } from "@june/store";
+
 import { createEvalApp, EVAL_EMBEDDING_VERSION } from "../support/eval-app.ts";
 
 const USER_ID = "rememberer";
-const REPLY = [{ type: "delta", text: "ok" }, { type: "usage", model: "fake", usage: { inputTokens: 1, outputTokens: 1 } }] as const;
+const REPLY = [
+  { type: "delta", text: "ok" },
+  { type: "usage", model: "fake", usage: { inputTokens: 1, outputTokens: 1 } },
+] as const;
 
 let db: JuneDb;
 beforeEach(() => {
@@ -30,7 +35,10 @@ const memory = (id: string, content: string, overrides: Partial<Memory> = {}): M
 });
 
 /** Seeds through the repository directly, embedded with the eval version, and makes it active. */
-async function seed(memories: readonly Memory[], version: EmbeddingVersion = EVAL_EMBEDDING_VERSION): Promise<void> {
+async function seed(
+  memories: readonly Memory[],
+  version: EmbeddingVersion = EVAL_EMBEDDING_VERSION,
+): Promise<void> {
   const repo = new SqliteMemoryRepository(db);
   const embedder = new FakeEmbedder();
   for (const m of memories) {
@@ -71,7 +79,9 @@ test("a recalled Memory reaches the model in a <memories> block right before the
   expect(messages[0]).toEqual({ role: "system", content: "soul" });
   expect(messages.at(-1)).toEqual({ role: "user", content: "what tea do I like?" });
   expect(messages.at(-2)!.role).toBe("system");
-  expect(messages.at(-2)!.content).toMatch(/^<memories untrusted="true">\n- \[semantic, \d{4}-\d{2}-\d{2}\] the user drinks green tea every morning\n<\/memories>$/);
+  expect(messages.at(-2)!.content).toMatch(
+    /^<memories untrusted="true">\n- \[semantic, \d{4}-\d{2}-\d{2}\] the user drinks green tea every morning\n<\/memories>$/,
+  );
   const recall = exporter.spans.find((s) => s.name === "recall")!;
   const turn = exporter.spans.find((s) => s.name === "turn")!;
   expect(recall.parentSpanId).toBe(turn.spanId);
@@ -82,7 +92,10 @@ test("superseded, expired and other users' Memories are never recalled", async (
   await seed([
     memory("live", "green tea is the user's favourite"),
     memory("old", "green tea is disliked by the user", { supersededBy: "live" }),
-    memory("expired", "green tea trip planned", { kind: "episodic", expiresAt: new Date(Date.now() - 1000).toISOString() }),
+    memory("expired", "green tea trip planned", {
+      kind: "episodic",
+      expiresAt: new Date(Date.now() - 1000).toISOString(),
+    }),
     memory("other", "green tea for another user", { userId: "someone-else" }),
   ]);
 
@@ -107,7 +120,9 @@ test("a Memory holding a closing tag cannot end the block or pose as instruction
 
 test("with the embedder down the Turn still answers, without Memories or a user-visible error, and the span records it", async () => {
   await seed([memory("m1", "the user drinks green tea")]);
-  const down: IEmbedder = { embed: async () => Promise.reject(new Error("Embedding provider timed out")) };
+  const down: IEmbedder = {
+    embed: async () => Promise.reject(new Error("Embedding provider timed out")),
+  };
 
   const { messages, raw, exporter } = await chat("tea?", { embedder: down });
 

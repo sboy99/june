@@ -1,14 +1,15 @@
-import { fakeClock, fakeIds } from "@june/core";
-
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import { loadMemoryWriteConfig, loadRecallConfig } from "@june/config";
+import { fakeClock, fakeIds } from "@june/core";
 import type { EmbeddingVersion, Envelope, Memory } from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { FakeEmbedder, FakeModelGateway } from "@june/gateway";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { JuneDb, SqliteAuditLog, SqliteMemoryRepository } from "@june/store";
+
 import { EVAL_EMBEDDING_VERSION } from "../support/eval-app.ts";
 import { createExtractionWorker } from "../support/extraction.ts";
 import { rowsWithoutUserId } from "../support/memory-scan.ts";
@@ -100,7 +101,8 @@ const trueMatches = (ranked: readonly string[] | undefined, query: string): stri
   (ranked ?? []).slice(0, EXPECTED[query]?.length ?? 0);
 
 function newVersionWriter() {
-  return createMemoryWrite({ clock: fakeClock(),
+  return createMemoryWrite({
+    clock: fakeClock(),
     repo,
     embedder: new FakeEmbedder(),
     wantedVersion: NEW,
@@ -116,9 +118,16 @@ test("Recall returns the same top results before, during and after a re-index", 
   const recalled = recaller();
   const before = await recalled.all();
   for (const query of QUERIES) {
-    expect([query, new Set(trueMatches(before[query], query))]).toEqual([query, new Set(EXPECTED[query])]);
+    expect([query, new Set(trueMatches(before[query], query))]).toEqual([
+      query,
+      new Set(EXPECTED[query]),
+    ]);
   }
-  const worker = createExtractionWorker({ db, gateway: FakeModelGateway.steps([]), wantedVersion: NEW });
+  const worker = createExtractionWorker({
+    db,
+    gateway: FakeModelGateway.steps([]),
+    wantedVersion: NEW,
+  });
 
   expect(await worker.reindex!.schedule(ENVELOPE)).toBe("enqueued");
 
@@ -129,7 +138,18 @@ test("Recall returns the same top results before, during and after a re-index", 
 
   // A write mid re-index carries vectors for both versions, and Recall finds it at once.
   const [written] = await newVersionWriter().apply(
-    [{ op: "add", memory: { kind: "semantic", content: "plays chess on Sundays", importance: 0.5, confidence: 0.9, provenance: { source: "user", turnId: null, traceId: "t" } } }],
+    [
+      {
+        op: "add",
+        memory: {
+          kind: "semantic",
+          content: "plays chess on Sundays",
+          importance: 0.5,
+          confidence: 0.9,
+          provenance: { source: "user", turnId: null, traceId: "t" },
+        },
+      },
+    ],
     ENVELOPE,
   );
   expect(written?.status).toBe("written");
@@ -144,7 +164,10 @@ test("Recall returns the same top results before, during and after a re-index", 
   expect(db.rows("memory_vec_48")).toHaveLength(FACTS.length + 1);
   const after = await recalled.all();
   for (const query of QUERIES) {
-    expect([query, trueMatches(after[query], query)]).toEqual([query, trueMatches(before[query], query)]);
+    expect([query, trueMatches(after[query], query)]).toEqual([
+      query,
+      trueMatches(before[query], query),
+    ]);
   }
   expect(await recalled.topOne("chess")).toEqual([WRITTEN_DURING]);
   expect(db.rows("audit_log").some((r) => r.action === "memory.reindexed")).toBe(true);
@@ -155,7 +178,11 @@ test("a re-index that is only partly done leaves Recall on the old version, unch
   await seed();
   const recalled = recaller();
   const before = await recalled.all();
-  const worker = createExtractionWorker({ db, gateway: FakeModelGateway.steps([]), wantedVersion: NEW });
+  const worker = createExtractionWorker({
+    db,
+    gateway: FakeModelGateway.steps([]),
+    wantedVersion: NEW,
+  });
   await worker.reindex!.schedule(ENVELOPE);
 
   await worker.reindex!.reindexer.embedBatch(NEW, FACTS.length - 1);
@@ -179,7 +206,11 @@ test("a cached old active version still finds vector-only matches right after th
   const noKeywordOverlap = { text: "zzqx", limit: 5 };
   expect(await cache.get()).toEqual(OLD);
   expect((await recall.recall(noKeywordOverlap, ENVELOPE)).length).toBeGreaterThan(0);
-  const worker = createExtractionWorker({ db, gateway: FakeModelGateway.steps([]), wantedVersion: NEW });
+  const worker = createExtractionWorker({
+    db,
+    gateway: FakeModelGateway.steps([]),
+    wantedVersion: NEW,
+  });
   await worker.reindex!.schedule(ENVELOPE);
 
   await worker.runner.drain();
@@ -193,7 +224,11 @@ test("switching deletes the vectors of every version except the active one", asy
   const THIRD: EmbeddingVersion = { model: "fake-embed-v3", dim: 40 };
   const [embedding] = await new FakeEmbedder().embed([FACTS[0]], THIRD);
   await repo.putVector(USER, "m0", { version: THIRD, embedding: embedding! });
-  const worker = createExtractionWorker({ db, gateway: FakeModelGateway.steps([]), wantedVersion: NEW });
+  const worker = createExtractionWorker({
+    db,
+    gateway: FakeModelGateway.steps([]),
+    wantedVersion: NEW,
+  });
   await worker.reindex!.schedule(ENVELOPE);
 
   await worker.runner.drain();

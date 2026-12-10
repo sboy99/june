@@ -1,8 +1,10 @@
 import { access, constants } from "node:fs/promises";
 import { dirname } from "node:path";
+
 import { ConfigError } from "@june/errors";
+
 import { loadAffectConfig } from "./affect-config.ts";
-import { loadConfig, type Config, type Env } from "./config.ts";
+import { type Config, type Env, loadConfig } from "./config.ts";
 import { loadEmbedConfig } from "./embed-config.ts";
 import { loadFeedbackConfig } from "./feedback-config.ts";
 import { loadGatewayResilienceConfig } from "./gateway-resilience-config.ts";
@@ -12,12 +14,12 @@ import { loadMemoryWriteConfig } from "./memory-write-config.ts";
 import { loadRecallConfig } from "./recall-config.ts";
 import { loadReflectionConfig } from "./reflection-config.ts";
 import { EMBED_SCOPE, MODEL_SCOPE, type SecretStore } from "./secret-store.ts";
+import { loadSessionSummaryConfig } from "./session-summary-config.ts";
 import { loadSkillLifecycleConfig } from "./skill-lifecycle-config.ts";
 import { loadSkillMinerConfig } from "./skill-miner-config.ts";
-import { loadSessionSummaryConfig } from "./session-summary-config.ts";
 import { loadSkillUseConfig } from "./skill-use-config.ts";
-import { loadWindowConfig } from "./window-config.ts";
 import { loadToolsetConfig } from "./toolset-config.ts";
+import { loadWindowConfig } from "./window-config.ts";
 
 const IN_MEMORY_DB = ":memory:";
 const DOCKER_COMMAND = "docker";
@@ -105,7 +107,11 @@ function badVariables(load: Loader, env: Env): readonly string[] {
 
 function secretReads(env: Env, extra: readonly SecretRead[]): readonly SecretRead[] {
   const embedKey = env.JUNE_EMBED_API_KEY ? "JUNE_EMBED_API_KEY" : "JUNE_LLM_API_KEY";
-  return [{ name: "JUNE_LLM_API_KEY", scope: MODEL_SCOPE }, { name: embedKey, scope: EMBED_SCOPE }, ...extra];
+  return [
+    { name: "JUNE_LLM_API_KEY", scope: MODEL_SCOPE },
+    { name: embedKey, scope: EMBED_SCOPE },
+    ...extra,
+  ];
 }
 
 function unreadableSecrets(secrets: SecretStore, reads: readonly SecretRead[]): readonly string[] {
@@ -124,7 +130,8 @@ function canRead(secrets: SecretStore, name: string, scope: string): boolean {
 async function badResources(config: Config, probes: StartupProbes): Promise<readonly string[]> {
   const bad: string[] = [];
   if (!(await probes.isReadable(config.soulFile))) bad.push("JUNE_SOUL_FILE");
-  if (config.dbPath !== IN_MEMORY_DB && !(await probes.isWritableDir(config.dbPath))) bad.push("JUNE_DB_PATH");
+  if (config.dbPath !== IN_MEMORY_DB && !(await probes.isWritableDir(config.dbPath)))
+    bad.push("JUNE_DB_PATH");
   // Tools run in Docker Sandboxes; with the fake model no Tool ever runs.
   if (!config.fakeModel && !probes.commandExists(DOCKER_COMMAND)) bad.push(DOCKER_COMMAND);
   return bad;
@@ -142,7 +149,12 @@ export function assertSecretsReadable(secrets: SecretStore, reads: readonly Secr
  * env values, derived resources (Soul file, database directory, sandbox runtime) and `SecretStore` scopes.
  * Never echoes a value.
  */
-export async function validateStartup({ env, secrets, probes, extraSecretReads = [] }: StartupInput): Promise<void> {
+export async function validateStartup({
+  env,
+  secrets,
+  probes,
+  extraSecretReads = [],
+}: StartupInput): Promise<void> {
   const fakeModel = env.JUNE_FAKE_MODEL === "1";
   const loaders = fakeModel ? ENV_LOADERS : [...ENV_LOADERS, ...MODEL_LOADERS];
   const bad = new Set(loaders.flatMap((load) => badVariables(load, env)));

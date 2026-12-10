@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { runUserDataCommand, type UserDataCommandDeps } from "./user-data.ts";
 
 function setup(overrides: Partial<UserDataCommandDeps> = {}) {
@@ -10,7 +11,10 @@ function setup(overrides: Partial<UserDataCommandDeps> = {}) {
     print: (text) => out.push(text),
     writeFile: async (path, text) => void files.set(path, text),
     exportData: async () => (calls.push("export"), '{"userId":"me"}'),
-    deleteData: async (userId) => (calls.push(`delete ${userId}`), { counts: { memories: 2, conversations: 5 }, auditRowsTombstoned: 7 }),
+    deleteData: async (userId) => (
+      calls.push(`delete ${userId}`),
+      { counts: { memories: 2, conversations: 5 }, auditRowsTombstoned: 7 }
+    ),
     ...overrides,
   };
   return { deps, out, files, calls };
@@ -50,7 +54,9 @@ test("june delete --yes sends the user id as the confirmation and prints per-sou
 });
 
 test("an API failure prints its message and exits non-zero", async () => {
-  const { deps, out } = setup({ exportData: async () => Promise.reject(new Error("Cannot reach http://x")) });
+  const { deps, out } = setup({
+    exportData: async () => Promise.reject(new Error("Cannot reach http://x")),
+  });
 
   expect(await runUserDataCommand("export", [], deps)).toBe(1);
   expect(out.join("")).toContain("Cannot reach http://x");

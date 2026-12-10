@@ -11,6 +11,7 @@ import type {
 } from "@june/core";
 import { HALF_LIFE_BASE, NEUTRAL_MOOD, NEUTRAL_RAPPORT, NEUTRAL_TRUST } from "@june/core";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
+
 import type { JuneDb } from "./june-db.ts";
 import { affect, feedback, reflectionRuns } from "./schema.ts";
 
@@ -44,7 +45,11 @@ export class SqliteFeedbackRepository implements IFeedbackRepository {
   }
 
   async deleteByUser(userId: string): Promise<number> {
-    return this.db.orm.delete(feedback).where(eq(feedback.userId, userId)).returning({ id: feedback.id }).all().length;
+    return this.db.orm
+      .delete(feedback)
+      .where(eq(feedback.userId, userId))
+      .returning({ id: feedback.id })
+      .all().length;
   }
 }
 
@@ -52,13 +57,21 @@ export class SqliteAffectRepository implements IAffectRepository {
   constructor(private readonly db: JuneDb) {}
 
   async get(userId: string): Promise<Affect | null> {
-    const { rapportCycleKey: _key, ...row } = this.db.orm.select().from(affect).where(eq(affect.userId, userId)).get() ?? { rapportCycleKey: null };
+    const { rapportCycleKey: _key, ...row } = this.db.orm
+      .select()
+      .from(affect)
+      .where(eq(affect.userId, userId))
+      .get() ?? { rapportCycleKey: null };
     return "userId" in row ? row : null;
   }
 
   async save(record: Affect): Promise<void> {
     const row = { ...record, causeTurnIds: [...record.causeTurnIds] };
-    this.db.orm.insert(affect).values(row).onConflictDoUpdate({ target: affect.userId, set: row }).run();
+    this.db.orm
+      .insert(affect)
+      .values(row)
+      .onConflictDoUpdate({ target: affect.userId, set: row })
+      .run();
   }
 
   async applyFeedback(userId: string, change: AffectFeedbackChange): Promise<Affect> {
@@ -106,7 +119,11 @@ export class SqliteAffectRepository implements IAffectRepository {
       })
       .onConflictDoUpdate({
         target: affect.userId,
-        set: { rapport: sql`min(1, max(0, ${affect.rapport} + ${step}))`, updatedAt: at, rapportCycleKey: cycleKey },
+        set: {
+          rapport: sql`min(1, max(0, ${affect.rapport} + ${step}))`,
+          updatedAt: at,
+          rapportCycleKey: cycleKey,
+        },
         setWhere: sql`${affect.rapportCycleKey} is not ${cycleKey}`,
       })
       .returning({ userId: affect.userId })
@@ -115,12 +132,20 @@ export class SqliteAffectRepository implements IAffectRepository {
   }
 
   async delete(userId: string): Promise<boolean> {
-    return this.db.orm.delete(affect).where(eq(affect.userId, userId)).returning({ userId: affect.userId }).all().length > 0;
+    return (
+      this.db.orm
+        .delete(affect)
+        .where(eq(affect.userId, userId))
+        .returning({ userId: affect.userId })
+        .all().length > 0
+    );
   }
 }
 
 const toDiff = (diff: ReflectionDiff | null) =>
-  diff ? { added: [...diff.added], superseded: [...diff.superseded], forgotten: [...diff.forgotten] } : null;
+  diff
+    ? { added: [...diff.added], superseded: [...diff.superseded], forgotten: [...diff.forgotten] }
+    : null;
 
 export class SqliteReflectionRunRepository implements IReflectionRunRepository {
   constructor(private readonly db: JuneDb) {}
@@ -168,7 +193,13 @@ export class SqliteReflectionRunRepository implements IReflectionRunRepository {
     const updated = this.db.orm
       .update(reflectionRuns)
       .set({ ...outcome, diff: toDiff(outcome.diff) })
-      .where(and(eq(reflectionRuns.id, id), eq(reflectionRuns.userId, userId), eq(reflectionRuns.status, "running")))
+      .where(
+        and(
+          eq(reflectionRuns.id, id),
+          eq(reflectionRuns.userId, userId),
+          eq(reflectionRuns.status, "running"),
+        ),
+      )
       .returning({ id: reflectionRuns.id })
       .all();
     return updated.length > 0;

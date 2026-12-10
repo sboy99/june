@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
+
 import { loadConfig } from "@june/config";
 import { BunDockerCli, DockerSandboxFactory } from "@june/sandbox";
 
@@ -11,7 +12,9 @@ import { BunDockerCli, DockerSandboxFactory } from "@june/sandbox";
 
 const IMAGE = process.env.JUNE_SANDBOX_TEST_IMAGE ?? "alpine:3";
 const docker = new BunDockerCli();
-const dockerReady = (await docker.run(["info"])).exitCode === 0 && (await docker.run(["image", "inspect", IMAGE])).exitCode === 0;
+const dockerReady =
+  (await docker.run(["info"])).exitCode === 0 &&
+  (await docker.run(["image", "inspect", IMAGE])).exitCode === 0;
 const dockerTest = dockerReady ? test : test.skip;
 const suffix = `${process.pid}-${Date.now()}`;
 const homes: string[] = [];
@@ -45,15 +48,30 @@ dockerTest(
     mkdirSync(join(config.home, "data"), { recursive: true });
     writeFileSync(config.dbPath, "sqlite");
     const factory = new DockerSandboxFactory(
-      { workspaceRoot: config.workspaceRoot, image: IMAGE, idleMs: 60_000, cpus: "1", memory: "128m" },
+      {
+        workspaceRoot: config.workspaceRoot,
+        image: IMAGE,
+        idleMs: 60_000,
+        cpus: "1",
+        memory: "128m",
+      },
       docker,
     );
-    const sandbox = factory.forSession({ userId: "local", sessionId: `iso${suffix.replaceAll("-", "")}`, traceId: "t", principal: "user" });
+    const sandbox = factory.forSession({
+      userId: "local",
+      sessionId: `iso${suffix.replaceAll("-", "")}`,
+      traceId: "t",
+      principal: "user",
+    });
     try {
       await sandbox.writeFile("/work/probe.md", "control");
       const control = await sandbox.exec("find / -name probe.md -not -path '/proc/*' 2>/dev/null");
-      const hidden = await sandbox.exec("find / \\( -name SKILL.md -o -name june.db -o -name .june \\) -not -path '/proc/*' 2>/dev/null");
-      const direct = await sandbox.exec(`cat ${config.dbPath} ${join(config.skillsDir, "local", "weekly", "SKILL.md")}`);
+      const hidden = await sandbox.exec(
+        "find / \\( -name SKILL.md -o -name june.db -o -name .june \\) -not -path '/proc/*' 2>/dev/null",
+      );
+      const direct = await sandbox.exec(
+        `cat ${config.dbPath} ${join(config.skillsDir, "local", "weekly", "SKILL.md")}`,
+      );
 
       expect(control.stdout).toContain("/work/probe.md");
       expect(hidden.stdout.trim()).toBe("");

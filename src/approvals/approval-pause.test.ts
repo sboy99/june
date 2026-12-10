@@ -1,6 +1,6 @@
-import { fakeClock, fakeIds } from "@june/core";
-
 import { describe, expect, test } from "bun:test";
+
+import { fakeClock, fakeIds } from "@june/core";
 import type {
   ApprovalDecisionUpdate,
   ApprovalRecord,
@@ -10,6 +10,7 @@ import type {
   JuneEvent,
   ToolCall,
 } from "@june/core";
+
 import { ApprovalPause } from "./approval-pause.ts";
 
 /** A module may import only core, so the test carries its own repository fake. */
@@ -21,7 +22,9 @@ class InMemoryApprovalRepository implements IApprovalRepository {
   }
 
   async decide(userId: string, id: string, update: ApprovalDecisionUpdate): Promise<boolean> {
-    const target = this.rows.find((r) => r.id === id && r.userId === userId && r.status === "pending");
+    const target = this.rows.find(
+      (r) => r.id === id && r.userId === userId && r.status === "pending",
+    );
     if (!target) return false;
     this.rows = this.rows.map((r) => (r === target ? { ...r, ...update } : r));
     return true;
@@ -52,7 +55,10 @@ function setup() {
   const audit: AuditEntry[] = [];
   const events: JuneEvent[] = [];
   const auditLog = { append: async (entry: AuditEntry) => void audit.push(entry) };
-  const bus = { publish: async (event: JuneEvent) => void events.push(event), subscribe: () => () => {} };
+  const bus = {
+    publish: async (event: JuneEvent) => void events.push(event),
+    subscribe: () => () => {},
+  };
   const pause = new ApprovalPause(repo, auditLog, bus, fakeClock(), fakeIds());
   const open = (opts: { timeoutMs?: number; signal?: AbortSignal } = {}) =>
     pause.open(envelope, call, {
@@ -81,11 +87,18 @@ describe("ApprovalPause", () => {
     const { open, pause, repo, audit } = setup();
     const pending = await open();
 
-    const outcome = await pause.answer({ userId: "u1", sessionId: "s1" }, pending.approvalId, "approved");
+    const outcome = await pause.answer(
+      { userId: "u1", sessionId: "s1" },
+      pending.approvalId,
+      "approved",
+    );
 
     expect(outcome).toBe("decided");
     expect(await pending.decision).toBe("approved");
-    expect(await repo.findById("u1", pending.approvalId)).toMatchObject({ status: "approved", decidedBy: "u1" });
+    expect(await repo.findById("u1", pending.approvalId)).toMatchObject({
+      status: "approved",
+      decidedBy: "u1",
+    });
     expect(audit.map((a) => a.action)).toEqual(["approval.decided"]);
     expect(audit[0]!.envelope).toMatchObject({ userId: "u1", sessionId: "s1" });
   });
@@ -104,9 +117,15 @@ describe("ApprovalPause", () => {
     const { open, pause } = setup();
     const pending = await open();
 
-    expect(await pause.answer({ userId: "u1", sessionId: "s1" }, "nope", "approved")).toBe("not_found");
-    expect(await pause.answer({ userId: "u2", sessionId: "s1" }, pending.approvalId, "approved")).toBe("not_found");
-    expect(await pause.answer({ userId: "u1", sessionId: "s2" }, pending.approvalId, "approved")).toBe("not_found");
+    expect(await pause.answer({ userId: "u1", sessionId: "s1" }, "nope", "approved")).toBe(
+      "not_found",
+    );
+    expect(
+      await pause.answer({ userId: "u2", sessionId: "s1" }, pending.approvalId, "approved"),
+    ).toBe("not_found");
+    expect(
+      await pause.answer({ userId: "u1", sessionId: "s2" }, pending.approvalId, "approved"),
+    ).toBe("not_found");
     expect(await Promise.race([pending.decision, Promise.resolve("waiting")])).toBe("waiting");
   });
 
@@ -115,7 +134,9 @@ describe("ApprovalPause", () => {
     const pending = await open();
     await pause.answer({ userId: "u1", sessionId: "s1" }, pending.approvalId, "denied");
 
-    expect(await pause.answer({ userId: "u1", sessionId: "s1" }, pending.approvalId, "approved")).toBe("already_decided");
+    expect(
+      await pause.answer({ userId: "u1", sessionId: "s1" }, pending.approvalId, "approved"),
+    ).toBe("already_decided");
     expect(await pending.decision).toBe("denied");
   });
 
@@ -125,7 +146,10 @@ describe("ApprovalPause", () => {
     const pending = await open({ timeoutMs: 5 });
 
     expect(await pending.decision).toBe("denied");
-    expect(await repo.findById("u1", pending.approvalId)).toMatchObject({ status: "timed_out", decidedBy: null });
+    expect(await repo.findById("u1", pending.approvalId)).toMatchObject({
+      status: "timed_out",
+      decidedBy: null,
+    });
     expect(audit.map((a) => a.action)).toEqual(["approval.decided"]);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
@@ -139,7 +163,9 @@ describe("ApprovalPause", () => {
     const pending = await open({ timeoutMs: 5 });
     await pending.decision;
 
-    expect(await pause.answer({ userId: "u1", sessionId: "s1" }, pending.approvalId, "approved")).toBe("already_decided");
+    expect(
+      await pause.answer({ userId: "u1", sessionId: "s1" }, pending.approvalId, "approved"),
+    ).toBe("already_decided");
   });
 
   test("aborting denies a pending approval", async () => {
@@ -170,7 +196,12 @@ describe("ApprovalPause", () => {
 
     expect(recovered).toBe(1);
     expect((await repo.findById("u1", pending.approvalId))?.status).toBe("denied");
-    expect(await restarted.answer({ userId: "u1", sessionId: "s1" }, pending.approvalId, "approved")).toBe("already_decided");
-    expect(audit.at(-1)).toMatchObject({ action: "approval.decided", envelope: { userId: "u1", sessionId: "s1" } });
+    expect(
+      await restarted.answer({ userId: "u1", sessionId: "s1" }, pending.approvalId, "approved"),
+    ).toBe("already_decided");
+    expect(audit.at(-1)).toMatchObject({
+      action: "approval.decided",
+      envelope: { userId: "u1", sessionId: "s1" },
+    });
   });
 });

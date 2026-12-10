@@ -185,288 +185,202 @@
     {
       "id": "q01",
       "query": "What city does the user call home?",
-      "expected": [
-        "m01"
-      ]
+      "expected": ["m01"]
     },
     {
       "id": "q02",
       "query": "What does the user do for a living?",
-      "expected": [
-        "m02"
-      ]
+      "expected": ["m02"]
     },
     {
       "id": "q03",
       "query": "Which foods could send the user to hospital?",
-      "expected": [
-        "m03"
-      ]
+      "expected": ["m03"]
     },
     {
       "id": "q04",
       "query": "What is the name of the user's pet?",
-      "expected": [
-        "m04"
-      ]
+      "expected": ["m04"]
     },
     {
       "id": "q05",
       "query": "Which colour theme should I use in the user's tools?",
-      "expected": [
-        "m05"
-      ]
+      "expected": ["m05"]
     },
     {
       "id": "q06",
       "query": "What language and runtime does the user code in?",
-      "expected": [
-        "m06"
-      ]
+      "expected": ["m06"]
     },
     {
       "id": "q07",
       "query": "Can I suggest a steak restaurant to the user?",
-      "expected": [
-        "m07"
-      ]
+      "expected": ["m07"]
     },
     {
       "id": "q08",
       "query": "Who is Marta and what does she do?",
-      "expected": [
-        "m08"
-      ]
+      "expected": ["m08"]
     },
     {
       "id": "q09",
       "query": "How does the user take their coffee and when do they stop?",
-      "expected": [
-        "m09"
-      ]
+      "expected": ["m09"]
     },
     {
       "id": "q10",
       "query": "What foreign language is the user studying?",
-      "expected": [
-        "m10"
-      ]
+      "expected": ["m10"]
     },
     {
       "id": "q11",
       "query": "What car does the user own?",
-      "expected": [
-        "m11"
-      ]
+      "expected": ["m11"]
     },
     {
       "id": "q12",
       "query": "When should I wish the user happy birthday?",
-      "expected": [
-        "m12"
-      ]
+      "expected": ["m12"]
     },
     {
       "id": "q13",
       "query": "Does the user play any musical instrument?",
-      "expected": [
-        "m13"
-      ]
+      "expected": ["m13"]
     },
     {
       "id": "q14",
       "query": "How long should my replies to the user be?",
-      "expected": [
-        "m14"
-      ]
+      "expected": ["m14"]
     },
     {
       "id": "q15",
       "query": "What race is the user preparing for?",
-      "expected": [
-        "m15"
-      ]
+      "expected": ["m15"]
     },
     {
       "id": "q16",
       "query": "What is the user's partner's profession?",
-      "expected": [
-        "m16"
-      ]
+      "expected": ["m16"]
     },
     {
       "id": "q17",
       "query": "What laptop does the user work on?",
-      "expected": [
-        "m17"
-      ]
+      "expected": ["m17"]
     },
     {
       "id": "q18",
       "query": "How much can the user spend on a home?",
-      "expected": [
-        "m18"
-      ]
+      "expected": ["m18"]
     },
     {
       "id": "q19",
       "query": "Which book does the user love most?",
-      "expected": [
-        "m19"
-      ]
+      "expected": ["m19"]
     },
     {
       "id": "q20",
       "query": "What is a bad time to schedule a call with the user?",
-      "expected": [
-        "m20"
-      ]
+      "expected": ["m20"]
     },
     {
       "id": "q21",
       "query": "Which databases does the user's team run?",
-      "expected": [
-        "m21"
-      ]
+      "expected": ["m21"]
     },
     {
       "id": "q22",
       "query": "How should I book the user's travel across Europe?",
-      "expected": [
-        "m22"
-      ]
+      "expected": ["m22"]
     },
     {
       "id": "q23",
       "query": "Which languages can the user communicate in?",
-      "expected": [
-        "m23"
-      ]
+      "expected": ["m23"]
     },
     {
       "id": "q24",
       "query": "What gift would the user's mum like?",
-      "expected": [
-        "m24"
-      ]
+      "expected": ["m24"]
     },
     {
       "id": "q25",
       "query": "How much does the user spend on food shopping per week?",
-      "expected": [
-        "m25"
-      ]
+      "expected": ["m25"]
     },
     {
       "id": "q26",
       "query": "What exercise does the user do at the weekend?",
-      "expected": [
-        "m26"
-      ]
+      "expected": ["m26"]
     },
     {
       "id": "q27",
       "query": "Which antibiotic must never be prescribed to the user?",
-      "expected": [
-        "m27"
-      ]
+      "expected": ["m27"]
     },
     {
       "id": "q28",
       "query": "Who does the user report to?",
-      "expected": [
-        "m28"
-      ]
+      "expected": ["m28"]
     },
     {
       "id": "q29",
       "query": "Where does the user like to sit on a plane?",
-      "expected": [
-        "m29"
-      ]
+      "expected": ["m29"]
     },
     {
       "id": "q30",
       "query": "What technical book is the user currently reading?",
-      "expected": [
-        "m30"
-      ]
+      "expected": ["m30"]
     },
     {
       "id": "q31",
       "query": "When is the user's dental check-up?",
-      "expected": [
-        "m31"
-      ]
+      "expected": ["m31"]
     },
     {
       "id": "q32",
       "query": "What did the user decide about the migration?",
-      "expected": [
-        "m32"
-      ]
+      "expected": ["m32"]
     },
     {
       "id": "q33",
       "query": "What outdoor activity did the user do recently with their partner?",
-      "expected": [
-        "m33",
-        "m16"
-      ]
+      "expected": ["m33", "m16"]
     },
     {
       "id": "q34",
       "query": "Why did the staging deployment break?",
-      "expected": [
-        "m34"
-      ]
+      "expected": ["m34"]
     },
     {
       "id": "q35",
       "query": "Where is the user thinking of travelling in the autumn?",
-      "expected": [
-        "m35"
-      ]
+      "expected": ["m35"]
     },
     {
       "id": "q36",
       "query": "What work document did the user complete last night?",
-      "expected": [
-        "m36"
-      ]
+      "expected": ["m36"]
     },
     {
       "id": "q37",
       "query": "Which health conditions or allergies should I keep in mind?",
-      "expected": [
-        "m03",
-        "m27"
-      ]
+      "expected": ["m03", "m27"]
     },
     {
       "id": "q38",
       "query": "Tell me about the user's family members.",
-      "expected": [
-        "m08",
-        "m24"
-      ]
+      "expected": ["m08", "m24"]
     },
     {
       "id": "q39",
       "query": "What are the user's hobbies and free-time activities?",
-      "expected": [
-        "m13",
-        "m26",
-        "m10"
-      ]
+      "expected": ["m13", "m26", "m10"]
     },
     {
       "id": "q40",
       "query": "What are the user's diet and drink preferences?",
-      "expected": [
-        "m07",
-        "m09"
-      ]
+      "expected": ["m07", "m09"]
     }
   ]
 }

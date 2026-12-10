@@ -1,9 +1,11 @@
-import { SystemClock } from "@june/platform";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+
 import { createSession, sendMessage } from "@app/cli/client.ts";
+import { SystemClock } from "@june/platform";
+
 import { liveEnabled } from "../run.ts";
-import { GOLDEN_THRESHOLD, loadGoldenCases, scoreGolden, writeScore, type Ask } from "./golden.ts";
+import { type Ask, GOLDEN_THRESHOLD, loadGoldenCases, scoreGolden, writeScore } from "./golden.ts";
 
 const DEFAULT_API_URL = "http://127.0.0.1:3000";
 const TIMEOUT_MS = 600_000;
@@ -27,7 +29,8 @@ test.skipIf(!liveEnabled())(
     const cases = await loadGoldenCases(join(import.meta.dir, "golden.json"));
     const result = await scoreGolden(cases, cliAsk(apiUrl));
     await writeScore(join(import.meta.dir, "last-score.json"), result, new SystemClock());
-    if (result.failed.length > 0) process.stderr.write(`golden failed cases: ${result.failed.join(", ")}\n`);
+    if (result.failed.length > 0)
+      process.stderr.write(`golden failed cases: ${result.failed.join(", ")}\n`);
     expect(result.score).toBeGreaterThanOrEqual(GOLDEN_THRESHOLD);
   },
   TIMEOUT_MS,

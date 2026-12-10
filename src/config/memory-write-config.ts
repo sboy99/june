@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
@@ -8,7 +9,14 @@ const DEFAULT_MEMORY_MAX_CHARS = 500;
 /** Blank values (an empty line in .env) count as unset. */
 const blankAsUnset = (value: unknown): unknown => (value === "" ? undefined : value);
 const positiveInt = (fallback: number) =>
-  z.preprocess(blankAsUnset, z.string().regex(/^[1-9]\d*$/).transform(Number).default(fallback));
+  z.preprocess(
+    blankAsUnset,
+    z
+      .string()
+      .regex(/^[1-9]\d*$/)
+      .transform(Number)
+      .default(fallback),
+  );
 
 const memoryWriteEnvSchema = z.object({
   JUNE_EPISODIC_TTL_DAYS: positiveInt(DEFAULT_EPISODIC_TTL_DAYS),
@@ -28,5 +36,8 @@ export function loadMemoryWriteConfig(env: Env = process.env): MemoryWriteConfig
   if (!result.success) {
     throw invalidConfig(result.error.issues);
   }
-  return { episodicTtlDays: result.data.JUNE_EPISODIC_TTL_DAYS, maxChars: result.data.JUNE_MEMORY_MAX_CHARS };
+  return {
+    episodicTtlDays: result.data.JUNE_EPISODIC_TTL_DAYS,
+    maxChars: result.data.JUNE_MEMORY_MAX_CHARS,
+  };
 }

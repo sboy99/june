@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import { ConfigError } from "@june/errors";
+
 import { DEFAULT_MODEL_INFO } from "./model-info.ts";
 import { assertWindowsFit, loadWindowConfig, resolveTierWindows } from "./window-config.ts";
 
@@ -8,7 +10,10 @@ const TABLE = {
   mid: { windowTokens: 64_000, inputPerMillion: 1, outputPerMillion: 2 },
 };
 
-function resolve(models: { main: string; small: string; fallback?: string }, env: Record<string, string> = {}) {
+function resolve(
+  models: { main: string; small: string; fallback?: string },
+  env: Record<string, string> = {},
+) {
   const warnings: string[] = [];
   const windows = resolveTierWindows(models, loadWindowConfig(env), TABLE, (m) => warnings.push(m));
   return { windows, warnings };
@@ -20,17 +25,19 @@ test("the reserve defaults to 4000 and is read from JUNE_LLM_OUTPUT_RESERVE_TOKE
   expect(loadWindowConfig({ JUNE_LLM_OUTPUT_RESERVE_TOKENS: "" }).reserveTokens).toBe(4000);
 });
 
-test.each(["JUNE_LLM_OUTPUT_RESERVE_TOKENS", "JUNE_LLM_WINDOW_TOKENS_MAIN", "JUNE_LLM_WINDOW_TOKENS_SMALL", "JUNE_LLM_WINDOW_TOKENS_FALLBACK"])(
-  "a non-positive %s is a ConfigError naming it",
-  (name) => {
-    expect(() => loadWindowConfig({ [name]: "0" })).toThrow(ConfigError);
-    try {
-      loadWindowConfig({ [name]: "-5" });
-    } catch (error) {
-      expect((error as ConfigError).variables).toEqual([name]);
-    }
-  },
-);
+test.each([
+  "JUNE_LLM_OUTPUT_RESERVE_TOKENS",
+  "JUNE_LLM_WINDOW_TOKENS_MAIN",
+  "JUNE_LLM_WINDOW_TOKENS_SMALL",
+  "JUNE_LLM_WINDOW_TOKENS_FALLBACK",
+])("a non-positive %s is a ConfigError naming it", (name) => {
+  expect(() => loadWindowConfig({ [name]: "0" })).toThrow(ConfigError);
+  try {
+    loadWindowConfig({ [name]: "-5" });
+  } catch (error) {
+    expect((error as ConfigError).variables).toEqual([name]);
+  }
+});
 
 test("a listed model gets its table window and the reserve", () => {
   const { windows, warnings } = resolve({ main: "big", small: "mid" });
@@ -41,7 +48,10 @@ test("a listed model gets its table window and the reserve", () => {
 });
 
 test("the env override beats the table", () => {
-  const { windows } = resolve({ main: "big", small: "mid" }, { JUNE_LLM_WINDOW_TOKENS_MAIN: "50000" });
+  const { windows } = resolve(
+    { main: "big", small: "mid" },
+    { JUNE_LLM_WINDOW_TOKENS_MAIN: "50000" },
+  );
 
   expect(windows.main.windowTokens).toBe(50_000);
   expect(windows.main.variable).toBe("JUNE_LLM_WINDOW_TOKENS_MAIN");
@@ -86,17 +96,27 @@ test("the checked-in table lists a window and prices for every model", () => {
     expect(info.inputPerMillion).toBeGreaterThanOrEqual(0);
     expect(info.outputPerMillion).toBeGreaterThanOrEqual(0);
   }
-  expect(DEFAULT_MODEL_INFO["gpt-4o"]).toEqual({ windowTokens: 128_000, inputPerMillion: 2.5, outputPerMillion: 10 });
+  expect(DEFAULT_MODEL_INFO["gpt-4o"]).toEqual({
+    windowTokens: 128_000,
+    inputPerMillion: 2.5,
+    outputPerMillion: 10,
+  });
 });
 
 test("a window that holds reserve, Soul, pinned tools and 2000 tokens of history passes", () => {
-  const { windows } = resolve({ main: "x", small: "x" }, { JUNE_LLM_WINDOW_TOKENS_MAIN: "7000", JUNE_LLM_WINDOW_TOKENS_SMALL: "7000" });
+  const { windows } = resolve(
+    { main: "x", small: "x" },
+    { JUNE_LLM_WINDOW_TOKENS_MAIN: "7000", JUNE_LLM_WINDOW_TOKENS_SMALL: "7000" },
+  );
 
   expect(() => assertWindowsFit(windows, { soulTokens: 500, pinnedToolTokens: 500 })).not.toThrow();
 });
 
 test("a window too small fails with a ConfigError naming the window and reserve variables", () => {
-  const { windows } = resolve({ main: "big", small: "big" }, { JUNE_LLM_WINDOW_TOKENS_MAIN: "6999" });
+  const { windows } = resolve(
+    { main: "big", small: "big" },
+    { JUNE_LLM_WINDOW_TOKENS_MAIN: "6999" },
+  );
 
   let caught: unknown;
   try {
@@ -105,5 +125,8 @@ test("a window too small fails with a ConfigError naming the window and reserve 
     caught = error;
   }
   expect(caught).toBeInstanceOf(ConfigError);
-  expect((caught as ConfigError).variables).toEqual(["JUNE_LLM_WINDOW_TOKENS_MAIN", "JUNE_LLM_OUTPUT_RESERVE_TOKENS"]);
+  expect((caught as ConfigError).variables).toEqual([
+    "JUNE_LLM_WINDOW_TOKENS_MAIN",
+    "JUNE_LLM_OUTPUT_RESERVE_TOKENS",
+  ]);
 });

@@ -1,5 +1,12 @@
 import { HALF_LIFE_BASE, neutralAffect } from "@june/core";
-import type { Affect, AffectConfig, AffectFeedbackChange, Feedback, IAffectRepository, IFeedbackRepository } from "@june/core";
+import type {
+  Affect,
+  AffectConfig,
+  AffectFeedbackChange,
+  Feedback,
+  IAffectRepository,
+  IFeedbackRepository,
+} from "@june/core";
 
 const MS_PER_HOUR = 3_600_000;
 
@@ -36,7 +43,13 @@ export class FakeAffectRepository implements IAffectRepository {
     const next: Affect = {
       ...base,
       trust: Math.min(1, Math.max(0, base.trust + change.trustDelta)),
-      mood: Math.min(1, Math.max(-1, base.mood * HALF_LIFE_BASE ** (hours / change.moodHalfLifeHours) + change.moodDelta)),
+      mood: Math.min(
+        1,
+        Math.max(
+          -1,
+          base.mood * HALF_LIFE_BASE ** (hours / change.moodHalfLifeHours) + change.moodDelta,
+        ),
+      ),
       moodAt: change.at,
       causeTurnIds: [change.turnId],
       updatedAt: change.at,

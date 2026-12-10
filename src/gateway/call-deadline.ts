@@ -13,7 +13,9 @@ export class CallDeadline {
 
   constructor(deadlineMs: number | undefined, callerSignal: AbortSignal | undefined) {
     const controller = new AbortController();
-    this.signal = callerSignal ? AbortSignal.any([callerSignal, controller.signal]) : controller.signal;
+    this.signal = callerSignal
+      ? AbortSignal.any([callerSignal, controller.signal])
+      : controller.signal;
     this.expired = new Promise((resolve) => {
       if (deadlineMs === undefined) return;
       this.timer = setTimeout(() => {

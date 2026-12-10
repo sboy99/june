@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { PiiPatternCheck, SecretPatternCheck, SizeCapCheck } from "./index.ts";
 
 const CANARY_KEY = "sk-canary0123456789abcdefghijklmnop";
@@ -72,7 +73,9 @@ test("pii check redacts emails, phone numbers and valid card numbers", () => {
 });
 
 test("pii check leaves Luhn-invalid card-like numbers alone", () => {
-  expect(new PiiPatternCheck().check("order 4111 1111 1111 1112 shipped")).toEqual({ action: "pass" });
+  expect(new PiiPatternCheck().check("order 4111 1111 1111 1112 shipped")).toEqual({
+    action: "pass",
+  });
 });
 
 test("pii check accepts dashed card numbers", () => {

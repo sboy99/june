@@ -6,7 +6,8 @@ const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 /** `<root>/<userId>`, refusing a user id that could name anything outside `root`. */
 function userDirectory(root: string, userId: string): string {
-  if (!SEGMENT.test(userId) || userId.includes("..")) throw new Error("invalid user id for a user directory");
+  if (!SEGMENT.test(userId) || userId.includes(".."))
+    throw new Error("invalid user id for a user directory");
   return join(root, userId);
 }
 

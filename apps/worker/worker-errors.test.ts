@@ -1,8 +1,9 @@
-import { fakeClock, fakeIds } from "@june/core";
-
 import { afterEach, expect, test } from "bun:test";
+
+import { fakeClock, fakeIds } from "@june/core";
 import { InMemorySpanExporter } from "@june/obs";
 import { JuneDb } from "@june/store";
+
 import { createWorker } from "./main.ts";
 
 const LEASE_MS = 30_000;
@@ -12,7 +13,8 @@ function setup(kind: string, thrown: unknown) {
   const db = JuneDb.open(":memory:");
   dbs.push(db);
   const exporter = new InMemorySpanExporter();
-  const worker = createWorker({ ids: fakeIds(),
+  const worker = createWorker({
+    ids: fakeIds(),
     db,
     exporter,
     jobLeaseMs: LEASE_MS,

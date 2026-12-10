@@ -18,7 +18,9 @@ export class FakeRuns implements IReflectionRunRepository {
     return this.rows.filter((r) => r.userId === userId).toReversed();
   }
   async finish(userId: string, id: string, outcome: ReflectionRunOutcome): Promise<boolean> {
-    const found = this.rows.find((r) => r.userId === userId && r.id === id && r.status === "running");
+    const found = this.rows.find(
+      (r) => r.userId === userId && r.id === id && r.status === "running",
+    );
     if (!found) return false;
     this.rows = this.rows.map((r) => (r === found ? { ...r, ...outcome } : r));
     return true;

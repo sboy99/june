@@ -1,4 +1,11 @@
-import { contextBudget, estimateTokens, inputBudgetTokens, safeErrorText, selectHistoryWindow, sessionSummaryBlock } from "@june/core";
+import {
+  contextBudget,
+  estimateTokens,
+  inputBudgetTokens,
+  safeErrorText,
+  selectHistoryWindow,
+  sessionSummaryBlock,
+} from "@june/core";
 import type {
   ContextBudget,
   ContextWindow,
@@ -11,6 +18,7 @@ import type {
   Message,
   ModelMessage,
 } from "@june/core";
+
 import type { MatchedSkill, SkillMatch, SkillMatcher } from "./skill-matcher.ts";
 import type { SoulProvider } from "./soul-provider.ts";
 
@@ -125,7 +133,8 @@ export interface ContextBuilderDeps {
   readonly warn?: ((message: string) => void) | undefined;
 }
 
-const systemMessage = (content: string | null): readonly ModelMessage[] => (content ? [{ role: "system", content }] : []);
+const systemMessage = (content: string | null): readonly ModelMessage[] =>
+  content ? [{ role: "system", content }] : [];
 
 /**
  * Builds the model context in this order: Soul, tone hint, the `<session_summary untrusted="true">`
@@ -140,7 +149,11 @@ export class ContextBuilder {
    * after the Soul, the tool definitions, every block and the new message; the history window
    * (newest whole Turns) is cut to it. The new message is always sent.
    */
-  async build(history: readonly Message[], userMessage: string, turn?: ContextTurn): Promise<BuiltContext> {
+  async build(
+    history: readonly Message[],
+    userMessage: string,
+    turn?: ContextTurn,
+  ): Promise<BuiltContext> {
     const recalled = turn ? await this.recallMemories(userMessage, turn) : [];
     // Room for the block is reserved before the window is cut; the block sent never outgrows it.
     const reserved = memoryBlock(recalled, this.deps.memory?.tokens ?? 0);
@@ -150,7 +163,13 @@ export class ContextBuilder {
     const summary = turn ? await this.sessionSummary(turn.envelope) : null;
     const soulTokens = estimateTokens(this.deps.soul.text);
     const toolTokens = turn?.toolTokens?.(matched?.match) ?? 0;
-    const spent = soulTokens + toolTokens + tokensOf(reserved) + tokensOf(hint) + tokensOf(skill) + estimateTokens(userMessage);
+    const spent =
+      soulTokens +
+      toolTokens +
+      tokensOf(reserved) +
+      tokensOf(hint) +
+      tokensOf(skill) +
+      estimateTokens(userMessage);
     const historyBudget = Math.max(0, inputBudgetTokens(this.deps.window) - spent);
     const caps = this.deps.nextTurnCaps ?? {
       userMessageTokens: estimateTokens(userMessage),
@@ -164,7 +183,10 @@ export class ContextBuilder {
       caps.toneTokens +
       caps.skillTokens +
       caps.userMessageTokens;
-    const nextHistoryBudget = Math.min(historyBudget, Math.max(0, inputBudgetTokens(this.deps.window) - nextSpent));
+    const nextHistoryBudget = Math.min(
+      historyBudget,
+      Math.max(0, inputBudgetTokens(this.deps.window) - nextSpent),
+    );
     const kept = selectHistoryWindow(history, Math.max(0, historyBudget - tokensOf(summary)));
     const block = memoryBlock(outsideWindow(recalled, kept), tokensOf(reserved));
     // Stable first (a cacheable prefix), query-specific last, next to the question (ADR-0012).
@@ -239,7 +261,11 @@ export class ContextBuilder {
     const options = turn.parent ? { parent: turn.parent } : {};
     const floor = this.deps.memory.minRelevance ?? 0;
     try {
-      const hits = await this.deps.memory.reader.recall({ text, limit: RECALL_LIMIT }, turn.envelope, options);
+      const hits = await this.deps.memory.reader.recall(
+        { text, limit: RECALL_LIMIT },
+        turn.envelope,
+        options,
+      );
       return hits.filter((h) => h.relevance >= floor).map((h) => h.memory);
     } catch {
       return [];

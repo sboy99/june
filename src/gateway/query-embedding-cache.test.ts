@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import type { EmbedRole, EmbeddingVersion, IEmbedder } from "../core/index.ts";
+
+import type { EmbeddingVersion, EmbedRole, IEmbedder } from "../core/index.ts";
 import { FakeEmbedder } from "./fake-embedder.ts";
 import { QueryEmbeddingCache } from "./query-embedding-cache.ts";
 
@@ -9,7 +10,11 @@ const V2: EmbeddingVersion = { model: "fake-embed", dim: 16 };
 class Counting implements IEmbedder {
   readonly calls: { texts: readonly string[]; role: EmbedRole | undefined }[] = [];
   private readonly inner = new FakeEmbedder();
-  embed(texts: readonly string[], version: EmbeddingVersion, role?: EmbedRole): Promise<readonly Float32Array[]> {
+  embed(
+    texts: readonly string[],
+    version: EmbeddingVersion,
+    role?: EmbedRole,
+  ): Promise<readonly Float32Array[]> {
     this.calls.push({ texts, role });
     return this.inner.embed(texts, version, role);
   }
@@ -24,7 +29,10 @@ test("a query embedded once (toolset selection) is served again from the cache (
   await cache.embed(["browse the web"], V2, "query");
 
   expect(again).toEqual(first!);
-  expect(inner.calls.map((c) => c.texts)).toEqual([["browse the web", "earlier message"], ["browse the web"]]);
+  expect(inner.calls.map((c) => c.texts)).toEqual([
+    ["browse the web", "earlier message"],
+    ["browse the web"],
+  ]);
 });
 
 test("only the missing texts are embedded, and the order of the result follows the input", async () => {
@@ -54,7 +62,10 @@ test("documents are never cached, and the cache holds a bounded number of querie
 
 test("a failed embed is not cached", async () => {
   let fail = true;
-  const inner: IEmbedder = { embed: async (texts, v) => (fail ? Promise.reject(new Error("down")) : new FakeEmbedder().embed(texts, v)) };
+  const inner: IEmbedder = {
+    embed: async (texts, v) =>
+      fail ? Promise.reject(new Error("down")) : new FakeEmbedder().embed(texts, v),
+  };
   const cache = new QueryEmbeddingCache(inner);
 
   await expect(cache.embed(["q"], V1, "query")).rejects.toThrow("down");

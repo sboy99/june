@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { SKILL_MINE_JOB, fakeClock, fakePrompts } from "@june/core";
+
+import { fakeClock, fakePrompts, SKILL_MINE_JOB } from "@june/core";
 import type {
   Chunk,
   Envelope,
@@ -19,13 +20,20 @@ import type {
   SkillVersion,
   ToolCallRecord,
 } from "@june/core";
+
 import { SkillDrafter } from "./skill-drafter.ts";
 import { SkillMiner } from "./skill-miner.ts";
 
 const T0 = Date.parse("2026-01-01T00:00:00.000Z");
 const at = (seconds: number): string => new Date(T0 + seconds * 1000).toISOString();
 
-const message = (id: string, role: Message["role"], seconds: number, userId = "local", sessionId = "s1"): Message => ({
+const message = (
+  id: string,
+  role: Message["role"],
+  seconds: number,
+  userId = "local",
+  sessionId = "s1",
+): Message => ({
   id,
   sessionId,
   userId,
@@ -38,7 +46,11 @@ const message = (id: string, role: Message["role"], seconds: number, userId = "l
   createdAt: at(seconds),
 });
 
-const toolCall = (turnId: string, n: number, overrides: Partial<ToolCallRecord> = {}): ToolCallRecord => ({
+const toolCall = (
+  turnId: string,
+  n: number,
+  overrides: Partial<ToolCallRecord> = {},
+): ToolCallRecord => ({
   id: `${turnId}-c${n}`,
   userId: "local",
   sessionId: "s1",
@@ -56,8 +68,18 @@ const toolCall = (turnId: string, n: number, overrides: Partial<ToolCallRecord> 
   ...overrides,
 });
 
-const test1 = { name: "one", prompt: "Do it", workspace: { "in.txt": "a" }, assertions: [{ kind: "file_contains", path: "out.txt", text: "a" }] };
-const test2 = { name: "two", prompt: "Do it again", workspace: { "in.txt": "b" }, assertions: [{ kind: "output_contains", text: "done" }] };
+const test1 = {
+  name: "one",
+  prompt: "Do it",
+  workspace: { "in.txt": "a" },
+  assertions: [{ kind: "file_contains", path: "out.txt", text: "a" }],
+};
+const test2 = {
+  name: "two",
+  prompt: "Do it again",
+  workspace: { "in.txt": "b" },
+  assertions: [{ kind: "output_contains", text: "done" }],
+};
 const skill = (overrides: Record<string, unknown> = {}) => ({
   name: "weekly-report",
   description: "Build the weekly report from notes.",
@@ -73,7 +95,10 @@ class ScriptedGateway implements IModelGateway {
   constructor(private readonly replies: string[]) {}
   async *stream(request: ModelRequest): AsyncGenerator<Chunk> {
     this.requests.push(request);
-    yield { type: "delta", text: this.replies[Math.min(this.requests.length, this.replies.length) - 1]! };
+    yield {
+      type: "delta",
+      text: this.replies[Math.min(this.requests.length, this.replies.length) - 1]!,
+    };
     yield { type: "usage", model: "small", usage: { inputTokens: 1, outputTokens: 1 } };
   }
 }
@@ -129,7 +154,12 @@ class FakeGate3 implements IGuard {
   inputs: GuardInput[] = [];
   async check(input: GuardInput): Promise<GuardVerdict> {
     this.inputs = [...this.inputs, input];
-    if (input.content.includes(SECRET)) return { action: "redact", content: "[REDACTED]", redactions: [{ kind: "openai_key", count: 1 }] };
+    if (input.content.includes(SECRET))
+      return {
+        action: "redact",
+        content: "[REDACTED]",
+        redactions: [{ kind: "openai_key", count: 1 }],
+      };
     return { action: "allow" };
   }
 }
@@ -157,7 +187,12 @@ const job = (payload: SkillMinePayload = PAYLOAD): JobRecord => ({
   lastError: null,
 });
 
-const ENVELOPE: Envelope = { userId: "system", sessionId: "job:x", traceId: "trace", principal: "scheduler" };
+const ENVELOPE: Envelope = {
+  userId: "system",
+  sessionId: "job:x",
+  traceId: "trace",
+  principal: "scheduler",
+};
 
 interface Options {
   readonly feedback?: Feedback[];
@@ -194,14 +229,22 @@ function setup(replies: string[], options: Options = {}) {
   return { miner, gateway, skills, store, gate3, listed };
 }
 
-const feedback = (turnId: string, kind: Feedback["kind"]): Feedback => ({ id: `f-${turnId}`, userId: "local", turnId, kind, createdAt: at(5) });
+const feedback = (turnId: string, kind: Feedback["kind"]): Feedback => ({
+  id: `f-${turnId}`,
+  userId: "local",
+  turnId,
+  kind,
+  createdAt: at(5),
+});
 
 test("drafts a Skill from a multi-step Loop: SKILL.md with front matter, numbered steps and 2 test files, as a draft Version", async () => {
   const { miner, skills, store } = setup([reply({ skill: skill() })]);
 
   const outcomes = await miner.handle(job(), ENVELOPE);
 
-  expect(outcomes).toEqual([{ turnId: "u1", status: "written", name: "weekly-report", version: 1 }]);
+  expect(outcomes).toEqual([
+    { turnId: "u1", status: "written", name: "weekly-report", version: 1 },
+  ]);
   const files = store.commits[0]!.files;
   expect(Object.keys(files).sort()).toEqual(["SKILL.md", "tests/1.json", "tests/2.json"]);
   expect(files["SKILL.md"]).toBe(
@@ -218,12 +261,21 @@ test("drafts a Skill from a multi-step Loop: SKILL.md with front matter, numbere
     ].join("\n"),
   );
   expect(JSON.parse(files["tests/1.json"]!)).toEqual(test1);
-  expect(await skills.find("local", "weekly-report")).toMatchObject({ status: "draft", activeVersion: null });
-  expect(skills.versions[0]).toMatchObject({ version: 1, toolCeiling: ["read_file", "write_file"], evalScore: null });
+  expect(await skills.find("local", "weekly-report")).toMatchObject({
+    status: "draft",
+    activeVersion: null,
+  });
+  expect(skills.versions[0]).toMatchObject({
+    version: 1,
+    toolCeiling: ["read_file", "write_file"],
+    evalScore: null,
+  });
 });
 
 test("a one-off task (fewer Tool calls than the minimum) never reaches the model", async () => {
-  const { miner, gateway, store } = setup([reply({ skill: skill() })], { calls: [toolCall("u1", 1)] });
+  const { miner, gateway, store } = setup([reply({ skill: skill() })], {
+    calls: [toolCall("u1", 1)],
+  });
 
   const outcomes = await miner.handle(job(), ENVELOPE);
 
@@ -233,7 +285,10 @@ test("a one-off task (fewer Tool calls than the minimum) never reaches the model
 });
 
 test("the minimum Tool call count is config", async () => {
-  const { miner, gateway } = setup([reply({ skill: null })], { minToolCalls: 2, calls: [toolCall("u1", 1), toolCall("u1", 2)] });
+  const { miner, gateway } = setup([reply({ skill: null })], {
+    minToolCalls: 2,
+    calls: [toolCall("u1", 1), toolCall("u1", 2)],
+  });
 
   await miner.handle(job(), ENVELOPE);
 
@@ -241,7 +296,11 @@ test("the minimum Tool call count is config", async () => {
 });
 
 test("a sub-agent's Tool calls do not count towards the minimum", async () => {
-  const calls = [toolCall("u1", 1), toolCall("u1", 2), toolCall("u1", 3, { parentToolCallId: "u1-c1" })];
+  const calls = [
+    toolCall("u1", 1),
+    toolCall("u1", 2),
+    toolCall("u1", 3, { parentToolCallId: "u1-c1" }),
+  ];
   const { miner, gateway } = setup([reply({ skill: skill() })], { calls });
 
   await miner.handle(job(), ENVELOPE);
@@ -259,18 +318,25 @@ test("a model that sees no reusable procedure writes nothing", async () => {
   expect(skills.skills).toHaveLength(0);
 });
 
-test.each([["correction"], ["thumbs_down"]] as const)("a Loop with %s Feedback is never mined", async (kind) => {
-  const { miner, gateway, store } = setup([reply({ skill: skill() })], { feedback: [feedback("u1", kind)] });
+test.each([["correction"], ["thumbs_down"]] as const)(
+  "a Loop with %s Feedback is never mined",
+  async (kind) => {
+    const { miner, gateway, store } = setup([reply({ skill: skill() })], {
+      feedback: [feedback("u1", kind)],
+    });
 
-  const outcomes = await miner.handle(job(), ENVELOPE);
+    const outcomes = await miner.handle(job(), ENVELOPE);
 
-  expect(outcomes).toEqual([]);
-  expect(gateway.requests).toHaveLength(0);
-  expect(store.commits).toHaveLength(0);
-});
+    expect(outcomes).toEqual([]);
+    expect(gateway.requests).toHaveLength(0);
+    expect(store.commits).toHaveLength(0);
+  },
+);
 
 test("thumbs up and unrelated Feedback do not block mining", async () => {
-  const { miner } = setup([reply({ skill: skill() })], { feedback: [feedback("u1", "thumbs_up"), feedback("u2", "correction")] });
+  const { miner } = setup([reply({ skill: skill() })], {
+    feedback: [feedback("u1", "thumbs_up"), feedback("u2", "correction")],
+  });
 
   const outcomes = await miner.handle(job(), ENVELOPE);
 
@@ -293,7 +359,9 @@ test("a draft holding a secret is rejected by Gate 3 and never written", async (
 
   const outcomes = await miner.handle(job(), ENVELOPE);
 
-  expect(outcomes).toEqual([{ turnId: "u1", status: "rejected", reason: "Gate 3 did not allow the draft" }]);
+  expect(outcomes).toEqual([
+    { turnId: "u1", status: "rejected", reason: "Gate 3 did not allow the draft" },
+  ]);
   expect(store.commits).toHaveLength(0);
   expect(skills.skills).toHaveLength(0);
   expect(gate3.inputs.every((i) => i.gate === 3 && i.envelope.userId === "local")).toBe(true);
@@ -336,16 +404,27 @@ test("model output that is not JSON is invalid, not a failed job", async () => {
 });
 
 test("a second draft of an existing Skill adds Version 2 and keeps its status; the same content again is skipped", async () => {
-  const { miner, skills, store } = setup([reply({ skill: skill() }), reply({ skill: skill({ steps: ["Read.", "Write."] }) }), reply({ skill: skill({ steps: ["Read.", "Write."] }) })]);
+  const { miner, skills, store } = setup([
+    reply({ skill: skill() }),
+    reply({ skill: skill({ steps: ["Read.", "Write."] }) }),
+    reply({ skill: skill({ steps: ["Read.", "Write."] }) }),
+  ]);
   await miner.handle(job(), ENVELOPE);
-  await skills.save({ ...(await skills.find("local", "weekly-report"))!, status: "active", activeVersion: 1 });
+  await skills.save({
+    ...(await skills.find("local", "weekly-report"))!,
+    status: "active",
+    activeVersion: 1,
+  });
 
   const second = await miner.handle(job(), ENVELOPE);
   const third = await miner.handle(job(), ENVELOPE);
 
   expect(second).toEqual([{ turnId: "u1", status: "written", name: "weekly-report", version: 2 }]);
   expect(third).toEqual([{ turnId: "u1", status: "duplicate", name: "weekly-report" }]);
-  expect(await skills.find("local", "weekly-report")).toMatchObject({ status: "active", activeVersion: 1 });
+  expect(await skills.find("local", "weekly-report")).toMatchObject({
+    status: "active",
+    activeVersion: 1,
+  });
   expect(store.commits).toHaveLength(2);
 });
 
@@ -364,5 +443,7 @@ test("the transcript marks everything as untrusted", async () => {
 
   await miner.handle(job(), ENVELOPE);
 
-  expect(gateway.requests[0]!.messages.map((m) => m.content).join("\n")).toContain('<loop untrusted="true">');
+  expect(gateway.requests[0]!.messages.map((m) => m.content).join("\n")).toContain(
+    '<loop untrusted="true">',
+  );
 });

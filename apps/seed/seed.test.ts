@@ -1,11 +1,20 @@
 import { afterEach, expect, test } from "bun:test";
+
+import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import { loadMemoryWriteConfig } from "@june/config";
 import { fakeClock, fakeIds } from "@june/core";
-import { FakeEmbedder } from "@june/gateway";
 import { InProcessEventBus } from "@june/events";
+import { FakeEmbedder } from "@june/gateway";
 import { SessionManager } from "@june/session";
-import { JuneDb, SqliteAuditLog, SqliteMemoryRepository, SqliteMessageRepository, SqliteSessionRepository, SqliteUserRepository } from "@june/store";
-import { createMemoryWrite } from "@app/api/shared/memory.ts";
+import {
+  JuneDb,
+  SqliteAuditLog,
+  SqliteMemoryRepository,
+  SqliteMessageRepository,
+  SqliteSessionRepository,
+  SqliteUserRepository,
+} from "@june/store";
+
 import { seedSampleData } from "./seed.ts";
 
 const dbs: JuneDb[] = [];

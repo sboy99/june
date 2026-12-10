@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
+
 import { FakeModelGateway } from "@june/gateway";
 import { JuneDb } from "@june/store";
+
 import { liveEnabled } from "../run.ts";
 import { createEvalApp } from "../support/eval-app.ts";
 import { chatTurn } from "../support/extraction.ts";
@@ -25,11 +27,24 @@ test.skipIf(!liveEnabled())(
   async () => {
     const db = JuneDb.open(":memory:");
     dbs.push(db);
-    const evalApp = await createEvalApp({ db, userId: USER_ID, gateway: FakeModelGateway.steps([REPLY, REPLY]) });
+    const evalApp = await createEvalApp({
+      db,
+      userId: USER_ID,
+      gateway: FakeModelGateway.steps([REPLY, REPLY]),
+    });
     await seedSemantic(evalApp, USER_ID, "city", "The user lives in Pune.");
     await chatTurn(evalApp, "Can you suggest a weekend plan near me?");
-    const correcting = await chatTurn(evalApp, "No, I do not live in Pune any more. I live in Mumbai now.");
-    await evalApp.feedback.insert({ id: "fb-live", userId: USER_ID, turnId: correcting.turnId, kind: "correction", createdAt: new Date().toISOString() });
+    const correcting = await chatTurn(
+      evalApp,
+      "No, I do not live in Pune any more. I live in Mumbai now.",
+    );
+    await evalApp.feedback.insert({
+      id: "fb-live",
+      userId: USER_ID,
+      turnId: correcting.turnId,
+      kind: "correction",
+      createdAt: new Date().toISOString(),
+    });
     const worker = createLearningWorker({ db, reflection: liveGateway() });
 
     await worker.reflection!.trigger.sweep();
@@ -37,7 +52,10 @@ test.skipIf(!liveEnabled())(
 
     const old = await evalApp.memories.findById(USER_ID, "city");
     const superseded = old?.supersededBy != null;
-    await Bun.write(join(import.meta.dir, "last-correction-score.json"), `${JSON.stringify({ superseded, score: superseded ? 1 : 0, writtenAt: new Date().toISOString() })}\n`);
+    await Bun.write(
+      join(import.meta.dir, "last-correction-score.json"),
+      `${JSON.stringify({ superseded, score: superseded ? 1 : 0, writtenAt: new Date().toISOString() })}\n`,
+    );
     expect(superseded).toBe(true);
   },
   TIMEOUT_MS,

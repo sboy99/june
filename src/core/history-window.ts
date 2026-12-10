@@ -31,7 +31,10 @@ export function selectHistoryWindow(messages: readonly Message[], budgetTokens: 
 }
 
 /** All Turns, split into those older than the window and those in it (both oldest first). */
-function splitAtWindow(messages: readonly Message[], budgetTokens: number): { dropped: Message[][]; kept: Message[][] } {
+function splitAtWindow(
+  messages: readonly Message[],
+  budgetTokens: number,
+): { dropped: Message[][]; kept: Message[][] } {
   const turns = groupTurns(messages);
   let used = 0;
   let start = turns.length;
@@ -47,7 +50,11 @@ function splitAtWindow(messages: readonly Message[], budgetTokens: number): { dr
  * The Turns after `afterTurnId` (null: from the start) up to and including `throughTurnId`, oldest
  * first. Empty when `throughTurnId` is unknown or not later than `afterTurnId`.
  */
-export function turnsBetween(messages: readonly Message[], afterTurnId: string | null, throughTurnId: string): Message[][] {
+export function turnsBetween(
+  messages: readonly Message[],
+  afterTurnId: string | null,
+  throughTurnId: string,
+): Message[][] {
   const turns = groupTurns(messages);
   const indexOf = (id: string): number => turns.findIndex((turn) => turn[0]!.id === id);
   const through = indexOf(throughTurnId);
@@ -60,7 +67,11 @@ export function turnsBetween(messages: readonly Message[], afterTurnId: string |
  * last Turn a Session summary already covers (null: none yet). Oldest first; a Turn's id is the id
  * of its first message (the user message).
  */
-export function turnsToSummarize(messages: readonly Message[], budgetTokens: number, throughTurnId: string | null): Message[][] {
+export function turnsToSummarize(
+  messages: readonly Message[],
+  budgetTokens: number,
+  throughTurnId: string | null,
+): Message[][] {
   const { dropped } = splitAtWindow(messages, budgetTokens);
   if (throughTurnId === null) return dropped;
   const covered = dropped.findIndex((turn) => turn[0]!.id === throughTurnId);

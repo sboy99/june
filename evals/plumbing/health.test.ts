@@ -1,9 +1,11 @@
 // S1b health: /healthz is liveness; /readyz checks the db, sqlite-vec and a cached 1-token small-tier call; a stale worker is reported, not fatal.
 import { afterEach, expect, test } from "bun:test";
+
 import { fakeClock, fakeIds } from "@june/core";
 import { FakeModelGateway } from "@june/gateway";
 import { HealthService } from "@june/health";
 import { JuneDb, SqliteWorkerHeartbeat } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 
 const USAGE = { inputTokens: 1, outputTokens: 1 };
@@ -42,7 +44,11 @@ test("/healthz is 200 and /readyz is 200 with every check ok", async () => {
 
   expect(live.status).toBe(200);
   expect(ready.status).toBe(200);
-  expect(await ready.json()).toEqual({ ready: true, checks: { db: "ok", vec: "ok", model: "ok" }, worker: "ok" });
+  expect(await ready.json()).toEqual({
+    ready: true,
+    checks: { db: "ok", vec: "ok", model: "ok" },
+    worker: "ok",
+  });
 });
 
 test("the model probe is one 1-token small-tier call, cached for 30 s across /readyz hits", async () => {

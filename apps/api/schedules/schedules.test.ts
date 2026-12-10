@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import type { Run, Schedule } from "@june/core";
 import { FakeModelGateway } from "@june/gateway";
 import { JuneDb, SqliteSessionRepository, SqliteUserRepository } from "@june/store";
+
 import { createEvalApp } from "../../../evals/support/eval-app.ts";
 
 const USER_ID = "owner";
@@ -46,7 +48,12 @@ async function seedSessions(): Promise<void> {
   const sessions = new SqliteSessionRepository(db);
   const createdAt = "2029-11-01T00:00:00.000Z";
   await users.upsert(OTHER_USER_ID, createdAt);
-  for (const [id, userId] of [["s0", USER_ID], ["rs", USER_ID], ["s0-other", OTHER_USER_ID], ["rs-other", OTHER_USER_ID]] as const) {
+  for (const [id, userId] of [
+    ["s0", USER_ID],
+    ["rs", USER_ID],
+    ["s0-other", OTHER_USER_ID],
+    ["rs-other", OTHER_USER_ID],
+  ] as const) {
     await sessions.insert({ id, userId, channel: "api", createdAt });
   }
 }
@@ -119,20 +126,30 @@ test("PATCH pauses a Schedule so it is no longer due, and resume brings it back"
   const resumed = await patch(app, "a", { status: "active" });
 
   expect(await resumed.json()).toMatchObject({ id: "a", status: "active" });
-  expect((await schedules.listDue(FAR_FUTURE)).map((s) => s.id).toSorted()).toEqual(["a", "b", "x"]);
+  expect((await schedules.listDue(FAR_FUTURE)).map((s) => s.id).toSorted()).toEqual([
+    "a",
+    "b",
+    "x",
+  ]);
 });
 
 test("resuming a long-paused Schedule moves its next fire time to the future instead of firing at once", async () => {
   const { app, schedules } = await setup();
   await schedules.insert(
-    schedule("stale", { status: "paused", nextRunAt: "2020-01-01T08:00:00.000Z", createdAt: "2029-12-03T00:00:00.000Z" }),
+    schedule("stale", {
+      status: "paused",
+      nextRunAt: "2020-01-01T08:00:00.000Z",
+      createdAt: "2029-12-03T00:00:00.000Z",
+    }),
   );
 
   const resumed = await patch(app, "stale", { status: "active" });
 
   const view = (await resumed.json()) as { nextRunAt: string };
   expect(Date.parse(view.nextRunAt)).toBeGreaterThan(Date.now());
-  expect((await schedules.listDue(new Date().toISOString())).map((s) => s.id)).not.toContain("stale");
+  expect((await schedules.listDue(new Date().toISOString())).map((s) => s.id)).not.toContain(
+    "stale",
+  );
 });
 
 test("PATCH another user's Schedule id is 404 and changes nothing", async () => {
@@ -149,19 +166,28 @@ test("PATCH with an invalid body is 400", async () => {
 
   expect((await patch(app, "a", { status: "deleted" })).status).toBe(400);
   expect((await patch(app, "a", {})).status).toBe(400);
-  expect((await app.request("/schedules/a", { method: "PATCH", body: "not json" })).status).toBe(400);
+  expect((await app.request("/schedules/a", { method: "PATCH", body: "not json" })).status).toBe(
+    400,
+  );
 });
 
 test("GET /runs lists only the caller's Runs, newest first, and can filter by Schedule", async () => {
   const { app, runs } = await setup();
   await runs.insert(run("r1", { startedAt: "2030-01-01T08:00:01.000Z" }));
   await runs.insert(
-    run("r2", { scheduleId: "b", startedAt: "2030-01-02T08:00:01.000Z", status: "failed", error: "boom" }),
+    run("r2", {
+      scheduleId: "b",
+      startedAt: "2030-01-02T08:00:01.000Z",
+      status: "failed",
+      error: "boom",
+    }),
   );
   await runs.insert(run("r3", { userId: OTHER_USER_ID }));
 
   const all = (await (await app.request("/runs")).json()) as Array<Record<string, unknown>>;
-  const one = (await (await app.request("/runs?scheduleId=a")).json()) as Array<Record<string, unknown>>;
+  const one = (await (await app.request("/runs?scheduleId=a")).json()) as Array<
+    Record<string, unknown>
+  >;
 
   expect(all.map((r) => r.id)).toEqual(["r2", "r1"]);
   expect(one.map((r) => r.id)).toEqual(["r1"]);

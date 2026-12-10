@@ -1,4 +1,11 @@
-import type { ISkillInjectionRepository, ISkillRepository, Skill, SkillInjection, SkillReplayReport, SkillVersion } from "@june/core";
+import type {
+  ISkillInjectionRepository,
+  ISkillRepository,
+  Skill,
+  SkillInjection,
+  SkillReplayReport,
+  SkillVersion,
+} from "@june/core";
 
 /** In-memory fake of the Skill repository, for unit tests and hard Evals. */
 export class InMemorySkillRepository implements ISkillRepository, ISkillInjectionRepository {
@@ -17,36 +24,62 @@ export class InMemorySkillRepository implements ISkillRepository, ISkillInjectio
   }
 
   async listByUser(userId: string): Promise<readonly Skill[]> {
-    return this.skills.filter((s) => s.userId === userId).toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return this.skills
+      .filter((s) => s.userId === userId)
+      .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
   async addVersion(version: SkillVersion): Promise<void> {
     if (!version.userId) throw new Error("skill version needs a user_id");
     const taken = this.versions.some(
-      (v) => v.userId === version.userId && v.skillName === version.skillName && v.version === version.version,
+      (v) =>
+        v.userId === version.userId &&
+        v.skillName === version.skillName &&
+        v.version === version.version,
     );
     if (taken) throw new Error(`skill ${version.skillName} already has version ${version.version}`);
     this.versions = [...this.versions, { ...version, promotedAt: version.promotedAt ?? null }];
   }
 
-  async recordReplay(userId: string, name: string, version: number, evalScore: number, replay: SkillReplayReport): Promise<void> {
-    const known = this.versions.some((v) => v.userId === userId && v.skillName === name && v.version === version);
+  async recordReplay(
+    userId: string,
+    name: string,
+    version: number,
+    evalScore: number,
+    replay: SkillReplayReport,
+  ): Promise<void> {
+    const known = this.versions.some(
+      (v) => v.userId === userId && v.skillName === name && v.version === version,
+    );
     if (!known) throw new Error(`skill ${name} has no version ${version}`);
     this.versions = this.versions.map((v) =>
-      v.userId === userId && v.skillName === name && v.version === version ? { ...v, evalScore, replay } : v,
+      v.userId === userId && v.skillName === name && v.version === version
+        ? { ...v, evalScore, replay }
+        : v,
     );
   }
 
-  async markPromoted(userId: string, name: string, version: number, promotedAt: string): Promise<void> {
-    const known = this.versions.some((v) => v.userId === userId && v.skillName === name && v.version === version);
+  async markPromoted(
+    userId: string,
+    name: string,
+    version: number,
+    promotedAt: string,
+  ): Promise<void> {
+    const known = this.versions.some(
+      (v) => v.userId === userId && v.skillName === name && v.version === version,
+    );
     if (!known) throw new Error(`skill ${name} has no version ${version}`);
     this.versions = this.versions.map((v) =>
-      v.userId === userId && v.skillName === name && v.version === version ? { ...v, promotedAt } : v,
+      v.userId === userId && v.skillName === name && v.version === version
+        ? { ...v, promotedAt }
+        : v,
     );
   }
 
   async listVersions(userId: string, name: string): Promise<readonly SkillVersion[]> {
-    return this.versions.filter((v) => v.userId === userId && v.skillName === name).toSorted((a, b) => a.version - b.version);
+    return this.versions
+      .filter((v) => v.userId === userId && v.skillName === name)
+      .toSorted((a, b) => a.version - b.version);
   }
 
   async deleteByUser(userId: string): Promise<number> {

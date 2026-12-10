@@ -1,5 +1,11 @@
+import {
+  type IClock,
+  type IScheduleRepository,
+  isoAt,
+  type Schedule,
+  type ScheduleStatus,
+} from "@june/core";
 import { nextFireAfter } from "@june/scheduler";
-import { isoAt, type IClock, type IScheduleRepository, type Schedule, type ScheduleStatus } from "@june/core";
 
 export interface SchedulesDeps {
   readonly schedules: IScheduleRepository;
@@ -20,7 +26,15 @@ export interface ScheduleView {
   readonly createdAt: string;
 }
 
-const toView = ({ id, cron, timezone, prompt, status, nextRunAt, createdAt }: Schedule): ScheduleView => ({
+const toView = ({
+  id,
+  cron,
+  timezone,
+  prompt,
+  status,
+  nextRunAt,
+  createdAt,
+}: Schedule): ScheduleView => ({
   id,
   cron,
   timezone,
@@ -36,7 +50,10 @@ export async function listSchedules(deps: SchedulesDeps): Promise<readonly Sched
 }
 
 /** An unknown id and another user's id are the same domain result. */
-export async function deleteSchedule(deps: SchedulesDeps, id: string): Promise<"deleted" | "not_found"> {
+export async function deleteSchedule(
+  deps: SchedulesDeps,
+  id: string,
+): Promise<"deleted" | "not_found"> {
   return (await deps.schedules.delete(deps.userId, id)) ? "deleted" : "not_found";
 }
 

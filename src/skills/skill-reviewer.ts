@@ -1,5 +1,12 @@
 import { planReview } from "@june/core";
-import type { IClock, ISkillRepository, ISkillStore, Skill, SkillReviewAction, SkillVersion } from "@june/core";
+import type {
+  IClock,
+  ISkillRepository,
+  ISkillStore,
+  Skill,
+  SkillReviewAction,
+  SkillVersion,
+} from "@june/core";
 
 export interface SkillReviewerDeps {
   readonly skills: ISkillRepository;
@@ -9,7 +16,10 @@ export interface SkillReviewerDeps {
 
 /** What a review action did. Only a person's `promote` or `rollback` makes a Version active. */
 export type ReviewOutcome =
-  | { readonly status: "promoted" | "rejected" | "rolled_back" | "deactivated"; readonly version: number }
+  | {
+      readonly status: "promoted" | "rejected" | "rolled_back" | "deactivated";
+      readonly version: number;
+    }
   | { readonly status: "not_found" }
   | { readonly status: "refused"; readonly reason: string };
 
@@ -52,7 +62,12 @@ export class SkillReviewer {
   /** The staged Version becomes the one active Version; the previous one stops being active. */
   private async promote(skill: Skill, version: number): Promise<ReviewOutcome> {
     await this.deps.skills.markPromoted(skill.userId, skill.name, version, this.now());
-    await this.deps.skills.save({ ...skill, status: "active", activeVersion: version, updatedAt: this.now() });
+    await this.deps.skills.save({
+      ...skill,
+      status: "active",
+      activeVersion: version,
+      updatedAt: this.now(),
+    });
     return { status: "promoted", version };
   }
 
@@ -65,17 +80,37 @@ export class SkillReviewer {
 
   /** The active Skill stops being injected: deprecated, no active Version. Its Versions stay for a later rollback by a person. */
   private async deactivate(skill: Skill, version: number): Promise<ReviewOutcome> {
-    await this.deps.skills.save({ ...skill, status: "deprecated", activeVersion: null, updatedAt: this.now() });
+    await this.deps.skills.save({
+      ...skill,
+      status: "deprecated",
+      activeVersion: null,
+      updatedAt: this.now(),
+    });
     return { status: "deactivated", version };
   }
 
   /** The earlier promoted Version's content comes back as a new commit and a new Version, promoted by this decision, with its eval score. */
-  private async rollback(skill: Skill, versions: readonly SkillVersion[], target: number): Promise<ReviewOutcome> {
+  private async rollback(
+    skill: Skill,
+    versions: readonly SkillVersion[],
+    target: number,
+  ): Promise<ReviewOutcome> {
     const earlier = versions.find((v) => v.version === target)!;
     const gitSha = await this.deps.store.rollback(skill.userId, skill.name, earlier.gitSha);
     const version = Math.max(...versions.map((v) => v.version)) + 1;
-    await this.deps.skills.addVersion({ ...earlier, version, gitSha, promotedAt: this.now(), createdAt: this.now() });
-    await this.deps.skills.save({ ...skill, status: "active", activeVersion: version, updatedAt: this.now() });
+    await this.deps.skills.addVersion({
+      ...earlier,
+      version,
+      gitSha,
+      promotedAt: this.now(),
+      createdAt: this.now(),
+    });
+    await this.deps.skills.save({
+      ...skill,
+      status: "active",
+      activeVersion: version,
+      updatedAt: this.now(),
+    });
     return { status: "rolled_back", version };
   }
 }

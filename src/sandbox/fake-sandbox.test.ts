@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { FakeSandbox } from "./fake-sandbox.ts";
 import { CONTRACT_EXEC_SCRIPT, runSandboxContract } from "./isandbox.contract.ts";
 
@@ -21,7 +22,9 @@ test("FakeSandbox answers unscripted commands with exit 127 and records every ca
 });
 
 test("FakeSandbox accepts a scripted function for a command", async () => {
-  const sb = new FakeSandbox({ script: { date: () => ({ exitCode: 0, stdout: "now", stderr: "" }) } });
+  const sb = new FakeSandbox({
+    script: { date: () => ({ exitCode: 0, stdout: "now", stderr: "" }) },
+  });
   expect((await sb.exec("date")).stdout).toBe("now");
 });
 

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { runRepl } from "./repl.ts";
 
 interface Recorded {
@@ -78,7 +79,8 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "june-cli-schedules-"));
   requests = [];
   output = "";
-  handler = (_path, method) => (method === "GET" ? Response.json(SCHEDULES) : new Response(null, { status: 204 }));
+  handler = (_path, method) =>
+    method === "GET" ? Response.json(SCHEDULES) : new Response(null, { status: 204 });
   server = Bun.serve({
     port: 0,
     async fetch(req) {
@@ -99,8 +101,12 @@ test("/schedules prints a numbered list with short ids, status, cron, timezone a
   await run("/schedules", "/exit");
 
   expect(requests).toEqual([{ method: "GET", path: "/schedules", body: undefined }]);
-  expect(output).toContain("1. [a1b2c3d4] active 0 9 * * * Europe/Berlin next 2030-01-01T08:00Z: summarise my inbox");
-  expect(output).toContain("2. [ffee9988] paused */30 * * * * UTC next 2030-01-01T08:30Z: check the build");
+  expect(output).toContain(
+    "1. [a1b2c3d4] active 0 9 * * * Europe/Berlin next 2030-01-01T08:00Z: summarise my inbox",
+  );
+  expect(output).toContain(
+    "2. [ffee9988] paused */30 * * * * UTC next 2030-01-01T08:30Z: check the build",
+  );
 });
 
 test("/schedules says so when there is nothing to show", async () => {
@@ -112,20 +118,30 @@ test("/schedules says so when there is nothing to show", async () => {
 });
 
 test("/schedules pause <short id> patches the matching Schedule and confirms", async () => {
-  handler = (_path, method) => (method === "GET" ? Response.json(SCHEDULES) : Response.json(SCHEDULES[0]));
+  handler = (_path, method) =>
+    method === "GET" ? Response.json(SCHEDULES) : Response.json(SCHEDULES[0]);
 
   await run("/schedules pause a1b2c3d4", "/exit");
 
-  expect(requests.at(-1)).toEqual({ method: "PATCH", path: "/schedules/a1b2c3d4-0000", body: { status: "paused" } });
+  expect(requests.at(-1)).toEqual({
+    method: "PATCH",
+    path: "/schedules/a1b2c3d4-0000",
+    body: { status: "paused" },
+  });
   expect(output).toContain("Paused a1b2c3d4.");
 });
 
 test("/schedules resume <short id> patches the Schedule to active", async () => {
-  handler = (_path, method) => (method === "GET" ? Response.json(SCHEDULES) : Response.json(SCHEDULES[1]));
+  handler = (_path, method) =>
+    method === "GET" ? Response.json(SCHEDULES) : Response.json(SCHEDULES[1]);
 
   await run("/schedules resume ffee9988", "/exit");
 
-  expect(requests.at(-1)).toEqual({ method: "PATCH", path: "/schedules/ffee9988-1111", body: { status: "active" } });
+  expect(requests.at(-1)).toEqual({
+    method: "PATCH",
+    path: "/schedules/ffee9988-1111",
+    body: { status: "active" },
+  });
   expect(output).toContain("Resumed ffee9988.");
 });
 
@@ -146,7 +162,9 @@ test("/schedules with an unknown id, a missing id or an unknown action changes n
 
 test("/schedules tells the person when the API says the Schedule is gone", async () => {
   handler = (_path, method) =>
-    method === "GET" ? Response.json(SCHEDULES) : Response.json({ error: "schedule not found" }, { status: 404 });
+    method === "GET"
+      ? Response.json(SCHEDULES)
+      : Response.json({ error: "schedule not found" }, { status: 404 });
 
   await run("/schedules delete a1b2c3d4", "/exit");
 
@@ -160,7 +178,9 @@ test("/runs prints a numbered list with short ids, status, schedule and error", 
   await run("/runs", "/exit");
 
   expect(requests).toEqual([{ method: "GET", path: "/runs", body: undefined }]);
-  expect(output).toContain("1. [99887766] failed schedule a1b2c3d4 fired 2030-01-01T08:00Z: budget exceeded");
+  expect(output).toContain(
+    "1. [99887766] failed schedule a1b2c3d4 fired 2030-01-01T08:00Z: budget exceeded",
+  );
   expect(output).toContain("2. [55443322] succeeded schedule ffee9988 fired 2030-01-01T07:00Z");
 });
 
@@ -169,7 +189,11 @@ test("/runs <schedule id> filters by the full Schedule id found from a short id"
 
   await run("/runs a1b2c3d4", "/exit");
 
-  expect(requests.at(-1)).toEqual({ method: "GET", path: "/runs?scheduleId=a1b2c3d4-0000", body: undefined });
+  expect(requests.at(-1)).toEqual({
+    method: "GET",
+    path: "/runs?scheduleId=a1b2c3d4-0000",
+    body: undefined,
+  });
   expect(output).toContain("1. [99887766] failed");
 });
 

@@ -1,5 +1,5 @@
-import { z } from "zod";
 import type { IClock } from "@june/core";
+import { z } from "zod";
 
 export const RECALL_THRESHOLD = 0.8;
 /** How many of the top Recall hits a query may use to find its expected ids. */
@@ -7,17 +7,33 @@ export const RECALL_K = 5;
 
 const suiteSchema = z
   .object({
-    memories: z.array(z.object({ id: z.string().min(1), kind: z.enum(["semantic", "episodic"]), content: z.string().min(1) })).min(1),
+    memories: z
+      .array(
+        z.object({
+          id: z.string().min(1),
+          kind: z.enum(["semantic", "episodic"]),
+          content: z.string().min(1),
+        }),
+      )
+      .min(1),
     queries: z
-      .array(z.object({ id: z.string().min(1), query: z.string().min(1), expected: z.array(z.string().min(1)).min(1) }))
+      .array(
+        z.object({
+          id: z.string().min(1),
+          query: z.string().min(1),
+          expected: z.array(z.string().min(1)).min(1),
+        }),
+      )
       .min(1),
   })
   .superRefine((suite, ctx) => {
     const ids = new Set(suite.memories.map((m) => m.id));
-    if (ids.size !== suite.memories.length) ctx.addIssue({ code: "custom", message: "duplicate memory id" });
+    if (ids.size !== suite.memories.length)
+      ctx.addIssue({ code: "custom", message: "duplicate memory id" });
     for (const q of suite.queries) {
       for (const id of q.expected) {
-        if (!ids.has(id)) ctx.addIssue({ code: "custom", message: `query ${q.id} expects unseeded memory ${id}` });
+        if (!ids.has(id))
+          ctx.addIssue({ code: "custom", message: `query ${q.id} expects unseeded memory ${id}` });
       }
     }
   });
@@ -55,8 +71,14 @@ export interface FloorRow {
 }
 
 /** For each floor, how much of the suite it keeps and how much noise it still sends. */
-export async function sweepFloors(suite: RecallSuite, hits: RecallHitsFn, floors: readonly number[]): Promise<readonly FloorRow[]> {
-  const answers = await Promise.all(suite.queries.map(async (q) => ({ q, hits: await hits(q.query) })));
+export async function sweepFloors(
+  suite: RecallSuite,
+  hits: RecallHitsFn,
+  floors: readonly number[],
+): Promise<readonly FloorRow[]> {
+  const answers = await Promise.all(
+    suite.queries.map(async (q) => ({ q, hits: await hits(q.query) })),
+  );
   const total = suite.queries.length;
   return floors.map((floor) => {
     let recall = 0;
@@ -91,9 +113,22 @@ export async function scoreRecall(suite: RecallSuite, recall: RecallFn): Promise
   }
   const total = suite.queries.length;
   const score = sum / total;
-  return { score, total, failed, threshold: RECALL_THRESHOLD, meetsThreshold: score >= RECALL_THRESHOLD };
+  return {
+    score,
+    total,
+    failed,
+    threshold: RECALL_THRESHOLD,
+    meetsThreshold: score >= RECALL_THRESHOLD,
+  };
 }
 
-export async function writeRecallScore(path: string, result: RecallScore, clock: IClock): Promise<void> {
-  await Bun.write(path, `${JSON.stringify({ ...result, writtenAt: clock.now().toISOString() }, null, 2)}\n`);
+export async function writeRecallScore(
+  path: string,
+  result: RecallScore,
+  clock: IClock,
+): Promise<void> {
+  await Bun.write(
+    path,
+    `${JSON.stringify({ ...result, writtenAt: clock.now().toISOString() }, null, 2)}\n`,
+  );
 }

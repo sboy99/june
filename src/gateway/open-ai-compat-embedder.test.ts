@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import type { ITraceSpanOptions, ITracer } from "../core/index.ts";
+
+import type { ITracer, ITraceSpanOptions } from "../core/index.ts";
 import { EmbedderError } from "./embedder-error.ts";
 import { OpenAiCompatEmbedder } from "./open-ai-compat-embedder.ts";
 
@@ -18,7 +19,12 @@ function recordingTracer() {
   const spans: RecordedSpan[] = [];
   const tracer: ITracer = {
     startSpan(name: string, options: ITraceSpanOptions = {}) {
-      const span: RecordedSpan = { name, attributes: { ...options.attributes }, error: undefined, ended: false };
+      const span: RecordedSpan = {
+        name,
+        attributes: { ...options.attributes },
+        error: undefined,
+        ended: false,
+      };
       spans.push(span);
       return {
         setAttribute: (key, value) => void (span.attributes[key] = value),
@@ -36,7 +42,10 @@ interface SeenRequest {
   body: { model: string; input: string[]; input_type?: string };
 }
 
-type Responder = (body: SeenRequest["body"], signal: AbortSignal | undefined) => Response | Promise<Response>;
+type Responder = (
+  body: SeenRequest["body"],
+  signal: AbortSignal | undefined,
+) => Response | Promise<Response>;
 
 /** A fake `fetch` that records each request and answers with `respond`. */
 function fakeFetch(respond: Responder) {
@@ -53,7 +62,10 @@ function fakeFetch(respond: Responder) {
 const echoVectors =
   (dim: number, offset: { n: number } = { n: 0 }): Responder =>
   (body) => {
-    const data = body.input.map((_, index) => ({ index, embedding: Array(dim).fill(offset.n + index) }));
+    const data = body.input.map((_, index) => ({
+      index,
+      embedding: Array(dim).fill(offset.n + index),
+    }));
     offset.n += body.input.length;
     return Response.json({ data: data.reverse() });
   };

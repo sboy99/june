@@ -1,9 +1,10 @@
-import { fakeClock } from "@june/core";
-
 import { expect, test } from "bun:test";
+
+import { fakeClock } from "@june/core";
 import type { Affect, FeedbackKind } from "@june/core";
-import { FakeAffectRepository, TEST_AFFECT_CONFIG } from "./test-fakes.ts";
+
 import { AffectTracker } from "./affect-tracker.ts";
+import { FakeAffectRepository, TEST_AFFECT_CONFIG } from "./test-fakes.ts";
 
 const START = Date.parse("2026-01-01T00:00:00.000Z");
 const HOUR_MS = 3_600_000;

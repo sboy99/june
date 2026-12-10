@@ -1,5 +1,6 @@
 import type { ISkillOutcomeRepository, SkillOutcome } from "@june/core";
 import { sql } from "drizzle-orm";
+
 import type { JuneDb } from "./june-db.ts";
 
 /** Skill injections joined to the Feedback on the same Turn; both sides are filtered by `user_id`. */
@@ -19,6 +20,11 @@ export class SqliteSkillOutcomeRepository implements ISkillOutcomeRepository {
       GROUP BY i.skill_name, i.version
       ORDER BY i.skill_name, i.version
     `);
-    return rows.map(({ skillName, version, injections, badTurns }) => ({ skillName, version, injections, badTurns }));
+    return rows.map(({ skillName, version, injections, badTurns }) => ({
+      skillName,
+      version,
+      injections,
+      badTurns,
+    }));
   }
 }

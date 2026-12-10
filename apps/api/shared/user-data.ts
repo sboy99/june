@@ -1,16 +1,25 @@
-import type { IAuditLog, IClock, IIdGenerator, IMemoryAdmin, IMemoryRepository, ISkillRepository, ISkillStore, IUserDataSource } from "@june/core";
+import type {
+  IAuditLog,
+  IClock,
+  IIdGenerator,
+  IMemoryAdmin,
+  IMemoryRepository,
+  ISkillRepository,
+  ISkillStore,
+  IUserDataSource,
+} from "@june/core";
 import { MemoryUserDataSource } from "@june/memory";
 import {
   conversationDataSource,
   inboundDataSource,
   jobDataSource,
+  type JuneDb,
   learningDataSource,
   scheduleDataSource,
   skillDataSource,
   SqliteAuditTombstoner,
   SqliteUnitOfWork,
   toolCallDataSource,
-  type JuneDb,
 } from "@june/store";
 import { SkillFilesSource, UserDataService, WorkspaceSource } from "@june/userdata";
 
@@ -43,7 +52,12 @@ export function createUserDataSources(deps: UserDataDeps): readonly IUserDataSou
     new MemoryUserDataSource({
       admin,
       repo: memories,
-      envelope: (userId) => ({ userId, sessionId: DELETE_SESSION_ID, traceId: ids.nextTraceId(), principal: "user" }),
+      envelope: (userId) => ({
+        userId,
+        sessionId: DELETE_SESSION_ID,
+        traceId: ids.nextTraceId(),
+        principal: "user",
+      }),
     }),
     jobDataSource(db),
     toolCallDataSource(db),

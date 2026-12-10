@@ -1,5 +1,6 @@
-import { toHex, type IAuditTombstoner } from "@june/core";
+import { type IAuditTombstoner, toHex } from "@june/core";
 import { eq } from "drizzle-orm";
+
 import type { JuneDb } from "./june-db.ts";
 import { auditLog, kv } from "./schema.ts";
 
@@ -29,7 +30,13 @@ export class SqliteAuditTombstoner implements IAuditTombstoner {
   }
 
   private async tombstoneOf(userId: string): Promise<string> {
-    const key = await crypto.subtle.importKey("raw", this.key(), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const key = await crypto.subtle.importKey(
+      "raw",
+      this.key(),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
     const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(userId));
     return `${TOMBSTONE_PREFIX}${toHex(new Uint8Array(mac))}`;
   }
@@ -37,7 +44,8 @@ export class SqliteAuditTombstoner implements IAuditTombstoner {
   private key(): Uint8Array<ArrayBuffer> {
     const existing = this.db.orm.select().from(kv).where(eq(kv.key, KEY_NAME)).get();
     const hex = existing?.value ?? toHex(crypto.getRandomValues(new Uint8Array(KEY_BYTES)));
-    if (!existing) this.db.orm.insert(kv).values({ key: KEY_NAME, value: hex }).onConflictDoNothing().run();
+    if (!existing)
+      this.db.orm.insert(kv).values({ key: KEY_NAME, value: hex }).onConflictDoNothing().run();
     return Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
   }
 }

@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+
 import { JuneDb } from "./june-db.ts";
 import { SqliteApiTokenRepository, SqliteIdempotencyStore } from "./sqlite-inbound-repositories.ts";
 
@@ -66,7 +67,12 @@ test("prune deletes only entries created before the cutoff", async () => {
 
 test("a token is found by its hash until revoked, and countActive follows", async () => {
   const tokens = new SqliteApiTokenRepository(open());
-  await tokens.insert({ id: "t1", userId: "u1", tokenHash: "h1", createdAt: "2026-01-01T00:00:00.000Z" });
+  await tokens.insert({
+    id: "t1",
+    userId: "u1",
+    tokenHash: "h1",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  });
 
   expect(await tokens.findActiveByHash("h1")).toEqual({ id: "t1", userId: "u1" });
   expect(await tokens.countActive()).toBe(1);

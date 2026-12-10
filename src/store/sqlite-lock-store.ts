@@ -1,5 +1,6 @@
 import type { ILockStore } from "@june/core";
 import { and, eq } from "drizzle-orm";
+
 import type { JuneDb } from "./june-db.ts";
 import { locks } from "./schema.ts";
 
@@ -24,6 +25,9 @@ export class SqliteLockStore implements ILockStore {
   }
 
   async release(name: string, owner: string): Promise<void> {
-    this.db.orm.delete(locks).where(and(eq(locks.name, name), eq(locks.owner, owner))).run();
+    this.db.orm
+      .delete(locks)
+      .where(and(eq(locks.name, name), eq(locks.owner, owner)))
+      .run();
   }
 }

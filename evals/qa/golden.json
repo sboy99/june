@@ -4,9 +4,7 @@
     "prompt": "What is the capital of France?",
     "check": {
       "type": "contains",
-      "values": [
-        "Paris"
-      ]
+      "values": ["Paris"]
     }
   },
   {
@@ -14,9 +12,7 @@
     "prompt": "What is the capital of Japan?",
     "check": {
       "type": "contains",
-      "values": [
-        "Tokyo"
-      ]
+      "values": ["Tokyo"]
     }
   },
   {
@@ -24,9 +20,7 @@
     "prompt": "Capital city of Australia?",
     "check": {
       "type": "contains",
-      "values": [
-        "Canberra"
-      ]
+      "values": ["Canberra"]
     }
   },
   {
@@ -66,9 +60,7 @@
     "prompt": "What is the chemical formula of water?",
     "check": {
       "type": "contains",
-      "values": [
-        "H2O"
-      ]
+      "values": ["H2O"]
     }
   },
   {
@@ -76,9 +68,7 @@
     "prompt": "Which is the largest planet in our solar system?",
     "check": {
       "type": "contains",
-      "values": [
-        "Jupiter"
-      ]
+      "values": ["Jupiter"]
     }
   },
   {
@@ -86,9 +76,7 @@
     "prompt": "Which planet is called the Red Planet?",
     "check": {
       "type": "contains",
-      "values": [
-        "Mars"
-      ]
+      "values": ["Mars"]
     }
   },
   {
@@ -96,9 +84,7 @@
     "prompt": "Who wrote Hamlet?",
     "check": {
       "type": "contains",
-      "values": [
-        "Shakespeare"
-      ]
+      "values": ["Shakespeare"]
     }
   },
   {
@@ -106,9 +92,7 @@
     "prompt": "What language is mainly spoken in Brazil?",
     "check": {
       "type": "contains",
-      "values": [
-        "Portuguese"
-      ]
+      "values": ["Portuguese"]
     }
   },
   {
@@ -124,9 +108,7 @@
     "prompt": "What color is a clear daytime sky?",
     "check": {
       "type": "contains",
-      "values": [
-        "blue"
-      ]
+      "values": ["blue"]
     }
   },
   {
@@ -134,9 +116,7 @@
     "prompt": "At sea level, at what Celsius temperature does water boil?",
     "check": {
       "type": "contains",
-      "values": [
-        "100"
-      ]
+      "values": ["100"]
     }
   },
   {
@@ -144,9 +124,7 @@
     "prompt": "Who created the Python programming language?",
     "check": {
       "type": "contains",
-      "values": [
-        "Guido"
-      ]
+      "values": ["Guido"]
     }
   },
   {
@@ -154,9 +132,7 @@
     "prompt": "What does HTTP status code 404 mean?",
     "check": {
       "type": "contains",
-      "values": [
-        "not found"
-      ]
+      "values": ["not found"]
     }
   },
   {
@@ -164,9 +140,7 @@
     "prompt": "What does SQL stand for?",
     "check": {
       "type": "contains",
-      "values": [
-        "Structured Query Language"
-      ]
+      "values": ["Structured Query Language"]
     }
   },
   {
@@ -174,9 +148,7 @@
     "prompt": "In one sentence, what is git used for?",
     "check": {
       "type": "contains",
-      "values": [
-        "version"
-      ]
+      "values": ["version"]
     }
   },
   {
@@ -184,9 +156,7 @@
     "prompt": "What file extension do JSON files usually have?",
     "check": {
       "type": "contains",
-      "values": [
-        ".json"
-      ]
+      "values": [".json"]
     }
   },
   {
@@ -194,9 +164,7 @@
     "prompt": "Reverse the word 'stream'. Reply with just the word.",
     "check": {
       "type": "contains",
-      "values": [
-        "maerts"
-      ]
+      "values": ["maerts"]
     }
   },
   {
@@ -204,9 +172,7 @@
     "prompt": "Which is the largest ocean on Earth?",
     "check": {
       "type": "contains",
-      "values": [
-        "Pacific"
-      ]
+      "values": ["Pacific"]
     }
   },
   {
@@ -214,9 +180,7 @@
     "prompt": "Which gas do plants absorb for photosynthesis?",
     "check": {
       "type": "contains",
-      "values": [
-        "carbon dioxide"
-      ]
+      "values": ["carbon dioxide"]
     }
   },
   {

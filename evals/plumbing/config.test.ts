@@ -3,8 +3,9 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConfigError } from "@june/errors";
+
 import { SecretStore, systemProbes, validateStartup } from "@june/config";
+import { ConfigError } from "@june/errors";
 
 const BAD_ENV = {
   PORT: "not-a-port",
@@ -14,10 +15,21 @@ const BAD_ENV = {
   JUNE_LOOP_MAX_STEPS: "0",
   JUNE_FAKE_MODEL: "maybe",
 };
-const BAD_NAMES = ["PORT", "JUNE_LLM_BASE_URL", "JUNE_EMBED_DIM", "JUNE_MEMORY_TOKENS", "JUNE_LOOP_MAX_STEPS", "JUNE_FAKE_MODEL"];
+const BAD_NAMES = [
+  "PORT",
+  "JUNE_LLM_BASE_URL",
+  "JUNE_EMBED_DIM",
+  "JUNE_MEMORY_TOKENS",
+  "JUNE_LOOP_MAX_STEPS",
+  "JUNE_FAKE_MODEL",
+];
 
 test("validateStartup throws one ConfigError naming every bad variable, and no value", async () => {
-  const error = await validateStartup({ env: BAD_ENV, secrets: new SecretStore(BAD_ENV), probes: systemProbes }).then(
+  const error = await validateStartup({
+    env: BAD_ENV,
+    secrets: new SecretStore(BAD_ENV),
+    probes: systemProbes,
+  }).then(
     () => undefined,
     (e: unknown) => e,
   );
@@ -28,7 +40,10 @@ test("validateStartup throws one ConfigError naming every bad variable, and no v
   for (const value of Object.values(BAD_ENV)) expect(message).not.toContain(value);
 });
 
-async function startAndWait(entry: string, env: Record<string, string>): Promise<{ code: number; stderr: string }> {
+async function startAndWait(
+  entry: string,
+  env: Record<string, string>,
+): Promise<{ code: number; stderr: string }> {
   const home = mkdtempSync(join(tmpdir(), "june-config-eval-"));
   try {
     const proc = Bun.spawn(["bun", "run", entry], {

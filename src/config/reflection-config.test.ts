@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { loadReflectionConfig } from "./reflection-config.ts";
 
 test("defaults to a Window of 10 Turns and a 10 minute idle timeout", () => {
@@ -6,7 +7,9 @@ test("defaults to a Window of 10 Turns and a 10 minute idle timeout", () => {
 });
 
 test("reads both variables, treating blanks as unset", () => {
-  expect(loadReflectionConfig({ JUNE_REFLECTION_TURNS: "4", JUNE_REFLECTION_IDLE_MINUTES: "" })).toEqual({
+  expect(
+    loadReflectionConfig({ JUNE_REFLECTION_TURNS: "4", JUNE_REFLECTION_IDLE_MINUTES: "" }),
+  ).toEqual({
     windowTurns: 4,
     idleMs: 600_000,
   });

@@ -1,15 +1,20 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import { loadRecallConfig } from "@june/config";
 import { DAY_MS, type Memory, type ModelMessage } from "@june/core";
 import { FakeEmbedder, FakeModelGateway } from "@june/gateway";
 import { JuneDb, SqliteMemoryRepository, SqliteMessageRepository } from "@june/store";
+
 import { createEvalApp, EVAL_EMBEDDING_VERSION } from "../support/eval-app.ts";
 
 // Exit criterion 4 (D4): a Memory below the floor, or whose Turn is in the history window, never
 // reaches the model; one above the floor from an older Turn does.
 
 const USER_ID = "filtered";
-const REPLY = [{ type: "delta", text: "ok" }, { type: "usage", model: "fake", usage: { inputTokens: 1, outputTokens: 1 } }] as const;
+const REPLY = [
+  { type: "delta", text: "ok" },
+  { type: "usage", model: "fake", usage: { inputTokens: 1, outputTokens: 1 } },
+] as const;
 
 let db: JuneDb;
 beforeEach(() => {
@@ -24,7 +29,10 @@ const memory = (id: string, content: string, turnId: string | null): Memory => (
   content,
   importance: 0.5,
   confidence: 0.9,
-  provenance: turnId === null ? { source: "reflection", turnId: null, traceId: "trace0" } : { source: "extraction", turnId, traceId: "trace0" },
+  provenance:
+    turnId === null
+      ? { source: "reflection", turnId: null, traceId: "trace0" }
+      : { source: "extraction", turnId, traceId: "trace0" },
   supersededBy: null,
   createdAt: new Date(Date.now() - DAY_MS).toISOString(),
   expiresAt: null,
@@ -44,7 +52,8 @@ async function seed(memories: readonly Memory[]): Promise<void> {
 /** One Session with one eval app; `say` sends a Turn and returns the messages the model got for it. */
 async function session(minRelevance?: number) {
   const gateway = FakeModelGateway.steps([REPLY, REPLY]);
-  const recall = minRelevance === undefined ? loadRecallConfig({}) : { ...loadRecallConfig({}), minRelevance };
+  const recall =
+    minRelevance === undefined ? loadRecallConfig({}) : { ...loadRecallConfig({}), minRelevance };
   const { app } = await createEvalApp({ db, userId: USER_ID, gateway, memory: { recall } });
   const created = await app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };
@@ -71,7 +80,10 @@ const memoriesBlock = (messages: readonly ModelMessage[]): string =>
 test("a Memory below the relevance floor never reaches the model; one above it does", async () => {
   // Both searches find the tea Memory (relevance near 1); only the vector search finds the
   // bicycle one (relevance at most 0.5), so a 0.6 floor keeps it out though budget is left.
-  await seed([memory("strong", "the user drinks green tea every morning", null), memory("weak", "the user owns a red bicycle", null)]);
+  await seed([
+    memory("strong", "the user drinks green tea every morning", null),
+    memory("weak", "the user owns a red bicycle", null),
+  ]);
   const { say } = await session(0.6);
 
   const block = memoriesBlock(await say("which green tea do I drink?"));

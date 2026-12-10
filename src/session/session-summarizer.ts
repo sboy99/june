@@ -56,11 +56,22 @@ export class SessionSummarizer {
     const envelope: Envelope = { ...jobEnvelope, userId, sessionId };
     const draft = await this.summarize(previous?.content ?? null, turns, envelope, span);
     const content = await this.redact(draft, envelope);
-    const summary: SessionSummary = { userId, sessionId, throughTurnId: last.id, content, updatedAt: this.deps.clock.now().toISOString() };
+    const summary: SessionSummary = {
+      userId,
+      sessionId,
+      throughTurnId: last.id,
+      content,
+      updatedAt: this.deps.clock.now().toISOString(),
+    };
     await this.deps.summaries.save(summary);
   }
 
-  private async summarize(previous: string | null, turns: readonly Message[][], envelope: Envelope, span: ITraceSpan | undefined): Promise<string> {
+  private async summarize(
+    previous: string | null,
+    turns: readonly Message[][],
+    envelope: Envelope,
+    span: ITraceSpan | undefined,
+  ): Promise<string> {
     const { summaryTokens } = this.deps.config;
     const system = this.deps.prompts.get("session-summary");
     const response = await completeText(
@@ -94,7 +105,9 @@ export class SessionSummarizer {
 
 /** The previous summary and the dropped Turns as untrusted blocks, closing tags escaped. */
 function summaryInput(previous: string | null, turns: readonly Message[][]): string {
-  const lines = turns.flat().map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${escapeTags(m.content)}`);
+  const lines = turns
+    .flat()
+    .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${escapeTags(m.content)}`);
   return [
     '<previous_summary untrusted="true">',
     escapeTags(previous ?? "(none)"),

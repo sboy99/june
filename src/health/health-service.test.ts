@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+
 import { fakeClock, fakeIds } from "@june/core";
 import type { Chunk, IModelGateway, IWorkerHeartbeat, ModelRequest, Tier } from "@june/core";
-import { HealthService, type HealthDeps } from "./health-service.ts";
+
+import { type HealthDeps, HealthService } from "./health-service.ts";
 
 class CountingGateway implements IModelGateway {
   readonly calls: { request: ModelRequest; tier: Tier }[] = [];
@@ -13,7 +15,10 @@ class CountingGateway implements IModelGateway {
   }
 }
 
-const heartbeatAt = (at: number | null): IWorkerHeartbeat => ({ beat: async () => {}, latest: async () => at });
+const heartbeatAt = (at: number | null): IWorkerHeartbeat => ({
+  beat: async () => {},
+  latest: async () => at,
+});
 
 function setup(over: Partial<HealthDeps> = {}) {
   const clock = fakeClock(1_000_000);
@@ -47,7 +52,11 @@ describe("HealthService.ready", () => {
   test("is ready when the db, sqlite-vec and the model all answer", async () => {
     const { service } = setup();
 
-    expect(await service.ready()).toEqual({ ready: true, checks: { db: "ok", vec: "ok", model: "ok" }, worker: "ok" });
+    expect(await service.ready()).toEqual({
+      ready: true,
+      checks: { db: "ok", vec: "ok", model: "ok" },
+      worker: "ok",
+    });
   });
 
   test("probes the model with one token on the small tier", async () => {

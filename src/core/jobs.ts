@@ -77,7 +77,8 @@ export interface TurnExtractPayload {
 export const FEEDBACK_CLASSIFY_JOB = "feedback.classify";
 
 /** The deterministic job id that makes enqueueing classification exactly-once per Turn. */
-export const feedbackClassifyJobId = (turnId: string): string => `${FEEDBACK_CLASSIFY_JOB}:${turnId}`;
+export const feedbackClassifyJobId = (turnId: string): string =>
+  `${FEEDBACK_CLASSIFY_JOB}:${turnId}`;
 
 /** Same shape as Extraction's: who ran the Turn, and where it is stored. */
 export type FeedbackClassifyPayload = TurnExtractPayload;
@@ -97,7 +98,8 @@ export interface ReindexPayload {
 export const SKILL_MINE_JOB = "skills.mine";
 
 /** The deterministic job id that makes enqueueing the miner exactly-once per Reflection job. */
-export const skillMineJobId = (reflectionJobId: string): string => `${SKILL_MINE_JOB}:${reflectionJobId}`;
+export const skillMineJobId = (reflectionJobId: string): string =>
+  `${SKILL_MINE_JOB}:${reflectionJobId}`;
 
 /** The Window a finished Reflection read; the miner re-reads the same Turns, never Reflection's output. */
 export interface SkillMinePayload {
@@ -130,7 +132,8 @@ export interface ReflectionPayload {
 export const SKILL_STAGE_JOB = "skills.stage";
 
 /** The deterministic job id that makes enqueueing staging exactly-once per Version. */
-export const skillStageJobId = (userId: string, name: string, version: number): string => `${SKILL_STAGE_JOB}:${userId}:${name}:${version}`;
+export const skillStageJobId = (userId: string, name: string, version: number): string =>
+  `${SKILL_STAGE_JOB}:${userId}:${name}:${version}`;
 
 export interface SkillStagePayload {
   readonly userId: string;
@@ -155,7 +158,8 @@ export interface SkillReviewPayload {
 export const SKILL_FORGET_JOB = "skills.forget";
 
 /** Each full forget is its own job: a second forget later must run again. */
-export const skillForgetJobId = (userId: string, nonce: string): string => `${SKILL_FORGET_JOB}:${userId}:${nonce}`;
+export const skillForgetJobId = (userId: string, nonce: string): string =>
+  `${SKILL_FORGET_JOB}:${userId}:${nonce}`;
 
 export interface SkillForgetPayload {
   readonly userId: string;

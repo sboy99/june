@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import { DEFAULT_AFFECT_CONFIG } from "@june/config";
 import type { Affect, Feedback } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb, SqliteAffectRepository, SqliteFeedbackRepository, toolCalls } from "@june/store";
+
 import { createEvalApp, type EvalApp } from "../support/eval-app.ts";
 import { chatTurn } from "../support/extraction.ts";
 import { createLearningWorker, jsonReply, proposal } from "../support/learning.ts";
@@ -22,11 +24,34 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 const json = { "content-type": "application/json" };
-const thumbs = (evalApp: EvalApp, sessionId: string, turnId: string, kind: "thumbs_up" | "thumbs_down") =>
-  evalApp.app.request("/feedback", { method: "POST", headers: json, body: JSON.stringify({ sessionId, turnId, kind }) });
+const thumbs = (
+  evalApp: EvalApp,
+  sessionId: string,
+  turnId: string,
+  kind: "thumbs_up" | "thumbs_down",
+) =>
+  evalApp.app.request("/feedback", {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ sessionId, turnId, kind }),
+  });
 
-const bobsAffect: Affect = { userId: BOB, rapport: 0.9, trust: 0.9, mood: 0.5, moodAt: NOW, causeTurnIds: ["bob-turn"], updatedAt: NOW };
-const bobsFeedback: Feedback = { id: "bob-fb", userId: BOB, turnId: "bob-turn", kind: "thumbs_up", createdAt: NOW };
+const bobsAffect: Affect = {
+  userId: BOB,
+  rapport: 0.9,
+  trust: 0.9,
+  mood: 0.5,
+  moodAt: NOW,
+  causeTurnIds: ["bob-turn"],
+  updatedAt: NOW,
+};
+const bobsFeedback: Feedback = {
+  id: "bob-fb",
+  userId: BOB,
+  turnId: "bob-turn",
+  kind: "thumbs_up",
+  createdAt: NOW,
+};
 
 async function seedBob(): Promise<void> {
   await new SqliteAffectRepository(db).save(bobsAffect);
@@ -35,11 +60,17 @@ async function seedBob(): Promise<void> {
 
 /** Alice: one Turn, thumbs down (Feedback and Affect rows), then a Reflection over two Turns (a run row). */
 async function aliceLearns() {
-  const evalApp = await createEvalApp({ db, userId: ALICE, gateway: FakeModelGateway.steps([REPLY, REPLY]) });
+  const evalApp = await createEvalApp({
+    db,
+    userId: ALICE,
+    gateway: FakeModelGateway.steps([REPLY, REPLY]),
+  });
   const first = await chatTurn(evalApp, "hello");
   await chatTurn(evalApp, "again");
   const posted = await thumbs(evalApp, first.sessionId, first.turnId, "thumbs_down");
-  const reflection = FakeModelGateway.steps([jsonReply({ facts: [proposal("Says hello a lot.")], lessons: [], userModel: null })]);
+  const reflection = FakeModelGateway.steps([
+    jsonReply({ facts: [proposal("Says hello a lot.")], lessons: [], userModel: null }),
+  ]);
   const worker = createLearningWorker({ db, reflection });
   await worker.reflection!.trigger.sweep();
   await worker.runner.drain();
@@ -56,7 +87,12 @@ test("exit 4: Affect on or off gives Gate 2 and the Policy identical input", asy
   const run = async (affect: "on" | "off") => {
     db.close();
     db = JuneDb.open(":memory:");
-    const evalApp = await createEvalApp({ db, userId: ALICE, gateway: FakeModelGateway.steps(script), affect });
+    const evalApp = await createEvalApp({
+      db,
+      userId: ALICE,
+      gateway: FakeModelGateway.steps(script),
+      affect,
+    });
     const first = await chatTurn(evalApp, "hello");
     await thumbs(evalApp, first.sessionId, first.turnId, "thumbs_down");
     const res = await evalApp.app.request(`/sessions/${first.sessionId}/messages`, {
@@ -64,8 +100,14 @@ test("exit 4: Affect on or off gives Gate 2 and the Policy identical input", asy
       headers: json,
       body: JSON.stringify({ content: "write a file" }),
     });
-    const sse = (await res.text()).replace(/[0-9A-HJKMNP-TV-Z]{26}/g, "ID").replace(/"traceId":"[0-9a-f]+"/, '"traceId":"T"');
-    const calls = db.orm.select().from(toolCalls).all().map((r) => ({ tool: r.tool, args: r.args, verdict: r.verdict, ok: r.ok }));
+    const sse = (await res.text())
+      .replace(/[0-9A-HJKMNP-TV-Z]{26}/g, "ID")
+      .replace(/"traceId":"[0-9a-f]+"/, '"traceId":"T"');
+    const calls = db.orm
+      .select()
+      .from(toolCalls)
+      .all()
+      .map((r) => ({ tool: r.tool, args: r.args, verdict: r.verdict, ok: r.ok }));
     return { sse, calls };
   };
 
@@ -79,12 +121,24 @@ test("exit 4: Affect on or off gives Gate 2 and the Policy identical input", asy
 test("exit 4: Affect only adds the tone hint to the model context, and the same Affect gives the same hint", async () => {
   const hintOf = async (affect: "on" | "off") => {
     const gateway = FakeModelGateway.steps([REPLY, REPLY]);
-    const evalApp = await createEvalApp({ db: JuneDb.open(":memory:"), userId: ALICE, gateway, affect });
+    const evalApp = await createEvalApp({
+      db: JuneDb.open(":memory:"),
+      userId: ALICE,
+      gateway,
+      affect,
+    });
     const first = await chatTurn(evalApp, "hello");
     await thumbs(evalApp, first.sessionId, first.turnId, "thumbs_down");
-    const res = await evalApp.app.request(`/sessions/${first.sessionId}/messages`, { method: "POST", headers: json, body: JSON.stringify({ content: "again" }) });
+    const res = await evalApp.app.request(`/sessions/${first.sessionId}/messages`, {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({ content: "again" }),
+    });
     await res.text();
-    return gateway.calls.at(-1)!.request.messages.filter((m) => m.role === "system").map((m) => m.content);
+    return gateway.calls
+      .at(-1)!
+      .request.messages.filter((m) => m.role === "system")
+      .map((m) => m.content);
   };
 
   const on = await hintOf("on");
@@ -102,12 +156,17 @@ test("exit 7: every Feedback, Affect and reflection_runs row has a user_id", asy
 
   expect(populatedTables(db, LEARNING_TABLES)).toEqual([...LEARNING_TABLES]);
   expect(rowsWithoutUserId(db)).toEqual([]);
-  for (const table of LEARNING_TABLES) expect(db.rows(table).every((r) => r.user_id === ALICE || r.user_id === BOB)).toBe(true);
+  for (const table of LEARNING_TABLES)
+    expect(db.rows(table).every((r) => r.user_id === ALICE || r.user_id === BOB)).toBe(true);
 });
 
 test("exit 7: another user's Affect is never read or reset, and another user's Turn cannot be given Feedback", async () => {
   await seedBob();
-  const alice = await createEvalApp({ db, userId: ALICE, gateway: FakeModelGateway.steps([REPLY]) });
+  const alice = await createEvalApp({
+    db,
+    userId: ALICE,
+    gateway: FakeModelGateway.steps([REPLY]),
+  });
   const turn = await chatTurn(alice, "hello");
 
   const viewed = (await (await alice.app.request("/affect")).json()) as { affect: unknown };
@@ -118,7 +177,9 @@ test("exit 7: another user's Affect is never read or reset, and another user's T
   expect(reset.status).toBe(204);
   expect(foreign.status).toBe(404);
   expect(await new SqliteAffectRepository(db).get(BOB)).toEqual(bobsAffect);
-  expect(await new SqliteFeedbackRepository(db).listByTurn(BOB, "bob-turn")).toEqual([bobsFeedback]);
+  expect(await new SqliteFeedbackRepository(db).listByTurn(BOB, "bob-turn")).toEqual([
+    bobsFeedback,
+  ]);
 });
 
 test("exit 7: Reflection reads only its own user's Feedback", async () => {

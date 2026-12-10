@@ -4,7 +4,10 @@ export const TIMED_OUT = Symbol("timed_out");
  * Waits for `work`, but no longer than `remainingMs`. On a timeout the work is abandoned (the caller
  * aborts it through its signal); a failure it reports later belongs to nobody and is dropped.
  */
-export async function raceDeadline<T>(work: Promise<T>, remainingMs: number): Promise<T | typeof TIMED_OUT> {
+export async function raceDeadline<T>(
+  work: Promise<T>,
+  remainingMs: number,
+): Promise<T | typeof TIMED_OUT> {
   if (remainingMs <= 0) {
     abandon(work);
     return TIMED_OUT;

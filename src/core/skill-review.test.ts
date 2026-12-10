@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
+
 import { planReview } from "./skill-review.ts";
 
 test("deactivate applies only to an active Skill and targets its active Version", () => {
   const active = skill({ status: "active", activeVersion: 2 });
   expect(planReview("deactivate", active, versions(2))).toEqual({ ok: true, version: 2 });
-  expect(planReview("deactivate", skill({ status: "staged" }), versions(2))).toMatchObject({ ok: false });
+  expect(planReview("deactivate", skill({ status: "staged" }), versions(2))).toMatchObject({
+    ok: false,
+  });
 });
 import type { Skill, SkillVersion } from "./skills.ts";
 
@@ -27,7 +30,9 @@ const versions = (n: number, promoted?: readonly number[]): readonly SkillVersio
     toolCeiling: [],
     evalScore: null,
     replay: null,
-    promotedAt: (promoted ?? Array.from({ length: n }, (_, j) => j + 1)).includes(i + 1) ? "t" : null,
+    promotedAt: (promoted ?? Array.from({ length: n }, (_, j) => j + 1)).includes(i + 1)
+      ? "t"
+      : null,
     createdAt: "t",
   }));
 
@@ -47,9 +52,14 @@ test("a Skill with no Versions is not reviewable", () => {
 });
 
 test("a staged or draft Skill can be rejected, an active one cannot", () => {
-  expect(planReview("reject", skill({ status: "draft" }), versions(1))).toEqual({ ok: true, version: 1 });
+  expect(planReview("reject", skill({ status: "draft" }), versions(1))).toEqual({
+    ok: true,
+    version: 1,
+  });
   expect(planReview("reject", skill(), versions(1))).toEqual({ ok: true, version: 1 });
-  expect(planReview("reject", skill({ status: "active", activeVersion: 1 }), versions(1))).toMatchObject({ ok: false });
+  expect(
+    planReview("reject", skill({ status: "active", activeVersion: 1 }), versions(1)),
+  ).toMatchObject({ ok: false });
 });
 
 test("a rollback defaults to the Version before the active one", () => {
@@ -59,11 +69,15 @@ test("a rollback defaults to the Version before the active one", () => {
 });
 
 test("a rollback needs an active Version and a different, existing target", () => {
-  expect(planReview("rollback", skill({ status: "draft" }), versions(2))).toMatchObject({ ok: false });
+  expect(planReview("rollback", skill({ status: "draft" }), versions(2))).toMatchObject({
+    ok: false,
+  });
   const active = skill({ status: "active", activeVersion: 2 });
   expect(planReview("rollback", active, versions(2), 2)).toMatchObject({ ok: false });
   expect(planReview("rollback", active, versions(2), 9)).toMatchObject({ ok: false });
-  expect(planReview("rollback", skill({ status: "active", activeVersion: 1 }), versions(1))).toMatchObject({ ok: false });
+  expect(
+    planReview("rollback", skill({ status: "active", activeVersion: 1 }), versions(1)),
+  ).toMatchObject({ ok: false });
 });
 
 test("a deprecated Skill can be rolled back to its newest Version, or to the one a person names", () => {

@@ -1,16 +1,38 @@
 import { parseSse } from "./sse.ts";
 
 export type ServerEvent =
-  | { readonly event: "meta"; readonly data: { sessionId: string; turnId: string; traceId: string; tools?: readonly string[] } }
+  | {
+      readonly event: "meta";
+      readonly data: {
+        sessionId: string;
+        turnId: string;
+        traceId: string;
+        tools?: readonly string[];
+      };
+    }
   | { readonly event: "delta"; readonly data: { text: string } }
   | { readonly event: "thinking"; readonly data: Record<string, never> }
-  | { readonly event: "tool_call"; readonly data: { callId: string; tool: string; args: Record<string, unknown> } }
-  | { readonly event: "tool_result"; readonly data: { callId: string; ok: boolean; output: string } }
+  | {
+      readonly event: "tool_call";
+      readonly data: { callId: string; tool: string; args: Record<string, unknown> };
+    }
+  | {
+      readonly event: "tool_result";
+      readonly data: { callId: string; ok: boolean; output: string };
+    }
   | {
       readonly event: "approval_required";
-      readonly data: { approvalId: string; callId: string; tool: string; args: Record<string, unknown> };
+      readonly data: {
+        approvalId: string;
+        callId: string;
+        tool: string;
+        args: Record<string, unknown>;
+      };
     }
-  | { readonly event: "done"; readonly data: { model: string; partial: boolean; stopReason?: string; steps?: number } }
+  | {
+      readonly event: "done";
+      readonly data: { model: string; partial: boolean; stopReason?: string; steps?: number };
+    }
   | { readonly event: "error"; readonly data: { code: string; message: string } };
 
 export class ApiUnreachable extends Error {
@@ -38,7 +60,8 @@ export function useApiToken(token: string | undefined): void {
   bearerToken = token;
 }
 
-const authHeaders = (): Record<string, string> => (bearerToken ? { authorization: `Bearer ${bearerToken}` } : {});
+const authHeaders = (): Record<string, string> =>
+  bearerToken ? { authorization: `Bearer ${bearerToken}` } : {};
 
 async function post(apiUrl: string, path: string, body: unknown): Promise<Response> {
   let response: Response;
@@ -54,7 +77,10 @@ async function post(apiUrl: string, path: string, body: unknown): Promise<Respon
   if (response.ok) return response;
   const payload: unknown = await response.json().catch(() => undefined);
   const message =
-    payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof payload.error === "string"
       ? payload.error
       : `The API returned status ${response.status}.`;
   throw new ApiError(response.status, message);
@@ -80,7 +106,11 @@ async function apiRequest(
   try {
     response = await fetch(`${apiUrl}${path}`, {
       method,
-      headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...authHeaders(), ...extraHeaders },
+      headers: {
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...authHeaders(),
+        ...extraHeaders,
+      },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch {
@@ -89,7 +119,10 @@ async function apiRequest(
   if (response.ok) return response;
   const payload: unknown = await response.json().catch(() => undefined);
   const message =
-    payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string"
+    payload &&
+    typeof payload === "object" &&
+    "error" in payload &&
+    typeof payload.error === "string"
       ? payload.error
       : `The API returned status ${response.status}.`;
   throw new ApiError(response.status, message);
@@ -124,7 +157,9 @@ export async function exportUserData(apiUrl: string): Promise<string> {
 
 /** Deletes everything the API holds for the configured user; `userId` is the confirmation header. */
 export async function deleteUserData(apiUrl: string, userId: string): Promise<DeleteSummary> {
-  return (await (await apiRequest(apiUrl, "/user", "DELETE", undefined, { "X-Confirm-Delete": userId })).json()) as DeleteSummary;
+  return (await (
+    await apiRequest(apiUrl, "/user", "DELETE", undefined, { "X-Confirm-Delete": userId })
+  ).json()) as DeleteSummary;
 }
 
 export interface ScheduleItem {
@@ -205,7 +240,9 @@ export async function* sendMessage(
   sessionId: string,
   content: string,
 ): AsyncGenerator<ServerEvent> {
-  const response = await post(apiUrl, `/sessions/${encodeURIComponent(sessionId)}/messages`, { content });
+  const response = await post(apiUrl, `/sessions/${encodeURIComponent(sessionId)}/messages`, {
+    content,
+  });
   if (!response.body) return;
   for await (const frame of parseSse(response.body)) {
     let data: unknown;
@@ -238,14 +275,21 @@ export interface SkillDetailItem {
     readonly toolCeiling: readonly string[];
     readonly evalScore: number | null;
     readonly replay: {
-      readonly results: readonly { test: string; baselinePassed: boolean; withSkillPassed: boolean }[];
+      readonly results: readonly {
+        test: string;
+        baselinePassed: boolean;
+        withSkillPassed: boolean;
+      }[];
       readonly baselinePassed: number;
       readonly withSkillPassed: number;
       readonly regressions: number;
       readonly judge: { passed: boolean; reason: string } | null;
     } | null;
   };
-  readonly diff: { readonly base: number | null; readonly files: readonly { path: string; change: string; patch: string }[] };
+  readonly diff: {
+    readonly base: number | null;
+    readonly files: readonly { path: string; change: string; patch: string }[];
+  };
 }
 
 /** Lists the caller's Skills, oldest first. */
@@ -254,12 +298,27 @@ export async function listSkills(apiUrl: string): Promise<readonly SkillItem[]> 
 }
 
 /** One Skill with its replay results and diff; `version` defaults to the newest. */
-export async function showSkill(apiUrl: string, name: string, version?: number): Promise<SkillDetailItem> {
+export async function showSkill(
+  apiUrl: string,
+  name: string,
+  version?: number,
+): Promise<SkillDetailItem> {
   const query = version === undefined ? "" : `?version=${version}`;
-  return (await (await apiRequest(apiUrl, `/skills/${encodeURIComponent(name)}${query}`, "GET")).json()) as SkillDetailItem;
+  return (await (
+    await apiRequest(apiUrl, `/skills/${encodeURIComponent(name)}${query}`, "GET")
+  ).json()) as SkillDetailItem;
 }
 
 /** Asks for a promote, reject or rollback. The API queues it for the worker, which applies it. */
-export async function reviewSkill(apiUrl: string, name: string, action: "promote" | "reject" | "rollback", version?: number): Promise<void> {
-  await post(apiUrl, `/skills/${encodeURIComponent(name)}/${action}`, version === undefined ? {} : { version });
+export async function reviewSkill(
+  apiUrl: string,
+  name: string,
+  action: "promote" | "reject" | "rollback",
+  version?: number,
+): Promise<void> {
+  await post(
+    apiUrl,
+    `/skills/${encodeURIComponent(name)}/${action}`,
+    version === undefined ? {} : { version },
+  );
 }

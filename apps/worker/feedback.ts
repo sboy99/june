@@ -2,7 +2,12 @@ import { AffectTracker } from "@june/affect";
 import type { AffectConfig, FeedbackConfig } from "@june/config";
 import type { IClock, IIdGenerator, IModelGateway, IPromptRegistry } from "@june/core";
 import { AbandonSweep, FeedbackClassifier, InferredFeedbackRecorder } from "@june/feedback";
-import { JuneDb, SqliteAffectRepository, SqliteFeedbackRepository, SqliteMessageRepository } from "@june/store";
+import {
+  JuneDb,
+  SqliteAffectRepository,
+  SqliteFeedbackRepository,
+  SqliteMessageRepository,
+} from "@june/store";
 
 /** What the worker needs to infer Feedback. Optional: a worker without it leaves `feedback.classify` jobs pending. */
 export interface FeedbackDeps {
@@ -27,16 +32,29 @@ export interface InferredFeedback {
 }
 
 /** Builds the classifier and the Abandon sweep over the real store; the worker and the evals share it. */
-export function createFeedback(deps: FeedbackDeps, { db, clock, ids }: Collaborators): InferredFeedback {
+export function createFeedback(
+  deps: FeedbackDeps,
+  { db, clock, ids }: Collaborators,
+): InferredFeedback {
   const messages = new SqliteMessageRepository(db);
   const recorder = new InferredFeedbackRecorder({
     feedback: new SqliteFeedbackRepository(db),
-    affect: new AffectTracker({ affect: new SqliteAffectRepository(db), config: deps.affect, clock }),
+    affect: new AffectTracker({
+      affect: new SqliteAffectRepository(db),
+      config: deps.affect,
+      clock,
+    }),
     clock,
     ids,
   });
   return {
-    classifier: new FeedbackClassifier({ gateway: deps.gateway, messages, recorder, config: deps.config, prompts: deps.prompts }),
+    classifier: new FeedbackClassifier({
+      gateway: deps.gateway,
+      messages,
+      recorder,
+      config: deps.config,
+      prompts: deps.prompts,
+    }),
     abandon: new AbandonSweep({ messages, recorder, config: deps.config, clock }),
   };
 }

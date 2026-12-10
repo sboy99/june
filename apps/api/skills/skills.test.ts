@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import { SKILL_REVIEW_JOB } from "@june/core";
 import type { SkillFiles, SkillReplayReport, SkillStatus } from "@june/core";
 import { FakeModelGateway } from "@june/gateway";
 import { JuneDb, SqliteJobStore } from "@june/store";
+
 import { createEvalApp } from "../../../evals/support/eval-app.ts";
 import { diffFiles } from "./diff.ts";
 
@@ -24,25 +26,69 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 async function setup(filesBySha: Readonly<Record<string, SkillFiles>> = {}) {
-  const skillFiles = { read: async (_u: string, _n: string, sha?: string) => (sha ? (filesBySha[sha] ?? null) : null) };
-  const evalApp = await createEvalApp({ db, userId: USER, gateway: FakeModelGateway.steps([[]]), skillFiles });
-  const seed = async (userId: string, name: string, status: SkillStatus, versions: number, activeVersion: number | null = null, promoted: readonly number[] = Array.from({ length: versions }, (_, i) => i + 1)) => {
-    await evalApp.skillRepository.save({ userId, name, status, activeVersion, createdAt: NOW, updatedAt: NOW });
+  const skillFiles = {
+    read: async (_u: string, _n: string, sha?: string) => (sha ? (filesBySha[sha] ?? null) : null),
+  };
+  const evalApp = await createEvalApp({
+    db,
+    userId: USER,
+    gateway: FakeModelGateway.steps([[]]),
+    skillFiles,
+  });
+  const seed = async (
+    userId: string,
+    name: string,
+    status: SkillStatus,
+    versions: number,
+    activeVersion: number | null = null,
+    promoted: readonly number[] = Array.from({ length: versions }, (_, i) => i + 1),
+  ) => {
+    await evalApp.skillRepository.save({
+      userId,
+      name,
+      status,
+      activeVersion,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
     for (let v = 1; v <= versions; v += 1) {
-      await evalApp.skillRepository.addVersion({ userId, skillName: name, version: v, gitSha: SHA(v), toolCeiling: ["files.read"], evalScore: v / 10, replay: REPORT, promotedAt: promoted.includes(v) ? NOW : null, createdAt: NOW });
+      await evalApp.skillRepository.addVersion({
+        userId,
+        skillName: name,
+        version: v,
+        gitSha: SHA(v),
+        toolCeiling: ["files.read"],
+        evalScore: v / 10,
+        replay: REPORT,
+        promotedAt: promoted.includes(v) ? NOW : null,
+        createdAt: NOW,
+      });
     }
   };
   const queued = async () => {
     const jobs = new SqliteJobStore(db);
     const out = [];
-    for (let job = await jobs.claimNext(Date.now(), Date.now() + 1000); job; job = await jobs.claimNext(Date.now(), Date.now() + 1000)) out.push(job);
+    for (
+      let job = await jobs.claimNext(Date.now(), Date.now() + 1000);
+      job;
+      job = await jobs.claimNext(Date.now(), Date.now() + 1000)
+    )
+      out.push(job);
     return out;
   };
   return { ...evalApp, seed, queued };
 }
 
-const post = (app: { request: (p: string, i?: RequestInit) => Response | Promise<Response> }, path: string, body: unknown = {}) =>
-  app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const post = (
+  app: { request: (p: string, i?: RequestInit) => Response | Promise<Response> },
+  path: string,
+  body: unknown = {},
+) =>
+  app.request(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
 
 test("GET /skills lists the user's Skills with the newest Version's score, and only theirs", async () => {
   const { app, seed } = await setup();
@@ -52,7 +98,16 @@ test("GET /skills lists the user's Skills with the newest Version's score, and o
   const res = await app.request("/skills");
 
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual([{ name: "mine", status: "staged", activeVersion: null, latestVersion: 2, evalScore: 0.2, updatedAt: NOW }]);
+  expect(await res.json()).toEqual([
+    {
+      name: "mine",
+      status: "staged",
+      activeVersion: null,
+      latestVersion: 2,
+      evalScore: 0.2,
+      updatedAt: NOW,
+    },
+  ]);
 });
 
 test("GET /skills?status=staged lists staged Skills only; a bad status is a 400", async () => {
@@ -60,7 +115,9 @@ test("GET /skills?status=staged lists staged Skills only; a bad status is a 400"
   await seed(USER, "a", "staged", 1);
   await seed(USER, "b", "active", 1, 1);
 
-  const staged = (await (await app.request("/skills?status=staged")).json()) as Array<{ name: string }>;
+  const staged = (await (await app.request("/skills?status=staged")).json()) as Array<{
+    name: string;
+  }>;
 
   expect(staged.map((s) => s.name)).toEqual(["a"]);
   expect((await app.request("/skills?status=bogus")).status).toBe(400);
@@ -120,7 +177,11 @@ test("promote, reject and rollback queue a worker job and write nothing themselv
   await seed(USER, "b", "staged", 1);
   await seed(USER, "c", "active", 2, 2);
 
-  const responses = [await post(app, "/skills/a/promote"), await post(app, "/skills/b/reject"), await post(app, "/skills/c/rollback", { version: 1 })];
+  const responses = [
+    await post(app, "/skills/a/promote"),
+    await post(app, "/skills/b/reject"),
+    await post(app, "/skills/c/rollback", { version: 1 }),
+  ];
 
   expect(responses.map((r) => r.status)).toEqual([202, 202, 202]);
   const jobs = await queued();
@@ -129,7 +190,10 @@ test("promote, reject and rollback queue a worker job and write nothing themselv
     [SKILL_REVIEW_JOB, { userId: USER, name: "b", action: "reject" }],
     [SKILL_REVIEW_JOB, { userId: USER, name: "c", action: "rollback", version: 1 }],
   ]);
-  expect(await skillRepository.find(USER, "a")).toMatchObject({ status: "staged", activeVersion: null });
+  expect(await skillRepository.find(USER, "a")).toMatchObject({
+    status: "staged",
+    activeVersion: null,
+  });
 });
 
 test("an action the Skill's state does not allow is a 409 and queues nothing", async () => {

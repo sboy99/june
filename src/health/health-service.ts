@@ -1,5 +1,12 @@
 import { safeErrorText } from "@june/core";
-import type { Envelope, IClock, IIdGenerator, ILogger, IModelGateway, IWorkerHeartbeat } from "@june/core";
+import type {
+  Envelope,
+  IClock,
+  IIdGenerator,
+  ILogger,
+  IModelGateway,
+  IWorkerHeartbeat,
+} from "@june/core";
 
 /** How long a model probe result (pass or fail) is reused. */
 export const MODEL_PROBE_TTL_MS = 30_000;
@@ -11,7 +18,11 @@ export type CheckResult = "ok" | "fail";
 export interface ReadyReport {
   /** False when the db, sqlite-vec or the model probe fails. A stale worker never fails it (ADR-0005). */
   readonly ready: boolean;
-  readonly checks: { readonly db: CheckResult; readonly vec: CheckResult; readonly model: CheckResult };
+  readonly checks: {
+    readonly db: CheckResult;
+    readonly vec: CheckResult;
+    readonly model: CheckResult;
+  };
   readonly worker: "ok" | "stale";
 }
 
@@ -64,7 +75,8 @@ export class HealthService {
 
   private modelCheck(): Promise<CheckResult> {
     const nowMs = this.deps.clock.now().getTime();
-    if (this.cachedProbe && nowMs < this.cachedProbe.expiresAt) return Promise.resolve(this.cachedProbe.result);
+    if (this.cachedProbe && nowMs < this.cachedProbe.expiresAt)
+      return Promise.resolve(this.cachedProbe.result);
     this.probeInFlight ??= this.probeModel().finally(() => {
       this.probeInFlight = undefined;
     });
@@ -86,7 +98,10 @@ export class HealthService {
       principal: "scheduler",
     };
     try {
-      const stream = this.deps.gateway.stream({ envelope, messages: [{ role: "user", content: "ping" }], maxTokens: 1 }, "small");
+      const stream = this.deps.gateway.stream(
+        { envelope, messages: [{ role: "user", content: "ping" }], maxTokens: 1 },
+        "small",
+      );
       for await (const _chunk of stream) {
         // Any answer proves the provider is up; the probe is bounded by maxTokens.
       }
@@ -101,7 +116,9 @@ export class HealthService {
     const staleMs = this.deps.workerStaleMs ?? WORKER_STALE_MS;
     try {
       const latest = await this.deps.heartbeat.latest();
-      return latest !== null && this.deps.clock.now().getTime() - latest <= staleMs ? "ok" : "stale";
+      return latest !== null && this.deps.clock.now().getTime() - latest <= staleMs
+        ? "ok"
+        : "stale";
     } catch {
       return "stale";
     }

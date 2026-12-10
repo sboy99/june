@@ -16,7 +16,11 @@ export class RetryPolicy {
 
   /** `attempt` counts from 0 for the first call. */
   shouldRetry(attempt: number, error: unknown): boolean {
-    return attempt < this.options.maxRetries && error instanceof ModelProviderError && isRetryableStatus(error.status);
+    return (
+      attempt < this.options.maxRetries &&
+      error instanceof ModelProviderError &&
+      isRetryableStatus(error.status)
+    );
   }
 
   delayMs(attempt: number): number {

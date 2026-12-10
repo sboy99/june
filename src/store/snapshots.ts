@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+
 import { SNAPSHOT_PREFIX, SNAPSHOT_SUFFIX } from "./migration-runner.ts";
 
 /** The newest snapshot in `dir`, or undefined when there is none. Names sort in migration order. */
@@ -14,6 +15,7 @@ export function latestSnapshot(dir: string): string | undefined {
 
 /** Copies a snapshot to `target`. Never overwrites: move the broken database away first. */
 export function restoreSnapshot(snapshot: string, target: string): void {
-  if (existsSync(target)) throw new Error(`Cannot restore: ${target} already exists. Move it away first.`);
+  if (existsSync(target))
+    throw new Error(`Cannot restore: ${target} already exists. Move it away first.`);
   copyFileSync(snapshot, target);
 }

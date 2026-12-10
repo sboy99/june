@@ -1,8 +1,15 @@
 import { expect, test } from "bun:test";
+
 import { fakeClock } from "@june/core";
-import { FakeModelGateway, ModelGateway, ModelProviderError, type ModelStreamProvider } from "@june/gateway";
+import {
+  FakeModelGateway,
+  ModelGateway,
+  ModelProviderError,
+  type ModelStreamProvider,
+} from "@june/gateway";
 import { InMemoryMetrics, InMemorySpanExporter, Tracer } from "@june/obs";
 import { JuneDb, SqliteAuditLog } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 
 const USAGE = { inputTokens: 1, outputTokens: 1 };
@@ -27,13 +34,19 @@ test("killing the primary trips the breaker, and the next Turn goes to the fallb
   try {
     const clock = fakeClock();
     const metrics = new InMemoryMetrics();
-    const gateway = new ModelGateway(provider, { main: "primary", small: "primary" }, new Tracer(new InMemorySpanExporter(), clock), clock, {
-      fallbackModel: "backup",
-      audit: new SqliteAuditLog(db),
-      metrics,
-      breaker: { failureThreshold: PRIMARY_CALLS_TO_TRIP, cooldownMs: 30_000 },
-      retry: { maxRetries: PRIMARY_CALLS_TO_TRIP - 1, baseDelayMs: 1, maxDelayMs: 2 },
-    });
+    const gateway = new ModelGateway(
+      provider,
+      { main: "primary", small: "primary" },
+      new Tracer(new InMemorySpanExporter(), clock),
+      clock,
+      {
+        fallbackModel: "backup",
+        audit: new SqliteAuditLog(db),
+        metrics,
+        breaker: { failureThreshold: PRIMARY_CALLS_TO_TRIP, cooldownMs: 30_000 },
+        retry: { maxRetries: PRIMARY_CALLS_TO_TRIP - 1, baseDelayMs: 1, maxDelayMs: 2 },
+      },
+    );
     const { app } = await createEvalApp({ db, userId: "u1", gateway });
     const turn = async (): Promise<string> => {
       const created = await app.request("/sessions", { method: "POST" });
@@ -57,7 +70,13 @@ test("killing the primary trips the breaker, and the next Turn goes to the fallb
     expect(second).not.toContain("event: error");
     expect(primaryCallsAfterFirst).toBe(PRIMARY_CALLS_TO_TRIP);
     expect(calls.filter((m) => m === "primary")).toHaveLength(PRIMARY_CALLS_TO_TRIP);
-    expect(metrics.counterValue("model.breaker.transition", { model: "primary", from: "closed", to: "open" })).toBe(1);
+    expect(
+      metrics.counterValue("model.breaker.transition", {
+        model: "primary",
+        from: "closed",
+        to: "open",
+      }),
+    ).toBe(1);
   } finally {
     db.close();
   }

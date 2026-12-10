@@ -33,7 +33,9 @@ const hintText = (mood: string, relation: string): string =>
 
 /** The longest hint `toneHintFor` can return, in estimated tokens; the context budgets the next Turn by it. */
 export const MAX_TONE_HINT_TOKENS = Math.max(
-  ...Object.values(MOOD).flatMap((mood) => Object.values(RELATION).map((relation) => estimateTokens(hintText(mood, relation)))),
+  ...Object.values(MOOD).flatMap((mood) =>
+    Object.values(RELATION).map((relation) => estimateTokens(hintText(mood, relation))),
+  ),
 );
 
 /**

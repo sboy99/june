@@ -1,5 +1,19 @@
-import { estimateTokens, SESSION_SUMMARIZE_JOB, sessionSummarizeJobId, sessionSummaryBlock, TURN_JOB_MAX_ATTEMPTS, turnsToSummarize } from "@june/core";
-import type { Envelope, IClock, ISessionSummaryReader, Message, NewJob, SessionSummarizePayload } from "@june/core";
+import {
+  estimateTokens,
+  SESSION_SUMMARIZE_JOB,
+  sessionSummarizeJobId,
+  sessionSummaryBlock,
+  TURN_JOB_MAX_ATTEMPTS,
+  turnsToSummarize,
+} from "@june/core";
+import type {
+  Envelope,
+  IClock,
+  ISessionSummaryReader,
+  Message,
+  NewJob,
+  SessionSummarizePayload,
+} from "@june/core";
 
 /** Tokens of the `<session_summary untrusted="true">` wrapper around the summary text. */
 export const SUMMARY_BLOCK_OVERHEAD_TOKENS = estimateTokens(sessionSummaryBlock(""));
@@ -25,11 +39,21 @@ export class SessionSummaryTrigger {
    * block at its cap). The window is that budget less a summary at its cap, so a Turn the next
    * context cuts is already summarized. Null when nothing new fell out.
    */
-  async job(envelope: Envelope, turnId: string, messages: readonly Message[], budgetTokens: number): Promise<NewJob | null> {
+  async job(
+    envelope: Envelope,
+    turnId: string,
+    messages: readonly Message[],
+    budgetTokens: number,
+  ): Promise<NewJob | null> {
     const { userId, sessionId } = envelope;
     const summary = await this.deps.summaries.find(userId, sessionId);
-    const windowTokens = Math.max(0, budgetTokens - this.deps.summaryTokens - SUMMARY_BLOCK_OVERHEAD_TOKENS);
-    const newest = turnsToSummarize(messages, windowTokens, summary?.throughTurnId ?? null).at(-1)?.[0];
+    const windowTokens = Math.max(
+      0,
+      budgetTokens - this.deps.summaryTokens - SUMMARY_BLOCK_OVERHEAD_TOKENS,
+    );
+    const newest = turnsToSummarize(messages, windowTokens, summary?.throughTurnId ?? null).at(
+      -1,
+    )?.[0];
     if (!newest) return null;
     const payload: SessionSummarizePayload = {
       principal: envelope.principal,

@@ -1,6 +1,7 @@
 // Restores the newest (or a named) june.db snapshot. See docs/operations.md.
 // Usage: bun run restore [--db <path>] [--snapshot <file>]
 import { dirname, join } from "node:path";
+
 import { loadConfig } from "@june/config";
 import { latestSnapshot, restoreSnapshot } from "@june/store";
 
@@ -21,4 +22,6 @@ try {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
   process.exit(1);
 }
-process.stdout.write(`Restored ${snapshot} to ${dbPath}. Opening it applies any newer migrations.\n`);
+process.stdout.write(
+  `Restored ${snapshot} to ${dbPath}. Opening it applies any newer migrations.\n`,
+);

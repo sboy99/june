@@ -1,4 +1,5 @@
-import { test, expect } from "bun:test";
+import { expect, test } from "bun:test";
+
 import { SecretStore } from "./secret-store.ts";
 
 test("refuses a read with no tool scope", () => {

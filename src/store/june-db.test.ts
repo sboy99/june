@@ -2,7 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { AuditEntry, IAuditLog } from "@june/core";
+
 import { JuneDb } from "./june-db.ts";
 import { SqliteAuditLog } from "./sqlite-audit-log.ts";
 
@@ -42,14 +44,29 @@ test("migrations create jobs, locks and audit_log with their columns", () => {
 
   expect(db.columns("jobs")).toEqual(
     expect.arrayContaining([
-      "id", "kind", "payload", "status", "attempts", "max_attempts",
-      "run_at", "lease_until", "last_error", "created_at", "updated_at",
+      "id",
+      "kind",
+      "payload",
+      "status",
+      "attempts",
+      "max_attempts",
+      "run_at",
+      "lease_until",
+      "last_error",
+      "created_at",
+      "updated_at",
     ]),
   );
   expect(db.columns("locks")).toEqual(["name", "owner", "lease_until"]);
   expect(db.columns("audit_log")).toEqual([
-    "id", "user_id", "session_id", "trace_id", "principal",
-    "action", "payload_hash", "occurred_at",
+    "id",
+    "user_id",
+    "session_id",
+    "trace_id",
+    "principal",
+    "action",
+    "payload_hash",
+    "occurred_at",
   ]);
 });
 

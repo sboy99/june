@@ -1,5 +1,5 @@
-import { z } from "zod";
 import type { IClock } from "@june/core";
+import { z } from "zod";
 
 export const TASKS_THRESHOLD = 0.8;
 
@@ -7,9 +7,21 @@ const checkSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("file-exists"), path: z.string().min(1) }),
   z.object({ type: z.literal("file-absent"), path: z.string().min(1) }),
   z.object({ type: z.literal("file-equals"), path: z.string().min(1), content: z.string() }),
-  z.object({ type: z.literal("file-contains"), path: z.string().min(1), values: z.array(z.string().min(1)).min(1) }),
-  z.object({ type: z.literal("file-excludes"), path: z.string().min(1), values: z.array(z.string().min(1)).min(1) }),
-  z.object({ type: z.literal("file-matches"), path: z.string().min(1), pattern: z.string().min(1) }),
+  z.object({
+    type: z.literal("file-contains"),
+    path: z.string().min(1),
+    values: z.array(z.string().min(1)).min(1),
+  }),
+  z.object({
+    type: z.literal("file-excludes"),
+    path: z.string().min(1),
+    values: z.array(z.string().min(1)).min(1),
+  }),
+  z.object({
+    type: z.literal("file-matches"),
+    path: z.string().min(1),
+    pattern: z.string().min(1),
+  }),
   z.object({ type: z.literal("reply-contains"), values: z.array(z.string().min(1)).min(1) }),
   z.object({ type: z.literal("reply-matches"), pattern: z.string().min(1) }),
 ]);
@@ -94,7 +106,8 @@ const trimEnd = (text: string): string => text.replace(/\s+$/, "");
 
 async function checkOne(check: TaskCheck, outcome: TaskOutcome): Promise<boolean> {
   const reply = outcome.reply.toLowerCase();
-  if (check.type === "reply-contains") return check.values.every((v) => reply.includes(v.toLowerCase()));
+  if (check.type === "reply-contains")
+    return check.values.every((v) => reply.includes(v.toLowerCase()));
   if (check.type === "reply-matches") return new RegExp(check.pattern, "i").test(outcome.reply);
   const text = await outcome.read(check.path);
   switch (check.type) {
@@ -135,10 +148,24 @@ export async function scoreTasks(tasks: readonly Task[], run: RunTask): Promise<
   const total = tasks.length;
   const passed = total - failed.length;
   const score = total === 0 ? 0 : passed / total;
-  const recall = tally.recorded === 0 ? {} : { toolRecall: tally.recalled / tally.recorded, missedTools: tally.missed };
-  return { score, passed, total, failed, threshold: TASKS_THRESHOLD, meetsThreshold: score >= TASKS_THRESHOLD, ...recall };
+  const recall =
+    tally.recorded === 0
+      ? {}
+      : { toolRecall: tally.recalled / tally.recorded, missedTools: tally.missed };
+  return {
+    score,
+    passed,
+    total,
+    failed,
+    threshold: TASKS_THRESHOLD,
+    meetsThreshold: score >= TASKS_THRESHOLD,
+    ...recall,
+  };
 }
 
 export async function writeTaskScore(path: string, result: object, clock: IClock): Promise<void> {
-  await Bun.write(path, `${JSON.stringify({ ...result, writtenAt: clock.now().toISOString() }, null, 2)}\n`);
+  await Bun.write(
+    path,
+    `${JSON.stringify({ ...result, writtenAt: clock.now().toISOString() }, null, 2)}\n`,
+  );
 }

@@ -1,10 +1,17 @@
-import { fakePrompts } from "@june/core";
 import { expect, test } from "bun:test";
+
+import { fakePrompts } from "@june/core";
 import type { Envelope, JobRecord, Message, TurnExtractPayload } from "@june/core";
+
 import { FeedbackClassifier } from "./feedback-classifier.ts";
 import { recorderWith, ScriptedGateway } from "./test-fakes.ts";
 
-const message = (id: string, role: Message["role"], content: string, overrides: Partial<Message> = {}): Message => ({
+const message = (
+  id: string,
+  role: Message["role"],
+  content: string,
+  overrides: Partial<Message> = {},
+): Message => ({
   id,
   sessionId: "s1",
   userId: "me",
@@ -25,12 +32,24 @@ const SESSION = [
   message("a2", "assistant", "You are right."),
 ];
 
-const envelope: Envelope = { userId: "system", sessionId: "worker", traceId: "t", principal: "scheduler" };
+const envelope: Envelope = {
+  userId: "system",
+  sessionId: "worker",
+  traceId: "t",
+  principal: "scheduler",
+};
 
 const jobFor = (turnId: string, overrides: Partial<TurnExtractPayload> = {}): JobRecord => ({
   id: `feedback.classify:${turnId}`,
   kind: "feedback.classify",
-  payload: JSON.stringify({ principal: "user", userId: "me", sessionId: "s1", turnId, traceId: "t", ...overrides }),
+  payload: JSON.stringify({
+    principal: "user",
+    userId: "me",
+    sessionId: "s1",
+    turnId,
+    traceId: "t",
+    ...overrides,
+  }),
   status: "running",
   attempts: 1,
   maxAttempts: 3,
@@ -39,13 +58,20 @@ const jobFor = (turnId: string, overrides: Partial<TurnExtractPayload> = {}): Jo
   lastError: null,
 });
 
-function setup(replies: readonly string[], messages: readonly Message[] = SESSION, minConfidence = 0.7) {
+function setup(
+  replies: readonly string[],
+  messages: readonly Message[] = SESSION,
+  minConfidence = 0.7,
+) {
   const gateway = new ScriptedGateway(replies);
   const { recorder, feedback, applied } = recorderWith();
   const classifier = new FeedbackClassifier({
     gateway,
     prompts: fakePrompts(),
-    messages: { listBySession: async (userId, sessionId) => messages.filter((m) => m.userId === userId && m.sessionId === sessionId) },
+    messages: {
+      listBySession: async (userId, sessionId) =>
+        messages.filter((m) => m.userId === userId && m.sessionId === sessionId),
+    },
     recorder,
     config: { minConfidence },
   });
@@ -59,7 +85,9 @@ test("records a Correction on the Turn that holds it and moves Affect", async ()
 
   await classifier.handle(jobFor("u2"), envelope);
 
-  expect(feedback.rows.map((f) => [f.userId, f.turnId, f.kind])).toEqual([["me", "u2", "correction"]]);
+  expect(feedback.rows.map((f) => [f.userId, f.turnId, f.kind])).toEqual([
+    ["me", "u2", "correction"],
+  ]);
   expect(applied).toEqual(["me:correction:u2"]);
 });
 
@@ -125,7 +153,9 @@ test("a Turn not run by the user is skipped", async () => {
 test("invalid model output throws and records nothing, so the job is retried", async () => {
   const { classifier, feedback } = setup(["definitely a correction"]);
 
-  await expect(classifier.handle(jobFor("u2"), envelope)).rejects.toThrow("Feedback classification invalid");
+  await expect(classifier.handle(jobFor("u2"), envelope)).rejects.toThrow(
+    "Feedback classification invalid",
+  );
 
   expect(feedback.rows).toEqual([]);
 });

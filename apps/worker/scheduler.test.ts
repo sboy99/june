@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { runJobId, type Schedule, fakeClock, fakeIds } from "@june/core";
+
+import { fakeClock, fakeIds, runJobId, type Schedule } from "@june/core";
 import { CATCH_UP_GRACE_MS, Scheduler } from "@june/scheduler";
 import {
   JuneDb,
@@ -33,12 +34,23 @@ async function setup(overrides: Partial<Schedule> = {}) {
   const db = JuneDb.open(":memory:");
   dbs.push(db);
   await new SqliteUserRepository(db).upsert("local", "2026-03-01T00:00:00.000Z");
-  await new SqliteSessionRepository(db).insert({ id: "origin", userId: "local", channel: "api", createdAt: "2026-03-01T00:00:00.000Z" });
+  await new SqliteSessionRepository(db).insert({
+    id: "origin",
+    userId: "local",
+    channel: "api",
+    createdAt: "2026-03-01T00:00:00.000Z",
+  });
   const schedules = new SqliteScheduleRepository(db);
   await schedules.insert({ ...everyQuarterHour, ...overrides });
   // A restart is a new Scheduler over the same database.
   const scheduler = () =>
-    new Scheduler({ clock: fakeClock(), ids: fakeIds(), schedules, firer: new SqliteScheduleFirer(db), audit: new SqliteAuditLog(db) });
+    new Scheduler({
+      clock: fakeClock(),
+      ids: fakeIds(),
+      schedules,
+      firer: new SqliteScheduleFirer(db),
+      audit: new SqliteAuditLog(db),
+    });
   return { db, schedules, scheduler };
 }
 
@@ -103,7 +115,10 @@ test("after downtime, one catch-up Run for the latest missed fire; older misses 
 });
 
 test("a miss older than the grace window is skipped and audited, with no Run", async () => {
-  const { db, schedules, scheduler } = await setup({ cron: "0 9 * * *", nextRunAt: "2026-03-01T09:00:00.000Z" });
+  const { db, schedules, scheduler } = await setup({
+    cron: "0 9 * * *",
+    nextRunAt: "2026-03-01T09:00:00.000Z",
+  });
   // Down for two and a half days; the latest miss (03-03 09:00) is six hours old.
   const now = at("2026-03-03T15:00:00Z");
   expect(now - at("2026-03-03T09:00:00Z")).toBeGreaterThan(CATCH_UP_GRACE_MS);
@@ -126,7 +141,9 @@ test("a paused Schedule does not fire", async () => {
 
 test("a tick without the lease does nothing", async () => {
   const { db, schedules } = await setup();
-  const locked = new Scheduler({ clock: fakeClock(), ids: fakeIds(),
+  const locked = new Scheduler({
+    clock: fakeClock(),
+    ids: fakeIds(),
     schedules,
     firer: new SqliteScheduleFirer(db),
     audit: new SqliteAuditLog(db),

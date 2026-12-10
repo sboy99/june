@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+
 import { createSession, listMemories, useApiToken } from "./client.ts";
 
 const servers: { stop(force?: boolean): void }[] = [];

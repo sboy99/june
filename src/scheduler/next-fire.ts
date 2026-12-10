@@ -92,7 +92,15 @@ interface LocalTime {
   readonly minute: number;
 }
 
-const WEEKDAYS: Readonly<Record<string, number>> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+const WEEKDAYS: Readonly<Record<string, number>> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
 
 function localTimeReader(timezone: string): ((ms: number) => LocalTime) | null {
   let format: Intl.DateTimeFormat;
@@ -110,7 +118,8 @@ function localTimeReader(timezone: string): ((ms: number) => LocalTime) | null {
     return null;
   }
   return (ms) => {
-    const part = (type: string): string => format.formatToParts(ms).find((p) => p.type === type)?.value ?? "";
+    const part = (type: string): string =>
+      format.formatToParts(ms).find((p) => p.type === type)?.value ?? "";
     return {
       month: Number(part("month")),
       day: Number(part("day")),
@@ -137,7 +146,11 @@ function dayMatches(cron: ParsedCron, local: LocalTime): boolean {
  * Scans in UTC minutes and skips whole non-matching hours and days. A local time that DST skips does
  * not fire; one it repeats fires twice.
  */
-export function nextFireAfter(expression: string, timezone: string, afterMs: number): number | null {
+export function nextFireAfter(
+  expression: string,
+  timezone: string,
+  afterMs: number,
+): number | null {
   const cron = parseCron(expression);
   const read = localTimeReader(timezone);
   if (!cron || !read) return null;
