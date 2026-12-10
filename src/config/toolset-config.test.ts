@@ -2,10 +2,10 @@ import { expect, test } from "bun:test";
 
 import { loadToolsetConfig, toolBudgetTokens } from "./toolset-config.ts";
 
-test("defaults: threshold 0.30, three matched toolsets, tool budget 15 % of the window", () => {
+test("defaults: threshold 0.17, three matched toolsets, tool budget 15 % of the window", () => {
   const config = loadToolsetConfig({});
 
-  expect(config).toEqual({ threshold: 0.3, maxMatched: 3 });
+  expect(config).toEqual({ threshold: 0.17, maxMatched: 3 });
   expect(toolBudgetTokens(config, 32_000)).toBe(4800);
 });
 
@@ -20,7 +20,7 @@ test("JUNE_TOOL_TOKENS replaces the share of the window; blank counts as unset",
   expect(toolBudgetTokens(config, 32_000)).toBe(900);
   expect(
     loadToolsetConfig({ JUNE_TOOLSET_THRESHOLD: "", JUNE_TOOLSET_MAX: "", JUNE_TOOL_TOKENS: "" }),
-  ).toEqual({ threshold: 0.3, maxMatched: 3 });
+  ).toEqual({ threshold: 0.17, maxMatched: 3 });
 });
 
 test("a bad value names its variable", () => {

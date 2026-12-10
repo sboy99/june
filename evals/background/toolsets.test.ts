@@ -12,7 +12,7 @@ import { createRunWorker, FIRE_MS, RUN_BUDGETS, RUN_USAGE, seedSchedule } from "
 const USER = "toolsets-unattended";
 /** A wide vector keeps unrelated words of `FakeEmbedder` apart, as a real embedder does. */
 const VERSION: EmbeddingVersion = { model: "fake-embed", dim: 512 };
-const WEB_TASK = "browse websites online";
+const WEB_TASK = "search the internet for the latest news";
 const FILES = ["files.list", "files.read"];
 
 /** An Unattended Policy wider than the default, so selection has something to hold back; `ask` still becomes `deny`. */

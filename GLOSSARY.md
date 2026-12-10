@@ -213,7 +213,7 @@ The tools a Skill declares it needs. A Skill can only narrow a Grant, never wide
 _Avoid_: Permissions, scope
 
 **Toolset**:
-A group of tools offered to the model together or not at all: `files`, `exec`, `web`, `background`, `skills`, and one per MCP server. A Loop is offered only the toolsets its query needs (`files` always); this narrows what the model is told about, never what the Grant allows. When the guess is wrong, the model can call `tools.load` to have a held-back granted toolset offered from its next Step, at most 3 times per Loop.
+A group of tools offered to the model together or not at all: `files`, `exec`, `web`, `background`, `skills`, and one per MCP server. A Loop is offered only the toolsets its query needs (`files` always, `web` whenever the new message holds an http(s) link); this narrows what the model is told about, never what the Grant allows. When the guess is wrong, the model can call `tools.load` to have a held-back granted toolset offered from its next Step, at most 3 times per Loop.
 _Avoid_: Tool group, plugin, capability
 
 **Idempotency key**:

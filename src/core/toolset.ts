@@ -1,6 +1,16 @@
 /** Toolsets every Loop is offered whatever the query, when the Grant allows them. */
 export const PINNED_TOOLSETS: readonly string[] = ["files"];
 
+/** Toolsets offered whenever the new message holds an http(s) link, when the Grant allows them. */
+export const LINK_TOOLSETS: readonly string[] = ["web"];
+
+const LINK_PATTERN = /https?:\/\/\S+/i;
+
+/** True when the text holds an http(s) link: the user points at a page, so the web is needed whatever the words say. */
+export function hasLink(text: string): boolean {
+  return LINK_PATTERN.test(text);
+}
+
 /**
  * How the offered toolsets were chosen. `all`: no selector, every granted tool. `matched`: by intent.
  * `skill`: the injected Skill's Tool ceiling decides. `fallback`: selection failed, every granted tool.

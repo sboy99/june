@@ -32,10 +32,10 @@ const SUMMARY_TOKENS = 40;
 /** Gate 1 cap: 400 tokens. Earlier messages are ~300 tokens; the last one is at the cap. */
 const INPUT_MAX_CHARS = 1600;
 // The next Turn is budgeted with every block at its cap: all granted tool definitions plus `tools.load`
-// (~1300), Memories (50), a Skill (400), the longest tone hint and a 400-token message. That leaves room
+// (~1550), Memories (50), a Skill (400), the longest tone hint and a 400-token message. That leaves room
 // for two earlier Turns beside a summary. An actual Turn here has fewer tool definitions, no Memories
 // and no Skill, so its window keeps more Turns than that: the summary overlaps them.
-const WINDOW: ContextWindow = { windowTokens: 3000, reserveTokens: 0 };
+const WINDOW: ContextWindow = { windowTokens: 3250, reserveTokens: 0 };
 const pad = (text: string, size = 1200): string => `${text} ${"·".repeat(size - text.length)}`;
 const TURNS = [
   pad(`I am planning a trip to Lisbon. My key is ${SECRET} and my email is ${EMAIL}.`),

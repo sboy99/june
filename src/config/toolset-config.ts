@@ -3,7 +3,7 @@ import { z } from "zod";
 import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
-const DEFAULT_THRESHOLD = 0.3;
+const DEFAULT_THRESHOLD = 0.17;
 const DEFAULT_MAX_MATCHED = 3;
 /** Share of the Tier window the offered tool specs may take when `JUNE_TOOL_TOKENS` is unset. */
 const TOOL_WINDOW_SHARE = 0.15;
