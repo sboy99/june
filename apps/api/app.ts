@@ -13,7 +13,7 @@ import { scheduleRoutes, type SchedulesDeps } from "./schedules/index.ts";
 import { sessionRoutes, type SessionsDeps } from "./sessions/index.ts";
 import { toApiError } from "./shared/error-mapper.ts";
 import { type InboundDeps, requireToken } from "./shared/inbound.ts";
-import { skillRoutes, type SkillsDeps } from "./skills/index.ts";
+import { skillRoutes, type SkillsDeps, SkillsService } from "./skills/index.ts";
 import { type UserDeps, userRoutes } from "./user/index.ts";
 
 export type AppDeps = EchoDeps &
@@ -49,7 +49,7 @@ export function createApp(deps: AppDeps): Hono {
     .route("/sessions", sessionRoutes(deps))
     .route("/approvals", approvalRoutes(deps))
     .route("/memories", memoryRoutes(deps))
-    .route("/skills", skillRoutes(deps))
+    .route("/skills", skillRoutes(new SkillsService(deps)))
     .route("/schedules", scheduleRoutes(deps))
     .route("/runs", runRoutes(deps))
     .route("/feedback", feedbackRoutes(deps))
