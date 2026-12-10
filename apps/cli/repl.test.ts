@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { ApiClient } from "./client.ts";
 import { runRepl } from "./repl.ts";
 
 interface Recorded {
@@ -50,7 +51,7 @@ describe("cli repl", () => {
   };
   const apiUrl = () => `http://127.0.0.1:${server.port}`;
   const run = (...input: string[]) =>
-    runRepl({ apiUrl: apiUrl(), sessionFile, lines: lines(...input), print });
+    runRepl({ client: new ApiClient(apiUrl()), sessionFile, lines: lines(...input), print });
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), "june-cli-"));
@@ -106,7 +107,7 @@ describe("cli repl", () => {
     const printed: string[] = [];
 
     await runRepl({
-      apiUrl: apiUrl(),
+      client: new ApiClient(apiUrl()),
       sessionFile,
       lines: lines("hi", "/exit"),
       print: (t) => printed.push(t),
@@ -214,7 +215,13 @@ describe("cli repl", () => {
       ]);
     const answers = () => requests.filter((r) => r.path === "/approvals/ap1");
     const runAsking = (ask: (question: string) => Promise<string | undefined>) =>
-      runRepl({ apiUrl: apiUrl(), sessionFile, lines: lines("write it", "/exit"), print, ask });
+      runRepl({
+        client: new ApiClient(apiUrl()),
+        sessionFile,
+        lines: lines("write it", "/exit"),
+        print,
+        ask,
+      });
 
     beforeEach(() => {
       handler = (path) => (path === "/approvals/ap1" ? Response.json({}) : approvalTurn());
@@ -281,7 +288,7 @@ describe("cli repl", () => {
     const url = apiUrl();
     await server.stop(true);
 
-    await runRepl({ apiUrl: url, sessionFile, lines: lines("hi", "/exit"), print });
+    await runRepl({ client: new ApiClient(url), sessionFile, lines: lines("hi", "/exit"), print });
 
     expect(output).toContain("Cannot reach the June API");
     expect(output).not.toContain("    at ");

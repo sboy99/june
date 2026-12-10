@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 
-import { createSession, sendMessage } from "@app/cli/client.ts";
+import { ApiClient } from "@app/cli/client.ts";
 import { SystemClock } from "@june/platform";
 
 import { liveEnabled } from "../run.ts";
@@ -13,9 +13,10 @@ const TIMEOUT_MS = 600_000;
 /** Asks through the CLI client path: a fresh session per prompt so cases do not influence each other. */
 function cliAsk(apiUrl: string): Ask {
   return async (prompt) => {
-    const sessionId = await createSession(apiUrl);
+    const client = new ApiClient(apiUrl);
+    const sessionId = await client.createSession();
     let reply = "";
-    for await (const event of sendMessage(apiUrl, sessionId, prompt)) {
+    for await (const event of client.sendMessage(sessionId, prompt)) {
       if (event.event === "delta") reply += event.data.text;
     }
     return reply;
