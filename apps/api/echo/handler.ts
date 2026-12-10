@@ -1,15 +1,15 @@
 import { Hono } from "hono";
 
-import { echo, type EchoDeps } from "./service.ts";
+import type { EchoDeps, EchoService } from "./service.ts";
 
 const DEFAULT_USER_ID = "local";
 
 /** Routes mounted at `/echo`. */
-export function echoRoutes(deps: EchoDeps): Hono {
+export function echoRoutes(deps: EchoDeps, service: EchoService): Hono {
   const routes = new Hono();
 
   routes.post("/", async (c) => {
-    const body = await echo(deps, {
+    const body = await service.echo({
       body: await c.req.text(),
       userId: c.req.header("x-user-id") || DEFAULT_USER_ID,
       sessionId: c.req.header("x-session-id") || deps.ids.next(),
