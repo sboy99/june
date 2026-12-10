@@ -15,7 +15,7 @@ import type { Tracer } from "@june/obs";
 import type { SessionManager, SessionSummaryTrigger } from "@june/session";
 
 import type { InboundDeps } from "../shared/inbound.ts";
-import { type StartedTurn, startTurn, type TurnGates } from "./turn.ts";
+import { type StartedTurn, startTurn, type TurnGates } from "./turns/index.ts";
 
 export interface SessionsDeps extends Pick<InboundDeps, "limiter" | "deduper"> {
   readonly audit: IAuditLog;

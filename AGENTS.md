@@ -44,6 +44,10 @@ Folder structure and design live in `docs/architecture.md`. Detailed diagram exp
 
 Reject any `new` of a collaborator (store, tracer, queue, bus, client) outside `apps/*/main.ts` and factories. Take collaborators as constructor or factory parameters.
 
+## Coding standards
+
+- Mark every class member with an explicit access modifier. A method or accessor that is part of a class's interface is written `public`, never left implicit; everything else is `private` (or `protected`). Constructors are the exception and take no modifier.
+
 ## Pull requests
 
 One PR per issue. Never bundle a whole stage or milestone into a single PR.
