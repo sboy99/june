@@ -4,6 +4,7 @@ import { createLoop, type ToolsetDeps } from "@app/api/shared/loop.ts";
 import { assertContextFits } from "@app/api/shared/windows.ts";
 import type { RecallConfig, TierWindow, ToolsetConfig } from "@june/config";
 import { QueryEmbeddingCache } from "@june/gateway";
+import { narrowToCeiling } from "@june/guard";
 import type { SoulProvider } from "@june/context";
 import type {
   IAuditLog,
@@ -31,6 +32,7 @@ import {
   SqliteScheduleFirer,
   SqliteScheduleRepository,
   SqliteSessionRepository,
+  SqliteSkillRepository,
   SqliteToolCallRepository,
   type JuneDb,
 } from "@june/store";
@@ -142,6 +144,8 @@ export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
     loop,
     policy,
     context,
+    narrowToCeiling,
+    skillInjections: new SqliteSkillRepository(db),
     gates: createGates({ audit, events, clock, tracer, inputMaxChars: deps.inputMaxChars }),
     clock,
   });
