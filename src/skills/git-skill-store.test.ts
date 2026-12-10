@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { GitSkillStore } from "./git-skill-store.ts";
 
 const dirs: string[] = [];
@@ -114,7 +115,9 @@ test("a user, name or file path that could leave its directory is refused", asyn
 test("concurrent commits all land", async () => {
   const { store, root } = newStore();
 
-  await Promise.all([1, 2, 3, 4].map((n) => store.commitVersion("local", `s${n}`, { "SKILL.md": `v${n}` })));
+  await Promise.all(
+    [1, 2, 3, 4].map((n) => store.commitVersion("local", `s${n}`, { "SKILL.md": `v${n}` })),
+  );
 
   expect(await git(root, "rev-list", "--count", "HEAD")).toBe("4");
 });

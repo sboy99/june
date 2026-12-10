@@ -1,4 +1,13 @@
-import { ALL_TOOLS, contextBudget, edgeOrder, estimateTokens, inputBudgetTokens, safeErrorText, selectHistoryWindow, sessionSummaryBlock } from "@june/core";
+import {
+  ALL_TOOLS,
+  contextBudget,
+  edgeOrder,
+  estimateTokens,
+  inputBudgetTokens,
+  safeErrorText,
+  selectHistoryWindow,
+  sessionSummaryBlock,
+} from "@june/core";
 import type {
   ContextBudget,
   ContextWindow,
@@ -21,7 +30,8 @@ import type {
   ToolQuery,
   ToolSelection,
 } from "@june/core";
-import { offerTools, type BuiltTools, type OfferedTools } from "./offer-tools.ts";
+
+import { type BuiltTools, type OfferedTools, offerTools } from "./offer-tools.ts";
 import type { SoulProvider } from "./soul-provider.ts";
 
 export type { MatchedSkill, SkillMatch } from "@june/core";
@@ -100,7 +110,8 @@ function memoryBlock(hits: readonly MemoryHit[], tokens: number): string | null 
   let chosen: readonly MemoryHit[] = [];
   for (const hit of hits) {
     const candidate = [...chosen, hit];
-    if (estimateTokens(wrapBlock(candidate.map((h) => memoryLine(h.memory)))) <= tokens) chosen = candidate;
+    if (estimateTokens(wrapBlock(candidate.map((h) => memoryLine(h.memory)))) <= tokens)
+      chosen = candidate;
   }
   if (chosen.length === 0) return null;
   return wrapBlock(edgeOrder(chosen, (h) => h.relevance).map((h) => memoryLine(h.memory)));
@@ -112,7 +123,9 @@ function memoryBlock(hits: readonly MemoryHit[], tokens: number): string | null 
  */
 function outsideWindow(hits: readonly MemoryHit[], kept: readonly Message[]): readonly MemoryHit[] {
   const inWindow = new Set(kept.filter((m) => m.role === "user").map((m) => m.id));
-  return hits.filter(({ memory }) => memory.provenance.turnId === null || !inWindow.has(memory.provenance.turnId));
+  return hits.filter(
+    ({ memory }) => memory.provenance.turnId === null || !inWindow.has(memory.provenance.turnId),
+  );
 }
 
 /**
@@ -161,7 +174,8 @@ interface Found {
 
 const NOTHING_FOUND: Found = { recalled: [], hint: null, skill: null, summary: null, tools: null };
 
-const systemMessage = (content: string | null): readonly ModelMessage[] => (content ? [{ role: "system", content }] : []);
+const systemMessage = (content: string | null): readonly ModelMessage[] =>
+  content ? [{ role: "system", content }] : [];
 
 /**
  * The layout of the model context, in order (ADR-0012, ADR-0013). Each slot names where a model
@@ -188,7 +202,11 @@ export class ContextBuilder {
    * after the Soul, the tool definitions, every block and the new message; the history window
    * (newest whole Turns) is cut to it. The new message is always sent.
    */
-  async build(history: readonly Message[], userMessage: string, turn?: ContextTurn): Promise<BuiltContext> {
+  async build(
+    history: readonly Message[],
+    userMessage: string,
+    turn?: ContextTurn,
+  ): Promise<BuiltContext> {
     const found = turn ? await this.lookUp(userMessage, turn) : NOTHING_FOUND;
     return this.assemble(history, userMessage, found);
   }
@@ -197,13 +215,20 @@ export class ContextBuilder {
   private async lookUp(text: string, turn: ContextTurn): Promise<Found> {
     const recalled = await this.recallMemories(text, turn);
     const hint = await this.toneHint(turn.envelope.userId);
-    const [skill, selection] = await Promise.all([this.matchSkill(text, turn), this.matchTools(text, turn)]);
+    const [skill, selection] = await Promise.all([
+      this.matchSkill(text, turn),
+      this.matchTools(text, turn),
+    ]);
     const summary = await this.sessionSummary(turn.envelope);
     return { recalled, hint, skill, summary, tools: this.offer(turn, selection, skill?.match) };
   }
 
   /** The tools the Loop will offer once "Skill wins" is applied; null without a tool step. */
-  private offer(turn: ContextTurn, selection: ToolSelection | null, skill: SkillMatch | undefined): OfferedTools | null {
+  private offer(
+    turn: ContextTurn,
+    selection: ToolSelection | null,
+    skill: SkillMatch | undefined,
+  ): OfferedTools | null {
     const { toolOffer, narrowToCeiling } = this.deps;
     if (!selection || !turn.policy || !toolOffer || !narrowToCeiling) return null;
     return offerTools(toolOffer, narrowToCeiling, turn.policy, selection, skill);
@@ -216,10 +241,19 @@ export class ContextBuilder {
     const skill = found.skill?.block ?? null;
     const soulTokens = estimateTokens(this.deps.soul.text);
     const toolTokens = tools?.tokens ?? 0;
-    const spent = soulTokens + toolTokens + tokensOf(reserved) + tokensOf(hint) + tokensOf(skill) + estimateTokens(userMessage);
+    const spent =
+      soulTokens +
+      toolTokens +
+      tokensOf(reserved) +
+      tokensOf(hint) +
+      tokensOf(skill) +
+      estimateTokens(userMessage);
     const historyBudget = Math.max(0, inputBudgetTokens(this.deps.window) - spent);
     const nextTools = Math.max(toolTokens, tools?.maxTokens ?? 0);
-    const nextHistoryBudget = Math.min(historyBudget, this.nextTurnBudget(soulTokens, userMessage, hint, skill, nextTools));
+    const nextHistoryBudget = Math.min(
+      historyBudget,
+      this.nextTurnBudget(soulTokens, userMessage, hint, skill, nextTools),
+    );
     const kept = selectHistoryWindow(history, Math.max(0, historyBudget - tokensOf(summary)));
     const block = memoryBlock(outsideWindow(recalled, kept), tokensOf(reserved));
     const messages = this.layout({ hint, summary, kept, skill, block, userMessage });
@@ -265,11 +299,22 @@ export class ContextBuilder {
     found: Found,
   ): BuiltContext {
     const matched = found.skill ? { skill: found.skill.match } : {};
-    return { ...sized, window: this.deps.window, ...matched, ...(found.tools ? { tools: found.tools.built } : {}) };
+    return {
+      ...sized,
+      window: this.deps.window,
+      ...matched,
+      ...(found.tools ? { tools: found.tools.built } : {}),
+    };
   }
 
   /** `window − reserve` less the Soul and every block of the next Turn at its cap. */
-  private nextTurnBudget(soulTokens: number, userMessage: string, hint: string | null, skill: string | null, toolTokens: number): number {
+  private nextTurnBudget(
+    soulTokens: number,
+    userMessage: string,
+    hint: string | null,
+    skill: string | null,
+    toolTokens: number,
+  ): number {
     const caps = this.deps.nextTurnCaps ?? {
       userMessageTokens: estimateTokens(userMessage),
       toneTokens: tokensOf(hint),
@@ -321,7 +366,10 @@ export class ContextBuilder {
     if (!this.deps.toolMatcher) return ALL_TOOLS;
     const parent = turn.toolsParent ?? turn.parent;
     try {
-      return await this.deps.toolMatcher.select(turn.policy, turn.toolQuery ?? { text }, { traceId: turn.envelope.traceId, ...(parent ? { parent } : {}) });
+      return await this.deps.toolMatcher.select(turn.policy, turn.toolQuery ?? { text }, {
+        traceId: turn.envelope.traceId,
+        ...(parent ? { parent } : {}),
+      });
     } catch (error) {
       this.without("tools", error);
       return TOOLS_FALLBACK;
@@ -347,7 +395,11 @@ export class ContextBuilder {
     const options = turn.parent ? { parent: turn.parent } : {};
     const floor = this.deps.memory.minRelevance ?? 0;
     try {
-      const hits = await this.deps.memory.reader.recall({ text, limit: RECALL_LIMIT }, turn.envelope, options);
+      const hits = await this.deps.memory.reader.recall(
+        { text, limit: RECALL_LIMIT },
+        turn.envelope,
+        options,
+      );
       return hits.filter((h) => h.relevance >= floor);
     } catch {
       return [];

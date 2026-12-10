@@ -1,13 +1,16 @@
-import { TOOLSET } from "./toolsets.ts";
-import { z } from "zod";
 import type { Envelope, ISandboxFactory, ToolRisk } from "@june/core";
+import { z } from "zod";
+
 import { BaseTool } from "./base-tool.ts";
+import { TOOLSET } from "./toolsets.ts";
 import { resolveWorkPath } from "./work-path.ts";
 
 /** Longest file text handed to the model; the rest is cut with a marker. */
 export const MAX_READ_CHARS = 65_536;
 
-const schema = z.object({ path: z.string().min(1).describe("File path, relative to /work or absolute under /work") });
+const schema = z.object({
+  path: z.string().min(1).describe("File path, relative to /work or absolute under /work"),
+});
 type Args = z.infer<typeof schema>;
 
 export class FilesReadTool extends BaseTool<Args> {

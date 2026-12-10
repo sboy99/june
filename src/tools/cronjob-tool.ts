@@ -1,9 +1,17 @@
-import { TOOLSET } from "./toolsets.ts";
-import { z } from "zod";
 import { isoAt, isUnattended } from "@june/core";
-import type { Envelope, IClock, IIdGenerator, IScheduleRepository, Schedule, ToolRisk } from "@june/core";
+import type {
+  Envelope,
+  IClock,
+  IIdGenerator,
+  IScheduleRepository,
+  Schedule,
+  ToolRisk,
+} from "@june/core";
+import { z } from "zod";
+
 import { BaseTool } from "./base-tool.ts";
 import { ToolError } from "./tool-error.ts";
+import { TOOLSET } from "./toolsets.ts";
 
 export const MAX_ACTIVE_SCHEDULES = 20;
 export const MIN_INTERVAL_MINUTES = 15;
@@ -14,9 +22,21 @@ const DEFAULT_TIMEZONE = "UTC";
 
 const schema = z.object({
   action: z.enum(["create", "list", "delete"]),
-  cron: z.string().min(1).optional().describe("create: 5-field cron expression (minute hour day month weekday)."),
-  timezone: z.string().min(1).optional().describe(`create: IANA timezone the cron is read in. Default ${DEFAULT_TIMEZONE}.`),
-  prompt: z.string().min(1).optional().describe("create: the instruction june follows at each fire."),
+  cron: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("create: 5-field cron expression (minute hour day month weekday)."),
+  timezone: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(`create: IANA timezone the cron is read in. Default ${DEFAULT_TIMEZONE}.`),
+  prompt: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("create: the instruction june follows at each fire."),
   id: z.string().min(1).optional().describe("delete: the Schedule id from list."),
 });
 type CronjobArgs = z.infer<typeof schema>;
@@ -58,18 +78,27 @@ export class CronjobTool extends BaseTool<CronjobArgs> {
   }
 
   protected async run(args: CronjobArgs, envelope: Envelope): Promise<string> {
-    if (isUnattended(envelope.principal)) throw new ToolError("cronjob is not available to an unattended run.");
+    if (isUnattended(envelope.principal))
+      throw new ToolError("cronjob is not available to an unattended run.");
     if (args.action === "list") return this.list(envelope);
     if (args.action === "delete") return this.remove(args, envelope);
     return this.create(args, envelope);
   }
 
-  private async create({ cron, timezone = DEFAULT_TIMEZONE, prompt }: CronjobArgs, envelope: Envelope): Promise<string> {
-    if (cron === undefined || prompt === undefined) throw new ToolError("create needs cron and prompt.");
-    if (!isValidTimezone(timezone)) throw new ToolError(`Invalid timezone "${timezone}": use an IANA name such as Europe/Paris.`);
+  private async create(
+    { cron, timezone = DEFAULT_TIMEZONE, prompt }: CronjobArgs,
+    envelope: Envelope,
+  ): Promise<string> {
+    if (cron === undefined || prompt === undefined)
+      throw new ToolError("create needs cron and prompt.");
+    if (!isValidTimezone(timezone))
+      throw new ToolError(`Invalid timezone "${timezone}": use an IANA name such as Europe/Paris.`);
     const now = this.deps.clock.now().getTime();
     const next = this.deps.nextFireAfter(cron, timezone, now);
-    if (next === null) throw new ToolError(`Invalid cron expression "${cron}": use 5 fields, minute hour day month weekday.`);
+    if (next === null)
+      throw new ToolError(
+        `Invalid cron expression "${cron}": use 5 fields, minute hour day month weekday.`,
+      );
     this.checkInterval(next, cron, timezone);
     const schedule: Schedule = {
       id: this.deps.ids.next(),
@@ -83,7 +112,9 @@ export class CronjobTool extends BaseTool<CronjobArgs> {
       createdAt: isoAt(now),
     };
     if (!(await this.deps.schedules.insertIfUnderLimit(schedule, MAX_ACTIVE_SCHEDULES))) {
-      throw new ToolError(`Schedule limit reached: ${MAX_ACTIVE_SCHEDULES} active Schedules. Delete one first.`);
+      throw new ToolError(
+        `Schedule limit reached: ${MAX_ACTIVE_SCHEDULES} active Schedules. Delete one first.`,
+      );
     }
     return `Created Schedule ${schedule.id} (${cron} ${timezone}); next run ${schedule.nextRunAt}.`;
   }
@@ -94,7 +125,9 @@ export class CronjobTool extends BaseTool<CronjobArgs> {
       const next = this.deps.nextFireAfter(cron, timezone, previous);
       if (next === null) return;
       if (next - previous < MIN_INTERVAL_MS) {
-        throw new ToolError(`Too frequent: Schedules must be at least ${MIN_INTERVAL_MINUTES} minutes apart.`);
+        throw new ToolError(
+          `Too frequent: Schedules must be at least ${MIN_INTERVAL_MINUTES} minutes apart.`,
+        );
       }
       previous = next;
     }
@@ -104,13 +137,17 @@ export class CronjobTool extends BaseTool<CronjobArgs> {
     const schedules = await this.deps.schedules.listByUser(envelope.userId);
     if (schedules.length === 0) return "No Schedules.";
     return schedules
-      .map((s) => `${s.id} | ${s.cron} ${s.timezone} | ${s.status} | next ${s.nextRunAt} | ${s.prompt}`)
+      .map(
+        (s) =>
+          `${s.id} | ${s.cron} ${s.timezone} | ${s.status} | next ${s.nextRunAt} | ${s.prompt}`,
+      )
       .join("\n");
   }
 
   private async remove({ id }: CronjobArgs, envelope: Envelope): Promise<string> {
     if (id === undefined) throw new ToolError("delete needs id.");
-    if (!(await this.deps.schedules.delete(envelope.userId, id))) throw new ToolError(`No Schedule with id ${id}.`);
+    if (!(await this.deps.schedules.delete(envelope.userId, id)))
+      throw new ToolError(`No Schedule with id ${id}.`);
     return `Deleted Schedule ${id}.`;
   }
 }

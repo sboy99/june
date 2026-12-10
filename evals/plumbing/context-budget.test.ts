@@ -2,16 +2,21 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { CONTEXT_COMPONENTS, estimateToolSpecsTokens, fakeClock } from "@june/core";
 import type { Memory } from "@june/core";
 import { FakeEmbedder, FakeModelGateway } from "@june/gateway";
 import { estimateMessagesTokens } from "@june/loop";
 import { InMemoryMetrics, MetricsFlusher } from "@june/obs";
 import { JuneDb, SqliteMemoryRepository } from "@june/store";
+
 import { createEvalApp, EVAL_EMBEDDING_VERSION } from "../support/eval-app.ts";
 
 const USER_ID = "u1";
-const REPLY = [{ type: "delta", text: "ok" }, { type: "usage", model: "fake", usage: { inputTokens: 1, outputTokens: 1 } }] as const;
+const REPLY = [
+  { type: "delta", text: "ok" },
+  { type: "usage", model: "fake", usage: { inputTokens: 1, outputTokens: 1 } },
+] as const;
 
 let db: JuneDb;
 const dirs: string[] = [];
@@ -40,7 +45,9 @@ const memory: Memory = {
 async function seedMemory(): Promise<void> {
   const repo = new SqliteMemoryRepository(db);
   const [embedding] = await new FakeEmbedder().embed([memory.content], EVAL_EMBEDDING_VERSION);
-  await repo.insertWithVectors(memory, [{ version: EVAL_EMBEDDING_VERSION, embedding: embedding! }]);
+  await repo.insertWithVectors(memory, [
+    { version: EVAL_EMBEDDING_VERSION, embedding: embedding! },
+  ]);
   await repo.setActiveVersion(EVAL_EMBEDDING_VERSION);
 }
 
@@ -74,7 +81,8 @@ test("each Turn's context.build span carries every component, and their sum is t
   expect(builds).toHaveLength(2);
   builds.forEach((span, i) => {
     const request = gateway.calls[i]!.request;
-    const sent = estimateMessagesTokens(request.messages) + estimateToolSpecsTokens(request.tools ?? []);
+    const sent =
+      estimateMessagesTokens(request.messages) + estimateToolSpecsTokens(request.tools ?? []);
     const components = CONTEXT_COMPONENTS.map((c) => span.attributes[`context.tokens.${c}`]);
     expect(components.every((v) => typeof v === "number")).toBe(true);
     expect((components as number[]).reduce((a, b) => a + b, 0)).toBe(sent);
@@ -111,7 +119,18 @@ test("the context.tokens histogram is written per component and appears in the m
   new MetricsFlusher(metrics, path, fakeClock("2026-01-01T00:00:00.000Z")).flush();
 
   // Assert
-  const lines = readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { name: string; type: string; labels: Record<string, string>; count?: number });
+  const lines = readFileSync(path, "utf8")
+    .trim()
+    .split("\n")
+    .map(
+      (l) =>
+        JSON.parse(l) as {
+          name: string;
+          type: string;
+          labels: Record<string, string>;
+          count?: number;
+        },
+    );
   for (const component of CONTEXT_COMPONENTS) {
     const line = lines.find((l) => l.name === "context.tokens" && l.labels.component === component);
     expect(line).toMatchObject({ type: "histogram", count: 2 });

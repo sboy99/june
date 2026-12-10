@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { SKILL_REVIEW_JOB, fakeClock, fakeIds } from "@june/core";
+
+import { fakeClock, fakeIds, SKILL_REVIEW_JOB } from "@june/core";
 import type { Envelope, ISkillRepository, NewJob, Skill, SkillVersion } from "@june/core";
+
 import { SkillManageTool } from "./skill-manage-tool.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s1", traceId: "t", principal: "user" };
@@ -15,7 +17,12 @@ const skill = (over: Partial<Skill> = {}): Skill => ({
   updatedAt: "t",
   ...over,
 });
-const version = (v: number, userId = "u", skillName = "deploy", promotedAt: string | null = "t"): SkillVersion => ({
+const version = (
+  v: number,
+  userId = "u",
+  skillName = "deploy",
+  promotedAt: string | null = "t",
+): SkillVersion => ({
   userId,
   skillName,
   version: v,
@@ -33,9 +40,11 @@ function build(
 ) {
   const jobs: NewJob[] = [];
   const repo: Pick<ISkillRepository, "find" | "listByUser" | "listVersions"> = {
-    find: async (userId, name) => skills.find((s) => s.userId === userId && s.name === name) ?? null,
+    find: async (userId, name) =>
+      skills.find((s) => s.userId === userId && s.name === name) ?? null,
     listByUser: async (userId) => skills.filter((s) => s.userId === userId),
-    listVersions: async (userId, name) => versions.filter((v) => v.userId === userId && v.skillName === name),
+    listVersions: async (userId, name) =>
+      versions.filter((v) => v.userId === userId && v.skillName === name),
   };
   const tool = new SkillManageTool({
     skills: repo,
@@ -81,7 +90,10 @@ test("show reports versions and refuses another user's Skill as not found", asyn
 });
 
 test("rollback of a Version nobody promoted is refused and queues nothing", async () => {
-  const { tool, jobs } = build([skill({ activeVersion: 3 })], [version(1), version(2, "u", "deploy", null), version(3)]);
+  const { tool, jobs } = build(
+    [skill({ activeVersion: 3 })],
+    [version(1), version(2, "u", "deploy", null), version(3)],
+  );
 
   const refused = await tool.execute({ action: "rollback", name: "deploy", version: 2 }, envelope);
   const defaulted = await tool.execute({ action: "rollback", name: "deploy" }, envelope);
@@ -96,19 +108,29 @@ test("rollback queues a skills.review job for the calling user", async () => {
   const result = await tool.execute({ action: "rollback", name: "deploy", version: 1 }, envelope);
   expect(result.ok).toBe(true);
   expect(jobs[0]?.kind).toBe(SKILL_REVIEW_JOB);
-  expect(JSON.parse(jobs[0]!.payload)).toEqual({ userId: "u", name: "deploy", action: "rollback", version: 1 });
+  expect(JSON.parse(jobs[0]!.payload)).toEqual({
+    userId: "u",
+    name: "deploy",
+    action: "rollback",
+    version: 1,
+  });
 });
 
 test("deactivate queues a skills.review job", async () => {
   const { tool, jobs } = build();
   const result = await tool.execute({ action: "deactivate", name: "deploy" }, envelope);
   expect(result.ok).toBe(true);
-  expect(JSON.parse(jobs[0]!.payload)).toEqual({ userId: "u", name: "deploy", action: "deactivate" });
+  expect(JSON.parse(jobs[0]!.payload)).toEqual({
+    userId: "u",
+    name: "deploy",
+    action: "deactivate",
+  });
 });
 
 test("another user's Skill cannot be rolled back or deactivated", async () => {
   const { tool, jobs } = build();
-  for (const action of ["rollback", "deactivate"]) expect((await tool.execute({ action, name: "secret" }, envelope)).ok).toBe(false);
+  for (const action of ["rollback", "deactivate"])
+    expect((await tool.execute({ action, name: "secret" }, envelope)).ok).toBe(false);
   expect(jobs).toHaveLength(0);
 });
 
@@ -122,7 +144,9 @@ test("a refused plan queues nothing", async () => {
 test("an unattended Principal is refused in the tool itself", async () => {
   const { tool, jobs } = build();
   for (const principal of ["scheduler", "subagent"] as const) {
-    expect((await tool.execute({ action: "deactivate", name: "deploy" }, { ...envelope, principal })).ok).toBe(false);
+    expect(
+      (await tool.execute({ action: "deactivate", name: "deploy" }, { ...envelope, principal })).ok,
+    ).toBe(false);
   }
   expect(jobs).toHaveLength(0);
 });

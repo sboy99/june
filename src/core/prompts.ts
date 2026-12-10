@@ -12,15 +12,25 @@ export interface IPromptRegistry {
 }
 
 /** Replaces each `{{NAME}}` in a prompt with its value. A placeholder with no value is left as written. */
-export function fillPrompt(text: string, values: Readonly<Record<string, string | number>>): string {
-  return text.replace(/\{\{(\w+)\}\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
+export function fillPrompt(
+  text: string,
+  values: Readonly<Record<string, string | number>>,
+): string {
+  return text.replace(/\{\{(\w+)\}\}/g, (whole, name: string) =>
+    name in values ? String(values[name]) : whole,
+  );
 }
 
-const FAKE_TEXTS: Readonly<Record<string, string>> = { "skill-guidance": "[skill-guidance] {{BODY}}" };
+const FAKE_TEXTS: Readonly<Record<string, string>> = {
+  "skill-guidance": "[skill-guidance] {{BODY}}",
+};
 
 /** A registry for tests: every prompt reads `[<name>]` with the version id `v-<name>`, unless `texts` says otherwise. */
 export function fakePrompts(texts: Readonly<Record<string, string>> = {}): IPromptRegistry {
   return {
-    get: (name) => ({ text: texts[name] ?? FAKE_TEXTS[name] ?? `[${name}]`, versionId: `v-${name}` }),
+    get: (name) => ({
+      text: texts[name] ?? FAKE_TEXTS[name] ?? `[${name}]`,
+      versionId: `v-${name}`,
+    }),
   };
 }

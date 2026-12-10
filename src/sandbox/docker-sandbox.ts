@@ -1,5 +1,6 @@
-import { WORK_DIR, sandboxFailure } from "@june/core";
+import { sandboxFailure, WORK_DIR } from "@june/core";
 import type { DirEntry, ExecOptions, ExecResult, ISandbox } from "@june/core";
+
 import type { DockerCli } from "./docker-cli.ts";
 import { resolveSandboxPath } from "./sandbox-paths.ts";
 
@@ -62,7 +63,11 @@ export class DockerSandbox implements ISandbox {
       if (result.timedOut) {
         // The command may still run inside the container; removing it is the only reliable kill.
         await this.removeContainer();
-        return { exitCode: TIMEOUT_EXIT, stdout: result.stdout, stderr: `${result.stderr}timed out`.trim() };
+        return {
+          exitCode: TIMEOUT_EXIT,
+          stdout: result.stdout,
+          stderr: `${result.stderr}timed out`.trim(),
+        };
       }
       return { exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr };
     } finally {
@@ -77,21 +82,39 @@ export class DockerSandbox implements ISandbox {
   }
 
   async writeFile(path: string, content: string): Promise<void> {
-    const result = await this.execArgs(["sh", "-c", WRITE_FILE_SCRIPT, "sh", resolveSandboxPath(path)], content);
+    const result = await this.execArgs(
+      ["sh", "-c", WRITE_FILE_SCRIPT, "sh", resolveSandboxPath(path)],
+      content,
+    );
     if (result.exitCode !== 0) throw new Error(`Cannot write ${path}: ${result.stderr.trim()}`);
   }
 
   async listDir(path: string): Promise<readonly DirEntry[]> {
-    const result = await this.execArgs(["sh", "-c", LIST_DIR_SCRIPT, "sh", resolveSandboxPath(path)]);
+    const result = await this.execArgs([
+      "sh",
+      "-c",
+      LIST_DIR_SCRIPT,
+      "sh",
+      resolveSandboxPath(path),
+    ]);
     if (result.exitCode !== 0) throw new Error(`Cannot list ${path}: ${result.stderr.trim()}`);
     return result.stdout
       .split("\n")
       .filter((line) => line.length > 2)
-      .map((line): DirEntry => ({ name: line.slice(2), kind: line.startsWith("d ") ? "dir" : "file" }));
+      .map((line): DirEntry => ({
+        name: line.slice(2),
+        kind: line.startsWith("d ") ? "dir" : "file",
+      }));
   }
 
   async realPath(path: string): Promise<string> {
-    const result = await this.execArgs(["sh", "-c", REAL_PATH_SCRIPT, "sh", resolveSandboxPath(path)]);
+    const result = await this.execArgs([
+      "sh",
+      "-c",
+      REAL_PATH_SCRIPT,
+      "sh",
+      resolveSandboxPath(path),
+    ]);
     if (result.exitCode !== 0) throw new Error(`Cannot resolve ${path}: ${result.stderr.trim()}`);
     return result.stdout.trim();
   }
@@ -104,10 +127,13 @@ export class DockerSandbox implements ISandbox {
     await this.ensureRunning();
     try {
       const flags = stdin === undefined ? [] : ["-i"];
-      const result = await this.docker.run(["exec", ...flags, "-w", WORK_DIR, this.options.containerName, ...args], {
-        stdin,
-        timeoutMs: DEFAULT_EXEC_TIMEOUT_MS,
-      });
+      const result = await this.docker.run(
+        ["exec", ...flags, "-w", WORK_DIR, this.options.containerName, ...args],
+        {
+          stdin,
+          timeoutMs: DEFAULT_EXEC_TIMEOUT_MS,
+        },
+      );
       if (result.timedOut) throw sandboxFailure("timeout", "Sandbox call timed out");
       return result;
     } finally {
@@ -131,20 +157,39 @@ export class DockerSandbox implements ISandbox {
     const { containerName: name } = this.options;
     await this.docker.run(["rm", "-f", name]); // leftover from a crashed process
     const result = await this.docker.run(this.runArgs());
-    if (result.exitCode !== 0) throw sandboxFailure("sandbox", `Cannot start sandbox: ${result.stderr.trim()}`);
+    if (result.exitCode !== 0)
+      throw sandboxFailure("sandbox", `Cannot start sandbox: ${result.stderr.trim()}`);
   }
 
   private runArgs(): readonly string[] {
     const o = this.options;
     return [
-      "run", "-d", "--name", o.containerName,
-      `--network=${o.network === true ? "bridge" : "none"}`, "--read-only", "--tmpfs", `/tmp:rw,size=${TMP_SIZE}`,
-      "--cpus", o.cpus, "--memory", o.memory, "--pids-limit", PIDS_LIMIT,
-      "--cap-drop=ALL", "--security-opt", "no-new-privileges",
-      "-v", `${o.workspaceDir}:${WORK_DIR}`, "-w", WORK_DIR,
+      "run",
+      "-d",
+      "--name",
+      o.containerName,
+      `--network=${o.network === true ? "bridge" : "none"}`,
+      "--read-only",
+      "--tmpfs",
+      `/tmp:rw,size=${TMP_SIZE}`,
+      "--cpus",
+      o.cpus,
+      "--memory",
+      o.memory,
+      "--pids-limit",
+      PIDS_LIMIT,
+      "--cap-drop=ALL",
+      "--security-opt",
+      "no-new-privileges",
+      "-v",
+      `${o.workspaceDir}:${WORK_DIR}`,
+      "-w",
+      WORK_DIR,
       ...(o.runtime === undefined ? [] : [`--runtime=${o.runtime}`]),
       ...(o.user === undefined ? [] : ["--user", o.user]),
-      o.image, "sleep", "infinity",
+      o.image,
+      "sleep",
+      "infinity",
     ];
   }
 
@@ -168,7 +213,9 @@ export class DockerSandbox implements ISandbox {
     this.idleTimer = setTimeout(() => {
       this.removeContainer().catch((error: unknown) => {
         const kind = error instanceof Error ? error.name : "UnknownError";
-        this.options.warn?.(`Sandbox idle cleanup failed (${kind}); the container may still be running`);
+        this.options.warn?.(
+          `Sandbox idle cleanup failed (${kind}); the container may still be running`,
+        );
       });
     }, this.options.idleMs);
     this.idleTimer.unref();

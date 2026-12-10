@@ -1,9 +1,20 @@
 import { z } from "zod";
-import { withSpan, type EmbedRole, type EmbedType, type EmbeddingVersion, type IEmbedder, type ITracer } from "../core/index.ts";
+
+import {
+  type EmbeddingVersion,
+  type EmbedRole,
+  type EmbedType,
+  type IEmbedder,
+  type ITracer,
+  withSpan,
+} from "../core/index.ts";
 import { EmbedderError, embedderErrorForStatus } from "./embedder-error.ts";
 
 /** The `input_type` an asymmetric endpoint accepts for each role: it rejects `document` and wants `passage`. */
-const INPUT_TYPE_BY_ROLE: Readonly<Record<EmbedRole, "query" | "passage">> = { query: "query", document: "passage" };
+const INPUT_TYPE_BY_ROLE: Readonly<Record<EmbedRole, "query" | "passage">> = {
+  query: "query",
+  document: "passage",
+};
 
 /** Most texts sent in one `/embeddings` request. */
 export const EMBED_BATCH_SIZE = 64;
@@ -20,7 +31,9 @@ export interface OpenAiCompatEmbedderOptions {
 }
 
 const responseSchema = z.object({
-  data: z.array(z.object({ index: z.number().int().nonnegative(), embedding: z.array(z.number()) })),
+  data: z.array(
+    z.object({ index: z.number().int().nonnegative(), embedding: z.array(z.number()) }),
+  ),
 });
 
 /**
@@ -42,17 +55,27 @@ export class OpenAiCompatEmbedder implements IEmbedder {
     role: EmbedRole = "document",
   ): Promise<readonly Float32Array[]> {
     if (texts.length === 0) return [];
-    const attributes = { "embed.model": version.model, "embed.count": texts.length, "embed.dim": version.dim };
+    const attributes = {
+      "embed.model": version.model,
+      "embed.count": texts.length,
+      "embed.dim": version.dim,
+    };
     return withSpan(this.options.tracer, "embed", { attributes }, async () => {
       const vectors: Float32Array[] = [];
       for (let start = 0; start < texts.length; start += EMBED_BATCH_SIZE) {
-        vectors.push(...(await this.embedBatch(texts.slice(start, start + EMBED_BATCH_SIZE), version, role)));
+        vectors.push(
+          ...(await this.embedBatch(texts.slice(start, start + EMBED_BATCH_SIZE), version, role)),
+        );
       }
       return vectors;
     });
   }
 
-  private async embedBatch(batch: readonly string[], version: EmbeddingVersion, role: EmbedRole): Promise<Float32Array[]> {
+  private async embedBatch(
+    batch: readonly string[],
+    version: EmbeddingVersion,
+    role: EmbedRole,
+  ): Promise<Float32Array[]> {
     const response = await this.post(batch, version.model, role);
     if (!response.ok) throw embedderErrorForStatus(response.status);
     const parsed = responseSchema.safeParse(await readJson(response));
@@ -65,8 +88,15 @@ export class OpenAiCompatEmbedder implements IEmbedder {
       return await this.doFetch(this.url, {
         method: "POST",
         signal: AbortSignal.timeout(this.options.timeoutMs),
-        headers: { "content-type": "application/json", authorization: `Bearer ${this.options.apiKey}` },
-        body: JSON.stringify(this.options.type === "asymmetric" ? { model, input: batch, input_type: INPUT_TYPE_BY_ROLE[role] } : { model, input: batch }),
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${this.options.apiKey}`,
+        },
+        body: JSON.stringify(
+          this.options.type === "asymmetric"
+            ? { model, input: batch, input_type: INPUT_TYPE_BY_ROLE[role] }
+            : { model, input: batch },
+        ),
       });
     } catch (error) {
       if (error instanceof Error && error.name === "TimeoutError") {
@@ -93,13 +123,18 @@ function toOrderedVectors(
 ): Float32Array[] {
   const byIndex = new Map(data.map((item) => [item.index, item.embedding]));
   if (data.length !== count || byIndex.size !== count) {
-    throw new EmbedderError(`Embedding provider returned ${data.length} vectors, expected ${count}`);
+    throw new EmbedderError(
+      `Embedding provider returned ${data.length} vectors, expected ${count}`,
+    );
   }
   return Array.from({ length: count }, (_, index) => {
     const embedding = byIndex.get(index);
-    if (!embedding) throw new EmbedderError(`Embedding provider returned no vector for input ${index}`);
+    if (!embedding)
+      throw new EmbedderError(`Embedding provider returned no vector for input ${index}`);
     if (embedding.length !== dim) {
-      throw new EmbedderError(`Embedding provider returned dimension ${embedding.length}, expected ${dim}`);
+      throw new EmbedderError(
+        `Embedding provider returned dimension ${embedding.length}, expected ${dim}`,
+      );
     }
     return Float32Array.from(embedding);
   });

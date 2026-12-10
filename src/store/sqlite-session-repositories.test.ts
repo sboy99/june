@@ -1,11 +1,13 @@
+import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Database } from "bun:sqlite";
+
+import type { Message, NewJob, Session } from "@june/core";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
-import type { Message, NewJob, Session } from "@june/core";
+
 import { JuneDb } from "./june-db.ts";
 import {
   SqliteMessageRepository,
@@ -76,7 +78,13 @@ test("messages come back in creation order with redactions and partial intact", 
   const messages = new SqliteMessageRepository(db);
 
   await messages.insert(
-    message({ id: "m2", createdAt: "2026-01-01T00:00:02.000Z", role: "assistant", partial: true, redactions: [] }),
+    message({
+      id: "m2",
+      createdAt: "2026-01-01T00:00:02.000Z",
+      role: "assistant",
+      partial: true,
+      redactions: [],
+    }),
   );
   await messages.insert(message());
 
@@ -122,7 +130,9 @@ test("a message without user or session id is rejected by the schema", () => {
   const db = openDb(join(tempDir(), "j.db"));
 
   expect(() =>
-    db.exec("INSERT INTO messages (id, role, content, redactions, partial, trace_id, created_at) VALUES ('x','user','c','[]',0,'t','now')"),
+    db.exec(
+      "INSERT INTO messages (id, role, content, redactions, partial, trace_id, created_at) VALUES ('x','user','c','[]',0,'t','now')",
+    ),
   ).toThrow();
   expect(db.columns("sessions")).toEqual(["id", "user_id", "channel", "created_at"]);
 });
@@ -133,7 +143,10 @@ test("migration 0002 applies cleanly on an existing Stage 0 database", () => {
   cpSync(join(import.meta.dir, "migrations"), stage0Migrations, { recursive: true });
   const journalPath = join(stage0Migrations, "meta", "_journal.json");
   const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: { idx: number }[] };
-  writeFileSync(journalPath, JSON.stringify({ ...journal, entries: journal.entries.filter((e) => e.idx < 2) }));
+  writeFileSync(
+    journalPath,
+    JSON.stringify({ ...journal, entries: journal.entries.filter((e) => e.idx < 2) }),
+  );
   const path = join(dir, "j.db");
   const old = new Database(path, { create: true });
   migrate(drizzle(old), { migrationsFolder: stage0Migrations });
@@ -203,7 +216,10 @@ test("when the job insert fails the message is not stored either", async () => {
   const messages = await seededRepos(db);
 
   await expect(
-    messages.insert(message({ role: "assistant" }), extractJob({ kind: null as unknown as string })),
+    messages.insert(
+      message({ role: "assistant" }),
+      extractJob({ kind: null as unknown as string }),
+    ),
   ).rejects.toThrow();
 
   expect(db.rows("messages")).toHaveLength(0);

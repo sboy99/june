@@ -1,5 +1,11 @@
-import type { IApiTokenRepository, IIdempotencyStore, IdempotencyClaim, NewApiToken } from "@june/core";
+import type {
+  IApiTokenRepository,
+  IdempotencyClaim,
+  IIdempotencyStore,
+  NewApiToken,
+} from "@june/core";
 import { and, count, eq, isNull, lt } from "drizzle-orm";
+
 import type { JuneDb } from "./june-db.ts";
 import { apiTokens, idempotencyKeys } from "./schema.ts";
 
@@ -7,7 +13,13 @@ import { apiTokens, idempotencyKeys } from "./schema.ts";
 export class SqliteIdempotencyStore implements IIdempotencyStore {
   constructor(private readonly db: JuneDb) {}
 
-  async claim(userId: string, key: string, sessionId: string, nowMs: number, ttlMs: number): Promise<IdempotencyClaim> {
+  async claim(
+    userId: string,
+    key: string,
+    sessionId: string,
+    nowMs: number,
+    ttlMs: number,
+  ): Promise<IdempotencyClaim> {
     return this.db.transaction((): IdempotencyClaim => {
       const { orm } = this.db;
       const mine = and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, key));
@@ -81,7 +93,11 @@ export class SqliteApiTokenRepository implements IApiTokenRepository {
   }
 
   async countActive(): Promise<number> {
-    const row = this.db.orm.select({ n: count() }).from(apiTokens).where(isNull(apiTokens.revokedAt)).get();
+    const row = this.db.orm
+      .select({ n: count() })
+      .from(apiTokens)
+      .where(isNull(apiTokens.revokedAt))
+      .get();
     return row?.n ?? 0;
   }
 }

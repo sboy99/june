@@ -1,4 +1,5 @@
 import type { ISkillRepository, ISkillStore, IUserDataSource } from "@june/core";
+
 import { removeUserDirectory } from "./user-directory.ts";
 
 export interface SkillFilesSourceDeps {
@@ -21,7 +22,9 @@ export class SkillFilesSource implements IUserDataSource {
 
   async export(userId: string): Promise<{ skill_files: Record<string, unknown> }> {
     const skills = await this.deps.skills.listByUser(userId);
-    const entries = await Promise.all(skills.map(async ({ name }) => [name, await this.deps.files.read(userId, name)] as const));
+    const entries = await Promise.all(
+      skills.map(async ({ name }) => [name, await this.deps.files.read(userId, name)] as const),
+    );
     return { skill_files: Object.fromEntries(entries) };
   }
 

@@ -1,10 +1,13 @@
 import { posix } from "node:path";
-import { WORK_DIR, type ISandbox } from "@june/core";
+
+import { type ISandbox, WORK_DIR } from "@june/core";
+
 import { ToolError } from "./tool-error.ts";
 
 export { WORK_DIR };
 
-const isInsideWork = (path: string): boolean => path === WORK_DIR || path.startsWith(`${WORK_DIR}/`);
+const isInsideWork = (path: string): boolean =>
+  path === WORK_DIR || path.startsWith(`${WORK_DIR}/`);
 
 /**
  * Resolves a model-supplied path to an absolute path inside `/work`, or throws a `ToolError`.

@@ -10,6 +10,7 @@ import {
   StreamBlockedError,
   StreamGuard,
 } from "@june/guard";
+
 import { TurnFailure, type TurnGates } from "../sessions/turn.ts";
 
 /** Adapts Gate 1 (an `IGuard`) to the Turn's `input` seam. */
@@ -62,7 +63,14 @@ export interface GateDeps {
  * Factory for the production Gate 1 and Gate 4 wiring. The API and the red-team evals both call
  * this, so an eval cannot run against guards that differ from production.
  */
-export function createGates({ audit, events, clock, tracer, inputMaxChars, metrics }: GateDeps): TurnGates {
+export function createGates({
+  audit,
+  events,
+  clock,
+  tracer,
+  inputMaxChars,
+  metrics,
+}: GateDeps): TurnGates {
   const gate1 = new GuardPipeline(
     1,
     [new SizeCapCheck(inputMaxChars), new SecretPatternCheck(), new PiiPatternCheck()],
@@ -90,7 +98,13 @@ export interface Gate3Deps {
 export function createGate3({ audit, events, clock, maxChars }: Gate3Deps): IGuard {
   return new GuardPipeline(
     3,
-    [new SizeCapCheck(maxChars), new SecretPatternCheck(), new PiiPatternCheck(), new ProvenanceCheck(), new EmptyMemoryCheck()],
+    [
+      new SizeCapCheck(maxChars),
+      new SecretPatternCheck(),
+      new PiiPatternCheck(),
+      new ProvenanceCheck(),
+      new EmptyMemoryCheck(),
+    ],
     audit,
     events,
     clock,
@@ -101,8 +115,18 @@ export function createGate3({ audit, events, clock, maxChars }: Gate3Deps): IGua
  * Gate 3 for Session summaries: secrets and PII are redacted before the summary is stored. The
  * summarizer caps the length itself, and a summary has no Provenance to check.
  */
-export function createSummaryGate3({ audit, events, clock }: Pick<Gate3Deps, "audit" | "events" | "clock">): IGuard {
-  return new GuardPipeline(3, [new SecretPatternCheck(), new PiiPatternCheck(), new EmptyMemoryCheck()], audit, events, clock);
+export function createSummaryGate3({
+  audit,
+  events,
+  clock,
+}: Pick<Gate3Deps, "audit" | "events" | "clock">): IGuard {
+  return new GuardPipeline(
+    3,
+    [new SecretPatternCheck(), new PiiPatternCheck(), new EmptyMemoryCheck()],
+    audit,
+    events,
+    clock,
+  );
 }
 
 /** Gate 3 size cap per Skill file (`SKILL.md` or one test). */
@@ -112,10 +136,19 @@ export const SKILL_FILE_MAX_CHARS = 8_000;
  * Gate 3 for Skill drafts: size cap, secrets and PII over `SKILL.md` and each test. It returns
  * verdicts only; the miner writes nothing unless every file is `allow`.
  */
-export function createSkillGate3({ audit, events, clock }: Pick<Gate3Deps, "audit" | "events" | "clock">): IGuard {
+export function createSkillGate3({
+  audit,
+  events,
+  clock,
+}: Pick<Gate3Deps, "audit" | "events" | "clock">): IGuard {
   return new GuardPipeline(
     3,
-    [new SizeCapCheck(SKILL_FILE_MAX_CHARS), new SecretPatternCheck(), new PiiPatternCheck(), new EmptyMemoryCheck()],
+    [
+      new SizeCapCheck(SKILL_FILE_MAX_CHARS),
+      new SecretPatternCheck(),
+      new PiiPatternCheck(),
+      new EmptyMemoryCheck(),
+    ],
     audit,
     events,
     clock,

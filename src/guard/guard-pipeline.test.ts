@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+
 import type { AuditEntry, Envelope, IAuditLog, IEventBus, JuneEvent } from "@june/core";
-import { sha256Hex, fakeClock } from "@june/core";
+import { fakeClock, sha256Hex } from "@june/core";
+
 import { GuardPipeline, PiiPatternCheck, SecretPatternCheck, SizeCapCheck } from "./index.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
@@ -10,21 +12,37 @@ function setup(maxChars = 100) {
   const entries: AuditEntry[] = [];
   const events: JuneEvent[] = [];
   const audit: IAuditLog = { append: async (entry) => void entries.push(entry) };
-  const bus: IEventBus = { publish: async (event) => void events.push(event), subscribe: () => () => {} };
+  const bus: IEventBus = {
+    publish: async (event) => void events.push(event),
+    subscribe: () => () => {},
+  };
   const gate = new GuardPipeline(
     1,
     [new SizeCapCheck(maxChars), new SecretPatternCheck(), new PiiPatternCheck()],
     audit,
-    bus, fakeClock());
+    bus,
+    fakeClock(),
+  );
   return { gate, entries, events };
 }
 
 test("each verdict is counted by gate and action", async () => {
   const counts: { name: string; labels: Readonly<Record<string, string>> | undefined }[] = [];
-  const metrics = { counter: (name: string, labels?: Readonly<Record<string, string>>) => void counts.push({ name, labels }), histogram() {} };
+  const metrics = {
+    counter: (name: string, labels?: Readonly<Record<string, string>>) =>
+      void counts.push({ name, labels }),
+    histogram() {},
+  };
   const audit: IAuditLog = { append: async () => {} };
   const bus: IEventBus = { publish: async () => {}, subscribe: () => () => {} };
-  const gate = new GuardPipeline(1, [new SizeCapCheck(60), new SecretPatternCheck()], audit, bus, fakeClock(), metrics);
+  const gate = new GuardPipeline(
+    1,
+    [new SizeCapCheck(60), new SecretPatternCheck()],
+    audit,
+    bus,
+    fakeClock(),
+    metrics,
+  );
 
   await gate.check({ gate: 1, envelope, content: "hi" });
   await gate.check({ gate: 1, envelope, content: `key ${CANARY_KEY}` });
@@ -62,7 +80,11 @@ test("a redaction writes one gate.redacted audit row holding a hash and no conte
   const content = `key ${CANARY_KEY}`;
   await gate.check({ gate: 1, envelope, content });
   expect(entries).toHaveLength(1);
-  expect(entries[0]).toMatchObject({ action: "gate.redacted", envelope, payloadHash: await sha256Hex(content) });
+  expect(entries[0]).toMatchObject({
+    action: "gate.redacted",
+    envelope,
+    payloadHash: await sha256Hex(content),
+  });
   expect(JSON.stringify(entries[0])).not.toContain("canary");
 });
 

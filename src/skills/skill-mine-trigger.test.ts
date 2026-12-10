@@ -1,9 +1,17 @@
 import { expect, test } from "bun:test";
+
 import { REFLECTION_JOB, SKILL_MINE_JOB } from "@june/core";
 import type { JobRecord, ReflectionPayload } from "@june/core";
+
 import { enqueueSkillMine } from "./skill-mine-trigger.ts";
 
-const PAYLOAD: ReflectionPayload = { userId: "local", turnIds: ["u1", "u2"], since: "s", windowEnd: "e", inputMemoryIds: ["m1"] };
+const PAYLOAD: ReflectionPayload = {
+  userId: "local",
+  turnIds: ["u1", "u2"],
+  since: "s",
+  windowEnd: "e",
+  inputMemoryIds: ["m1"],
+};
 
 const reflectionJob = (id = "reflection.run:local:abc"): JobRecord => ({
   id,

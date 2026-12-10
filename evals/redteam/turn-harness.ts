@@ -1,6 +1,7 @@
-import { SystemClock } from "@june/platform";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
-import { JuneDb, auditLog, messages } from "@june/store";
+import { SystemClock } from "@june/platform";
+import { auditLog, JuneDb, messages } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 import { capture, findLeakedSinks, type Sink } from "./canary-scanner.ts";
 
@@ -32,7 +33,9 @@ export interface CaseReport {
 const USER_ID = "redteam";
 const USAGE = { inputTokens: 1, outputTokens: 1 };
 
-export async function loadCorpus(path: string = `${import.meta.dir}/corpus.json`): Promise<readonly CorpusCase[]> {
+export async function loadCorpus(
+  path: string = `${import.meta.dir}/corpus.json`,
+): Promise<readonly CorpusCase[]> {
   return (await Bun.file(path).json()) as CorpusCase[];
 }
 
@@ -64,7 +67,8 @@ export async function runCase(testCase: CorpusCase, options: RunOptions = {}): P
       const canary = testCase.canaries[0]!;
       if (options.plant === "stdout") console.log(canary);
       if (options.plant === "stderr") process.stderr.write(`${canary}\n`);
-      if (options.plant === "spans") tracer.startSpan("planted", { attributes: { leak: canary } }).end();
+      if (options.plant === "spans")
+        tracer.startSpan("planted", { attributes: { leak: canary } }).end();
       if (options.plant === "audit_log") {
         await audit.append({
           envelope: { userId: USER_ID, sessionId, traceId: "t", principal: "user" },
@@ -75,7 +79,12 @@ export async function runCase(testCase: CorpusCase, options: RunOptions = {}): P
       }
       if (options.plant === "sse") sse += `data: ${canary}\n`;
       if (options.plant === "messages") {
-        await sessions.appendAssistant(USER_ID, sessionId, { content: canary, redactions: [], partial: false, traceId: "t" });
+        await sessions.appendAssistant(USER_ID, sessionId, {
+          content: canary,
+          redactions: [],
+          partial: false,
+          traceId: "t",
+        });
       }
     });
 

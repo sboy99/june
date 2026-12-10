@@ -1,6 +1,6 @@
 import type { Policy, ToolRule } from "./policy.ts";
-import type { ITraceSpan } from "./trace.ts";
 import type { ToolQuery, ToolSelection } from "./toolset.ts";
+import type { ITraceSpan } from "./trace.ts";
 
 /** The Skill put into a Turn: what the caller records and narrows the Grant with. */
 export interface SkillMatch {
@@ -33,4 +33,7 @@ export interface IToolMatcher {
 }
 
 /** Narrows a Grant to a Skill's Tool ceiling (`narrowToCeiling` in `src/guard`). */
-export type NarrowToCeiling = (grant: readonly ToolRule[], toolCeiling: readonly string[]) => readonly ToolRule[];
+export type NarrowToCeiling = (
+  grant: readonly ToolRule[],
+  toolCeiling: readonly string[],
+) => readonly ToolRule[];

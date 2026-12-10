@@ -51,9 +51,10 @@ export function parseReflection(text: string): ReflectionOutput {
   }
   const result = outputSchema.safeParse(json);
   if (!result.success) {
-    const where = [...new Set(result.error.issues.map((i) => i.path.join(".") || "root"))].join(", ");
+    const where = [...new Set(result.error.issues.map((i) => i.path.join(".") || "root"))].join(
+      ", ",
+    );
     throw new ReflectionOutputInvalid(`schema mismatch at ${where}`);
   }
   return result.data;
 }
-

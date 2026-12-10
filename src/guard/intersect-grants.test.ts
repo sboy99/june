@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import type { ToolRule } from "@june/core";
+
 import { intersectGrants } from "./intersect-grants.ts";
 
 const verdictOf = (grant: readonly ToolRule[], tool: string) =>

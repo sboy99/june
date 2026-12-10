@@ -1,5 +1,5 @@
-import { z } from "zod";
 import type { ApprovalDecision } from "@june/core";
+import { z } from "zod";
 
 const answerSchema = z.object({
   decision: z.enum(["approve", "deny"]),
@@ -14,7 +14,8 @@ export type ParsedAnswer =
 /** Validates the body of `POST /approvals/:id`; no HTTP concerns. */
 export function parseAnswer(body: unknown): ParsedAnswer {
   const parsed = answerSchema.safeParse(body);
-  if (!parsed.success) return { ok: false, error: 'decision must be "approve" or "deny", and sessionId is required' };
+  if (!parsed.success)
+    return { ok: false, error: 'decision must be "approve" or "deny", and sessionId is required' };
   const decision = parsed.data.decision === "approve" ? "approved" : "denied";
   return { ok: true, decision, sessionId: parsed.data.sessionId };
 }

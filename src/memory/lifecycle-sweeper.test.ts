@@ -1,8 +1,15 @@
-import { fakeClock, fakeIds } from "@june/core";
-
 import { expect, test } from "bun:test";
-import type { EmbeddingVersion, IMemoryRepository, Memory, MemoryOpRecord, MemoryWithVector } from "@june/core";
-import { LifecycleBusy, LifecycleSweeper, lifecycleLockName } from "./lifecycle-sweeper.ts";
+
+import { fakeClock, fakeIds } from "@june/core";
+import type {
+  EmbeddingVersion,
+  IMemoryRepository,
+  Memory,
+  MemoryOpRecord,
+  MemoryWithVector,
+} from "@june/core";
+
+import { LifecycleBusy, lifecycleLockName, LifecycleSweeper } from "./lifecycle-sweeper.ts";
 
 const NOW = "2026-06-01T00:00:00.000Z";
 const V: EmbeddingVersion = { model: "fake", dim: 2 };
@@ -22,7 +29,10 @@ const memory = (id: string, overrides: Partial<Memory> = {}): Memory => ({
   ...overrides,
 });
 
-type SweepRepo = Pick<IMemoryRepository, "listExpired" | "listLiveWithVectors" | "markSuperseded" | "hardDelete" | "getActiveVersion">;
+type SweepRepo = Pick<
+  IMemoryRepository,
+  "listExpired" | "listLiveWithVectors" | "markSuperseded" | "hardDelete" | "getActiveVersion"
+>;
 
 class FakeRepo implements SweepRepo {
   memories: Memory[];
@@ -39,15 +49,30 @@ class FakeRepo implements SweepRepo {
     return this.version;
   }
   async listExpired(userId: string, now: string) {
-    return this.memories.filter((m) => m.userId === userId && m.supersededBy === null && m.expiresAt !== null && m.expiresAt <= now);
+    return this.memories.filter(
+      (m) =>
+        m.userId === userId &&
+        m.supersededBy === null &&
+        m.expiresAt !== null &&
+        m.expiresAt <= now,
+    );
   }
   async listLiveWithVectors(userId: string, now: string): Promise<readonly MemoryWithVector[]> {
     return this.memories
-      .filter((m) => m.userId === userId && m.supersededBy === null && (m.expiresAt === null || m.expiresAt > now))
-      .flatMap((m) => (this.vectors[m.id] ? [{ memory: m, embedding: new Float32Array(this.vectors[m.id]!) }] : []));
+      .filter(
+        (m) =>
+          m.userId === userId &&
+          m.supersededBy === null &&
+          (m.expiresAt === null || m.expiresAt > now),
+      )
+      .flatMap((m) =>
+        this.vectors[m.id] ? [{ memory: m, embedding: new Float32Array(this.vectors[m.id]!) }] : [],
+      );
   }
   async markSuperseded(userId: string, id: string, by: string) {
-    this.memories = this.memories.map((m) => (m.userId === userId && m.id === id ? { ...m, supersededBy: by } : m));
+    this.memories = this.memories.map((m) =>
+      m.userId === userId && m.id === id ? { ...m, supersededBy: by } : m,
+    );
     return true;
   }
   async hardDelete(userId: string, id: string, op?: MemoryOpRecord) {
@@ -80,11 +105,22 @@ const SEEDED = (): FakeRepo =>
       memory("fresh", { kind: "episodic", expiresAt: "2026-07-01T00:00:00.000Z" }),
       memory("theirs", { userId: "u2", expiresAt: "2026-05-15T00:00:00.000Z" }),
     ],
-    { "old-tea": [1, 0], "new-tea": [0.99, 0.05], coffee: [0, 1], stale: [1, 1], fresh: [0.5, 0.9] },
+    {
+      "old-tea": [1, 0],
+      "new-tea": [0.99, 0.05],
+      coffee: [0, 1],
+      stale: [1, 1],
+      fresh: [0.5, 0.9],
+    },
   );
 
 function setup(repo: FakeRepo = SEEDED(), lock: FakeLock = new FakeLock()) {
-  const sweeper = new LifecycleSweeper({ ids: fakeIds(), repo, lock, clock: fakeClock(Date.parse(NOW)) });
+  const sweeper = new LifecycleSweeper({
+    ids: fakeIds(),
+    repo,
+    lock,
+    clock: fakeClock(Date.parse(NOW)),
+  });
   return { repo, lock, sweeper };
 }
 
@@ -107,7 +143,9 @@ test("only expired rows are hard-deleted; live rows, other users' rows and store
   await sweeper.sweep("u1", { dryRun: false });
 
   expect(repo.deleted).toEqual(["stale"]);
-  expect(repo.memories.map((m) => [m.id, m.importance]).sort()).toEqual(before.filter(([id]) => id !== "stale").sort());
+  expect(repo.memories.map((m) => [m.id, m.importance]).sort()).toEqual(
+    before.filter(([id]) => id !== "stale").sort(),
+  );
   expect(repo.memories.find((m) => m.id === "theirs")).toBeDefined();
 });
 
@@ -130,7 +168,13 @@ test("each forget leaves a memory_ops row with source lifecycle and no content",
   await sweeper.sweep("u1", { dryRun: false });
 
   expect(repo.ops).toHaveLength(1);
-  expect(repo.ops[0]).toMatchObject({ userId: "u1", memoryId: "stale", op: "forget", verdict: "forgotten", source: "lifecycle" });
+  expect(repo.ops[0]).toMatchObject({
+    userId: "u1",
+    memoryId: "stale",
+    op: "forget",
+    verdict: "forgotten",
+    source: "lifecycle",
+  });
   expect(JSON.stringify(repo.ops)).not.toContain("secret content");
 });
 
@@ -147,12 +191,18 @@ test("three copies of one fact keep only the newest", async () => {
 
   const { report } = await sweeper.sweep("u1", { dryRun: false });
 
-  expect(report.superseded.map((s) => [s.memoryId, s.keptId])).toEqual([["b", "c"], ["a", "c"]]);
+  expect(report.superseded.map((s) => [s.memoryId, s.keptId])).toEqual([
+    ["b", "c"],
+    ["a", "c"],
+  ]);
 });
 
 test("a duplicate never crosses kinds, and without an active Embedding version only expiry runs", async () => {
   const repo = new FakeRepo(
-    [memory("a", { kind: "episodic", createdAt: "2026-01-01T00:00:00.000Z" }), memory("b", { createdAt: "2026-02-01T00:00:00.000Z" })],
+    [
+      memory("a", { kind: "episodic", createdAt: "2026-01-01T00:00:00.000Z" }),
+      memory("b", { createdAt: "2026-02-01T00:00:00.000Z" }),
+    ],
     { a: [1, 0], b: [1, 0] },
   );
   const { sweeper } = setup(repo);
@@ -179,7 +229,13 @@ test("two sweeps for one user never overlap: the second is refused and the lock 
 
 test("a sweep has its own lock name, other users' sweeps do not block it, and it also holds the extra locks it is given", async () => {
   const lock = new FakeLock();
-  const sweeper = new LifecycleSweeper({ ids: fakeIds(), repo: SEEDED(), lock, clock: fakeClock(Date.parse(NOW)), alsoHold: (userId) => [`reflection:${userId}`] });
+  const sweeper = new LifecycleSweeper({
+    ids: fakeIds(),
+    repo: SEEDED(),
+    lock,
+    clock: fakeClock(Date.parse(NOW)),
+    alsoHold: (userId) => [`reflection:${userId}`],
+  });
   expect(lifecycleLockName("u1")).not.toBe("reflection:u1");
   lock.held.add(lifecycleLockName("u2"));
 

@@ -1,5 +1,13 @@
 import { HALF_LIFE_BASE, isoAt } from "@june/core";
-import type { Affect, AffectConfig, FeedbackKind, IAffectRepository, IClock, IToneSource } from "@june/core";
+import type {
+  Affect,
+  AffectConfig,
+  FeedbackKind,
+  IAffectRepository,
+  IClock,
+  IToneSource,
+} from "@june/core";
+
 import { toneHintFor } from "./tone-hint.ts";
 
 const HOUR_MS = 3_600_000;

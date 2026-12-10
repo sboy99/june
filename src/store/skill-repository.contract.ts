@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import type { ISkillInjectionRepository, ISkillRepository, Skill, SkillInjection, SkillReplayReport, SkillVersion } from "@june/core";
+
+import type {
+  ISkillInjectionRepository,
+  ISkillRepository,
+  Skill,
+  SkillInjection,
+  SkillReplayReport,
+  SkillVersion,
+} from "@june/core";
 
 export const skillRecord = (overrides: Partial<Skill> = {}): Skill => ({
   userId: "local",
@@ -44,7 +52,10 @@ export const replayReport: SkillReplayReport = {
 };
 
 /** Behaviour every Skill repository must have. */
-export function describeSkillRepository(name: string, create: () => Promise<ISkillRepository & ISkillInjectionRepository>): void {
+export function describeSkillRepository(
+  name: string,
+  create: () => Promise<ISkillRepository & ISkillInjectionRepository>,
+): void {
   test(`${name}: a saved Skill is found for its owner only`, async () => {
     const repo = await create();
     await repo.save(skillRecord());
@@ -57,7 +68,9 @@ export function describeSkillRepository(name: string, create: () => Promise<ISki
   test(`${name}: saving again replaces the status and active Version`, async () => {
     const repo = await create();
     await repo.save(skillRecord());
-    await repo.save(skillRecord({ status: "active", activeVersion: 2, updatedAt: "2026-01-02T00:00:00.000Z" }));
+    await repo.save(
+      skillRecord({ status: "active", activeVersion: 2, updatedAt: "2026-01-02T00:00:00.000Z" }),
+    );
 
     expect(await repo.find("local", "weekly-report")).toEqual(
       skillRecord({ status: "active", activeVersion: 2, updatedAt: "2026-01-02T00:00:00.000Z" }),

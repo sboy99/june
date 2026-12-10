@@ -1,5 +1,5 @@
-import { isoAt } from "./time.ts";
 import type { NewJob } from "./jobs.ts";
+import { isoAt } from "./time.ts";
 
 export type ScheduleStatus = "active" | "paused";
 
@@ -55,7 +55,12 @@ export interface IScheduleRepository {
    * Pause or resume, optionally moving `nextRunAt` in the same write (resume recomputes it from now).
    * Returns false when it is unknown or belongs to another user.
    */
-  setStatus(userId: string, id: string, status: ScheduleStatus, nextRunAt?: string): Promise<boolean>;
+  setStatus(
+    userId: string,
+    id: string,
+    status: ScheduleStatus,
+    nextRunAt?: string,
+  ): Promise<boolean>;
   /** Scheduler, across users: active Schedules with `nextRunAt <= now` (ISO UTC). */
   listDue(now: string): Promise<readonly Schedule[]>;
 }
@@ -92,7 +97,12 @@ export interface IScheduleFirer {
    * makes a re-fire safe) and moves the Schedule from `expectedNextRunAt` to `nextRunAt`. Returns
    * false, changing nothing, when the Schedule is gone, paused, or no longer at `expectedNextRunAt`.
    */
-  fire(scheduleId: string, expectedNextRunAt: string, nextRunAt: string, job: NewJob | null): Promise<boolean>;
+  fire(
+    scheduleId: string,
+    expectedNextRunAt: string,
+    nextRunAt: string,
+    job: NewJob | null,
+  ): Promise<boolean>;
 }
 
 /** Job kind for one firing of a Schedule. Job id: `schedule.run:<scheduleId>:<fireTimeUtc>`. */

@@ -17,7 +17,9 @@ export class InMemoryToolCallRepository implements IToolCallRepository {
 
   async recordOutcome(userId: string, id: string, outcome: ToolCallOutcome): Promise<boolean> {
     const found = this.records.some((r) => r.id === id && r.userId === userId);
-    this.records = this.records.map((r) => (r.id === id && r.userId === userId ? { ...r, ...outcome } : r));
+    this.records = this.records.map((r) =>
+      r.id === id && r.userId === userId ? { ...r, ...outcome } : r,
+    );
     return found;
   }
 

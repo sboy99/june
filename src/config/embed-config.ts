@@ -1,6 +1,7 @@
+import type { EmbeddingVersion, EmbedType } from "@june/core";
 import { z } from "zod";
+
 import { invalidConfig } from "./config-error.ts";
-import type { EmbedType, EmbeddingVersion } from "@june/core";
 import type { Env } from "./config.ts";
 import { EMBED_SCOPE, type SecretStore } from "./secret-store.ts";
 
@@ -12,8 +13,14 @@ const blankAsUnset = (value: unknown): unknown => (value === "" ? undefined : va
 const embedEnvSchema = z.object({
   JUNE_EMBED_BASE_URL: z.preprocess(blankAsUnset, z.string().url()),
   JUNE_EMBED_MODEL: z.string().min(1),
-  JUNE_EMBED_DIM: z.string().regex(/^[1-9]\d*$/).transform(Number),
-  JUNE_EMBED_TYPE: z.preprocess(blankAsUnset, z.enum(["symmetric", "asymmetric"]).default("symmetric")),
+  JUNE_EMBED_DIM: z
+    .string()
+    .regex(/^[1-9]\d*$/)
+    .transform(Number),
+  JUNE_EMBED_TYPE: z.preprocess(
+    blankAsUnset,
+    z.enum(["symmetric", "asymmetric"]).default("symmetric"),
+  ),
   JUNE_EMBED_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_EMBED_TIMEOUT_MS),
 });
 
@@ -32,7 +39,10 @@ export interface EmbedConfig {
  * Names every bad variable, never echoes values.
  */
 export function loadEmbedConfig(env: Env = process.env): EmbedConfig {
-  const withDefaults = { ...env, JUNE_EMBED_BASE_URL: blankAsUnset(env.JUNE_EMBED_BASE_URL) ?? env.JUNE_LLM_BASE_URL };
+  const withDefaults = {
+    ...env,
+    JUNE_EMBED_BASE_URL: blankAsUnset(env.JUNE_EMBED_BASE_URL) ?? env.JUNE_LLM_BASE_URL,
+  };
   const result = embedEnvSchema.safeParse(withDefaults);
   if (!result.success) {
     throw invalidConfig(result.error.issues);

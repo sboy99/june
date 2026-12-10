@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
+
 import type { Message } from "@june/core";
+
 import { JuneDb } from "./june-db.ts";
 import { SqliteMessageRepository, SqliteSessionRepository } from "./sqlite-session-repositories.ts";
 
@@ -27,17 +29,27 @@ async function seed() {
   dbs.push(db);
   const sessions = new SqliteSessionRepository(db);
   for (const userId of ["local", "other"]) {
-    await sessions.insert({ id: `s-${userId}`, userId, channel: "api", createdAt: "2026-01-01T00:00:00.000Z" });
+    await sessions.insert({
+      id: `s-${userId}`,
+      userId,
+      channel: "api",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
   }
   const repo = new SqliteMessageRepository(db);
   const rows: [string, string, Partial<Message>][] = [
     ["a", "local", { createdAt: "2026-01-01T00:00:01.000Z" }],
     ["b", "local", { role: "assistant", createdAt: "2026-01-01T00:00:02.000Z" }],
-    ["c", "local", { kind: "scheduled_result", role: "assistant", createdAt: "2026-01-01T00:00:03.000Z" }],
+    [
+      "c",
+      "local",
+      { kind: "scheduled_result", role: "assistant", createdAt: "2026-01-01T00:00:03.000Z" },
+    ],
     ["d", "local", { createdAt: "2026-01-01T00:00:04.000Z" }],
     ["x", "other", { createdAt: "2026-01-01T00:00:02.500Z" }],
   ];
-  for (const [id, userId, o] of rows) await repo.insert(message({ id, userId, sessionId: `s-${userId}`, ...o }));
+  for (const [id, userId, o] of rows)
+    await repo.insert(message({ id, userId, sessionId: `s-${userId}`, ...o }));
   return repo;
 }
 

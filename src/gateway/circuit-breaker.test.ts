@@ -1,13 +1,17 @@
 import { expect, test } from "bun:test";
+
 import { fakeClock } from "@june/core";
-import { CircuitBreaker, type BreakerState } from "./circuit-breaker.ts";
+
+import { type BreakerState, CircuitBreaker } from "./circuit-breaker.ts";
 
 const OPTIONS = { failureThreshold: 3, cooldownMs: 30_000 };
 
 function harness() {
   const clock = fakeClock();
   const transitions: string[] = [];
-  const breaker = new CircuitBreaker(OPTIONS, clock, (from: BreakerState, to: BreakerState) => transitions.push(`${from}>${to}`));
+  const breaker = new CircuitBreaker(OPTIONS, clock, (from: BreakerState, to: BreakerState) =>
+    transitions.push(`${from}>${to}`),
+  );
   return { clock, transitions, breaker };
 }
 
@@ -54,7 +58,12 @@ test("a failed probe reopens it for a full cooldown", () => {
   expect(breaker.tryAcquire()).toBe(false);
   clock.advance(1);
   expect(breaker.tryAcquire()).toBe(true);
-  expect(transitions).toEqual(["closed>open", "open>half_open", "half_open>open", "open>half_open"]);
+  expect(transitions).toEqual([
+    "closed>open",
+    "open>half_open",
+    "half_open>open",
+    "open>half_open",
+  ]);
 });
 
 test("a probe released without a verdict lets the next call probe", () => {

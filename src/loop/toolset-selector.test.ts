@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import type { EmbeddingVersion, IEmbedder, ITool, ITracer, Policy } from "@june/core";
+
 import { ToolsetSelector, type ToolsetSelectorDeps } from "./toolset-selector.ts";
 
 const VERSION: EmbeddingVersion = { model: "words", dim: 0 };
@@ -36,7 +38,11 @@ class Tracer implements ITracer {
   startSpan(name: string) {
     const span: RecordedSpan = { name, attributes: {} };
     this.exporter.spans.push(span);
-    return { setAttribute: (k: string, v: string | number | boolean) => (span.attributes[k] = v), setError: () => {}, end: () => {} };
+    return {
+      setAttribute: (k: string, v: string | number | boolean) => (span.attributes[k] = v),
+      setError: () => {},
+      end: () => {},
+    };
   }
 }
 
@@ -71,7 +77,11 @@ const POLICY: Policy = {
 class CountingEmbedder implements IEmbedder {
   calls: string[][] = [];
   constructor(private readonly inner: IEmbedder = new FakeEmbedder()) {}
-  embed(texts: readonly string[], version: EmbeddingVersion, role?: "query" | "document"): Promise<readonly Float32Array[]> {
+  embed(
+    texts: readonly string[],
+    version: EmbeddingVersion,
+    role?: "query" | "document",
+  ): Promise<readonly Float32Array[]> {
     this.calls.push([...texts]);
     return this.inner.embed(texts, version, role);
   }
@@ -103,7 +113,12 @@ test("a query about the web is offered the pinned files toolset and web, nothing
 test("a toolset without a known description is matched on its tools' descriptions (an MCP server)", async () => {
   const { selector: s } = selector();
 
-  const selection = await s.select(POLICY, TOOLS, { text: "any storm alerts or rain forecast" }, {});
+  const selection = await s.select(
+    POLICY,
+    TOOLS,
+    { text: "any storm alerts or rain forecast" },
+    {},
+  );
 
   expect(selection.toolsets).toEqual(["files", "weather"]);
 });
@@ -114,7 +129,11 @@ test("the previous Turn's message is matched with the new one, and toolsets it c
   const selection = await s.select(
     POLICY,
     TOOLS,
-    { text: "and then?", previous: "run this shell command", calledTools: ["browser", "unknown.tool"] },
+    {
+      text: "and then?",
+      previous: "run this shell command",
+      calledTools: ["browser", "unknown.tool"],
+    },
     {},
   );
 
@@ -123,9 +142,20 @@ test("the previous Turn's message is matched with the new one, and toolsets it c
 
 test("a toolset outside the Grant is never selected, even when called before or matched", async () => {
   const { selector: s } = selector();
-  const policy: Policy = { ...POLICY, grant: [{ tool: "files.read", verdict: "allow" }, { tool: "shell", verdict: "deny" }] };
+  const policy: Policy = {
+    ...POLICY,
+    grant: [
+      { tool: "files.read", verdict: "allow" },
+      { tool: "shell", verdict: "deny" },
+    ],
+  };
 
-  const selection = await s.select(policy, TOOLS, { text: "run a shell command", calledTools: ["browser"] }, {});
+  const selection = await s.select(
+    policy,
+    TOOLS,
+    { text: "run a shell command", calledTools: ["browser"] },
+    {},
+  );
 
   expect(selection.toolsets).toEqual(["files"]);
 });
@@ -133,7 +163,10 @@ test("a toolset outside the Grant is never selected, even when called before or 
 test("with the embedder down every granted tool is offered, and the span and a warning say why", async () => {
   const failing: IEmbedder = { embed: async () => Promise.reject(new Error("down")) };
   const warnings: string[] = [];
-  const { selector: s, exporter } = selector({ embedder: failing, warn: (message) => warnings.push(message) });
+  const { selector: s, exporter } = selector({
+    embedder: failing,
+    warn: (message) => warnings.push(message),
+  });
 
   const selection = await s.select(POLICY, TOOLS, { text: "browse the web" }, {});
 
@@ -147,7 +180,10 @@ test("with the embedder down every granted tool is offered, and the span and a w
 test("with no active Embedding version every granted tool is offered as a fallback", async () => {
   const { selector: s } = selector({ versions: { get: async () => null } });
 
-  expect(await s.select(POLICY, TOOLS, { text: "browse the web" }, {})).toEqual({ mode: "fallback", toolsets: null });
+  expect(await s.select(POLICY, TOOLS, { text: "browse the web" }, {})).toEqual({
+    mode: "fallback",
+    toolsets: null,
+  });
 });
 
 test("toolset descriptions are embedded once per Embedding version; the query once per selection", async () => {
@@ -159,7 +195,10 @@ test("toolset descriptions are embedded once per Embedding version; the query on
 
   expect(embedder.calls).toHaveLength(3);
   expect(embedder.calls.filter((texts) => texts.includes(DESCRIPTIONS.web))).toHaveLength(1);
-  expect(embedder.calls.filter((texts) => texts.length === 1).map((texts) => texts[0])).toEqual(["browse the web", "run a command"]);
+  expect(embedder.calls.filter((texts) => texts.length === 1).map((texts) => texts[0])).toEqual([
+    "browse the web",
+    "run a command",
+  ]);
 });
 
 test("the span records the mode and the selected toolsets", async () => {

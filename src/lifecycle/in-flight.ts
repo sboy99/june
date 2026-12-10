@@ -42,7 +42,10 @@ export class InFlight {
   private async settledWithin(ms: number): Promise<boolean> {
     const pending = [...this.running].map(({ done }) => done.catch(() => {}));
     if (pending.length === 0) return true;
-    const outcome = await Promise.race([Promise.all(pending).then(() => "settled" as const), sleep(ms)]);
+    const outcome = await Promise.race([
+      Promise.all(pending).then(() => "settled" as const),
+      sleep(ms),
+    ]);
     return outcome === "settled";
   }
 }

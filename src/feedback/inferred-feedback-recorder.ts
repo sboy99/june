@@ -7,7 +7,9 @@ export type InferredKind = Extract<FeedbackKind, "correction" | "re_ask" | "aban
 export interface InferredFeedbackRecorderDeps {
   readonly feedback: IFeedbackRepository;
   /** Moves the user's Affect for each stored Feedback (tone only). */
-  readonly affect?: { applyFeedback(userId: string, kind: FeedbackKind, turnId: string): Promise<unknown> };
+  readonly affect?: {
+    applyFeedback(userId: string, kind: FeedbackKind, turnId: string): Promise<unknown>;
+  };
   readonly clock: IClock;
   readonly ids: IIdGenerator;
 }
@@ -29,7 +31,13 @@ export class InferredFeedbackRecorder {
   async record(userId: string, turnId: string, kind: InferredKind): Promise<boolean> {
     const existing = await this.deps.feedback.listByTurn(userId, turnId);
     if (existing.some((f) => f.kind === kind)) return false;
-    await this.deps.feedback.insert({ id: this.ids.next(), userId, turnId, kind, createdAt: this.clock.now().toISOString() });
+    await this.deps.feedback.insert({
+      id: this.ids.next(),
+      userId,
+      turnId,
+      kind,
+      createdAt: this.clock.now().toISOString(),
+    });
     await this.deps.affect?.applyFeedback(userId, kind, turnId);
     return true;
   }

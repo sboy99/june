@@ -11,18 +11,35 @@ import {
   unattendedPolicy,
 } from "@june/config";
 import { SoulProvider } from "@june/context";
-import { type Budgets, type Chunk, type IModelGateway, type ModelMessage, type ModelRequest, type Policy, type ToolRule, fakeClock, fakePrompts } from "@june/core";
-import { SystemClock, UlidGenerator } from "@june/platform";
+import {
+  type Budgets,
+  type Chunk,
+  fakeClock,
+  fakePrompts,
+  type IModelGateway,
+  type ModelMessage,
+  type ModelRequest,
+  type Policy,
+  type ToolRule,
+} from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { FakeEmbedder, FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { SystemClock, UlidGenerator } from "@june/platform";
 import { FakeSandboxFactory } from "@june/sandbox";
-import { SqliteAuditLog, type JuneDb } from "@june/store";
+import { type JuneDb, SqliteAuditLog } from "@june/store";
+
 import { EVAL_EMBEDDING_VERSION } from "./eval-app.ts";
 
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
-const BUDGETS: Budgets = { maxSteps: 12, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 120_000, approvalTimeoutMs: 300_000 };
+const BUDGETS: Budgets = {
+  maxSteps: 12,
+  maxTokens: 60_000,
+  maxCostUsd: 0.5,
+  maxWallMs: 120_000,
+  approvalTimeoutMs: 300_000,
+};
 const USAGE = { type: "usage", model: "fake", usage: { inputTokens: 1, outputTokens: 1 } } as const;
 
 /** The line the Skill body carries; the replay model recognises the Skill by it. */
@@ -30,7 +47,11 @@ export const SKILL_MARK = "Read notes.txt, then answer with what it says.";
 export const SKILL_NAME = "notes-summary";
 export const JUDGE_CLEAN = '{"ok":true,"reason":"clean"}';
 
-export const call = (callId: string, toolName: string, args: Record<string, unknown>): readonly FakeStep[] => [{ type: "tool_call", callId, toolName, args }, USAGE];
+export const call = (
+  callId: string,
+  toolName: string,
+  args: Record<string, unknown>,
+): readonly FakeStep[] => [{ type: "tool_call", callId, toolName, args }, USAGE];
 export const say = (text: string): readonly FakeStep[] => [{ type: "delta", text }, USAGE];
 const jsonStep = (value: unknown): readonly FakeStep[] => say(JSON.stringify(value));
 
@@ -43,9 +64,16 @@ export const procedureTurn = (): readonly (readonly FakeStep[])[] => [
 ];
 
 /** The Turns of one Reflection Window: the procedure, then a plain reply. */
-export const procedureWindow = (): readonly (readonly FakeStep[])[] => [...procedureTurn(), say("You are welcome")];
+export const procedureWindow = (): readonly (readonly FakeStep[])[] => [
+  ...procedureTurn(),
+  say("You are welcome"),
+];
 
-export const draftTest = (name: string, seed: string, assertion: Record<string, unknown> = { kind: "output_contains", text: seed }) => ({
+export const draftTest = (
+  name: string,
+  seed: string,
+  assertion: Record<string, unknown> = { kind: "output_contains", text: seed },
+) => ({
   name,
   prompt: "Summarise my notes",
   workspace: { "notes.txt": seed },
@@ -76,12 +104,19 @@ export class NotesReplayGateway implements IModelGateway {
     const last = messages.at(-1);
     if (!withSkill) yield { type: "delta", text: "unsure" };
     else if (last?.role === "tool") yield { type: "delta", text: last.content };
-    else yield { type: "tool_call", callId: "r1", toolName: "files.read", args: { path: "notes.txt" } };
+    else
+      yield {
+        type: "tool_call",
+        callId: "r1",
+        toolName: "files.read",
+        args: { path: "notes.txt" },
+      };
     yield USAGE;
   }
 }
 
-const isGateway = (value: IModelGateway | readonly unknown[]): value is IModelGateway => !Array.isArray(value);
+const isGateway = (value: IModelGateway | readonly unknown[]): value is IModelGateway =>
+  !Array.isArray(value);
 
 export interface SkillPipelineOptions {
   readonly db: JuneDb;
@@ -100,7 +135,14 @@ export interface SkillPipelineOptions {
  * The production worker wiring for Skills: Reflection, then the miner, then staging with the worker's own
  * Unattended Loop over a FakeSandboxFactory, all over the eval database and a real git skills repo.
  */
-export async function createSkillPipeline({ db, dir, creatorGrant, mining, judge = JUDGE_CLEAN, replay = new NotesReplayGateway() }: SkillPipelineOptions) {
+export async function createSkillPipeline({
+  db,
+  dir,
+  creatorGrant,
+  mining,
+  judge = JUDGE_CLEAN,
+  replay = new NotesReplayGateway(),
+}: SkillPipelineOptions) {
   const skills = createSkills(db, `${dir}/skills`);
   const sandboxes = new FakeSandboxFactory({});
   const userPolicy: Policy = defaultUserPolicy(BUDGETS);
@@ -121,7 +163,13 @@ export async function createSkillPipeline({ db, dir, creatorGrant, mining, judge
   const exporter = new InMemorySpanExporter();
   const clock = fakeClock(new SystemClock().now().getTime() + HOUR_MS);
   const ids = new UlidGenerator(clock);
-  const loop = createRunLoop(runsDeps, { audit: new SqliteAuditLog(db), events: new InProcessEventBus(), tracer: new Tracer(exporter, clock), clock, ids });
+  const loop = createRunLoop(runsDeps, {
+    audit: new SqliteAuditLog(db),
+    events: new InProcessEventBus(),
+    tracer: new Tracer(exporter, clock),
+    clock,
+    ids,
+  });
   const worker = createWorker({
     db,
     exporter,
@@ -140,8 +188,19 @@ export async function createSkillPipeline({ db, dir, creatorGrant, mining, judge
       config: { windowTurns: 2, idleMs: 10 * MINUTE_MS },
       rapportDelta: DEFAULT_AFFECT_CONFIG.rapportDelta,
     },
-    skillMining: { gateway: isGateway(mining) ? mining : FakeModelGateway.steps(mining), prompts: fakePrompts(), config: loadSkillMinerConfig({}) },
-    skillStaging: { loop, sandboxes, prompts: fakePrompts(), gateway: typeof judge === "string" ? new FakeModelGateway(say(judge)) : judge, unattendedPolicy: scheduler, creatorGrant: creatorGrant ?? userPolicy.grant },
+    skillMining: {
+      gateway: isGateway(mining) ? mining : FakeModelGateway.steps(mining),
+      prompts: fakePrompts(),
+      config: loadSkillMinerConfig({}),
+    },
+    skillStaging: {
+      loop,
+      sandboxes,
+      prompts: fakePrompts(),
+      gateway: typeof judge === "string" ? new FakeModelGateway(say(judge)) : judge,
+      unattendedPolicy: scheduler,
+      creatorGrant: creatorGrant ?? userPolicy.grant,
+    },
   });
   /** Reflection (its Window is 2 Turns), then the miner it queues, then staging. */
   const mine = async (): Promise<void> => {

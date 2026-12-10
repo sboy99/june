@@ -18,7 +18,16 @@ export interface RunView {
   readonly finishedAt: string | null;
 }
 
-const toView = ({ id, scheduleId, sessionId, fireTime, status, error, startedAt, finishedAt }: Run): RunView => ({
+const toView = ({
+  id,
+  scheduleId,
+  sessionId,
+  fireTime,
+  status,
+  error,
+  startedAt,
+  finishedAt,
+}: Run): RunView => ({
   id,
   scheduleId,
   sessionId,

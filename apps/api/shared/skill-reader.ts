@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+
 import type { ISkillStore, SkillFiles } from "@june/core";
 
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -25,7 +26,12 @@ export class GitSkillReader implements Pick<ISkillStore, "read"> {
     const listed = await this.git("ls-tree", "-r", "--name-only", "-z", ref, "--", `${relDir}/`);
     const paths = (listed ?? "").split("\0").filter((p) => p !== "");
     if (paths.length === 0) return null;
-    const entries = await Promise.all(paths.map(async (p) => [p.slice(relDir.length + 1), (await this.git("show", `${ref}:${p}`)) ?? ""] as const));
+    const entries = await Promise.all(
+      paths.map(
+        async (p) =>
+          [p.slice(relDir.length + 1), (await this.git("show", `${ref}:${p}`)) ?? ""] as const,
+      ),
+    );
     return Object.fromEntries(entries);
   }
 

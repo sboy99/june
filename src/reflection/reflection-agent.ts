@@ -1,8 +1,21 @@
 import { completeText, fillPrompt } from "@june/core";
-import type { Envelope, Feedback, IModelGateway, IPromptRegistry, ITraceSpan, Memory } from "@june/core";
-import type { FinishedTurn } from "./reflection-trigger.ts";
-import { MAX_REFLECTION_CORRECTIONS, MAX_REFLECTION_FACTS, MAX_REFLECTION_LESSONS, parseReflection } from "./reflection-output.ts";
+import type {
+  Envelope,
+  Feedback,
+  IModelGateway,
+  IPromptRegistry,
+  ITraceSpan,
+  Memory,
+} from "@june/core";
+
+import {
+  MAX_REFLECTION_CORRECTIONS,
+  MAX_REFLECTION_FACTS,
+  MAX_REFLECTION_LESSONS,
+  parseReflection,
+} from "./reflection-output.ts";
 import type { ReflectionOutput } from "./reflection-output.ts";
+import type { FinishedTurn } from "./reflection-trigger.ts";
 
 const TAG_CLOSE = /<\/(turns|feedback|memories|user_model)/gi;
 const escapeTags = (text: string): string => text.replace(TAG_CLOSE, "&lt;/$1");
@@ -34,14 +47,25 @@ export class ReflectionAgent {
     private readonly prompts: IPromptRegistry,
   ) {}
 
-  async reflect(input: ReflectionInput, envelope: Envelope, parentSpan?: ITraceSpan): Promise<ReflectionOutput> {
+  async reflect(
+    input: ReflectionInput,
+    envelope: Envelope,
+    parentSpan?: ITraceSpan,
+  ): Promise<ReflectionOutput> {
     const system = this.prompts.get("reflection");
     const response = await completeText(
       this.gateway,
       {
         envelope,
         messages: [
-          { role: "system", content: fillPrompt(system.text, { MAX_REFLECTION_FACTS, MAX_REFLECTION_LESSONS, MAX_REFLECTION_CORRECTIONS }) },
+          {
+            role: "system",
+            content: fillPrompt(system.text, {
+              MAX_REFLECTION_FACTS,
+              MAX_REFLECTION_LESSONS,
+              MAX_REFLECTION_CORRECTIONS,
+            }),
+          },
           { role: "user", content: this.prompt(input) },
         ],
         promptVersionId: system.versionId,
@@ -55,7 +79,8 @@ export class ReflectionAgent {
 
   private prompt({ turns, feedback, memories, userModel }: ReflectionInput): string {
     const turnLines = turns.map(
-      (t, i) => `${turnRef(i)}: User: ${oneLine(t.user.content)} | Assistant: ${oneLine(t.reply.content)}`,
+      (t, i) =>
+        `${turnRef(i)}: User: ${oneLine(t.user.content)} | Assistant: ${oneLine(t.reply.content)}`,
     );
     const feedbackLines = feedback.flatMap((f) => {
       const index = turns.findIndex((t) => t.user.id === f.turnId);

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { createStoredForm } from "./stored-form.ts";
 
 const redact = (text: string): string => text.replaceAll("SECRET", "[REDACTED]");

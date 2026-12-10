@@ -1,5 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
+
 import { fakeClock, type ILockStore } from "@june/core";
+
 import { LeaseLock } from "./lease-lock.ts";
 
 const LEASE_MS = 30_000;
@@ -23,7 +25,8 @@ class MapLockStore implements ILockStore {
 let store: MapLockStore;
 const clock = fakeClock();
 
-const lockFor = (owner: string): LeaseLock => new LeaseLock(store, owner, { clock, leaseMs: LEASE_MS });
+const lockFor = (owner: string): LeaseLock =>
+  new LeaseLock(store, owner, { clock, leaseMs: LEASE_MS });
 const heldNames = (): readonly string[] => [...store.owners.keys()];
 
 beforeEach(() => {

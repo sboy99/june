@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import { FakeModelGateway } from "@june/gateway";
 import { JuneDb } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 import { chatTurn, createExtractionWorker, extractorReply } from "../support/extraction.ts";
 
@@ -15,7 +17,10 @@ afterEach(() => db.close());
 
 test("a tool result never reaches the extractor, so it cannot become a Memory", async () => {
   const chat = FakeModelGateway.steps([
-    [{ type: "tool_call", callId: "read1", toolName: "files.read", args: { path: "notes.txt" } }, USAGE],
+    [
+      { type: "tool_call", callId: "read1", toolName: "files.read", args: { path: "notes.txt" } },
+      USAGE,
+    ],
     [{ type: "delta", text: "Here is a summary." }, USAGE],
   ]);
   const app = await createEvalApp({

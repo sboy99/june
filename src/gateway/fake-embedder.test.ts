@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { FakeEmbedder } from "./fake-embedder.ts";
 
 const version = { model: "fake", dim: 64 };
@@ -16,7 +17,10 @@ test("gives identical vectors for identical text", async () => {
 });
 
 test("returns one unit vector of the version's dimension per text, in order", async () => {
-  const vectors = await new FakeEmbedder().embed(["one", "two", "three"], { model: "fake", dim: 16 });
+  const vectors = await new FakeEmbedder().embed(["one", "two", "three"], {
+    model: "fake",
+    dim: 16,
+  });
   expect(vectors).toHaveLength(3);
   for (const v of vectors) {
     expect(v).toHaveLength(16);

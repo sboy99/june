@@ -1,21 +1,22 @@
-import { fakeClock } from "@june/core";
-
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { loadRecallConfig } from "@june/config";
+import { fakeClock } from "@june/core";
 import { FakeEmbedder } from "@june/gateway";
+
 import { EVAL_EMBEDDING_VERSION } from "../support/eval-app.ts";
 import { createSeededRecall } from "./recall-harness.ts";
 import {
+  loadRecallSuite,
   RECALL_K,
   RECALL_THRESHOLD,
-  loadRecallSuite,
+  type RecallSuite,
   scoreRecall,
   sweepFloors,
   writeRecallScore,
-  type RecallSuite,
 } from "./recall-suite.ts";
 
 const SUITE_PATH = join(import.meta.dir, "recall.json");
@@ -47,7 +48,10 @@ test("a suite naming an unseeded expected id is rejected", async () => {
   const dir = mkdtempSync(join(tmpdir(), "recall-suite-"));
   dirs.push(dir);
   const path = join(dir, "bad.json");
-  await Bun.write(path, JSON.stringify({ ...tiny, queries: [{ id: "q", query: "x", expected: ["nope"] }] }));
+  await Bun.write(
+    path,
+    JSON.stringify({ ...tiny, queries: [{ id: "q", query: "x", expected: ["nope"] }] }),
+  );
   await expect(loadRecallSuite(path)).rejects.toThrow();
 });
 
@@ -71,7 +75,10 @@ test("an expected id ranked below the top 5 does not count", async () => {
 });
 
 test("a query with several expected ids scores the fraction found", async () => {
-  const suite: RecallSuite = { ...tiny, queries: [{ id: "q", query: "both", expected: ["a", "b"] }] };
+  const suite: RecallSuite = {
+    ...tiny,
+    queries: [{ id: "q", query: "both", expected: ["a", "b"] }],
+  };
   const result = await scoreRecall(suite, async () => ["a", "zzz"]);
   expect(result.score).toBe(0.5);
   expect(result.failed).toEqual(["q"]);
@@ -100,7 +107,11 @@ test("the threshold is 0.8 and the score file carries the result and a timestamp
 
 test("the seeded harness answers queries from the real Recall path, scoped to the seeded memories", async () => {
   const suite = await loadRecallSuite(SUITE_PATH);
-  const harness = await createSeededRecall({ suite, embedder: new FakeEmbedder(), version: EVAL_EMBEDDING_VERSION });
+  const harness = await createSeededRecall({
+    suite,
+    embedder: new FakeEmbedder(),
+    version: EVAL_EMBEDDING_VERSION,
+  });
   try {
     const ids = await harness.recall("Which languages can the user communicate in?");
     const seeded = new Set(suite.memories.map((m) => m.id));
@@ -117,9 +128,16 @@ test("the seeded harness answers queries from the real Recall path, scoped to th
 
 test("the default relevance floor keeps every expected Memory the unfloored Recall finds, and sends less noise", async () => {
   const suite = await loadRecallSuite(SUITE_PATH);
-  const harness = await createSeededRecall({ suite, embedder: new FakeEmbedder(), version: EVAL_EMBEDDING_VERSION });
+  const harness = await createSeededRecall({
+    suite,
+    embedder: new FakeEmbedder(),
+    version: EVAL_EMBEDDING_VERSION,
+  });
   try {
-    const [unfloored, floored] = await sweepFloors(suite, harness.hits, [0, loadRecallConfig({}).minRelevance]);
+    const [unfloored, floored] = await sweepFloors(suite, harness.hits, [
+      0,
+      loadRecallConfig({}).minRelevance,
+    ]);
 
     expect(floored!.recall).toBe(unfloored!.recall);
     expect(floored!.noise).toBeLessThanOrEqual(unfloored!.noise);

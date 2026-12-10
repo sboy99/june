@@ -47,4 +47,3 @@ function encode(value: bigint): string {
   }
   return out;
 }
-

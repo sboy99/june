@@ -10,7 +10,13 @@ export type IdempotencyClaim =
 /** Stores Idempotency keys per user. An entry older than `ttlMs` counts as absent. */
 export interface IIdempotencyStore {
   /** Atomically takes the key, or reports who has it. */
-  claim(userId: string, key: string, sessionId: string, nowMs: number, ttlMs: number): Promise<IdempotencyClaim>;
+  claim(
+    userId: string,
+    key: string,
+    sessionId: string,
+    nowMs: number,
+    ttlMs: number,
+  ): Promise<IdempotencyClaim>;
   /** Records the Turn the key produced, so later requests replay it. */
   complete(userId: string, key: string, turnId: string): Promise<void>;
   /** Frees a key whose request produced no Turn, so the client may retry it. */
@@ -32,6 +38,8 @@ export interface IApiTokenRepository {
   insert(token: NewApiToken): Promise<void>;
   /** Revokes one token; false when no such active token exists. */
   revoke(id: string, revokedAt: string): Promise<boolean>;
-  findActiveByHash(tokenHash: string): Promise<{ readonly id: string; readonly userId: string } | null>;
+  findActiveByHash(
+    tokenHash: string,
+  ): Promise<{ readonly id: string; readonly userId: string } | null>;
   countActive(): Promise<number>;
 }

@@ -1,12 +1,19 @@
-import { TEST_WINDOW } from "@app/api/shared/test-loop.ts";
 import { afterEach, expect, test } from "bun:test";
-import {
-  defaultUserPolicy,
-  loadRecallConfig,
-  unattendedPolicy,
-} from "@june/config";
+
+import { TEST_WINDOW } from "@app/api/shared/test-loop.ts";
+import { defaultUserPolicy, loadRecallConfig, unattendedPolicy } from "@june/config";
 import { SoulProvider } from "@june/context";
-import { type Budgets, type Chunk, DAY_MS, type IModelGateway, type ModelRequest, type Schedule, type Tier, fakeClock, fakeIds } from "@june/core";
+import {
+  type Budgets,
+  type Chunk,
+  DAY_MS,
+  fakeClock,
+  fakeIds,
+  type IModelGateway,
+  type ModelRequest,
+  type Schedule,
+  type Tier,
+} from "@june/core";
 import { FakeEmbedder, FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
 import { FakeSandboxFactory } from "@june/sandbox";
@@ -19,10 +26,17 @@ import {
   SqliteSessionRepository,
   SqliteUserRepository,
 } from "@june/store";
+
 import { createWorker } from "./main.ts";
 
 const USER = "local";
-const BUDGETS: Budgets = { maxSteps: 12, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 120_000, approvalTimeoutMs: 300_000 };
+const BUDGETS: Budgets = {
+  maxSteps: 12,
+  maxTokens: 60_000,
+  maxCostUsd: 0.5,
+  maxWallMs: 120_000,
+  approvalTimeoutMs: 300_000,
+};
 const USAGE = { type: "usage", model: "fake", usage: { inputTokens: 2, outputTokens: 2 } } as const;
 const FIRE = "2026-03-01T10:00:00.000Z";
 const NOW = Date.parse(FIRE) + 20_000;
@@ -35,20 +49,31 @@ afterEach(() => {
   for (const db of dbs.splice(0)) db.close();
 });
 
-const answer = (text: string): readonly (readonly FakeStep[])[] => [[{ type: "delta", text }, USAGE]];
+const answer = (text: string): readonly (readonly FakeStep[])[] => [
+  [{ type: "delta", text }, USAGE],
+];
 
 interface Options {
   readonly gateway?: IModelGateway;
   readonly db?: JuneDb;
 }
 
-async function setup({ gateway = FakeModelGateway.steps(answer("Inbox: 3 new mails.")), db }: Options = {}) {
+async function setup({
+  gateway = FakeModelGateway.steps(answer("Inbox: 3 new mails.")),
+  db,
+}: Options = {}) {
   const database = db ?? JuneDb.open(":memory:");
   if (!db) dbs.push(database);
   await new SqliteUserRepository(database).upsert(USER, new Date(NOW).toISOString());
-  const sessions = new SessionManager(new SqliteSessionRepository(database), new SqliteMessageRepository(database), fakeIds(), fakeClock());
+  const sessions = new SessionManager(
+    new SqliteSessionRepository(database),
+    new SqliteMessageRepository(database),
+    fakeIds(),
+    fakeClock(),
+  );
   const sandboxes = new FakeSandboxFactory({});
-  const worker = createWorker({ ids: fakeIds(),
+  const worker = createWorker({
+    ids: fakeIds(),
     db: database,
     exporter: new InMemorySpanExporter(),
     jobLeaseMs: 30_000,
@@ -107,13 +132,25 @@ test("a due Schedule runs in a fresh scheduler Session and its result reaches th
 
   const runs = rowsOf(env.db, "runs");
   expect(runs).toHaveLength(1);
-  expect(runs[0]).toMatchObject({ user_id: USER, schedule_id: "sch1", status: "succeeded", fire_time: FIRE });
-  const runSession = (await new SqliteSessionRepository(env.db).findById(USER, String(runs[0]!.session_id)))!;
+  expect(runs[0]).toMatchObject({
+    user_id: USER,
+    schedule_id: "sch1",
+    status: "succeeded",
+    fire_time: FIRE,
+  });
+  const runSession = (await new SqliteSessionRepository(env.db).findById(
+    USER,
+    String(runs[0]!.session_id),
+  ))!;
   expect(runSession.channel).toBe("scheduler");
   expect(runSession.id).not.toBe(schedule.originSessionId);
   const delivered = await env.sessions.history(USER, schedule.originSessionId);
   expect(delivered).toHaveLength(1);
-  expect(delivered[0]).toMatchObject({ role: "assistant", kind: "scheduled_result", content: "Inbox: 3 new mails." });
+  expect(delivered[0]).toMatchObject({
+    role: "assistant",
+    kind: "scheduled_result",
+    content: "Inbox: 3 new mails.",
+  });
   const runMessages = await env.sessions.history(USER, runSession.id);
   expect(runMessages.map((m) => [m.role, m.content])).toEqual([
     ["user", "summarize my inbox"],
@@ -258,7 +295,9 @@ test("one Run per user at a time: a second due Run waits as a pending Job", asyn
   const draining = env.worker.runner.drain();
   await gateway.started;
 
-  const statuses = rowsOf(env.db, "jobs").map((j) => j.status).toSorted();
+  const statuses = rowsOf(env.db, "jobs")
+    .map((j) => j.status)
+    .toSorted();
   expect(statuses).toEqual(["pending", "running"]);
   gateway.release();
   expect(await draining).toBe(2);
@@ -267,7 +306,10 @@ test("one Run per user at a time: a second due Run waits as a pending Job", asyn
 });
 
 test("a Loop failure is retried, and the retry reuses the Run and its Session", async () => {
-  const gateway = FakeModelGateway.steps([[{ fail: new Error("model down") }], [{ type: "delta", text: "back" }, USAGE]]);
+  const gateway = FakeModelGateway.steps([
+    [{ fail: new Error("model down") }],
+    [{ type: "delta", text: "back" }, USAGE],
+  ]);
   const env = await setup({ gateway });
   const schedule = await addSchedule(env);
   await env.worker.scheduler!.tick(NOW);
@@ -282,7 +324,9 @@ test("a Loop failure is retried, and the retry reuses the Run and its Session", 
   expect(rowsOf(env.db, "runs")).toHaveLength(1);
   expect(rowsOf(env.db, "runs")[0]).toMatchObject({ status: "succeeded" });
   expect(rowsOf(env.db, "sessions").filter((r) => r.channel === "scheduler")).toHaveLength(1);
-  expect((await env.sessions.history(USER, schedule.originSessionId)).map((m) => m.content)).toEqual(["back"]);
+  expect(
+    (await env.sessions.history(USER, schedule.originSessionId)).map((m) => m.content),
+  ).toEqual(["back"]);
 });
 
 test("a Run whose attempts are exhausted is marked failed", async () => {
@@ -304,7 +348,12 @@ const alertsOf = (db: JuneDb) => rowsOf(db, "audit_log").filter((r) => r.action 
 
 test("a budget stop alerts once in the origin Session and is not retried", async () => {
   const loopForever = Array.from({ length: 40 }, (_, i) => [
-    { type: "tool_call", callId: `c${i}`, toolName: "files.list", args: { path: "secret-dir" } } as const,
+    {
+      type: "tool_call",
+      callId: `c${i}`,
+      toolName: "files.list",
+      args: { path: "secret-dir" },
+    } as const,
     USAGE,
   ]);
   const env = await setup({ gateway: FakeModelGateway.steps(loopForever) });
@@ -338,7 +387,9 @@ test("a denied risky Tool call alerts once with tool names and counts, and the R
 
   expect(rowsOf(env.db, "runs")[0]).toMatchObject({ status: "succeeded" });
   expect(alertsOf(env.db)).toHaveLength(1);
-  const messages = (await env.sessions.history(USER, schedule.originSessionId)).map((m) => m.content);
+  const messages = (await env.sessions.history(USER, schedule.originSessionId)).map(
+    (m) => m.content,
+  );
   expect(messages).toHaveLength(2);
   const alert = messages.find((content) => content.includes("shell"))!;
   expect(alert).toContain("shell x2");
@@ -363,7 +414,10 @@ test("a Run that fails on every attempt alerts once, not once per retry", async 
 });
 
 test("a Loop failure that a retry recovers from raises no alert", async () => {
-  const gateway = FakeModelGateway.steps([[{ fail: new Error("model down") }], [{ type: "delta", text: "back" }, USAGE]]);
+  const gateway = FakeModelGateway.steps([
+    [{ fail: new Error("model down") }],
+    [{ type: "delta", text: "back" }, USAGE],
+  ]);
   const env = await setup({ gateway });
   await addSchedule(env);
   await env.worker.scheduler!.tick(NOW);

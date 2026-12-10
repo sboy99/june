@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+
 import { deleteUser, exportUser, type UserDeps } from "./service.ts";
 
 export const CONFIRM_DELETE_HEADER = "X-Confirm-Delete";
@@ -14,7 +15,11 @@ export function userRoutes(deps: UserDeps): Hono {
 
   routes.delete("/", async (c) => {
     const outcome = await deleteUser(deps, c.req.header(CONFIRM_DELETE_HEADER));
-    if (outcome === "unconfirmed") return c.json({ error: `send the user id in the ${CONFIRM_DELETE_HEADER} header to delete everything` }, 400);
+    if (outcome === "unconfirmed")
+      return c.json(
+        { error: `send the user id in the ${CONFIRM_DELETE_HEADER} header to delete everything` },
+        400,
+      );
     return c.json(outcome);
   });
 

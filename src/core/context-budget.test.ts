@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { contextBudget, contextBudgetAttributes, estimateToolSpecsTokens, withToolTokens } from "./context-budget.ts";
+
+import {
+  contextBudget,
+  contextBudgetAttributes,
+  estimateToolSpecsTokens,
+  withToolTokens,
+} from "./context-budget.ts";
 
 test("a component that is not given counts 0 and the total sums every component", () => {
   const budget = contextBudget({ soul: 3, history: 10, user_message: 2 });

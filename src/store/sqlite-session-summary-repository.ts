@@ -1,5 +1,6 @@
 import type { ISessionSummaryRepository, SessionSummary } from "@june/core";
 import { and, eq } from "drizzle-orm";
+
 import type { JuneDb } from "./june-db.ts";
 import { sessionSummaries } from "./schema.ts";
 
@@ -21,7 +22,10 @@ export class SqliteSessionSummaryRepository implements ISessionSummaryRepository
     this.db.orm
       .insert(sessionSummaries)
       .values(summary)
-      .onConflictDoUpdate({ target: sessionSummaries.sessionId, set: { throughTurnId, content, updatedAt } })
+      .onConflictDoUpdate({
+        target: sessionSummaries.sessionId,
+        set: { throughTurnId, content, updatedAt },
+      })
       .run();
   }
 }

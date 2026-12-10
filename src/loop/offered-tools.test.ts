@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+
 import { ALL_TOOLS } from "@june/core";
 import type { ITool, Policy, ToolRule } from "@june/core";
+
 import { isGranted, offeredTools } from "./offered-tools.ts";
 
 const tool = (name: string, toolset: string): ITool => ({
@@ -12,7 +14,12 @@ const tool = (name: string, toolset: string): ITool => ({
   execute: async () => ({ ok: true, output: "" }),
 });
 
-const TOOLS = [tool("shell", "exec"), tool("files.write", "files"), tool("browser", "web"), tool("files.read", "files")];
+const TOOLS = [
+  tool("shell", "exec"),
+  tool("files.write", "files"),
+  tool("browser", "web"),
+  tool("files.read", "files"),
+];
 const policy = (rules: readonly ToolRule[]): Policy => ({
   principal: "user",
   grant: rules,
@@ -21,7 +28,11 @@ const policy = (rules: readonly ToolRule[]): Policy => ({
 const allow = (...names: string[]): ToolRule[] => names.map((t) => ({ tool: t, verdict: "allow" }));
 
 test("every granted tool is offered, sorted by toolset then name so an unchanged set keeps its prefix", () => {
-  const names = offeredTools(policy(allow("shell", "files.write", "browser", "files.read")), TOOLS, ALL_TOOLS).map((s) => s.name);
+  const names = offeredTools(
+    policy(allow("shell", "files.write", "browser", "files.read")),
+    TOOLS,
+    ALL_TOOLS,
+  ).map((s) => s.name);
 
   expect(names).toEqual(["shell", "files.read", "files.write", "browser"]);
 });

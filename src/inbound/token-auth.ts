@@ -1,4 +1,4 @@
-import { sha256Hex, type IApiTokenRepository, type IClock, type IIdGenerator } from "@june/core";
+import { type IApiTokenRepository, type IClock, type IIdGenerator, sha256Hex } from "@june/core";
 import { ConfigError } from "@june/errors";
 
 const TOKEN_PREFIX = "june_";
@@ -24,7 +24,12 @@ export class TokenAuth {
   async create(userId: string): Promise<{ readonly id: string; readonly token: string }> {
     const token = `${TOKEN_PREFIX}${base64Url(crypto.getRandomValues(new Uint8Array(TOKEN_BYTES)))}`;
     const id = this.ids.next();
-    await this.tokens.insert({ id, userId, tokenHash: await sha256Hex(token), createdAt: this.clock.now().toISOString() });
+    await this.tokens.insert({
+      id,
+      userId,
+      tokenHash: await sha256Hex(token),
+      createdAt: this.clock.now().toISOString(),
+    });
     return { id, token };
   }
 
@@ -57,9 +62,12 @@ export function isLoopbackHost(host: string): boolean {
 export async function assertAuthPosture(auth: TokenAuth, host: string): Promise<AuthMode> {
   const mode = await auth.mode();
   if (mode === "open" && !isLoopbackHost(host)) {
-    throw new ConfigError("Invalid configuration: HOST is not loopback and no API token exists; run `june token create`", {
-      variables: ["HOST"],
-    });
+    throw new ConfigError(
+      "Invalid configuration: HOST is not loopback and no API token exists; run `june token create`",
+      {
+        variables: ["HOST"],
+      },
+    );
   }
   return mode;
 }

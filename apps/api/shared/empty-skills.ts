@@ -5,7 +5,13 @@ export const emptySkills: Pick<SkillsDeps, "skills" | "skillFiles" | "jobs"> = {
   skills: { find: async () => null, listByUser: async () => [], listVersions: async () => [] },
   skillFiles: { read: async () => null },
   jobs: {
-    insert: async (job) => ({ ...job, status: "pending", attempts: 0, leaseUntil: null, lastError: null }),
+    insert: async (job) => ({
+      ...job,
+      status: "pending",
+      attempts: 0,
+      leaseUntil: null,
+      lastError: null,
+    }),
     claimNext: async () => null,
     markDone: async () => {},
     markFailed: async () => {},

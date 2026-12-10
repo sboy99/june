@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+
 import { loadConfig } from "./config.ts";
 
 const BUDGET_VARIABLES = [
@@ -28,7 +29,13 @@ test("env overrides each budget", () => {
     JUNE_LOOP_MAX_WALL_MS: "2000",
     JUNE_APPROVAL_TIMEOUT_MS: "500",
   }).budgets;
-  expect(budgets).toEqual({ maxSteps: 3, maxTokens: 100, maxCostUsd: 0.05, maxWallMs: 2000, approvalTimeoutMs: 500 });
+  expect(budgets).toEqual({
+    maxSteps: 3,
+    maxTokens: 100,
+    maxCostUsd: 0.05,
+    maxWallMs: 2000,
+    approvalTimeoutMs: 500,
+  });
 });
 
 test.each(BUDGET_VARIABLES)("rejects a bad %s and names it without echoing the value", (name) => {

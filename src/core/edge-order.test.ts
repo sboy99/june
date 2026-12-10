@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { edgeOrder } from "./edge-order.ts";
 
 const item = (name: string, score: number) => ({ name, score });

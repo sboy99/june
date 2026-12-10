@@ -1,8 +1,10 @@
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { drizzle, type BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+
+import { type BunSQLiteDatabase, drizzle } from "drizzle-orm/bun-sqlite";
 import * as sqliteVec from "sqlite-vec";
+
 import { MigrationRunner } from "./migration-runner.ts";
 import * as schema from "./schema.ts";
 
@@ -53,7 +55,8 @@ export class JuneDb {
       sqlite.run("PRAGMA busy_timeout = 5000");
       sqliteVec.load(sqlite);
       const db = new JuneDb(sqlite);
-      const snapshotDir = options.snapshotDir ?? (path === ":memory:" ? undefined : join(dirname(path), "snapshots"));
+      const snapshotDir =
+        options.snapshotDir ?? (path === ":memory:" ? undefined : join(dirname(path), "snapshots"));
       new MigrationRunner(sqlite, db.orm, {
         migrationsFolder: options.migrationsFolder ?? MIGRATIONS_FOLDER,
         snapshotDir,

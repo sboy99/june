@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
@@ -9,7 +10,11 @@ const blankAsUnset = (value: unknown): unknown => (value === "" ? undefined : va
 const skillMinerEnvSchema = z.object({
   JUNE_SKILL_MIN_TOOL_CALLS: z.preprocess(
     blankAsUnset,
-    z.string().regex(/^[1-9]\d*$/).transform(Number).default(DEFAULT_MIN_TOOL_CALLS),
+    z
+      .string()
+      .regex(/^[1-9]\d*$/)
+      .transform(Number)
+      .default(DEFAULT_MIN_TOOL_CALLS),
   ),
 });
 

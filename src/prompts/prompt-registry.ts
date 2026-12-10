@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { IPromptRegistry, Prompt } from "@june/core";
 
 const VERSION_ID_LENGTH = 12;
@@ -21,7 +22,10 @@ export class PromptRegistry implements IPromptRegistry {
     } catch {
       throw new Error(`Prompt not found: ${name} (looked in ${this.dir})`);
     }
-    const versionId = new Bun.CryptoHasher("sha256").update(text).digest("hex").slice(0, VERSION_ID_LENGTH);
+    const versionId = new Bun.CryptoHasher("sha256")
+      .update(text)
+      .digest("hex")
+      .slice(0, VERSION_ID_LENGTH);
     return { text, versionId };
   }
 }

@@ -1,5 +1,6 @@
-import { Hono, type Context } from "hono";
+import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+
 import { parseIdempotencyKey } from "../shared/inbound.ts";
 import { parseSendMessage } from "./parser.ts";
 import { replayTurn } from "./replay.ts";
@@ -24,12 +25,20 @@ const HEARTBEAT_INTERVAL_MS = 5_000;
 const HEARTBEAT_FRAME = ": ping\n\n";
 
 /** Streams events as SSE. A `tracked` Turn is registered as in flight and settles its Idempotency key when the stream ends. */
-function sse(c: Context, deps: SessionsDeps, events: AsyncIterable<SseEvent>, tracked?: Tracked): Response {
+function sse(
+  c: Context,
+  deps: SessionsDeps,
+  events: AsyncIterable<SseEvent>,
+  tracked?: Tracked,
+): Response {
   return streamSSE(c, async (stream) => {
     const abort = tracked?.abort ?? new AbortController();
     stream.onAbort(() => abort.abort());
     let turnId: string | undefined;
-    const heartbeat = setInterval(() => void stream.write(HEARTBEAT_FRAME).catch(() => undefined), HEARTBEAT_INTERVAL_MS);
+    const heartbeat = setInterval(
+      () => void stream.write(HEARTBEAT_FRAME).catch(() => undefined),
+      HEARTBEAT_INTERVAL_MS,
+    );
     const run = async (): Promise<void> => {
       for await (const { event, data } of events) {
         if (event === "meta") turnId = (data as { turnId: string }).turnId;
@@ -57,7 +66,9 @@ export function sessionRoutes(deps: SessionsDeps): Hono {
   routes.post("/:id/messages", async (c) => {
     const limited = deps.limiter?.take(deps.userId);
     if (limited && !limited.allowed) {
-      return c.json({ error: "rate limit exceeded" }, 429, { "Retry-After": String(limited.retryAfterSeconds) });
+      return c.json({ error: "rate limit exceeded" }, 429, {
+        "Retry-After": String(limited.retryAfterSeconds),
+      });
     }
     const input = parseSendMessage(await c.req.json().catch(() => undefined));
     if (!input.ok) return c.json({ error: input.error }, 400);
@@ -67,11 +78,17 @@ export function sessionRoutes(deps: SessionsDeps): Hono {
     const sessionId = c.req.param("id");
     // Without a deduper the header is ignored.
     const key = deps.deduper ? idempotency.key : undefined;
-    const decision = key === undefined ? undefined : await deps.deduper?.begin(deps.userId, key, sessionId);
-    if (decision?.kind === "running") return c.json({ error: "a request with this Idempotency-Key is still running" }, 409);
+    const decision =
+      key === undefined ? undefined : await deps.deduper?.begin(deps.userId, key, sessionId);
+    if (decision?.kind === "running")
+      return c.json({ error: "a request with this Idempotency-Key is still running" }, 409);
     if (decision?.kind === "replay") {
       c.header("Idempotent-Replay", "true");
-      return sse(c, deps, replayTurn(deps.sessions, deps.userId, decision.sessionId, decision.turnId));
+      return sse(
+        c,
+        deps,
+        replayTurn(deps.sessions, deps.userId, decision.sessionId, decision.turnId),
+      );
     }
 
     const abort = new AbortController();

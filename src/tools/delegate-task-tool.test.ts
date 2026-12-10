@@ -1,6 +1,6 @@
-import { fakeClock, fakePrompts } from "@june/core";
-
 import { expect, test } from "bun:test";
+
+import { fakeClock, fakePrompts } from "@june/core";
 import type {
   Delegation,
   Envelope,
@@ -11,6 +11,7 @@ import type {
   Policy,
   ToolCallRecord,
 } from "@june/core";
+
 import { DelegateTaskTool } from "./delegate-task-tool.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
@@ -86,7 +87,13 @@ test("a child that ends normally is not marked", async () => {
 });
 
 test("a child cut off mid-run still has its spend so far charged to the parent", async () => {
-  const spent: LoopEvent = { type: "tool_result", callId: "c1", result: { ok: true, output: "x" }, ran: true, costUsd: 0.1 };
+  const spent: LoopEvent = {
+    type: "tool_result",
+    callId: "c1",
+    result: { ok: true, output: "x" },
+    ran: true,
+    costUsd: 0.1,
+  };
   const { run, charged } = build([call(), spent], true);
 
   await expect(run()).rejects.toThrow("aborted");

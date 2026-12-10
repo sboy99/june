@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
+
 import type { Feedback } from "@june/core";
+
 import { JuneDb } from "./june-db.ts";
 import { SqliteFeedbackRepository } from "./sqlite-learning-repositories.ts";
 import { SqliteSkillOutcomeRepository } from "./sqlite-skill-outcome-repository.ts";
@@ -16,9 +18,23 @@ function setup() {
   const injections = new SqliteSkillRepository(db);
   const feedback = new SqliteFeedbackRepository(db);
   const inject = (userId: string, turnId: string, skillName: string, version = 1) =>
-    injections.record({ userId, turnId, traceId: "t", skillName, version, similarity: 0.9, injectedAt: "2026-06-01T00:00:00.000Z" });
+    injections.record({
+      userId,
+      turnId,
+      traceId: "t",
+      skillName,
+      version,
+      similarity: 0.9,
+      injectedAt: "2026-06-01T00:00:00.000Z",
+    });
   const rate = (userId: string, turnId: string, kind: Feedback["kind"], id: string) =>
-    feedback.insert({ id, userId, turnId, kind, createdAt: "2026-06-01T00:00:01.000Z" } as Feedback);
+    feedback.insert({
+      id,
+      userId,
+      turnId,
+      kind,
+      createdAt: "2026-06-01T00:00:01.000Z",
+    } as Feedback);
   return { outcomes: new SqliteSkillOutcomeRepository(db), inject, rate };
 }
 
@@ -31,7 +47,9 @@ test("counts injected Turns and the Turns a Correction or thumbs-down landed on,
   await rate("u", "c", "thumbs_up", "f4");
   await rate("u", "d", "re_ask", "f5");
 
-  expect(await outcomes.listOutcomes("u")).toEqual([{ skillName: "deploy", version: 1, injections: 4, badTurns: 2 }]);
+  expect(await outcomes.listOutcomes("u")).toEqual([
+    { skillName: "deploy", version: 1, injections: 4, badTurns: 2 },
+  ]);
 });
 
 test("groups by Skill and Version, and never counts another user's rows", async () => {

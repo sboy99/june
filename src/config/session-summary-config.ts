@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
@@ -7,7 +8,10 @@ const DEFAULT_SUMMARY_TOKENS = 500;
 const blankAsUnset = (value: unknown): unknown => (value === "" ? undefined : value);
 
 const sessionSummaryEnvSchema = z.object({
-  JUNE_SUMMARY_TOKENS: z.preprocess(blankAsUnset, z.coerce.number().int().positive().default(DEFAULT_SUMMARY_TOKENS)),
+  JUNE_SUMMARY_TOKENS: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().int().positive().default(DEFAULT_SUMMARY_TOKENS),
+  ),
 });
 
 /** The Session summary of the Turns that fell out of the history window. */

@@ -1,5 +1,13 @@
-import type { IMessageLog, IMessageRepository, ISessionRepository, Message, NewJob, Session } from "@june/core";
+import type {
+  IMessageLog,
+  IMessageRepository,
+  ISessionRepository,
+  Message,
+  NewJob,
+  Session,
+} from "@june/core";
 import { and, eq, gt, sql } from "drizzle-orm";
+
 import type { JuneDb } from "./june-db.ts";
 import { jobs, messages, sessions, users } from "./schema.ts";
 
@@ -65,13 +73,23 @@ export class SqliteMessageRepository implements IMessageRepository, IMessageLog 
       .all();
   }
 
-  async listChatSince(userId: string, since: string | null, limit: number): Promise<readonly Message[]> {
+  async listChatSince(
+    userId: string,
+    since: string | null,
+    limit: number,
+  ): Promise<readonly Message[]> {
     const scope = and(
       eq(messages.userId, userId),
       eq(messages.kind, "chat"),
       since === null ? undefined : gt(messages.createdAt, since),
     );
-    return this.db.orm.select().from(messages).where(scope).orderBy(messages.createdAt, sql`rowid`).limit(limit).all();
+    return this.db.orm
+      .select()
+      .from(messages)
+      .where(scope)
+      .orderBy(messages.createdAt, sql`rowid`)
+      .limit(limit)
+      .all();
   }
 
   async listUserIds(): Promise<readonly string[]> {

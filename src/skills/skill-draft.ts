@@ -1,5 +1,5 @@
-import { z } from "zod";
 import type { SkillFiles } from "@june/core";
+import { z } from "zod";
 
 /** A draft with fewer tests than this is aborted (spec decision 7). */
 export const MIN_SKILL_TESTS = 2;
@@ -55,7 +55,9 @@ export function parseSkillDraft(text: string): SkillDraft | null {
   }
   const result = outputSchema.safeParse(json);
   if (!result.success) {
-    const where = [...new Set(result.error.issues.map((i) => i.path.join(".") || "root"))].join(", ");
+    const where = [...new Set(result.error.issues.map((i) => i.path.join(".") || "root"))].join(
+      ", ",
+    );
     throw new SkillDraftInvalid(`schema mismatch at ${where}`);
   }
   return result.data.skill;
@@ -73,7 +75,8 @@ export function draftFiles(draft: SkillDraft): SkillFiles {
     ...draft.steps.map((step, i) => `${i + 1}. ${step.replace(/\s+/g, " ")}`),
     "",
   ].join("\n");
-  const tests = Object.fromEntries(draft.tests.map((t, i) => [`tests/${i + 1}.json`, JSON.stringify(t)]));
+  const tests = Object.fromEntries(
+    draft.tests.map((t, i) => [`tests/${i + 1}.json`, JSON.stringify(t)]),
+  );
   return { "SKILL.md": skillMd, ...tests };
 }
-

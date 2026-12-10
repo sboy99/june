@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import type { Affect, Feedback, IAffectRepository, IFeedbackRepository, IReflectionRunRepository, ReflectionRun } from "@june/core";
+
+import type {
+  Affect,
+  Feedback,
+  IAffectRepository,
+  IFeedbackRepository,
+  IReflectionRunRepository,
+  ReflectionRun,
+} from "@june/core";
 
 export interface LearningRepositories {
   readonly feedback: IFeedbackRepository;
@@ -40,7 +48,10 @@ export const reflectionRunRecord = (overrides: Partial<ReflectionRun> = {}): Ref
 });
 
 /** Behaviour every Feedback, Affect and Reflection run repository must have. */
-export function describeLearningRepositories(name: string, create: () => Promise<LearningRepositories>): void {
+export function describeLearningRepositories(
+  name: string,
+  create: () => Promise<LearningRepositories>,
+): void {
   test(`${name}: a stored Feedback is listed for its Turn and owner only`, async () => {
     const { feedback } = await create();
     await feedback.insert(feedbackRecord());
@@ -52,10 +63,14 @@ export function describeLearningRepositories(name: string, create: () => Promise
 
   test(`${name}: Feedback since a time lists oldest first for the owner only`, async () => {
     const { feedback } = await create();
-    await feedback.insert(feedbackRecord({ id: "late", kind: "correction", createdAt: "2026-01-03T00:00:00.000Z" }));
+    await feedback.insert(
+      feedbackRecord({ id: "late", kind: "correction", createdAt: "2026-01-03T00:00:00.000Z" }),
+    );
     await feedback.insert(feedbackRecord({ id: "early", createdAt: "2026-01-02T00:00:00.000Z" }));
     await feedback.insert(feedbackRecord({ id: "old", createdAt: "2026-01-01T00:00:00.000Z" }));
-    await feedback.insert(feedbackRecord({ id: "x", userId: "other", createdAt: "2026-01-02T12:00:00.000Z" }));
+    await feedback.insert(
+      feedbackRecord({ id: "x", userId: "other", createdAt: "2026-01-02T12:00:00.000Z" }),
+    );
 
     const since = await feedback.listSince("local", "2026-01-02T00:00:00.000Z");
 
@@ -81,8 +96,12 @@ export function describeLearningRepositories(name: string, create: () => Promise
     await affect.save(affectRecord());
     expect(await affect.get("local")).toEqual(affectRecord());
 
-    await affect.save(affectRecord({ mood: 0.4, causeTurnIds: ["turn3"], updatedAt: "2026-01-02T00:00:00.000Z" }));
-    expect(await affect.get("local")).toEqual(affectRecord({ mood: 0.4, causeTurnIds: ["turn3"], updatedAt: "2026-01-02T00:00:00.000Z" }));
+    await affect.save(
+      affectRecord({ mood: 0.4, causeTurnIds: ["turn3"], updatedAt: "2026-01-02T00:00:00.000Z" }),
+    );
+    expect(await affect.get("local")).toEqual(
+      affectRecord({ mood: 0.4, causeTurnIds: ["turn3"], updatedAt: "2026-01-02T00:00:00.000Z" }),
+    );
   });
 
   test(`${name}: moving rapport creates neutral Affect, clamps, and a repeated cycle key changes nothing`, async () => {
@@ -90,7 +109,15 @@ export function describeLearningRepositories(name: string, create: () => Promise
     const at = "2026-01-05T00:00:00.000Z";
 
     expect(await affect.moveRapport("local", 0.1, "cycle1", at)).toBe(true);
-    expect(await affect.get("local")).toEqual({ userId: "local", rapport: 0.6, trust: 0.5, mood: 0, moodAt: at, causeTurnIds: [], updatedAt: at });
+    expect(await affect.get("local")).toEqual({
+      userId: "local",
+      rapport: 0.6,
+      trust: 0.5,
+      mood: 0,
+      moodAt: at,
+      causeTurnIds: [],
+      updatedAt: at,
+    });
     expect(await affect.moveRapport("local", 0.1, "cycle1", at)).toBe(false);
     expect((await affect.get("local"))?.rapport).toBe(0.6);
 
@@ -100,23 +127,52 @@ export function describeLearningRepositories(name: string, create: () => Promise
 
   test(`${name}: moving rapport keeps trust, mood and the cause Turns, and the cycle key survives a save`, async () => {
     const { affect } = await create();
-    await affect.save(affectRecord({ rapport: 0.5, trust: 0.4, mood: -0.3, causeTurnIds: ["turn1"] }));
+    await affect.save(
+      affectRecord({ rapport: 0.5, trust: 0.4, mood: -0.3, causeTurnIds: ["turn1"] }),
+    );
     await affect.moveRapport("local", -0.1, "cycle1", "2026-01-05T00:00:00.000Z");
 
-    expect(await affect.get("local")).toMatchObject({ rapport: 0.4, trust: 0.4, mood: -0.3, causeTurnIds: ["turn1"] });
+    expect(await affect.get("local")).toMatchObject({
+      rapport: 0.4,
+      trust: 0.4,
+      mood: -0.3,
+      causeTurnIds: ["turn1"],
+    });
 
     await affect.save(affectRecord({ rapport: 0.4, mood: 0.1 }));
-    expect(await affect.moveRapport("local", -0.1, "cycle1", "2026-01-06T00:00:00.000Z")).toBe(false);
+    expect(await affect.moveRapport("local", -0.1, "cycle1", "2026-01-06T00:00:00.000Z")).toBe(
+      false,
+    );
   });
 
   test(`${name}: applying Feedback decays mood, adds the deltas, clamps, and creates neutral Affect when there is none`, async () => {
     const { affect } = await create();
-    const change = { trustDelta: 0.1, moodDelta: 0.2, moodHalfLifeHours: 6, turnId: "t1", at: "2026-01-01T00:00:00.000Z" };
+    const change = {
+      trustDelta: 0.1,
+      moodDelta: 0.2,
+      moodHalfLifeHours: 6,
+      turnId: "t1",
+      at: "2026-01-01T00:00:00.000Z",
+    };
 
     const created = await affect.applyFeedback("local", change);
-    expect(created).toEqual({ userId: "local", rapport: 0.5, trust: 0.6, mood: 0.2, moodAt: change.at, causeTurnIds: ["t1"], updatedAt: change.at });
+    expect(created).toEqual({
+      userId: "local",
+      rapport: 0.5,
+      trust: 0.6,
+      mood: 0.2,
+      moodAt: change.at,
+      causeTurnIds: ["t1"],
+      updatedAt: change.at,
+    });
 
-    const later = await affect.applyFeedback("local", { ...change, trustDelta: 0.9, moodDelta: 0, turnId: "t2", at: "2026-01-01T06:00:00.000Z" });
+    const later = await affect.applyFeedback("local", {
+      ...change,
+      trustDelta: 0.9,
+      moodDelta: 0,
+      turnId: "t2",
+      at: "2026-01-01T06:00:00.000Z",
+    });
     expect(later.trust).toBe(1);
     expect(later.mood).toBeCloseTo(0.1, 6);
     expect(later.causeTurnIds).toEqual(["t2"]);
@@ -163,7 +219,9 @@ export function describeLearningRepositories(name: string, create: () => Promise
     await reflectionRuns.start(reflectionRunRecord());
 
     expect(await reflectionRuns.start(reflectionRunRecord({ id: "r2" }))).toBe(false);
-    expect(await reflectionRuns.start(reflectionRunRecord({ id: "r3", userId: "other" }))).toBe(true);
+    expect(await reflectionRuns.start(reflectionRunRecord({ id: "r3", userId: "other" }))).toBe(
+      true,
+    );
 
     expect((await reflectionRuns.listByUser("local")).map((r) => r.id)).toEqual(["r1"]);
   });
@@ -180,15 +238,28 @@ export function describeLearningRepositories(name: string, create: () => Promise
 
     expect(await reflectionRuns.finish("other", "r1", outcome)).toBe(false);
     expect(await reflectionRuns.finish("local", "r1", outcome)).toBe(true);
-    expect(await reflectionRuns.finish("local", "r1", { ...outcome, status: "failed", diff: null, error: "late" })).toBe(false);
+    expect(
+      await reflectionRuns.finish("local", "r1", {
+        ...outcome,
+        status: "failed",
+        diff: null,
+        error: "late",
+      }),
+    ).toBe(false);
 
-    expect(await reflectionRuns.findByKey("local", "key1")).toEqual(reflectionRunRecord({ ...outcome }));
+    expect(await reflectionRuns.findByKey("local", "key1")).toEqual(
+      reflectionRunRecord({ ...outcome }),
+    );
   });
 
   test(`${name}: Reflection runs list newest first for the owner`, async () => {
     const { reflectionRuns } = await create();
-    await reflectionRuns.start(reflectionRunRecord({ id: "old", key: "k1", startedAt: "2026-01-01T00:00:00.000Z" }));
-    await reflectionRuns.start(reflectionRunRecord({ id: "new", key: "k2", startedAt: "2026-01-02T00:00:00.000Z" }));
+    await reflectionRuns.start(
+      reflectionRunRecord({ id: "old", key: "k1", startedAt: "2026-01-01T00:00:00.000Z" }),
+    );
+    await reflectionRuns.start(
+      reflectionRunRecord({ id: "new", key: "k2", startedAt: "2026-01-02T00:00:00.000Z" }),
+    );
     await reflectionRuns.start(reflectionRunRecord({ id: "x", key: "k3", userId: "other" }));
 
     expect((await reflectionRuns.listByUser("local")).map((r) => r.id)).toEqual(["new", "old"]);

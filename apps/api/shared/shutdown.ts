@@ -17,7 +17,10 @@ export interface ApiShutdownDeps {
  * (workspaces stay on disk), checkpoint the WAL, close june.db. The API holds no job leases:
  * it only enqueues jobs, and the worker claims them.
  */
-export function registerApiShutdown(lifecycle: Lifecycle, { server, inFlight, sandboxes, db, turnGraceMs = TURN_GRACE_MS }: ApiShutdownDeps): void {
+export function registerApiShutdown(
+  lifecycle: Lifecycle,
+  { server, inFlight, sandboxes, db, turnGraceMs = TURN_GRACE_MS }: ApiShutdownDeps,
+): void {
   lifecycle.register("stop-accepting", () => void server.stop());
   lifecycle.register("finish-turns", () => inFlight.drain(turnGraceMs));
   lifecycle.register("dispose-sandboxes", () => sandboxes.disposeAll());

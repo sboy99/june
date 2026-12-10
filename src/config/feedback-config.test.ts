@@ -1,8 +1,13 @@
 import { expect, test } from "bun:test";
+
 import { loadFeedbackConfig } from "./feedback-config.ts";
 
 test("defaults to a 30 minute Abandon timeout, 0.7 confidence and a 24 hour sweep lookback", () => {
-  expect(loadFeedbackConfig({})).toEqual({ abandonMs: 1_800_000, minConfidence: 0.7, abandonLookbackMs: 86_400_000 });
+  expect(loadFeedbackConfig({})).toEqual({
+    abandonMs: 1_800_000,
+    minConfidence: 0.7,
+    abandonLookbackMs: 86_400_000,
+  });
 });
 
 test("reads every variable, treating blanks as unset", () => {

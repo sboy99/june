@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { runRepl } from "./repl.ts";
 
 interface Recorded {
@@ -11,8 +12,22 @@ interface Recorded {
 }
 
 const SKILLS = [
-  { name: "weekly-report", status: "staged", activeVersion: null, latestVersion: 1, evalScore: 1, updatedAt: "2026-01-01T00:00:00.000Z" },
-  { name: "weekly-notes", status: "active", activeVersion: 2, latestVersion: 3, evalScore: 0.5, updatedAt: "2026-01-01T00:00:00.000Z" },
+  {
+    name: "weekly-report",
+    status: "staged",
+    activeVersion: null,
+    latestVersion: 1,
+    evalScore: 1,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  },
+  {
+    name: "weekly-notes",
+    status: "active",
+    activeVersion: 2,
+    latestVersion: 3,
+    evalScore: 0.5,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  },
 ];
 const DETAIL = {
   name: "weekly-report",
@@ -55,7 +70,10 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "june-cli-skills-"));
   requests = [];
   output = "";
-  handler = (path, method) => (method === "POST" ? Response.json({ jobId: "j" }, { status: 202 }) : Response.json(path === "/skills" ? SKILLS : DETAIL));
+  handler = (path, method) =>
+    method === "POST"
+      ? Response.json({ jobId: "j" }, { status: 202 })
+      : Response.json(path === "/skills" ? SKILLS : DETAIL);
   server = Bun.serve({
     port: 0,
     async fetch(req) {
@@ -91,7 +109,12 @@ test("/skills show prints the replay results and the diff", async () => {
 });
 
 test("/skills promote, reject and rollback post the action for the resolved Skill", async () => {
-  await run("/skills promote weekly-report", "/skills reject weekly-report", "/skills rollback weekly-notes 1", "/exit");
+  await run(
+    "/skills promote weekly-report",
+    "/skills reject weekly-report",
+    "/skills rollback weekly-notes 1",
+    "/exit",
+  );
 
   const posts = requests.filter((r) => r.method === "POST");
   expect(posts).toEqual([
@@ -103,7 +126,12 @@ test("/skills promote, reject and rollback post the action for the resolved Skil
 });
 
 test("/skills with an ambiguous prefix, an unknown name or a bad action changes nothing", async () => {
-  await run("/skills promote weekly", "/skills promote nope", "/skills explode weekly-report", "/exit");
+  await run(
+    "/skills promote weekly",
+    "/skills promote nope",
+    "/skills explode weekly-report",
+    "/exit",
+  );
 
   expect(requests.filter((r) => r.method === "POST")).toEqual([]);
   expect(output).toContain("More than one skill starts with weekly.");

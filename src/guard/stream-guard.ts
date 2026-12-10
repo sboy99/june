@@ -1,4 +1,5 @@
 import type { Envelope, Redaction } from "@june/core";
+
 import type { GuardPipeline } from "./guard-pipeline.ts";
 import { redactionMarker } from "./pattern-redactor.ts";
 
@@ -87,7 +88,9 @@ export class StreamGuard {
       await this.gate.record(input, { action: "deny", reason: "reply secret had begun to leave" });
       throw new StreamBlockedError();
     }
-    const stillGrowing = verdict.redactions.some((r) => verdict.content.endsWith(redactionMarker(r.kind)));
+    const stillGrowing = verdict.redactions.some((r) =>
+      verdict.content.endsWith(redactionMarker(r.kind)),
+    );
     if (!final && stillGrowing) return { deferred: true, text: held };
     await this.gate.record(input, verdict);
     onRedactions(verdict.redactions);

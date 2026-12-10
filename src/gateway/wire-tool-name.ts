@@ -2,6 +2,8 @@
 const INTERNAL_SEPARATOR = ".";
 const WIRE_SEPARATOR = "__";
 
-export const toWireToolName = (name: string): string => name.replaceAll(INTERNAL_SEPARATOR, WIRE_SEPARATOR);
+export const toWireToolName = (name: string): string =>
+  name.replaceAll(INTERNAL_SEPARATOR, WIRE_SEPARATOR);
 
-export const fromWireToolName = (name: string): string => name.replaceAll(WIRE_SEPARATOR, INTERNAL_SEPARATOR);
+export const fromWireToolName = (name: string): string =>
+  name.replaceAll(WIRE_SEPARATOR, INTERNAL_SEPARATOR);

@@ -2,7 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { fakeClock } from "@june/core";
+
 import { InMemoryMetrics } from "./in-memory-metrics.ts";
 import { MetricsFlusher } from "./metrics-flusher.ts";
 
@@ -50,11 +52,44 @@ test("flushing appends one JSON line per measurement with the time, and keeps cu
   clock.advance(1000);
   flusher.flush();
 
-  const lines = readFileSync(path, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  const lines = readFileSync(path, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
   expect(lines).toEqual([
-    { at: "2026-01-01T00:00:00.000Z", name: "jobs.done", type: "counter", labels: { kind: "noop" }, value: 1 },
-    { at: "2026-01-01T00:00:00.000Z", name: "job.lag_ms", type: "histogram", labels: { kind: "noop" }, count: 1, sum: 5, min: 5, max: 5 },
-    { at: "2026-01-01T00:00:01.000Z", name: "jobs.done", type: "counter", labels: { kind: "noop" }, value: 2 },
-    { at: "2026-01-01T00:00:01.000Z", name: "job.lag_ms", type: "histogram", labels: { kind: "noop" }, count: 1, sum: 5, min: 5, max: 5 },
+    {
+      at: "2026-01-01T00:00:00.000Z",
+      name: "jobs.done",
+      type: "counter",
+      labels: { kind: "noop" },
+      value: 1,
+    },
+    {
+      at: "2026-01-01T00:00:00.000Z",
+      name: "job.lag_ms",
+      type: "histogram",
+      labels: { kind: "noop" },
+      count: 1,
+      sum: 5,
+      min: 5,
+      max: 5,
+    },
+    {
+      at: "2026-01-01T00:00:01.000Z",
+      name: "jobs.done",
+      type: "counter",
+      labels: { kind: "noop" },
+      value: 2,
+    },
+    {
+      at: "2026-01-01T00:00:01.000Z",
+      name: "job.lag_ms",
+      type: "histogram",
+      labels: { kind: "noop" },
+      count: 1,
+      sum: 5,
+      min: 5,
+      max: 5,
+    },
   ]);
 });

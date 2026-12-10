@@ -1,5 +1,5 @@
-import { Hono } from "hono";
 import type { HealthService } from "@june/health";
+import { Hono } from "hono";
 
 export interface HealthDeps {
   readonly health: Pick<HealthService, "live" | "ready">;

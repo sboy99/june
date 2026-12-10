@@ -8,7 +8,6 @@ import type {
   ReflectionRun,
   ReflectionRunOutcome,
 } from "@june/core";
-
 import { HALF_LIFE_BASE, neutralAffect } from "@june/core";
 const MS_PER_HOUR = 3_600_000;
 
@@ -72,7 +71,11 @@ export class InMemoryAffectRepository implements IAffectRepository {
   async moveRapport(userId: string, step: number, cycleKey: string, at: string): Promise<boolean> {
     if (this.cycleKeys.get(userId) === cycleKey) return false;
     const base = this.records.find((a) => a.userId === userId) ?? neutralAffect(userId, at);
-    await this.save({ ...base, rapport: Math.min(1, Math.max(0, base.rapport + step)), updatedAt: at });
+    await this.save({
+      ...base,
+      rapport: Math.min(1, Math.max(0, base.rapport + step)),
+      updatedAt: at,
+    });
     this.cycleKeys = new Map([...this.cycleKeys, [userId, cycleKey]]);
     return true;
   }

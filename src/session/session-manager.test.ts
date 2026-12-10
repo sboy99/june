@@ -1,7 +1,8 @@
-import { fakeClock, fakeIds } from "@june/core";
-
 import { expect, test } from "bun:test";
+
+import { fakeClock, fakeIds } from "@june/core";
 import type { IMessageRepository, ISessionRepository, Message, Session } from "@june/core";
+
 import { SessionManager, SessionNotFound } from "./session-manager.ts";
 
 class MemorySessions implements ISessionRepository {
@@ -65,7 +66,12 @@ test("appended messages carry user id, session id, role and partial flag", async
   const { id } = await manager.create("local", "api");
 
   await manager.appendUser("local", id, { content: "hi", redactions: [], traceId: "t1" });
-  await manager.appendAssistant("local", id, { content: "yo", redactions: [], traceId: "t1", partial: true });
+  await manager.appendAssistant("local", id, {
+    content: "yo",
+    redactions: [],
+    traceId: "t1",
+    partial: true,
+  });
 
   expect(messages.rows.map((m) => [m.role, m.userId, m.sessionId, m.partial])).toEqual([
     ["user", "local", id, false],

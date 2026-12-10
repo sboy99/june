@@ -1,12 +1,13 @@
-import { fakeClock, fakeIds } from "@june/core";
-
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import { createLifecycle } from "@app/worker/lifecycle.ts";
+import { fakeClock, fakeIds } from "@june/core";
 import { FakeModelGateway } from "@june/gateway";
-import { LifecycleBusy, lifecycleLockName } from "@june/memory";
 import { LeaseLock } from "@june/jobs";
+import { LifecycleBusy, lifecycleLockName } from "@june/memory";
 import { reflectionLockName } from "@june/reflection";
 import { JuneDb, SqliteLockStore } from "@june/store";
+
 import { createEvalApp, type EvalApp } from "../support/eval-app.ts";
 import { seedSemantic } from "../support/learning.ts";
 import { MEMORY_TEXT_TABLES, tableText } from "../support/memory-scan.ts";
@@ -25,19 +26,37 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-const lockFor = (owner: string, clock = fakeClock(NOW)) => new LeaseLock(new SqliteLockStore(db), owner, { leaseMs: LEASE_MS, clock: clock });
+const lockFor = (owner: string, clock = fakeClock(NOW)) =>
+  new LeaseLock(new SqliteLockStore(db), owner, { leaseMs: LEASE_MS, clock: clock });
 
-async function seeded(): Promise<{ evalApp: EvalApp; lifecycle: ReturnType<typeof createLifecycle> }> {
+async function seeded(): Promise<{
+  evalApp: EvalApp;
+  lifecycle: ReturnType<typeof createLifecycle>;
+}> {
   const evalApp = await createEvalApp({ db, userId: USER_ID, gateway: FakeModelGateway.steps([]) });
-  await seedSemantic(evalApp, USER_ID, "stale", EXPIRED_TEXT, { expiresAt: "2026-05-15T00:00:00.000Z" });
-  await seedSemantic(evalApp, USER_ID, "older", DUPLICATE_TEXT, { createdAt: "2026-04-01T00:00:00.000Z" });
-  await seedSemantic(evalApp, USER_ID, "newer", DUPLICATE_TEXT, { createdAt: "2026-05-01T00:00:00.000Z" });
-  await seedSemantic(evalApp, USER_ID, "unrelated", "The user keeps a pet axolotl", { createdAt: "2026-05-02T00:00:00.000Z" });
-  await seedSemantic(evalApp, OTHER_ID, "theirs-stale", EXPIRED_TEXT, { expiresAt: "2026-05-15T00:00:00.000Z" });
-  return { evalApp, lifecycle: createLifecycle({ db, lock: lockFor("w1"), clock: fakeClock(NOW), ids: fakeIds() }) };
+  await seedSemantic(evalApp, USER_ID, "stale", EXPIRED_TEXT, {
+    expiresAt: "2026-05-15T00:00:00.000Z",
+  });
+  await seedSemantic(evalApp, USER_ID, "older", DUPLICATE_TEXT, {
+    createdAt: "2026-04-01T00:00:00.000Z",
+  });
+  await seedSemantic(evalApp, USER_ID, "newer", DUPLICATE_TEXT, {
+    createdAt: "2026-05-01T00:00:00.000Z",
+  });
+  await seedSemantic(evalApp, USER_ID, "unrelated", "The user keeps a pet axolotl", {
+    createdAt: "2026-05-02T00:00:00.000Z",
+  });
+  await seedSemantic(evalApp, OTHER_ID, "theirs-stale", EXPIRED_TEXT, {
+    expiresAt: "2026-05-15T00:00:00.000Z",
+  });
+  return {
+    evalApp,
+    lifecycle: createLifecycle({ db, lock: lockFor("w1"), clock: fakeClock(NOW), ids: fakeIds() }),
+  };
 }
 
-const idsOf = (rows: readonly Record<string, unknown>[]): string[] => rows.map((r) => String(r.id)).sort();
+const idsOf = (rows: readonly Record<string, unknown>[]): string[] =>
+  rows.map((r) => String(r.id)).sort();
 
 test("exit 3: the dry-run report equals the applied changes, and a dry run changes nothing", async () => {
   const { lifecycle } = await seeded();
@@ -56,8 +75,12 @@ test("exit 3: the dry-run report equals the applied changes, and a dry run chang
   expect(applied.applied).toBe(true);
   // The report is not just equal to itself: it matches what the tables now show.
   const after = db.rows("memories").filter((r) => r.user_id === USER_ID);
-  const removed = idsOf(memoriesBefore.filter((r) => r.user_id === USER_ID)).filter((id) => !idsOf(after).includes(id));
-  const linked = after.filter((r) => r.superseded_by !== null).map((r) => [String(r.id), String(r.superseded_by)]);
+  const removed = idsOf(memoriesBefore.filter((r) => r.user_id === USER_ID)).filter(
+    (id) => !idsOf(after).includes(id),
+  );
+  const linked = after
+    .filter((r) => r.superseded_by !== null)
+    .map((r) => [String(r.id), String(r.superseded_by)]);
   expect(removed).toEqual(applied.report.expired.map((e) => e.memoryId));
   expect(removed).toEqual(["stale"]);
   expect(linked).toEqual(applied.report.superseded.map((s) => [s.memoryId, s.keptId]));
@@ -85,7 +108,9 @@ test("Rule 1: sweeping one user never touches another user's Memories", async ()
 
   await lifecycle.sweeper.sweep(USER_ID, { dryRun: false });
 
-  expect(db.rows("memories").some((r) => r.id === "theirs-stale" && r.user_id === OTHER_ID)).toBe(true);
+  expect(db.rows("memories").some((r) => r.id === "theirs-stale" && r.user_id === OTHER_ID)).toBe(
+    true,
+  );
 });
 
 test("exit 6: a sweep never runs while the user's Reflection holds its lock, nor two sweeps at once", async () => {
@@ -93,12 +118,16 @@ test("exit 6: a sweep never runs while the user's Reflection holds its lock, nor
   const before = db.rows("memories");
 
   expect(await lockFor("reflector").tryAcquire(reflectionLockName(USER_ID))).toBe(true);
-  await expect(lifecycle.sweeper.sweep(USER_ID, { dryRun: false })).rejects.toBeInstanceOf(LifecycleBusy);
+  await expect(lifecycle.sweeper.sweep(USER_ID, { dryRun: false })).rejects.toBeInstanceOf(
+    LifecycleBusy,
+  );
   expect(await lifecycle.sweepAll({ dryRun: false })).toEqual([]);
   await lockFor("reflector").release(reflectionLockName(USER_ID));
 
   expect(await lockFor("other-sweeper").tryAcquire(lifecycleLockName(USER_ID))).toBe(true);
-  await expect(lifecycle.sweeper.sweep(USER_ID, { dryRun: true })).rejects.toBeInstanceOf(LifecycleBusy);
+  await expect(lifecycle.sweeper.sweep(USER_ID, { dryRun: true })).rejects.toBeInstanceOf(
+    LifecycleBusy,
+  );
   expect(db.rows("memories")).toEqual(before);
 });
 

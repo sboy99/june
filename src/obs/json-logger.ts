@@ -44,7 +44,12 @@ export class JsonLogger implements ILogger {
     if (LEVEL_RANK[level] < LEVEL_RANK[this.options.level]) return;
     const { redact, write = writeToStdout, clock } = this.options;
     const line = {
-      ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, typeof value === "string" ? redact(value) : value])),
+      ...Object.fromEntries(
+        Object.entries(fields).map(([key, value]) => [
+          key,
+          typeof value === "string" ? redact(value) : value,
+        ]),
+      ),
       ...this.bound,
       time: clock.now().toISOString(),
       level,
@@ -61,5 +66,7 @@ function bindings(context: LogContext): Record<string, string> {
     ["trace_id", context.traceId],
     ["span_id", context.spanId],
   ];
-  return Object.fromEntries(entries.filter((entry): entry is [string, string] => entry[1] !== undefined));
+  return Object.fromEntries(
+    entries.filter((entry): entry is [string, string] => entry[1] !== undefined),
+  );
 }

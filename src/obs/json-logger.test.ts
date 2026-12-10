@@ -1,16 +1,27 @@
 import { expect, test } from "bun:test";
+
 import { fakeClock, type ILogger } from "@june/core";
+
 import { JsonLogger } from "./json-logger.ts";
 
 const mask = (text: string): string => text.replace(/sk-[A-Za-z0-9]+/g, "[REDACTED:secret]");
 
-function makeLogger(level: "debug" | "info" | "warn" | "error" = "info"): { logger: ILogger; lines: string[] } {
+function makeLogger(level: "debug" | "info" | "warn" | "error" = "info"): {
+  logger: ILogger;
+  lines: string[];
+} {
   const lines: string[] = [];
-  const logger = new JsonLogger({ level, clock: fakeClock(), redact: mask, write: (line) => lines.push(line) });
+  const logger = new JsonLogger({
+    level,
+    clock: fakeClock(),
+    redact: mask,
+    write: (line) => lines.push(line),
+  });
   return { logger, lines };
 }
 
-const parse = (line: string | undefined): Record<string, unknown> => JSON.parse(line ?? "{}") as Record<string, unknown>;
+const parse = (line: string | undefined): Record<string, unknown> =>
+  JSON.parse(line ?? "{}") as Record<string, unknown>;
 
 test("writes one JSON line per call with level, message and time", () => {
   const { logger, lines } = makeLogger();
@@ -38,7 +49,12 @@ test("child binds user_id, session_id, trace_id and span_id to every line", () =
 
   logger.child({ userId: "u1", sessionId: "s1", traceId: "t1", spanId: "p1" }).info("bound");
 
-  expect(parse(lines[0])).toMatchObject({ user_id: "u1", session_id: "s1", trace_id: "t1", span_id: "p1" });
+  expect(parse(lines[0])).toMatchObject({
+    user_id: "u1",
+    session_id: "s1",
+    trace_id: "t1",
+    span_id: "p1",
+  });
 });
 
 test("a child of a child keeps earlier bindings and adds new ones", () => {

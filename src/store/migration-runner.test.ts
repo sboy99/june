@@ -3,7 +3,9 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { drizzle } from "drizzle-orm/bun-sqlite";
+
 import { MigrationRunner } from "./migration-runner.ts";
 
 const dirs: string[] = [];
@@ -19,13 +21,26 @@ function migrationsFolder(tags: readonly string[]): string {
   const dir = mkdtempSync(join(tmpdir(), "june-mig-"));
   dirs.push(dir);
   mkdirSync(join(dir, "meta"));
-  const entries = tags.map((tag, idx) => ({ idx, version: "6", when: 1_000 + idx, tag, breakpoints: true }));
-  writeFileSync(join(dir, "meta", "_journal.json"), JSON.stringify({ version: "7", dialect: "sqlite", entries }));
-  for (const tag of tags) writeFileSync(join(dir, `${tag}.sql`), `CREATE TABLE t_${tag.slice(5)} (id integer);`);
+  const entries = tags.map((tag, idx) => ({
+    idx,
+    version: "6",
+    when: 1_000 + idx,
+    tag,
+    breakpoints: true,
+  }));
+  writeFileSync(
+    join(dir, "meta", "_journal.json"),
+    JSON.stringify({ version: "7", dialect: "sqlite", entries }),
+  );
+  for (const tag of tags)
+    writeFileSync(join(dir, `${tag}.sql`), `CREATE TABLE t_${tag.slice(5)} (id integer);`);
   return dir;
 }
 
-function setup(): { snapshotDir: string; run: (folder: string) => ReturnType<MigrationRunner["run"]> } {
+function setup(): {
+  snapshotDir: string;
+  run: (folder: string) => ReturnType<MigrationRunner["run"]>;
+} {
   const root = mkdtempSync(join(tmpdir(), "june-snap-"));
   dirs.push(root);
   const sqlite = new Database(join(root, "june.db"), { create: true, strict: true });

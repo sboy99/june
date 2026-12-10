@@ -1,5 +1,13 @@
 import { cosineSimilarity, sha256Hex } from "@june/core";
-import type { IClock, IIdGenerator, ILeaseLock, IMemoryRepository, Memory, MemoryOpRecord, MemoryWithVector } from "@june/core";
+import type {
+  IClock,
+  IIdGenerator,
+  ILeaseLock,
+  IMemoryRepository,
+  Memory,
+  MemoryOpRecord,
+  MemoryWithVector,
+} from "@june/core";
 
 /** Cosine similarity at or above which two live Memories of one kind count as near-duplicates. */
 export const DUPLICATE_SIMILARITY = 0.95;
@@ -19,7 +27,10 @@ export class LifecycleBusy extends Error {
 }
 
 export interface LifecycleSweeperDeps {
-  readonly repo: Pick<IMemoryRepository, "listExpired" | "listLiveWithVectors" | "markSuperseded" | "hardDelete" | "getActiveVersion">;
+  readonly repo: Pick<
+    IMemoryRepository,
+    "listExpired" | "listLiveWithVectors" | "markSuperseded" | "hardDelete" | "getActiveVersion"
+  >;
   readonly lock: ILeaseLock;
   /** Locks held besides the sweep's own, so it never overlaps the work they guard (the user's Reflection). */
   readonly alsoHold?: (userId: string) => readonly string[];
@@ -122,12 +133,23 @@ export class LifecycleSweeper {
   private async findDuplicates(userId: string, now: string): Promise<readonly SupersededEntry[]> {
     const version = await this.deps.repo.getActiveVersion();
     if (!version) return [];
-    const live = [...(await this.deps.repo.listLiveWithVectors(userId, now, version))].sort(newestFirst);
-    return live.reduce<{ readonly kept: readonly MemoryWithVector[]; readonly superseded: readonly SupersededEntry[] }>(
+    const live = [...(await this.deps.repo.listLiveWithVectors(userId, now, version))].sort(
+      newestFirst,
+    );
+    return live.reduce<{
+      readonly kept: readonly MemoryWithVector[];
+      readonly superseded: readonly SupersededEntry[];
+    }>(
       ({ kept, superseded }, candidate) => {
         const twin = this.mostSimilar(candidate, kept);
         if (twin && twin.similarity >= this.threshold) {
-          return { kept, superseded: [...superseded, { memoryId: candidate.memory.id, keptId: twin.keptId, similarity: twin.similarity }] };
+          return {
+            kept,
+            superseded: [
+              ...superseded,
+              { memoryId: candidate.memory.id, keptId: twin.keptId, similarity: twin.similarity },
+            ],
+          };
         }
         return { kept: [...kept, candidate], superseded };
       },
@@ -135,11 +157,20 @@ export class LifecycleSweeper {
     ).superseded;
   }
 
-  private mostSimilar(candidate: MemoryWithVector, kept: readonly MemoryWithVector[]): { keptId: string; similarity: number } | null {
+  private mostSimilar(
+    candidate: MemoryWithVector,
+    kept: readonly MemoryWithVector[],
+  ): { keptId: string; similarity: number } | null {
     return kept
       .filter((other) => other.memory.kind === candidate.memory.kind)
-      .map((other) => ({ keptId: other.memory.id, similarity: cosineSimilarity(candidate.embedding, other.embedding) }))
-      .reduce<{ keptId: string; similarity: number } | null>((best, entry) => (!best || entry.similarity > best.similarity ? entry : best), null);
+      .map((other) => ({
+        keptId: other.memory.id,
+        similarity: cosineSimilarity(candidate.embedding, other.embedding),
+      }))
+      .reduce<{ keptId: string; similarity: number } | null>(
+        (best, entry) => (!best || entry.similarity > best.similarity ? entry : best),
+        null,
+      );
   }
 
   private async apply(report: LifecycleReport, expired: readonly Memory[]): Promise<void> {

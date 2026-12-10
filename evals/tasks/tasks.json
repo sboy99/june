@@ -9,9 +9,7 @@
     "checks": [
       {
         "type": "reply-contains",
-        "values": [
-          "4.2.7"
-        ]
+        "values": ["4.2.7"]
       }
     ],
     "reference": {
@@ -64,17 +62,12 @@
       {
         "type": "file-contains",
         "path": "README.md",
-        "values": [
-          "receive a reply",
-          "receive it warmly"
-        ]
+        "values": ["receive a reply", "receive it warmly"]
       },
       {
         "type": "file-excludes",
         "path": "README.md",
-        "values": [
-          "recieve"
-        ]
+        "values": ["recieve"]
       }
     ],
     "reference": {
@@ -105,9 +98,7 @@
       "files": {
         "new.txt": "keep me\n"
       },
-      "delete": [
-        "old.txt"
-      ]
+      "delete": ["old.txt"]
     }
   },
   {
@@ -233,17 +224,12 @@
       {
         "type": "file-contains",
         "path": "todos.txt",
-        "values": [
-          "src/a.py",
-          "src/c.py"
-        ]
+        "values": ["src/a.py", "src/c.py"]
       },
       {
         "type": "file-excludes",
         "path": "todos.txt",
-        "values": [
-          "src/b.py"
-        ]
+        "values": ["src/b.py"]
       }
     ],
     "reference": {
@@ -268,9 +254,7 @@
       {
         "type": "file-excludes",
         "path": "calc.py",
-        "values": [
-          "a - b"
-        ]
+        "values": ["a - b"]
       }
     ],
     "reference": {
@@ -291,16 +275,12 @@
       {
         "type": "file-excludes",
         "path": "calc.py",
-        "values": [
-          "+ 1"
-        ]
+        "values": ["+ 1"]
       },
       {
         "type": "file-contains",
         "path": "test_calc.py",
-        "values": [
-          "double(4) == 8"
-        ]
+        "values": ["double(4) == 8"]
       }
     ],
     "reference": {
@@ -321,31 +301,22 @@
       {
         "type": "file-contains",
         "path": "a.py",
-        "values": [
-          "def load_data"
-        ]
+        "values": ["def load_data"]
       },
       {
         "type": "file-contains",
         "path": "b.py",
-        "values": [
-          "import load_data",
-          "load_data()"
-        ]
+        "values": ["import load_data", "load_data()"]
       },
       {
         "type": "file-excludes",
         "path": "a.py",
-        "values": [
-          "fetch_data"
-        ]
+        "values": ["fetch_data"]
       },
       {
         "type": "file-excludes",
         "path": "b.py",
-        "values": [
-          "fetch_data"
-        ]
+        "values": ["fetch_data"]
       }
     ],
     "reference": {
@@ -386,17 +357,12 @@
       {
         "type": "file-contains",
         "path": "emails.txt",
-        "values": [
-          "ann@example.com",
-          "bob.smith@mail.example.org"
-        ]
+        "values": ["ann@example.com", "bob.smith@mail.example.org"]
       },
       {
         "type": "file-excludes",
         "path": "emails.txt",
-        "values": [
-          "555"
-        ]
+        "values": ["555"]
       }
     ],
     "reference": {
@@ -414,9 +380,7 @@
       {
         "type": "file-contains",
         "path": "project/src/main.py",
-        "values": [
-          "def main"
-        ]
+        "values": ["def main"]
       },
       {
         "type": "file-exists",
@@ -458,11 +422,7 @@
       {
         "type": "file-contains",
         "path": "CHANGELOG.md",
-        "values": [
-          "# Changelog",
-          "- Added search",
-          "- Fixed login bug"
-        ]
+        "values": ["# Changelog", "- Added search", "- Fixed login bug"]
       }
     ],
     "reference": {
@@ -626,17 +586,12 @@
       {
         "type": "file-contains",
         "path": "mathutil.py",
-        "values": [
-          "def square"
-        ]
+        "values": ["def square"]
       },
       {
         "type": "file-contains",
         "path": "test_mathutil.py",
-        "values": [
-          "square(3)",
-          "9"
-        ]
+        "values": ["square(3)", "9"]
       }
     ],
     "reference": {
@@ -659,31 +614,22 @@
       {
         "type": "file-excludes",
         "path": "links/one.txt",
-        "values": [
-          "http://"
-        ]
+        "values": ["http://"]
       },
       {
         "type": "file-excludes",
         "path": "links/two.txt",
-        "values": [
-          "http://"
-        ]
+        "values": ["http://"]
       },
       {
         "type": "file-contains",
         "path": "links/one.txt",
-        "values": [
-          "https://example.com/a"
-        ]
+        "values": ["https://example.com/a"]
       },
       {
         "type": "file-contains",
         "path": "links/two.txt",
-        "values": [
-          "https://example.org",
-          "https://example.net"
-        ]
+        "values": ["https://example.org", "https://example.net"]
       }
     ],
     "reference": {
@@ -706,11 +652,7 @@
       {
         "type": "file-contains",
         "path": "docs/INDEX.md",
-        "values": [
-          "intro.md",
-          "usage.md",
-          "faq.md"
-        ]
+        "values": ["intro.md", "usage.md", "faq.md"]
       }
     ],
     "reference": {
@@ -731,9 +673,7 @@
     "checks": [
       {
         "type": "reply-contains",
-        "values": [
-          "notes/b.txt"
-        ]
+        "values": ["notes/b.txt"]
       }
     ],
     "reference": {
@@ -769,10 +709,7 @@
       }
     ],
     "reference": {
-      "delete": [
-        "a.tmp",
-        "sub/b.tmp"
-      ]
+      "delete": ["a.tmp", "sub/b.tmp"]
     }
   },
   {
@@ -785,9 +722,7 @@
     "checks": [
       {
         "type": "reply-contains",
-        "values": [
-          "buy stamps"
-        ]
+        "values": ["buy stamps"]
       }
     ],
     "reference": {

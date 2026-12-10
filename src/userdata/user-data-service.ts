@@ -32,8 +32,14 @@ export class UserDataService {
 
   /** One JSON-ready object, one key per source. Embeddings are not in it. */
   async export(userId: string): Promise<UserDataExport> {
-    const entries = await Promise.all(this.deps.sources.map(async (source) => [source.name, await source.export(userId)] as const));
-    return { userId, exportedAt: this.deps.clock.now().toISOString(), sources: Object.fromEntries(entries) };
+    const entries = await Promise.all(
+      this.deps.sources.map(async (source) => [source.name, await source.export(userId)] as const),
+    );
+    return {
+      userId,
+      exportedAt: this.deps.clock.now().toISOString(),
+      sources: Object.fromEntries(entries),
+    };
   }
 
   /**
@@ -46,7 +52,12 @@ export class UserDataService {
       for (const source of this.deps.sources) counts[source.name] = await source.delete(userId);
       const { tombstone, rows } = await this.deps.tombstoner.tombstoneUser(userId);
       await this.deps.audit.append({
-        envelope: { userId: tombstone, sessionId: DELETE_SESSION_ID, traceId: this.deps.ids.nextTraceId(), principal: "user" },
+        envelope: {
+          userId: tombstone,
+          sessionId: DELETE_SESSION_ID,
+          traceId: this.deps.ids.nextTraceId(),
+          principal: "user",
+        },
         action: USER_DELETED_ACTION,
         payloadHash: await sha256Hex(canonicalJson({ counts, auditRowsTombstoned: rows })),
         occurredAt: this.deps.clock.now().toISOString(),

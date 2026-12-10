@@ -1,6 +1,6 @@
+import type { IMcpClient, McpCallResult, McpToolDefinition } from "@june/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import type { IMcpClient, McpCallResult, McpToolDefinition } from "@june/core";
 
 const CLIENT_INFO = { name: "june", version: "0.1.0" } as const;
 const NON_TEXT_PLACEHOLDER = "[non-text content omitted]";
@@ -28,8 +28,12 @@ export async function connectMcpClient(transport: Transport): Promise<IMcpClient
     },
     async callTool(name, args): Promise<McpCallResult> {
       const result = await client.callTool({ name, arguments: { ...args } });
-      const parts = Array.isArray(result.content) ? (result.content as { type: string; text?: string }[]) : [];
-      const text = parts.map((part) => (part.type === "text" ? (part.text ?? "") : NON_TEXT_PLACEHOLDER)).join("\n");
+      const parts = Array.isArray(result.content)
+        ? (result.content as { type: string; text?: string }[])
+        : [];
+      const text = parts
+        .map((part) => (part.type === "text" ? (part.text ?? "") : NON_TEXT_PLACEHOLDER))
+        .join("\n");
       return { isError: result.isError === true, text };
     },
     close: () => client.close(),

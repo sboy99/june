@@ -24,6 +24,7 @@ import type {
   ReflectionRun,
   ReflectionTag,
 } from "@june/core";
+
 import { turnRef } from "./reflection-agent.ts";
 import type { ReflectionAgent } from "./reflection-agent.ts";
 import type { ReflectionOutput, ReflectionProposal } from "./reflection-output.ts";
@@ -69,7 +70,12 @@ export interface RapportDeps {
   readonly delta: number;
 }
 
-const NEGATIVE_KINDS: ReadonlySet<Feedback["kind"]> = new Set(["thumbs_down", "correction", "re_ask", "abandon"]);
+const NEGATIVE_KINDS: ReadonlySet<Feedback["kind"]> = new Set([
+  "thumbs_down",
+  "correction",
+  "re_ask",
+  "abandon",
+]);
 
 /** What `keyedOps` needs to turn a Reflection output into ops. */
 interface OpContext {
@@ -104,10 +110,16 @@ export class Reflector {
   }
 
   /** The diff of the run that did the work: this one, or the earlier `done` run of the same Window. */
-  async handle(job: JobRecord, jobEnvelope: Envelope, parent?: ITraceSpan): Promise<ReflectionDiff> {
+  async handle(
+    job: JobRecord,
+    jobEnvelope: Envelope,
+    parent?: ITraceSpan,
+  ): Promise<ReflectionDiff> {
     const payload = JSON.parse(job.payload) as ReflectionPayload;
     const { userId } = payload;
-    const key = await sha256Hex(canonicalJson({ userId, turnIds: payload.turnIds, inputMemoryIds: payload.inputMemoryIds }));
+    const key = await sha256Hex(
+      canonicalJson({ userId, turnIds: payload.turnIds, inputMemoryIds: payload.inputMemoryIds }),
+    );
     const alreadyDone = await this.findDone(userId, key);
     if (alreadyDone) return storedDiff(alreadyDone);
 
@@ -144,16 +156,30 @@ export class Reflector {
         { traceId: envelope.traceId, ...(parent ? { parent } : {}) },
         (span) => this.reflect(payload, key, run.id, envelope, span),
       );
-      await this.deps.runs.finish(userId, run.id, { status: "done", diff, error: null, finishedAt: this.now() });
+      await this.deps.runs.finish(userId, run.id, {
+        status: "done",
+        diff,
+        error: null,
+        finishedAt: this.now(),
+      });
       return diff;
     } catch (error) {
-      await this.deps.runs.finish(userId, run.id, { status: "failed", diff: null, error: safeErrorText(error), finishedAt: this.now() });
+      await this.deps.runs.finish(userId, run.id, {
+        status: "failed",
+        diff: null,
+        error: safeErrorText(error),
+        finishedAt: this.now(),
+      });
       throw error;
     }
   }
 
   /** `startedAt` is the Window's end: it is the cursor the next Window starts after. */
-  private async startRun(payload: ReflectionPayload, key: string, attempt: number): Promise<ReflectionRun> {
+  private async startRun(
+    payload: ReflectionPayload,
+    key: string,
+    attempt: number,
+  ): Promise<ReflectionRun> {
     const base: ReflectionRun = {
       id: this.ids.next(),
       userId: payload.userId,
@@ -170,23 +196,42 @@ export class Reflector {
     throw new Error("Reflection: this attempt already has a run.");
   }
 
-  private async reflect(payload: ReflectionPayload, key: string, runId: string, envelope: Envelope, span: ITraceSpan): Promise<ReflectionDiff> {
+  private async reflect(
+    payload: ReflectionPayload,
+    key: string,
+    runId: string,
+    envelope: Envelope,
+    span: ITraceSpan,
+  ): Promise<ReflectionDiff> {
     const { userId } = payload;
     const turns = await this.loadWindow(payload);
-    const feedback = (await this.deps.feedback.listSince(userId, payload.since ?? EPOCH)).filter((f) =>
-      payload.turnIds.includes(f.turnId),
+    const feedback = (await this.deps.feedback.listSince(userId, payload.since ?? EPOCH)).filter(
+      (f) => payload.turnIds.includes(f.turnId),
     );
     const inputs = await this.loadMemories(userId, payload.inputMemoryIds);
     const userModel = inputs.find((m) => m.provenance.reflectionTag === "user_model") ?? null;
     const memories = inputs.filter((m) => m !== userModel);
 
-    const output = await this.deps.agent.reflect({ turns, feedback, memories, userModel }, envelope, span);
+    const output = await this.deps.agent.reflect(
+      { turns, feedback, memories, userModel },
+      envelope,
+      span,
+    );
     const turnIds = turns.map((t) => t.user.id);
     const hasCorrection = feedback.some((f) => f.kind === "correction");
-    const ops = await this.keyedOps(output, { key, runId, turnIds, userModel, memories, hasCorrection });
+    const ops = await this.keyedOps(output, {
+      key,
+      runId,
+      turnIds,
+      userModel,
+      memories,
+      hasCorrection,
+    });
     const todo = await this.unapplied(ops, userId, key);
     const diff: ReflectionDiff =
-      todo.length === 0 ? { added: [], superseded: [], forgotten: [] } : diffOf(todo, await this.deps.writer.apply(todo, envelope));
+      todo.length === 0
+        ? { added: [], superseded: [], forgotten: [] }
+        : diffOf(todo, await this.deps.writer.apply(todo, envelope));
     await this.moveRapport(userId, key, feedback);
     return diff;
   }
@@ -196,7 +241,11 @@ export class Reflector {
    * positive, down when it went badly, and not at all when there was none. The write is atomic and
    * keyed by the cycle, so a retry after a partial failure skips it.
    */
-  private async moveRapport(userId: string, cycleKey: string, feedback: readonly Feedback[]): Promise<void> {
+  private async moveRapport(
+    userId: string,
+    cycleKey: string,
+    feedback: readonly Feedback[],
+  ): Promise<void> {
     const { rapport } = this.deps;
     if (!rapport || feedback.length === 0) return;
     const negative = feedback.filter((f) => NEGATIVE_KINDS.has(f.kind)).length;
@@ -206,7 +255,11 @@ export class Reflector {
   }
 
   private async loadWindow(payload: ReflectionPayload): Promise<readonly FinishedTurn[]> {
-    const raw = await this.deps.messages.listChatSince(payload.userId, payload.since, payload.turnIds.length * MESSAGES_PER_TURN);
+    const raw = await this.deps.messages.listChatSince(
+      payload.userId,
+      payload.since,
+      payload.turnIds.length * MESSAGES_PER_TURN,
+    );
     const byId = new Map(finishedTurns(raw).map((t) => [t.user.id, t] as const));
     return payload.turnIds.flatMap((id) => byId.get(id) ?? []);
   }
@@ -216,10 +269,7 @@ export class Reflector {
     return found.filter((m): m is Memory => m !== null && m.supersededBy === null);
   }
 
-  private async keyedOps(
-    output: ReflectionOutput,
-    ctx: OpContext,
-  ): Promise<readonly KeyedOp[]> {
+  private async keyedOps(output: ReflectionOutput, ctx: OpContext): Promise<readonly KeyedOp[]> {
     const memory = (p: ReflectionProposal, tag: ReflectionTag): NewMemory => ({
       kind: "semantic",
       content: p.content,
@@ -233,7 +283,11 @@ export class Reflector {
       ...(output.userModel
         ? [
             ctx.userModel
-              ? ({ op: "supersede", targetId: ctx.userModel.id, memory: memory(output.userModel, "user_model") } as const)
+              ? ({
+                  op: "supersede",
+                  targetId: ctx.userModel.id,
+                  memory: memory(output.userModel, "user_model"),
+                } as const)
               : ({ op: "add", memory: memory(output.userModel, "user_model") } as const),
           ]
         : []),
@@ -278,8 +332,14 @@ export class Reflector {
     };
   }
 
-  private async unapplied(ops: readonly KeyedOp[], userId: string, key: string): Promise<readonly MemoryOp[]> {
-    const done = new Set((await this.deps.memory.listOpsByTrace(userId, key)).map((row) => row.opKey));
+  private async unapplied(
+    ops: readonly KeyedOp[],
+    userId: string,
+    key: string,
+  ): Promise<readonly MemoryOp[]> {
+    const done = new Set(
+      (await this.deps.memory.listOpsByTrace(userId, key)).map((row) => row.opKey),
+    );
     return ops.filter((op) => !done.has(op.key));
   }
 

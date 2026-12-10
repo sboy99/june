@@ -1,11 +1,11 @@
-import { fakeClock, SKILL_TOOLS } from "@june/core";
-
 import { expect, test } from "bun:test";
+
+import { fakeClock, SKILL_TOOLS } from "@june/core";
 import type {
   Envelope,
   ILoopRunner,
-  ITraceSpan,
   ITracer,
+  ITraceSpan,
   JobRecord,
   LoopEvent,
   Message,
@@ -17,6 +17,7 @@ import type {
   SkillMatch,
   ToolSelection,
 } from "@june/core";
+
 import { RunJobHandler, type RunSessions } from "./run-job-handler.ts";
 
 const USER = "u";
@@ -71,7 +72,14 @@ interface Options {
   readonly skill?: SkillMatch;
 }
 
-function build({ events, failLoopAfter = false, failFinishOnce = false, failAlertOnce = false, existingRun, skill }: Options) {
+function build({
+  events,
+  failLoopAfter = false,
+  failFinishOnce = false,
+  failAlertOnce = false,
+  existingRun,
+  skill,
+}: Options) {
   const messages: Message[] = [];
   const alerts: RunAlert[] = [];
   const runs: Run[] = existingRun ? [existingRun] : [];
@@ -143,10 +151,17 @@ function build({ events, failLoopAfter = false, failFinishOnce = false, failAler
     },
     tracer: {} as ITracer,
     loop,
-    policy: { grant: [{ tool: "web.search", verdict: "allow" }, { tool: "fs.write", verdict: "allow" }] } as unknown as Policy,
+    policy: {
+      grant: [
+        { tool: "web.search", verdict: "allow" },
+        { tool: "fs.write", verdict: "allow" },
+      ],
+    } as unknown as Policy,
     context: { build: async () => ({ messages: [], ...(skill ? { skill } : {}) }) },
     narrowToCeiling: (grant, ceiling) => grant.filter((rule) => ceiling.includes(rule.tool)),
-    skillInjections: { record: async (injection: SkillInjection) => void injections.push(injection) } as never,
+    skillInjections: {
+      record: async (injection: SkillInjection) => void injections.push(injection),
+    } as never,
     gates: {
       input: async (content) => ({ action: "allow", text: content, redactions: [] }),
       reply: (stream) => stream,
@@ -167,12 +182,17 @@ test("a retry after a failed finish does not deliver the result twice", async ()
 
   const delivered = messages.filter((m) => m.kind === "scheduled_result");
   expect(delivered).toHaveLength(1);
-  expect(messages.filter((m) => m.sessionId === "run-session" && m.role === "assistant")).toHaveLength(1);
+  expect(
+    messages.filter((m) => m.sessionId === "run-session" && m.role === "assistant"),
+  ).toHaveLength(1);
   expect(alerts).toHaveLength(0);
 });
 
 test("the final-attempt failure alert names the denied Tool calls seen on that attempt", async () => {
-  const { handler, alerts, runs } = build({ events: [deniedCall("1"), deniedCall("2")], failLoopAfter: true });
+  const { handler, alerts, runs } = build({
+    events: [deniedCall("1"), deniedCall("2")],
+    failLoopAfter: true,
+  });
 
   await expect(handler.handle(job(3), envelope, span)).rejects.toThrow("model down");
 
@@ -196,8 +216,16 @@ test("an alert that fails once is not lost: the Run stays open and the retry rai
 });
 
 test("a Run with a matched Skill runs under the Grant narrowed to its Tool ceiling and records the injection", async () => {
-  const skill: SkillMatch = { name: "digest", version: 3, similarity: 0.8, toolCeiling: ["web.search"] } as SkillMatch;
-  const { handler, loopCalls, injections, messages } = build({ events: [{ type: "delta", text: "ok" }, done], skill });
+  const skill: SkillMatch = {
+    name: "digest",
+    version: 3,
+    similarity: 0.8,
+    toolCeiling: ["web.search"],
+  } as SkillMatch;
+  const { handler, loopCalls, injections, messages } = build({
+    events: [{ type: "delta", text: "ok" }, done],
+    skill,
+  });
 
   await handler.handle(job(1), envelope, span);
 
@@ -205,12 +233,20 @@ test("a Run with a matched Skill runs under the Grant narrowed to its Tool ceili
   expect(loopCalls[0]?.selection).toEqual(SKILL_TOOLS);
   const userTurn = messages.find((m) => m.role === "user");
   expect(injections).toEqual([
-    expect.objectContaining({ userId: USER, turnId: userTurn?.id, skillName: "digest", version: 3, similarity: 0.8 }),
+    expect.objectContaining({
+      userId: USER,
+      turnId: userTurn?.id,
+      skillName: "digest",
+      version: 3,
+      similarity: 0.8,
+    }),
   ]);
 });
 
 test("a Run with no matched Skill keeps the whole Grant and records nothing", async () => {
-  const { handler, loopCalls, injections } = build({ events: [{ type: "delta", text: "ok" }, done] });
+  const { handler, loopCalls, injections } = build({
+    events: [{ type: "delta", text: "ok" }, done],
+  });
 
   await handler.handle(job(1), envelope, span);
 

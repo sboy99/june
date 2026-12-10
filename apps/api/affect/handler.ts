@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { resetAffect, viewAffect, type AffectDeps } from "./service.ts";
+
+import { type AffectDeps, resetAffect, viewAffect } from "./service.ts";
 
 /** Routes mounted at `/affect`. */
 export function affectRoutes(deps: AffectDeps): Hono {

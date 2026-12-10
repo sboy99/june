@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+
 import { JuneDb } from "./june-db.ts";
 import { SqliteUnitOfWork } from "./sqlite-unit-of-work.ts";
 
@@ -14,7 +15,8 @@ function open(): JuneDb {
 }
 
 const kvKeys = (db: JuneDb): string[] => db.rows("kv").map((row) => String(row.key));
-const putKv = (db: JuneDb, key: string): void => db.run("INSERT INTO kv(key, value) VALUES (?, 'v')", key);
+const putKv = (db: JuneDb, key: string): void =>
+  db.run("INSERT INTO kv(key, value) VALUES (?, 'v')", key);
 
 test("everything written across awaits commits together, including inner store transactions", async () => {
   const db = open();

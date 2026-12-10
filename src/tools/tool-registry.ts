@@ -27,7 +27,12 @@ export class ToolRegistry implements IToolRuntime {
     }
   }
 
-  private async attempt(tool: ITool, call: ToolCall, envelope: Envelope, ctx?: ToolContext): Promise<ToolResult> {
+  private async attempt(
+    tool: ITool,
+    call: ToolCall,
+    envelope: Envelope,
+    ctx?: ToolContext,
+  ): Promise<ToolResult> {
     try {
       return await tool.execute(call.args, envelope, ctx);
     } catch (error) {

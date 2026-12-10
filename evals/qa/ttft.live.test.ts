@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
+
 import { createSession, sendMessage } from "@app/cli/client.ts";
+
 import { liveEnabled } from "../run.ts";
-import { TTFT_P95_LIMIT_MS, TTFT_RUNS, measureTtft } from "./ttft.ts";
+import { measureTtft, TTFT_P95_LIMIT_MS, TTFT_RUNS } from "./ttft.ts";
 
 const DEFAULT_API_URL = "http://127.0.0.1:3000";
 const PROMPT = "Say hello in one short sentence.";

@@ -13,13 +13,17 @@ import type {
   MemoryQuery,
   RecallOptions,
 } from "@june/core";
+
 import { rankRecall, type RecallCandidate, type RecallRanking } from "./recall-ranker.ts";
 
 /** Each search returns its top this many; the two lists are fused (D7). */
 export const RECALL_SEARCH_K = 20;
 const NO_VERSION = "none";
 /** Orders by the fused search ranks alone (`RecallOptions.order: "relevance"`). */
-const RELEVANCE_ONLY: RecallRanking = { weights: { relevance: 1, recency: 0, importance: 0 }, halfLifeDays: 1 };
+const RELEVANCE_ONLY: RecallRanking = {
+  weights: { relevance: 1, recency: 0, importance: 0 },
+  halfLifeDays: 1,
+};
 
 /** Where the active Embedding version comes from; `ActiveVersionCache` in production. */
 export interface ActiveVersionSource {
@@ -57,8 +61,15 @@ export class MemoryRecall implements IMemoryReader {
     return this.deps.clock.now().toISOString();
   }
 
-  recall(query: MemoryQuery, envelope: Envelope, options: RecallOptions = {}): Promise<readonly MemoryHit[]> {
-    const spanOptions = { traceId: envelope.traceId, ...(options.parent ? { parent: options.parent } : {}) };
+  recall(
+    query: MemoryQuery,
+    envelope: Envelope,
+    options: RecallOptions = {},
+  ): Promise<readonly MemoryHit[]> {
+    const spanOptions = {
+      traceId: envelope.traceId,
+      ...(options.parent ? { parent: options.parent } : {}),
+    };
     return withSpan(this.deps.tracer, "recall", spanOptions, async (span) => {
       const version = await this.deps.versions.get();
       span.setAttribute("recall.version", version ? embeddingVersionKey(version) : NO_VERSION);
@@ -73,10 +84,17 @@ export class MemoryRecall implements IMemoryReader {
   private stampRecalled(userId: string, hits: readonly MemoryHit[], span: ITraceSpan): void {
     if (hits.length === 0) return;
     const ids = hits.map((h) => h.memory.id);
-    this.deps.repo.markRecalled(userId, ids, this.now()).catch(() => span.setAttribute("recall.mark_failed", true));
+    this.deps.repo
+      .markRecalled(userId, ids, this.now())
+      .catch(() => span.setAttribute("recall.mark_failed", true));
   }
 
-  private async search(query: MemoryQuery, userId: string, version: EmbeddingVersion | null, order: RecallOptions["order"]): Promise<readonly MemoryHit[]> {
+  private async search(
+    query: MemoryQuery,
+    userId: string,
+    version: EmbeddingVersion | null,
+    order: RecallOptions["order"],
+  ): Promise<readonly MemoryHit[]> {
     const now = this.now();
     const [vector, keyword] = await Promise.all([
       version ? this.vectorHits(query.text, userId, version, now) : [],
@@ -97,7 +115,12 @@ export class MemoryRecall implements IMemoryReader {
    * Vector search under the cached version. Empty means the cache may be stale (a re-index switched
    * and deleted that version's vectors), so it re-reads the version and retries if it changed.
    */
-  private async vectorHits(text: string, userId: string, version: EmbeddingVersion, now: string): Promise<readonly Memory[]> {
+  private async vectorHits(
+    text: string,
+    userId: string,
+    version: EmbeddingVersion,
+    now: string,
+  ): Promise<readonly Memory[]> {
     const hits = await this.vectorSearch(text, userId, version, now);
     if (hits.length > 0 || !this.deps.versions.refresh) return hits;
     const fresh = await this.deps.versions.refresh();
@@ -105,7 +128,12 @@ export class MemoryRecall implements IMemoryReader {
     return this.vectorSearch(text, userId, fresh, now);
   }
 
-  private async vectorSearch(text: string, userId: string, version: EmbeddingVersion, now: string): Promise<readonly Memory[]> {
+  private async vectorSearch(
+    text: string,
+    userId: string,
+    version: EmbeddingVersion,
+    now: string,
+  ): Promise<readonly Memory[]> {
     const [embedding] = await this.deps.embedder.embed([text], version, "query");
     if (!embedding) return [];
     return this.deps.repo.vectorSearch(userId, embedding, version, RECALL_SEARCH_K, now);
@@ -117,7 +145,11 @@ const rankIn = (list: readonly Memory[], id: string): number | null => {
   return index === -1 ? null : index + 1;
 };
 
-const toCandidate = (m: Memory, vector: readonly Memory[], keyword: readonly Memory[]): RecallCandidate => ({
+const toCandidate = (
+  m: Memory,
+  vector: readonly Memory[],
+  keyword: readonly Memory[],
+): RecallCandidate => ({
   id: m.id,
   kind: m.kind,
   createdAt: m.createdAt,

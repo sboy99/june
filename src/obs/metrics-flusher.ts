@@ -1,6 +1,8 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+
 import type { IClock } from "@june/core";
+
 import type { InMemoryMetrics } from "./in-memory-metrics.ts";
 
 /** Appends the metrics to a JSONL file, one line per measurement with the time of the flush. Values are cumulative. */

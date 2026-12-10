@@ -1,12 +1,24 @@
 import { expect, test } from "bun:test";
-import type { AuditEntry, IAuditLog, IAuditTombstoner, IUnitOfWork, IUserDataSource } from "@june/core";
+
+import type {
+  AuditEntry,
+  IAuditLog,
+  IAuditTombstoner,
+  IUnitOfWork,
+  IUserDataSource,
+} from "@june/core";
 import { USER_DELETED_ACTION } from "@june/core";
+
 import { UserDataService } from "./user-data-service.ts";
 
 const NOW = new Date("2026-03-01T12:00:00.000Z");
 const TOMBSTONE = "tombstone:abc";
 
-function source(name: string, log: string[], overrides: Partial<IUserDataSource> = {}): IUserDataSource {
+function source(
+  name: string,
+  log: string[],
+  overrides: Partial<IUserDataSource> = {},
+): IUserDataSource {
   return {
     name,
     tables: [name],
@@ -59,7 +71,11 @@ test("delete runs the sources in order, then tombstones the audit log, and repor
   const report = await service.delete("me");
 
   expect(log).toEqual(["delete tool_calls", "delete sessions", "tombstone"]);
-  expect(report).toEqual({ counts: { tool_calls: 2, sessions: 2 }, auditRowsTombstoned: 5, tombstone: TOMBSTONE });
+  expect(report).toEqual({
+    counts: { tool_calls: 2, sessions: 2 },
+    auditRowsTombstoned: 5,
+    tombstone: TOMBSTONE,
+  });
 });
 
 test("delete leaves exactly one user.deleted audit row, under the tombstone, holding only a hash", async () => {
@@ -72,7 +88,7 @@ test("delete leaves exactly one user.deleted audit row, under the tombstone, hol
   expect(entry?.action).toBe(USER_DELETED_ACTION);
   expect(entry?.envelope.userId).toBe(TOMBSTONE);
   expect(entry?.payloadHash).toMatch(/^[0-9a-f]{64}$/);
-  expect(JSON.stringify(entry)).not.toContain("me\"");
+  expect(JSON.stringify(entry)).not.toContain('me"');
 });
 
 test("a failing source stops the delete: no tombstone, no audit row, and the error is rethrown", async () => {

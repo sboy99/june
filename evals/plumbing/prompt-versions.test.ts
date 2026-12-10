@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { fakeClock } from "@june/core";
 import type { Envelope } from "@june/core";
 import { ModelGateway, type ModelStreamProvider } from "@june/gateway";
@@ -11,7 +12,12 @@ import { SkillJudge } from "@june/skills";
 import { JuneDb, SqliteAuditLog } from "@june/store";
 
 const REAL_PROMPTS = join(import.meta.dir, "../../prompts");
-const envelope: Envelope = { userId: "u1", sessionId: "s1", traceId: "trace-1", principal: "scheduler" };
+const envelope: Envelope = {
+  userId: "u1",
+  sessionId: "s1",
+  traceId: "trace-1",
+  principal: "scheduler",
+};
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -32,9 +38,15 @@ test("editing a prompt file changes the prompt version id on the next model-call
   try {
     const exporter = new InMemorySpanExporter();
     const clock = fakeClock();
-    const gateway = new ModelGateway(provider, { main: "big", small: "tiny" }, new Tracer(exporter, clock), clock, {
-      audit: new SqliteAuditLog(db),
-    });
+    const gateway = new ModelGateway(
+      provider,
+      { main: "big", small: "tiny" },
+      new Tracer(exporter, clock),
+      clock,
+      {
+        audit: new SqliteAuditLog(db),
+      },
+    );
     const registry = new PromptRegistry(dir);
     const judge = new SkillJudge(gateway, registry);
 
@@ -44,7 +56,9 @@ test("editing a prompt file changes the prompt version id on the next model-call
     await judge.check("1. Read the notes.", envelope);
 
     // Assert
-    const versions = exporter.spans.filter((span) => span.name === "chat").map((span) => span.attributes["prompt.version_id"]);
+    const versions = exporter.spans
+      .filter((span) => span.name === "chat")
+      .map((span) => span.attributes["prompt.version_id"]);
     expect(versions).toHaveLength(2);
     expect(versions[0]).toMatch(/^[0-9a-f]{12}$/);
     expect(versions[1]).toBe(registry.get("skill-judge").versionId);

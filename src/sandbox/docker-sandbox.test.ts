@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import { sandboxFailure } from "@june/core";
+
 import type { DockerCli, DockerRunOptions, DockerRunResult } from "./docker-cli.ts";
 import { DockerSandbox, type DockerSandboxOptions } from "./docker-sandbox.ts";
 
@@ -108,7 +110,12 @@ test("a failed start surfaces an error and is retried on the next use", async ()
   const docker: DockerCli = {
     async run(args) {
       const bad = fail && args[0] === "run";
-      return { exitCode: bad ? 125 : 0, stdout: "", stderr: bad ? "no such image" : "", timedOut: false };
+      return {
+        exitCode: bad ? 125 : 0,
+        stdout: "",
+        stderr: bad ? "no such image" : "",
+        timedOut: false,
+      };
     },
   };
   const sb = new DockerSandbox(options(), docker);
@@ -122,7 +129,12 @@ test("a failed start is a SandboxFailure, so the tool runtime may retry it", asy
   const docker: DockerCli = {
     async run(args) {
       const bad = args[0] === "run";
-      return { exitCode: bad ? 125 : 0, stdout: "", stderr: bad ? "no such image" : "", timedOut: false };
+      return {
+        exitCode: bad ? 125 : 0,
+        stdout: "",
+        stderr: bad ? "no such image" : "",
+        timedOut: false,
+      };
     },
   };
   const sb = new DockerSandbox(options(), docker);
@@ -133,12 +145,20 @@ test("a failed start is a SandboxFailure, so the tool runtime may retry it", asy
 test("a timed-out file operation is a timeout SandboxFailure", async () => {
   const docker: DockerCli = {
     async run(args) {
-      return { exitCode: args[0] === "exec" ? 124 : 0, stdout: "", stderr: "", timedOut: args[0] === "exec" };
+      return {
+        exitCode: args[0] === "exec" ? 124 : 0,
+        stdout: "",
+        stderr: "",
+        timedOut: args[0] === "exec",
+      };
     },
   };
   const sb = new DockerSandbox(options(), docker);
 
-  await expect(sb.readFile("a.txt")).rejects.toMatchObject({ name: "SandboxFailure", kind: "timeout" });
+  await expect(sb.readFile("a.txt")).rejects.toMatchObject({
+    name: "SandboxFailure",
+    kind: "timeout",
+  });
   await sb.dispose();
 });
 

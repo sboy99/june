@@ -67,10 +67,7 @@
       "indexes": {
         "audit_log_session_idx": {
           "name": "audit_log_session_idx",
-          "columns": [
-            "user_id",
-            "session_id"
-          ],
+          "columns": ["user_id", "session_id"],
           "isUnique": false
         }
       },
@@ -167,10 +164,7 @@
       "indexes": {
         "jobs_claim_idx": {
           "name": "jobs_claim_idx",
-          "columns": [
-            "status",
-            "run_at"
-          ],
+          "columns": ["status", "run_at"],
           "isUnique": false
         }
       },

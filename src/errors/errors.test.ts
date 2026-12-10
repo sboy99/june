@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { BudgetExceededError, ConfigError, GuardDeniedError, JuneError, ModelError, ToolError } from "./index.ts";
+
+import {
+  BudgetExceededError,
+  ConfigError,
+  GuardDeniedError,
+  JuneError,
+  ModelError,
+  ToolError,
+} from "./index.ts";
 
 test("every typed error is a JuneError carrying code, retryable and userMessage", () => {
   const errors = [
@@ -16,7 +24,13 @@ test("every typed error is a JuneError carrying code, retryable and userMessage"
     expect(typeof error.userMessage).toBe("string");
     expect(typeof error.retryable).toBe("boolean");
   }
-  expect(errors.map((e) => e.code)).toEqual(["model_error", "tool_error", "guard_denied", "budget_exceeded", "config_error"]);
+  expect(errors.map((e) => e.code)).toEqual([
+    "model_error",
+    "tool_error",
+    "guard_denied",
+    "budget_exceeded",
+    "config_error",
+  ]);
   expect(errors[0]!.retryable).toBe(true);
   expect(errors[1]!.retryable).toBe(false);
 });

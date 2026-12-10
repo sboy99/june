@@ -1,15 +1,11 @@
-import { test, expect } from "bun:test";
-import { Glob } from "bun";
+import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+
 import { completeText } from "@june/core";
 import type {
   Chunk,
-  Message,
-  Session,
-  Tier,
-  ISessionRepository,
-  IMessageRepository,
   Envelope,
+  GuardInput,
   IAuditLog,
   IEventBus,
   IGuard,
@@ -17,16 +13,21 @@ import type {
   IMemoryReader,
   IMemoryRepository,
   IMemoryWriter,
+  IMessageRepository,
   IModelGateway,
+  ISessionRepository,
   ITool,
   IToolRuntime,
-  ToolCall,
-  ModelMessage,
-  GuardInput,
-  StopReason,
-  Stage2AuditAction,
   JuneEvent,
+  Message,
+  ModelMessage,
+  Session,
+  Stage2AuditAction,
+  StopReason,
+  Tier,
+  ToolCall,
 } from "@june/core";
+import { Glob } from "bun";
 
 const sources = [...new Glob("*.ts").scanSync(import.meta.dir)].filter(
   (file) => !file.endsWith(".test.ts"),
@@ -142,7 +143,13 @@ test("Stage 2 contracts compose: tool calls travel in messages, chunks and guard
   const chunk: Chunk = { type: "tool_call", callId: "c1", toolName: "files.read", args: {} };
   const guardInput: GuardInput = { gate: 2, envelope: testEnvelope, content: "{}", toolCall: call };
   const stop: StopReason = "budget_steps";
-  const audit: Stage2AuditAction[] = ["tool.allowed", "tool.denied", "tool.asked", "approval.decided", "loop.stopped"];
+  const audit: Stage2AuditAction[] = [
+    "tool.allowed",
+    "tool.denied",
+    "tool.asked",
+    "approval.decided",
+    "loop.stopped",
+  ];
   const timedOut: JuneEvent = {
     type: "approval.timed_out",
     envelope: testEnvelope,

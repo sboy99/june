@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+
 import { ConfigError } from "@june/errors";
+
 import { SecretStore } from "./secret-store.ts";
-import { validateStartup, type StartupProbes } from "./startup.ts";
+import { type StartupProbes, validateStartup } from "./startup.ts";
 
 const GOOD_ENV: Record<string, string> = {
   JUNE_LLM_BASE_URL: "https://llm.example.com/v1",
@@ -10,7 +12,11 @@ const GOOD_ENV: Record<string, string> = {
   JUNE_EMBED_MODEL: "e",
   JUNE_EMBED_DIM: "8",
 };
-const HEALTHY: StartupProbes = { isReadable: async () => true, isWritableDir: async () => true, commandExists: () => true };
+const HEALTHY: StartupProbes = {
+  isReadable: async () => true,
+  isWritableDir: async () => true,
+  commandExists: () => true,
+};
 
 const run = (env: Record<string, string>, probes: Partial<StartupProbes> = {}) =>
   validateStartup({ env, secrets: new SecretStore(env), probes: { ...HEALTHY, ...probes } });
@@ -31,9 +37,21 @@ describe("validateStartup", () => {
 
   test("names every bad variable at once, across loaders", async () => {
     const error = await failureOf(
-      run({ ...GOOD_ENV, PORT: "nope", JUNE_LLM_BASE_URL: "not a url", JUNE_EMBED_DIM: "0", JUNE_MEMORY_TOKENS: "-1" }),
+      run({
+        ...GOOD_ENV,
+        PORT: "nope",
+        JUNE_LLM_BASE_URL: "not a url",
+        JUNE_EMBED_DIM: "0",
+        JUNE_MEMORY_TOKENS: "-1",
+      }),
     );
-    expect([...error.variables].sort()).toEqual(["JUNE_EMBED_BASE_URL", "JUNE_EMBED_DIM", "JUNE_LLM_BASE_URL", "JUNE_MEMORY_TOKENS", "PORT"]);
+    expect([...error.variables].sort()).toEqual([
+      "JUNE_EMBED_BASE_URL",
+      "JUNE_EMBED_DIM",
+      "JUNE_LLM_BASE_URL",
+      "JUNE_MEMORY_TOKENS",
+      "PORT",
+    ]);
   });
 
   test("startup checks the Session summary cap", async () => {
@@ -47,14 +65,29 @@ describe("validateStartup", () => {
   });
 
   test("names a bad window or reserve variable", async () => {
-    const error = await failureOf(run({ ...GOOD_ENV, JUNE_LLM_OUTPUT_RESERVE_TOKENS: "0", JUNE_LLM_WINDOW_TOKENS_FALLBACK: "lots" }));
-    expect([...error.variables].sort()).toEqual(["JUNE_LLM_OUTPUT_RESERVE_TOKENS", "JUNE_LLM_WINDOW_TOKENS_FALLBACK"]);
+    const error = await failureOf(
+      run({
+        ...GOOD_ENV,
+        JUNE_LLM_OUTPUT_RESERVE_TOKENS: "0",
+        JUNE_LLM_WINDOW_TOKENS_FALLBACK: "lots",
+      }),
+    );
+    expect([...error.variables].sort()).toEqual([
+      "JUNE_LLM_OUTPUT_RESERVE_TOKENS",
+      "JUNE_LLM_WINDOW_TOKENS_FALLBACK",
+    ]);
   });
 
   test("lists missing required variables together", async () => {
     const error = await failureOf(run({}));
     expect(error.variables).toEqual(
-      expect.arrayContaining(["JUNE_LLM_BASE_URL", "JUNE_LLM_API_KEY", "JUNE_LLM_MODEL_MAIN", "JUNE_EMBED_MODEL", "JUNE_EMBED_DIM"]),
+      expect.arrayContaining([
+        "JUNE_LLM_BASE_URL",
+        "JUNE_LLM_API_KEY",
+        "JUNE_LLM_MODEL_MAIN",
+        "JUNE_EMBED_MODEL",
+        "JUNE_EMBED_DIM",
+      ]),
     );
   });
 
@@ -66,9 +99,21 @@ describe("validateStartup", () => {
 
   test("reports unreadable soul file, unwritable db directory and missing docker alongside env errors", async () => {
     const error = await failureOf(
-      run({ ...GOOD_ENV, JUNE_MEMORY_TOKENS: "0" }, { isReadable: async () => false, isWritableDir: async () => false, commandExists: () => false }),
+      run(
+        { ...GOOD_ENV, JUNE_MEMORY_TOKENS: "0" },
+        {
+          isReadable: async () => false,
+          isWritableDir: async () => false,
+          commandExists: () => false,
+        },
+      ),
     );
-    expect([...error.variables].sort()).toEqual(["JUNE_DB_PATH", "JUNE_MEMORY_TOKENS", "JUNE_SOUL_FILE", "docker"]);
+    expect([...error.variables].sort()).toEqual([
+      "JUNE_DB_PATH",
+      "JUNE_MEMORY_TOKENS",
+      "JUNE_SOUL_FILE",
+      "docker",
+    ]);
   });
 
   test("skips the docker check when no tools run (fake model)", async () => {
@@ -87,7 +132,11 @@ describe("validateStartup", () => {
 
   test("a secret outside its declared scope is reported", async () => {
     const error = await failureOf(
-      validateStartup({ env: GOOD_ENV, secrets: new SecretStore(GOOD_ENV, { JUNE_LLM_API_KEY: ["embed"] }), probes: HEALTHY }),
+      validateStartup({
+        env: GOOD_ENV,
+        secrets: new SecretStore(GOOD_ENV, { JUNE_LLM_API_KEY: ["embed"] }),
+        probes: HEALTHY,
+      }),
     );
     expect(error.variables).toContain("JUNE_LLM_API_KEY");
   });

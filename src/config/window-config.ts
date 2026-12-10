@@ -1,6 +1,7 @@
-import { z } from "zod";
-import { ConfigError } from "@june/errors";
 import type { ContextWindow, ModelInfoTable, Tier } from "@june/core";
+import { ConfigError } from "@june/errors";
+import { z } from "zod";
+
 import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 import { DEFAULT_WINDOW_TOKENS } from "./model-info.ts";
@@ -25,7 +26,10 @@ const blankAsUnset = (value: unknown): unknown => (value === "" ? undefined : va
 const optionalTokens = z.preprocess(blankAsUnset, z.coerce.number().int().positive().optional());
 
 const windowEnvSchema = z.object({
-  [RESERVE_VARIABLE]: z.preprocess(blankAsUnset, z.coerce.number().int().positive().default(DEFAULT_OUTPUT_RESERVE_TOKENS)),
+  [RESERVE_VARIABLE]: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().int().positive().default(DEFAULT_OUTPUT_RESERVE_TOKENS),
+  ),
   [WINDOW_VARIABLE.main]: optionalTokens,
   [WINDOW_VARIABLE.small]: optionalTokens,
   [WINDOW_VARIABLE.fallback]: optionalTokens,
@@ -85,11 +89,14 @@ export function resolveTierWindows(
     if (listed) return listed.windowTokens;
     if (!warned.has(model)) {
       warned.add(model);
-      warn(`model ${model} has no listed context window; budgeting against ${DEFAULT_WINDOW_TOKENS} tokens (set ${WINDOW_VARIABLE[slot]})`);
+      warn(
+        `model ${model} has no listed context window; budgeting against ${DEFAULT_WINDOW_TOKENS} tokens (set ${WINDOW_VARIABLE[slot]})`,
+      );
     }
     return DEFAULT_WINDOW_TOKENS;
   };
-  const fallback = models.fallback === undefined ? undefined : windowOf("fallback", models.fallback);
+  const fallback =
+    models.fallback === undefined ? undefined : windowOf("fallback", models.fallback);
   const tierWindow = (tier: Tier): TierWindow => {
     const own = windowOf(tier, models[tier]);
     const fallbackSmaller = fallback !== undefined && fallback < own;
@@ -112,8 +119,12 @@ export interface WindowNeeds {
  * Throws one `ConfigError` when a resolved window cannot hold the reserve, the Soul, the pinned
  * toolset and `MIN_HISTORY_TOKENS`. It names the window variable and the reserve variable.
  */
-export function assertWindowsFit(windows: Readonly<Record<string, TierWindow>>, needs: WindowNeeds): void {
-  const needed = (w: TierWindow): number => w.reserveTokens + needs.soulTokens + needs.pinnedToolTokens + MIN_HISTORY_TOKENS;
+export function assertWindowsFit(
+  windows: Readonly<Record<string, TierWindow>>,
+  needs: WindowNeeds,
+): void {
+  const needed = (w: TierWindow): number =>
+    w.reserveTokens + needs.soulTokens + needs.pinnedToolTokens + MIN_HISTORY_TOKENS;
   const tooSmall = Object.values(windows).filter((w) => w.windowTokens < needed(w));
   if (tooSmall.length === 0) return;
   const variables = [...new Set([...tooSmall.map((w) => w.variable), RESERVE_VARIABLE])];

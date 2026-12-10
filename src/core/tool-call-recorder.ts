@@ -48,7 +48,11 @@ export function createToolCallRecorder(
         });
       } else if (event.type === "tool_result" && event.ran) {
         const rowId = rowIds.get(event.callId);
-        if (rowId) await toolCalls.recordOutcome(envelope.userId, rowId, { ...event.result, costUsd: event.costUsd ?? 0 });
+        if (rowId)
+          await toolCalls.recordOutcome(envelope.userId, rowId, {
+            ...event.result,
+            costUsd: event.costUsd ?? 0,
+          });
       }
     },
   };

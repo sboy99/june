@@ -1,4 +1,4 @@
-import type { EmbedRole, EmbeddingVersion, IEmbedder } from "../core/index.ts";
+import type { EmbeddingVersion, EmbedRole, IEmbedder } from "../core/index.ts";
 
 const WORD = /[\p{L}\p{N}]+/gu;
 const FNV_OFFSET = 0x811c9dc5;
@@ -33,7 +33,11 @@ function embedText(text: string, dim: number): Float32Array {
  * texts that share words are closer than texts that do not. No network.
  */
 export class FakeEmbedder implements IEmbedder {
-  async embed(texts: readonly string[], version: EmbeddingVersion, _role?: EmbedRole): Promise<readonly Float32Array[]> {
+  async embed(
+    texts: readonly string[],
+    version: EmbeddingVersion,
+    _role?: EmbedRole,
+  ): Promise<readonly Float32Array[]> {
     return texts.map((text) => embedText(text, version.dim));
   }
 }

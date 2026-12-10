@@ -64,7 +64,9 @@ export async function runSuites(
     const all = existsSync(dir) ? listTestFiles(dir) : [];
     const files = live ? all : all.filter((name) => !LIVE_FILE_PATTERN.test(name));
     for (const name of all.filter((n) => !files.includes(n))) {
-      log(`eval suite "${suite}": skipping live test ${name} (set ${LIVE_ENV_VAR}=1 to run it against the real model)`);
+      log(
+        `eval suite "${suite}": skipping live test ${name} (set ${LIVE_ENV_VAR}=1 to run it against the real model)`,
+      );
     }
     if (files.length === 0) {
       log(`eval suite "${suite}": missing directory or no test file`);

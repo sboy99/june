@@ -1,11 +1,13 @@
-import { SystemClock } from "@june/platform";
 import { expect, test } from "bun:test";
 import { isAbsolute, join, resolve } from "node:path";
+
 import { answerApproval, createSession, sendMessage } from "@app/cli/client.ts";
 import { loadConfig } from "@june/config";
+import { SystemClock } from "@june/platform";
+
 import { liveEnabled } from "../run.ts";
 import { createTaskRunner, hostWorkspaces, type TaskApi } from "./task-harness.ts";
-import { TASKS_THRESHOLD, loadTasks, scoreTasks, writeTaskScore } from "./task-suite.ts";
+import { loadTasks, scoreTasks, TASKS_THRESHOLD, writeTaskScore } from "./task-suite.ts";
 
 const DEFAULT_API_URL = "http://127.0.0.1:3000";
 const DEFAULT_USER_ID = "local";
@@ -18,7 +20,8 @@ function cliApi(apiUrl: string): TaskApi {
   return {
     createSession: () => createSession(apiUrl),
     sendMessage: (sessionId, content) => sendMessage(apiUrl, sessionId, content),
-    answerApproval: (sessionId, approvalId, decision) => answerApproval(apiUrl, approvalId, sessionId, decision),
+    answerApproval: (sessionId, approvalId, decision) =>
+      answerApproval(apiUrl, approvalId, sessionId, decision),
   };
 }
 
@@ -41,8 +44,13 @@ test.skipIf(!liveEnabled())(
     await writeTaskScore(join(import.meta.dir, "last-score.json"), result, new SystemClock());
     // Context engineering tracks the task score and tool recall (the tool a task needed was offered up front).
     const { score, toolRecall, missedTools } = result;
-    await writeTaskScore(join(import.meta.dir, "last-context-score.json"), { score, toolRecall, missedTools }, new SystemClock());
-    if (result.failed.length > 0) process.stderr.write(`task suite failed tasks: ${result.failed.join(", ")}\n`);
+    await writeTaskScore(
+      join(import.meta.dir, "last-context-score.json"),
+      { score, toolRecall, missedTools },
+      new SystemClock(),
+    );
+    if (result.failed.length > 0)
+      process.stderr.write(`task suite failed tasks: ${result.failed.join(", ")}\n`);
     expect(result.score).toBeGreaterThanOrEqual(TASKS_THRESHOLD);
   },
   TIMEOUT_MS,

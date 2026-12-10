@@ -71,7 +71,10 @@ export class Lifecycle {
     const limitMs = this.options.hookTimeoutMs ?? DEFAULT_HOOK_TIMEOUT_MS;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`shutdown hook ${name} timed out after ${limitMs} ms`)), limitMs);
+      timer = setTimeout(
+        () => reject(new Error(`shutdown hook ${name} timed out after ${limitMs} ms`)),
+        limitMs,
+      );
     });
     try {
       await Promise.race([Promise.resolve().then(run), timeout]);
