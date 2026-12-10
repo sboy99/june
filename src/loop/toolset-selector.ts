@@ -114,8 +114,11 @@ export class ToolsetSelector {
     const version = await this.deps.versions.get();
     if (!version) return FALLBACK;
     const toolsets = this.grantedToolsets(policy, tools);
-    const queryVector = await this.queryVector(query, version);
-    const descriptionVectors = await this.descriptionVectors(toolsets, version);
+    // Two embedder calls that share nothing: the query and the descriptions not cached yet.
+    const [queryVector, descriptionVectors] = await Promise.all([
+      this.queryVector(query, version),
+      this.descriptionVectors(toolsets, version),
+    ]);
     const candidates: ToolsetCandidate[] = toolsets.map((t, i) => ({
       name: t.name,
       tokens: t.tokens,

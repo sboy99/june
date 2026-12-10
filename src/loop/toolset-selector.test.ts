@@ -223,6 +223,30 @@ test("toolset descriptions are embedded once per Embedding version; the query on
   ]);
 });
 
+test("the query and the toolset descriptions are embedded at the same time", async () => {
+  // Arrange
+  const inner = new FakeEmbedder();
+  const pending: (() => void)[] = [];
+  const started: string[] = [];
+  const gated: IEmbedder = {
+    embed: (texts, _version, role) => {
+      started.push(role ?? "document");
+      return new Promise((resolve) => pending.push(() => resolve(inner.embed(texts))));
+    },
+  };
+  const { selector: s } = selector({ embedder: gated });
+
+  // Act
+  const selecting = s.select(POLICY, TOOLS, { text: "browse the web" }, {});
+  await Bun.sleep(0);
+  const startedBeforeAnyFinished = [...started].sort();
+  for (const release of pending) release();
+  await selecting;
+
+  // Assert
+  expect(startedBeforeAnyFinished).toEqual(["document", "query"]);
+});
+
 test("the span records the mode and the selected toolsets", async () => {
   const { selector: s, exporter } = selector();
 
