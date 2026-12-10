@@ -64,7 +64,7 @@ export type ReviewRequestOutcome =
 const REVIEW_MAX_ATTEMPTS = 3;
 
 export class SkillsService {
-  public constructor(private readonly deps: SkillsDeps) {}
+  constructor(private readonly deps: SkillsDeps) {}
 
   /** The user's Skills, oldest first, optionally of one status. */
   public async listSkills(status?: SkillStatus): Promise<readonly SkillSummary[]> {

@@ -86,7 +86,7 @@ export interface Runs {
  * identically, with an Approval pause that is never used.
  */
 export class RunLoopFactory {
-  public constructor(
+  constructor(
     private readonly deps: RunsDeps,
     private readonly collaborators: LoopCollaborators,
   ) {}
@@ -117,7 +117,7 @@ export class RunLoopFactory {
 
 /** Builds the Scheduler and the Run handler over the real store; the worker and the evals share it. */
 export class RunsFactory {
-  public constructor(
+  constructor(
     private readonly deps: RunsDeps,
     private readonly collaborators: Collaborators,
   ) {}

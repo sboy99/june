@@ -1,13 +1,12 @@
 import { Hono } from "hono";
 
 import { parsePatchBody } from "./parser.ts";
-import { type SchedulesDeps, SchedulesService } from "./service.ts";
+import type { SchedulesService } from "./service.ts";
 
 const NOT_FOUND = { error: "schedule not found" };
 
 /** Routes mounted at `/schedules`. There is no create route: Schedules are made by the `cronjob` tool. */
-export function scheduleRoutes(deps: SchedulesDeps): Hono {
-  const service = new SchedulesService(deps);
+export function scheduleRoutes(service: SchedulesService): Hono {
   const routes = new Hono();
 
   routes.get("/", async (c) => c.json(await service.list()));
