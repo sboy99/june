@@ -1,9 +1,18 @@
 import { expect, test } from "bun:test";
-import type { Envelope, IEmbedder, ISkillRepository, Skill, SkillFiles, SkillVersion } from "@june/core";
+import { estimateToolSpecsTokens } from "@june/core";
+import type { Envelope, IEmbedder, ISkillRepository, Policy, Skill, SkillFiles, SkillVersion, ToolRule, ToolSelection } from "@june/core";
 import { ContextBuilder, SkillMatcher, type SkillContext, type SkillMatch } from "./context-builder.ts";
 import { SoulProvider } from "./soul-provider.ts";
 
 const envelope: Envelope = { userId: "u1", sessionId: "s", traceId: "t", principal: "user" };
+const policy: Policy = {
+  principal: "user",
+  grant: [
+    { tool: "files_read", verdict: "allow" },
+    { tool: "shell", verdict: "ask" },
+  ],
+  budgets: { maxSteps: 1, maxTokens: 1, maxCostUsd: 1, maxWallMs: 1, approvalTimeoutMs: 1 },
+};
 const VERSION = { model: "fake", dim: 3 };
 const SHA = "a".repeat(40);
 
@@ -71,11 +80,10 @@ function skillContext({ skills, files }: Fixture, overrides: Partial<SkillContex
 const soul = () => SoulProvider.load("p.md", async () => "SOUL");
 
 async function buildWith(context: SkillContext, text = "please write my weekly report") {
-  const matches: SkillMatch[] = [];
-  const { messages } = await new ContextBuilder({ soul: await soul(), window: { windowTokens: 1000, reserveTokens: 0 }, skillMatcher: new SkillMatcher(context) }).build([], text, {
+  const { messages, skill } = await new ContextBuilder({ soul: await soul(), window: { windowTokens: 1000, reserveTokens: 0 }, skillMatcher: new SkillMatcher(context) }).build([], text, {
     envelope,
-    onSkill: (m) => matches.push(m),
   });
+  const matches: SkillMatch[] = skill ? [skill] : [];
   return { messages, matches };
 }
 
@@ -92,19 +100,21 @@ test("an active Skill above the threshold is injected in its own guidance block 
 });
 
 test("the tool tokens taken out of the history budget are those offered with the injected Skill", async () => {
-  const seen: (string | undefined)[] = [];
-  const builder = new ContextBuilder({ soul: await soul(), window: { windowTokens: 1000, reserveTokens: 0 }, skillMatcher: new SkillMatcher(skillContext({ skills: [skill()] })) });
-
-  const { budget } = await builder.build([], "please write my weekly report", {
-    envelope,
-    toolTokens: (match) => {
-      seen.push(match?.name);
-      return 7;
+  const offeredUnder: (readonly ToolRule[])[] = [];
+  const specs = [{ name: "files_read", description: "read", parameters: {} }];
+  const toolOffer = {
+    offeredSpecs: (p: Policy, selection?: ToolSelection) => {
+      if (selection?.mode === "skill") offeredUnder.push(p.grant);
+      return specs;
     },
-  });
+  };
+  const narrowToCeiling = (grant: readonly ToolRule[], ceiling: readonly string[]) => grant.filter((r) => ceiling.includes(r.tool));
+  const builder = new ContextBuilder({ soul: await soul(), window: { windowTokens: 1000, reserveTokens: 0 }, skillMatcher: new SkillMatcher(skillContext({ skills: [skill()] })), toolOffer, narrowToCeiling });
 
-  expect(seen).toEqual(["weekly-report"]);
-  expect(budget.tokens.tools).toBe(0);
+  const { budget } = await builder.build([], "please write my weekly report", { envelope, policy });
+
+  expect(offeredUnder).toEqual([[{ tool: "files_read", verdict: "allow" }]]);
+  expect(budget.tokens.tools).toBe(estimateToolSpecsTokens(specs));
 });
 
 test("below the threshold no block is added and nothing is reported", async () => {

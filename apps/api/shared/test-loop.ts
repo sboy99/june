@@ -14,12 +14,15 @@ import type {
   IToolCallRepository,
   ILoopRunner,
   IToolOffer,
+  IToolMatcher,
   ContextWindow,
   ModelPriceTable,
   Policy,
 } from "@june/core";
 
+import type { ContextBuilderDeps } from "@june/context";
 import { InProcessEventBus } from "@june/events";
+import { narrowToCeiling } from "@june/guard";
 import { FakeSandboxFactory, type FakeSandboxOptions } from "@june/sandbox";
 import { InMemoryApprovalRepository, InMemoryToolCallRepository } from "@june/store";
 import { createLoop, type LoopDeps } from "./loop.ts";
@@ -59,7 +62,7 @@ export interface TestLoopOptions {
 }
 
 export interface TestLoop {
-  readonly loop: ILoopRunner & IToolOffer;
+  readonly loop: ILoopRunner & IToolOffer & IToolMatcher;
   readonly policy: Policy;
   readonly toolCalls: IToolCallRepository;
   readonly sandboxes: FakeSandboxFactory;
@@ -121,4 +124,9 @@ export function createTestLoop({
     ...(toolsets ? { toolsets } : {}),
   });
   return { loop, policy, toolCalls: rows, sandboxes, approvals, clock, ids };
+}
+
+/** The builder's tool step over a test Loop, as `createContext` wires it: the Loop matches and prices, Gate 2's narrowing applies a Skill. */
+export function contextTools(loop: IToolMatcher & Pick<IToolOffer, "offeredSpecs">): Pick<ContextBuilderDeps, "toolMatcher" | "toolOffer" | "narrowToCeiling"> {
+  return { toolMatcher: loop, toolOffer: loop, narrowToCeiling };
 }

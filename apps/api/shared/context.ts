@@ -1,8 +1,21 @@
 import type { RecallConfig, SkillUseConfig } from "@june/config";
 import { ContextBuilder, SkillMatcher, type SoulProvider } from "@june/context";
 import { charsToTokens } from "@june/core";
-import type { ContextWindow, IClock, IEmbedder, IMemoryRepository, ISessionSummaryReader, ISkillRepository, ISkillStore, IToneSource, ITracer } from "@june/core";
+import type {
+  ContextWindow,
+  IClock,
+  IEmbedder,
+  IMemoryRepository,
+  ISessionSummaryReader,
+  ISkillRepository,
+  ISkillStore,
+  IToneSource,
+  IToolMatcher,
+  IToolOffer,
+  ITracer,
+} from "@june/core";
 import { MAX_TONE_HINT_TOKENS } from "@june/affect";
+import { narrowToCeiling } from "@june/guard";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 import { SessionSummaryTrigger } from "@june/session";
 
@@ -12,6 +25,8 @@ export interface ContextDeps {
   readonly window: ContextWindow;
   readonly recall: RecallConfig;
   readonly memories: IMemoryRepository;
+  /** The active Embedding version cache (`createVersionCache`), shared with the Loop's toolset selection. */
+  readonly versions: ActiveVersionCache;
   readonly embedder: IEmbedder;
   readonly tracer: ITracer;
   /** Source of the one tone hint after the Soul (Affect). Omit for no hint. */
@@ -34,25 +49,32 @@ export interface ContextDeps {
   readonly inputMaxChars: number;
   /** Told when an optional context block fails and a Turn goes on without it. */
   readonly warn?: (message: string) => void;
-  /** Overrides the active-version cache TTL (tests). */
-  readonly versionTtlMs?: number;
+  /** Tool matching and pricing: the Loop. Omit for a builder with no tool step (a Run: its Loop selects on its own). */
+  readonly tools?: IToolMatcher & Pick<IToolOffer, "offeredSpecs">;
 }
 
 export interface MemoryContextParts {
   readonly context: ContextBuilder;
   readonly reader: MemoryRecall;
-  /** The API's cache of the active Embedding version; `invalidate()` forces the next Turn to re-read `kv`. */
-  readonly versions: ActiveVersionCache;
   /** Present with `summary`: the Turn's seam that queues `session.summarize` with the reply. */
   readonly summaryTrigger?: SessionSummaryTrigger;
 }
 
-/** ContextBuilder v3 (Soul, tone, active Skill, Memories) over `MemoryRecall`. Shared by `main.ts` and the evals so both use production wiring. */
+/**
+ * The cache of the active Embedding version; `invalidate()` forces the next Turn to re-read `kv`.
+ * Built before the Loop and the context, which both read it. `ttlMs` overrides the TTL (tests).
+ */
+export function createVersionCache(memories: IMemoryRepository, clock: IClock, ttlMs?: number): ActiveVersionCache {
+  return new ActiveVersionCache(memories, { clock, ...(ttlMs === undefined ? {} : { ttlMs }) });
+}
+
+/** ContextBuilder v3 (Soul, tone, active Skill, Memories, tools) over `MemoryRecall`. Shared by `main.ts` and the evals so both use production wiring. */
 export function createContext({
   soul,
   window,
   recall,
   memories,
+  versions,
   embedder,
   tracer,
   tone,
@@ -61,9 +83,8 @@ export function createContext({
   clock,
   inputMaxChars,
   warn,
-  versionTtlMs,
+  tools,
 }: ContextDeps): MemoryContextParts {
-  const versions = new ActiveVersionCache(memories, { clock, ...(versionTtlMs === undefined ? {} : { ttlMs: versionTtlMs }) });
   const reader = new MemoryRecall({ repo: memories, embedder, versions, ranking: recall.ranking, tracer, clock });
   const skillMatcher = skills && new SkillMatcher({
     skills: skills.repository,
@@ -79,6 +100,8 @@ export function createContext({
     memory: { reader, tokens: recall.memoryTokens, minRelevance: recall.minRelevance },
     tone,
     skillMatcher,
+    // Skill matching and tool matching are separate steps; the builder combines them ("Skill wins").
+    ...(tools ? { toolMatcher: tools, toolOffer: tools, narrowToCeiling } : {}),
     summaries: summary?.summaries,
     // Every block of the next Turn at its cap: the summary trigger sizes its window by what is left.
     nextTurnCaps: {
@@ -90,5 +113,5 @@ export function createContext({
     warn,
   });
   const summaryTrigger = summary && new SessionSummaryTrigger({ summaries: summary.summaries, summaryTokens: summary.tokens, clock });
-  return { context, reader, versions, ...(summaryTrigger ? { summaryTrigger } : {}) };
+  return { context, reader, ...(summaryTrigger ? { summaryTrigger } : {}) };
 }

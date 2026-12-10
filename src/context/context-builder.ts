@@ -1,21 +1,32 @@
-import { contextBudget, estimateTokens, inputBudgetTokens, safeErrorText, selectHistoryWindow, sessionSummaryBlock } from "@june/core";
+import { ALL_TOOLS, contextBudget, estimateTokens, inputBudgetTokens, safeErrorText, selectHistoryWindow, sessionSummaryBlock } from "@june/core";
 import type {
   ContextBudget,
   ContextWindow,
   Envelope,
   IMemoryReader,
   ISessionSummaryReader,
+  ISkillMatcher,
   IToneSource,
+  IToolMatcher,
+  IToolOffer,
   ITraceSpan,
+  MatchedSkill,
   Memory,
   Message,
   ModelMessage,
+  NarrowToCeiling,
+  Policy,
+  SkillMatch,
+  ToolQuery,
+  ToolSelection,
 } from "@june/core";
-import type { MatchedSkill, SkillMatch, SkillMatcher } from "./skill-matcher.ts";
+import { offerTools, type BuiltTools, type OfferedTools } from "./offer-tools.ts";
 import type { SoulProvider } from "./soul-provider.ts";
 
-export type { SkillContext, SkillMatch } from "./skill-matcher.ts";
+export type { MatchedSkill, SkillMatch } from "@june/core";
+export type { SkillContext } from "./skill-matcher.ts";
 export { SkillMatcher } from "./skill-matcher.ts";
+export type { BuiltTools } from "./offer-tools.ts";
 
 /** How many Memories one Recall asks for; the token budget decides how many are sent. */
 export const RECALL_LIMIT = 10;
@@ -23,6 +34,8 @@ const OPEN_TAG = '<memories untrusted="true">';
 const CLOSE_TAG = "</memories>";
 const CLOSING_TAG = /<\/\s*memories/gi;
 const ISO_DATE_LENGTH = 10;
+/** A tool matcher that throws offers every granted tool (context engineering decision 7.7). */
+const TOOLS_FALLBACK: ToolSelection = { mode: "fallback", toolsets: null };
 
 export interface MemoryContext {
   readonly reader: IMemoryReader;
@@ -35,19 +48,16 @@ export interface MemoryContext {
   readonly minRelevance?: number;
 }
 
-/** The Turn the context is built for: who is asking, and the span Recall nests under. */
+/** The Turn the context is built for: who is asking, the span Recall nests under, and the Policy its tools come from. */
 export interface ContextTurn {
   readonly envelope: Envelope;
   readonly parent?: ITraceSpan;
-  /** Called when a Skill is injected, so the Turn can narrow its Grant to the ceiling and record the injection. */
-  readonly onSkill?: (match: SkillMatch) => void;
-  /**
-   * Estimated tokens of the tool definitions the Loop will offer with this Skill (or none); they
-   * come out of the history budget. A Skill's Tool ceiling decides the toolsets, so it is asked after matching.
-   */
-  readonly toolTokens?: (skill: SkillMatch | undefined) => number;
-  /** The most tool-definition tokens any Loop of this Policy may be offered; sizes the next Turn. Default: this Turn's. */
-  readonly maxToolTokens?: number;
+  /** The Policy the Loop's tools are offered under. Omit for no tool step (a Run: its Loop selects on its own). */
+  readonly policy?: Policy;
+  /** What tool matching matches on (the new message, the previous Turn's, the tools it called). Default: the new message. */
+  readonly toolQuery?: ToolQuery;
+  /** The span `tools.select` nests under. Default: `parent`. */
+  readonly toolsParent?: ITraceSpan;
 }
 
 /** One line per Memory; a closing tag is escaped and newlines flattened so content cannot leave the block. */
@@ -56,12 +66,10 @@ function memoryLine(m: Memory): string {
   return `- [${m.kind}, ${m.createdAt.slice(0, ISO_DATE_LENGTH)}] ${content}`;
 }
 
-/**
- * The messages to send, what each component costs and the window they were cut for.
- * `budget.tokens.tools` is 0: the Loop offers the tools.
- */
+/** The messages to send, what each component costs, the window they were cut for, and what was matched. */
 export interface BuiltContext {
   readonly messages: readonly ModelMessage[];
+  /** Every component, the offered tool definitions included, so the total is what the first Step sends. */
   readonly budget: ContextBudget;
   readonly window: ContextWindow;
   /** Tokens the Session summary and the history had together: what `window − reserve` left after everything else. */
@@ -72,6 +80,10 @@ export interface BuiltContext {
    * any Turn the next context drops is already summarized (overlap is possible, a gap is not).
    */
   readonly nextHistoryBudget: number;
+  /** The Skill injected, if any: the Turn records it. */
+  readonly skill?: SkillMatch;
+  /** The Policy, selection and first-Step specs the Loop runs with. Present when the Turn gave a Policy and the builder has a tool offer. */
+  readonly tools?: BuiltTools;
 }
 
 const tokensOf = (text: string | null): number => (text ? estimateTokens(text) : 0);
@@ -116,14 +128,32 @@ export interface ContextBuilderDeps {
   /** Recall. Omit (or build without a Turn) for no Memories. */
   readonly memory?: MemoryContext | undefined;
   readonly tone?: IToneSource | undefined;
-  readonly skillMatcher?: SkillMatcher | undefined;
+  /** Skill matching. Omit for a builder that never injects a Skill. */
+  readonly skillMatcher?: ISkillMatcher | undefined;
+  /** Tool matching (the Loop). Omit to offer every granted tool. */
+  readonly toolMatcher?: IToolMatcher | undefined;
+  /** Prices the tool definitions the Loop will offer. Omit, with `narrowToCeiling`, for a builder with no tool step. */
+  readonly toolOffer?: Pick<IToolOffer, "offeredSpecs"> | undefined;
+  /** `narrowToCeiling` from `src/guard`; injected because a module imports only core. */
+  readonly narrowToCeiling?: NarrowToCeiling | undefined;
   /** The Session summary of the Turns that fell out of the window. Omit for a builder that never sends one. */
   readonly summaries?: ISessionSummaryReader | undefined;
   /** Omit to size the next Turn by this Turn's blocks (tests). */
   readonly nextTurnCaps?: NextTurnCaps | undefined;
-  /** Told when an optional block (summary, Skill, tone) fails and the Turn goes on without it. */
+  /** Told when an optional block (summary, Skill, tone, tools) fails and the Turn goes on without it. */
   readonly warn?: ((message: string) => void) | undefined;
 }
+
+/** What the Turn's lookups found; each is absent when its source is off or failed. */
+interface Found {
+  readonly recalled: readonly Memory[];
+  readonly hint: string | null;
+  readonly skill: MatchedSkill | null;
+  readonly summary: string | null;
+  readonly tools: OfferedTools | null;
+}
+
+const NOTHING_FOUND: Found = { recalled: [], hint: null, skill: null, summary: null, tools: null };
 
 const systemMessage = (content: string | null): readonly ModelMessage[] => (content ? [{ role: "system", content }] : []);
 
@@ -131,6 +161,7 @@ const systemMessage = (content: string | null): readonly ModelMessage[] => (cont
  * Builds the model context in this order: Soul, tone hint, the `<session_summary untrusted="true">`
  * block, history, the `<skill>` block, the `<memories untrusted="true">` block, then the new user message. Each optional block is its own
  * system message and is left out when empty. Without `memory` (or without a Turn) there is no Recall.
+ * Skill matching and tool matching are separate steps; "Skill wins" combines them after both.
  */
 export class ContextBuilder {
   constructor(private readonly deps: ContextBuilderDeps) {}
@@ -141,30 +172,36 @@ export class ContextBuilder {
    * (newest whole Turns) is cut to it. The new message is always sent.
    */
   async build(history: readonly Message[], userMessage: string, turn?: ContextTurn): Promise<BuiltContext> {
-    const recalled = turn ? await this.recallMemories(userMessage, turn) : [];
+    const found = turn ? await this.lookUp(userMessage, turn) : NOTHING_FOUND;
+    return this.assemble(history, userMessage, found);
+  }
+
+  /** Recall, tone, Skill and tool matching (in parallel: neither knows the other), then the Session summary. */
+  private async lookUp(text: string, turn: ContextTurn): Promise<Found> {
+    const recalled = await this.recallMemories(text, turn);
+    const hint = await this.toneHint(turn.envelope.userId);
+    const [skill, selection] = await Promise.all([this.matchSkill(text, turn), this.matchTools(text, turn)]);
+    const summary = await this.sessionSummary(turn.envelope);
+    return { recalled, hint, skill, summary, tools: this.offer(turn, selection, skill?.match) };
+  }
+
+  /** The tools the Loop will offer once "Skill wins" is applied; null without a tool step. */
+  private offer(turn: ContextTurn, selection: ToolSelection | null, skill: SkillMatch | undefined): OfferedTools | null {
+    const { toolOffer, narrowToCeiling } = this.deps;
+    if (!selection || !turn.policy || !toolOffer || !narrowToCeiling) return null;
+    return offerTools(toolOffer, narrowToCeiling, turn.policy, selection, skill);
+  }
+
+  private assemble(history: readonly Message[], userMessage: string, found: Found): BuiltContext {
+    const { recalled, hint, summary, tools } = found;
     // Room for the block is reserved before the window is cut; the block sent never outgrows it.
     const reserved = memoryBlock(recalled, this.deps.memory?.tokens ?? 0);
-    const hint = turn ? await this.toneHint(turn.envelope.userId) : null;
-    const matched = turn ? await this.skillBlock(userMessage, turn) : null;
-    const skill = matched?.block ?? null;
-    const summary = turn ? await this.sessionSummary(turn.envelope) : null;
+    const skill = found.skill?.block ?? null;
     const soulTokens = estimateTokens(this.deps.soul.text);
-    const toolTokens = turn?.toolTokens?.(matched?.match) ?? 0;
+    const toolTokens = tools?.tokens ?? 0;
     const spent = soulTokens + toolTokens + tokensOf(reserved) + tokensOf(hint) + tokensOf(skill) + estimateTokens(userMessage);
     const historyBudget = Math.max(0, inputBudgetTokens(this.deps.window) - spent);
-    const caps = this.deps.nextTurnCaps ?? {
-      userMessageTokens: estimateTokens(userMessage),
-      toneTokens: tokensOf(hint),
-      skillTokens: tokensOf(skill),
-    };
-    const nextSpent =
-      soulTokens +
-      Math.max(toolTokens, turn?.maxToolTokens ?? 0) +
-      (this.deps.memory?.tokens ?? 0) +
-      caps.toneTokens +
-      caps.skillTokens +
-      caps.userMessageTokens;
-    const nextHistoryBudget = Math.min(historyBudget, Math.max(0, inputBudgetTokens(this.deps.window) - nextSpent));
+    const nextHistoryBudget = Math.min(historyBudget, this.nextTurnBudget(userMessage, hint, skill, Math.max(toolTokens, tools?.maxTokens ?? 0)));
     const kept = selectHistoryWindow(history, Math.max(0, historyBudget - tokensOf(summary)));
     const block = memoryBlock(outsideWindow(recalled, kept), tokensOf(reserved));
     // Stable first (a cacheable prefix), query-specific last, next to the question (ADR-0012).
@@ -178,16 +215,38 @@ export class ContextBuilder {
       ...systemMessage(block),
       { role: "user", content: userMessage },
     ];
-    const budget = contextBudget({
-      soul: estimateTokens(this.deps.soul.text),
-      tone: tokensOf(hint),
-      session_summary: tokensOf(summary),
-      skill: tokensOf(skill),
-      memories: tokensOf(block),
-      history: kept.reduce((sum, m) => sum + estimateTokens(m.content), 0),
-      user_message: estimateTokens(userMessage),
-    });
-    return { messages, budget, window: this.deps.window, historyBudget, nextHistoryBudget };
+    const budget = contextBudget(
+      {
+        soul: soulTokens,
+        tone: tokensOf(hint),
+        session_summary: tokensOf(summary),
+        skill: tokensOf(skill),
+        memories: tokensOf(block),
+        history: kept.reduce((sum, m) => sum + estimateTokens(m.content), 0),
+        tools: toolTokens,
+        user_message: estimateTokens(userMessage),
+      },
+      tools?.savedTokens ?? 0,
+    );
+    const matched = found.skill ? { skill: found.skill.match } : {};
+    return { messages, budget, window: this.deps.window, historyBudget, nextHistoryBudget, ...matched, ...(tools ? { tools: tools.built } : {}) };
+  }
+
+  /** `window − reserve` less the Soul and every block of the next Turn at its cap. */
+  private nextTurnBudget(userMessage: string, hint: string | null, skill: string | null, toolTokens: number): number {
+    const caps = this.deps.nextTurnCaps ?? {
+      userMessageTokens: estimateTokens(userMessage),
+      toneTokens: tokensOf(hint),
+      skillTokens: tokensOf(skill),
+    };
+    const nextSpent =
+      estimateTokens(this.deps.soul.text) +
+      toolTokens +
+      (this.deps.memory?.tokens ?? 0) +
+      caps.toneTokens +
+      caps.skillTokens +
+      caps.userMessageTokens;
+    return Math.max(0, inputBudgetTokens(this.deps.window) - nextSpent);
   }
 
   /** A failed optional block: told through `warn`, and the Turn goes on without it. */
@@ -207,16 +266,29 @@ export class ContextBuilder {
     }
   }
 
-  /** At most one active Skill as guidance; any failure means a Turn without it. Reports the match to the Turn. */
-  private async skillBlock(text: string, turn: ContextTurn): Promise<MatchedSkill | null> {
+  /** At most one active Skill as guidance; any failure means a Turn without it. Knows nothing of tools. */
+  private async matchSkill(text: string, turn: ContextTurn): Promise<MatchedSkill | null> {
     if (!this.deps.skillMatcher) return null;
     try {
-      const matched = await this.deps.skillMatcher.match(turn.envelope.userId, text);
-      if (!matched) return null;
-      turn.onSkill?.(matched.match);
-      return matched;
+      return await this.deps.skillMatcher.match(turn.envelope.userId, text);
     } catch (error) {
       return this.without("skill", error);
+    }
+  }
+
+  /**
+   * The toolsets matched to the query; knows nothing of Skills. Null without a tool step. No matcher
+   * offers every granted tool; a throwing one is told through `warn` and falls back to every granted tool.
+   */
+  private async matchTools(text: string, turn: ContextTurn): Promise<ToolSelection | null> {
+    if (!turn.policy || !this.deps.toolOffer) return null;
+    if (!this.deps.toolMatcher) return ALL_TOOLS;
+    const parent = turn.toolsParent ?? turn.parent;
+    try {
+      return await this.deps.toolMatcher.select(turn.policy, turn.toolQuery ?? { text }, { traceId: turn.envelope.traceId, ...(parent ? { parent } : {}) });
+    } catch (error) {
+      this.without("tools", error);
+      return TOOLS_FALLBACK;
     }
   }
 

@@ -1,5 +1,5 @@
 import { cosineSimilarity, embeddingCacheKey, estimateToolSpecsTokens, PINNED_TOOLSETS, safeErrorText, withSpan } from "@june/core";
-import type { EmbeddingVersion, EmbedRole, IEmbedder, ITool, ITraceSpan, ITracer, Policy, ToolQuery, ToolSelection } from "@june/core";
+import type { EmbeddingVersion, EmbedRole, IEmbedder, ITool, ITracer, Policy, ToolMatchScope, ToolQuery, ToolSelection } from "@june/core";
 import { describeToolset, grantedToolsets, offeredTools } from "./offered-tools.ts";
 import { pickToolsets, type ToolsetCandidate } from "./pick-toolsets.ts";
 
@@ -22,10 +22,8 @@ export interface ToolsetSelectorDeps {
   readonly warn?: (message: string) => void;
 }
 
-export interface SelectScope {
-  readonly traceId?: string;
-  readonly parent?: ITraceSpan;
-}
+/** Where a selection is traced: core's `ToolMatchScope`. */
+export type SelectScope = ToolMatchScope;
 
 interface Toolset {
   readonly name: string;

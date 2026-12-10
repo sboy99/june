@@ -23,7 +23,7 @@ import { noAffect } from "../shared/empty-affect.ts";
 import { emptySkills } from "../shared/empty-skills.ts";
 import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
-import { createTestLoop } from "../shared/test-loop.ts";
+import { contextTools, createTestLoop } from "../shared/test-loop.ts";
 import { TurnFailure, type TurnGates } from "./turn.ts";
 
 let dir: string;
@@ -50,6 +50,7 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
   const gateway = new FakeModelGateway(script);
   const audit = new SqliteAuditLog(db);
   const tracer = new Tracer(exporter, fakeClock());
+  const testLoop = createTestLoop({ gateway, audit, tracer });
   const app = createApp({
     audit,
     tracer,
@@ -62,8 +63,8 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
     ...emptySkills,
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
-    ...createTestLoop({ gateway, audit, tracer }),
-    context: new ContextBuilder({ soul: await SoulProvider.load("p.md", async () => "SOUL"), window: { windowTokens: 1000, reserveTokens: 0 } }),
+    ...testLoop,
+    context: new ContextBuilder({ soul: await SoulProvider.load("p.md", async () => "SOUL"), window: { windowTokens: 1000, reserveTokens: 0 }, ...contextTools(testLoop.loop) }),
     gates: gates ?? passThroughGates,
   });
   const created = await app.request("/sessions", { method: "POST" });

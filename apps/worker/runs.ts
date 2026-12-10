@@ -1,4 +1,4 @@
-import { createContext } from "@app/api/shared/context.ts";
+import { createContext, createVersionCache } from "@app/api/shared/context.ts";
 import { createGates } from "@app/api/shared/gates.ts";
 import { createLoop, type ToolsetDeps } from "@app/api/shared/loop.ts";
 import { assertContextFits } from "@app/api/shared/windows.ts";
@@ -113,11 +113,15 @@ export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
   const schedules = new SqliteScheduleRepository(db);
   // Recall and toolset selection both embed the Schedule prompt; the cache makes that one call.
   const embedder = new QueryEmbeddingCache(deps.embedder);
-  const { context, versions } = createContext({
+  const memories = new SqliteMemoryRepository(db);
+  const versions = createVersionCache(memories, clock);
+  // No tool step: a Run's Loop selects its tools on the Schedule prompt.
+  const { context } = createContext({
     soul: deps.soul,
     window: deps.window,
     recall: deps.recall,
-    memories: new SqliteMemoryRepository(db),
+    memories,
+    versions,
     embedder,
     tracer,
     clock,

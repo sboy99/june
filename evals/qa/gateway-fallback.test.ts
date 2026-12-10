@@ -7,7 +7,7 @@ import { noAffect } from "@app/api/shared/empty-affect.ts";
 import { emptySkills } from "@app/api/shared/empty-skills.ts";
 import { emptyMemoryAdmin, noLearning } from "@app/api/shared/empty-memory-admin.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
-import { createTestLoop } from "@app/api/shared/test-loop.ts";
+import { contextTools, createTestLoop } from "@app/api/shared/test-loop.ts";
 import { ContextBuilder, SoulProvider } from "@june/context";
 import { FakeModelGateway, ModelGateway, ModelProviderError, type ModelStreamProvider } from "@june/gateway";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
@@ -50,12 +50,13 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
       timeoutMs: 1000,
       audit,
     });
+    const testLoop = createTestLoop({ gateway, audit, tracer });
     const app = createApp({ admin: emptyMemoryAdmin, feedback: noFeedback,
     affect: noAffect,
     learning: noLearning,
     ...emptySkills,
     schedules: new InMemoryScheduleRepository(),
-    runs: new InMemoryRunRepository(), audit, tracer, sessions, userId: USER_ID, ...createTestLoop({ gateway, audit, tracer }), context: new ContextBuilder({ soul, window: { windowTokens: 1000, reserveTokens: 0 } }), gates: passThroughGates });
+    runs: new InMemoryRunRepository(), audit, tracer, sessions, userId: USER_ID, ...testLoop, context: new ContextBuilder({ soul, window: { windowTokens: 1000, reserveTokens: 0 }, ...contextTools(testLoop.loop) }), gates: passThroughGates });
 
     // Act
     const created = await app.request("/sessions", { method: "POST" });
