@@ -45,7 +45,7 @@ export class JuneDb {
     this.orm = drizzle(sqlite, { schema });
   }
 
-  static open(path: string, options: JuneDbOptions = {}): JuneDb {
+  public static open(path: string, options: JuneDbOptions = {}): JuneDb {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     useExtensionCapableSqlite();
     const sqlite = new Database(path, { create: true, strict: true });
@@ -68,57 +68,57 @@ export class JuneDb {
     }
   }
 
-  close(): void {
+  public close(): void {
     this.sqlite.close();
   }
 
   /** Throws unless the database is open and answering. */
-  ping(): void {
+  public ping(): void {
     this.sqlite.query("SELECT 1").get();
   }
 
   /** Folds the WAL into the main file and truncates it. Call before `close` on shutdown. */
-  checkpoint(): void {
+  public checkpoint(): void {
     this.sqlite.run("PRAGMA wal_checkpoint(TRUNCATE)");
   }
 
-  exec(sql: string): void {
+  public exec(sql: string): void {
     this.sqlite.run(sql);
   }
 
   /** Runs `fn` in one SQLite transaction; Drizzle and raw statements inside it share it. */
-  transaction<T>(fn: () => T): T {
+  public transaction<T>(fn: () => T): T {
     return this.sqlite.transaction(fn)();
   }
 
   /** Raw parameterised statement, for SQL Drizzle cannot express (FTS5, sqlite-vec). Store-internal. */
-  run(sql: string, ...params: SQLQueryBindings[]): void {
+  public run(sql: string, ...params: SQLQueryBindings[]): void {
     this.sqlite.query(sql).run(...params);
   }
 
   /** Raw parameterised query, for SQL Drizzle cannot express (FTS5, sqlite-vec). Store-internal. */
-  all<T>(sql: string, ...params: SQLQueryBindings[]): T[] {
+  public all<T>(sql: string, ...params: SQLQueryBindings[]): T[] {
     return this.sqlite.query(sql).all(...params) as T[];
   }
 
-  pragma(name: string): unknown {
+  public pragma(name: string): unknown {
     if (!IDENTIFIER.test(name)) throw new Error(`invalid pragma name: ${name}`);
     const row = this.sqlite.query(`PRAGMA ${name}`).get() as Record<string, unknown> | null;
     return row ? Object.values(row)[0] : undefined;
   }
 
-  vecVersion(): string {
+  public vecVersion(): string {
     const row = this.sqlite.query("SELECT vec_version() AS v").get() as { v: string };
     return row.v;
   }
 
-  columns(table: string): string[] {
+  public columns(table: string): string[] {
     if (!IDENTIFIER.test(table)) throw new Error(`invalid table name: ${table}`);
     const rows = this.sqlite.query(`PRAGMA table_info(${table})`).all() as { name: string }[];
     return rows.map((row) => row.name);
   }
 
-  rows(table: string): Record<string, unknown>[] {
+  public rows(table: string): Record<string, unknown>[] {
     if (!IDENTIFIER.test(table)) throw new Error(`invalid table name: ${table}`);
     return this.sqlite.query(`SELECT * FROM ${table} ORDER BY rowid`).all() as Record<
       string,

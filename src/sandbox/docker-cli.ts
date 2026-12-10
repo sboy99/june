@@ -22,7 +22,7 @@ const TIMEOUT_EXIT = 124;
 export class BunDockerCli implements DockerCli {
   constructor(private readonly binary: string = "docker") {}
 
-  async run(args: readonly string[], opts: DockerRunOptions = {}): Promise<DockerRunResult> {
+  public async run(args: readonly string[], opts: DockerRunOptions = {}): Promise<DockerRunResult> {
     let timedOut = false;
     const controller = new AbortController();
     const onAbort = (): void => controller.abort();

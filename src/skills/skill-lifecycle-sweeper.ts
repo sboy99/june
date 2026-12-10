@@ -74,7 +74,10 @@ export class SkillLifecycleSweeper {
     this.clock = deps.clock;
   }
 
-  async sweep(userId: string, { dryRun }: { readonly dryRun: boolean }): Promise<SkillSweepResult> {
+  public async sweep(
+    userId: string,
+    { dryRun }: { readonly dryRun: boolean },
+  ): Promise<SkillSweepResult> {
     const lockName = skillLifecycleLockName(userId);
     if (!(await this.deps.lock.tryAcquire(lockName))) throw new SkillLifecycleBusy();
     try {

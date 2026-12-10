@@ -15,7 +15,7 @@ const envelope: Envelope = {
 class Scripted implements IModelGateway {
   requests: { request: ModelRequest; tier: Tier }[] = [];
   constructor(private readonly text: string) {}
-  async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
+  public async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
     this.requests.push({ request, tier });
     yield { type: "delta", text: this.text };
     yield { type: "usage", model: "small", usage: { inputTokens: 1, outputTokens: 1 } };

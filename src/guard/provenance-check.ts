@@ -6,7 +6,7 @@ const SOURCES: ReadonlySet<ProvenanceSource> = new Set(["extraction", "user", "r
 
 /** Gate 3: denies a Memory op without a known source, a trace id, or (for `extraction`) a Turn id. */
 export class ProvenanceCheck extends Check {
-  check(_content: string, input?: GuardInput): CheckResult {
+  public check(_content: string, input?: GuardInput): CheckResult {
     const op = input?.memoryOp;
     if (!op) return deny("Memory write without an operation.");
     const { source, turnId, traceId, reflectionRunId, supportingTurnIds } = provenanceOf(op);

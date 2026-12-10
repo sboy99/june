@@ -67,22 +67,22 @@ const GRANT: readonly ToolRule[] = [
 class FakeSkills implements ISkillRepository {
   skills: Skill[] = [];
   versions: SkillVersion[] = [];
-  async save(s: Skill) {
+  public async save(s: Skill) {
     this.skills = [...this.skills.filter((x) => !(x.userId === s.userId && x.name === s.name)), s];
   }
-  async find(userId: string, name: string) {
+  public async find(userId: string, name: string) {
     return this.skills.find((s) => s.userId === userId && s.name === name) ?? null;
   }
-  async listByUser(userId: string) {
+  public async listByUser(userId: string) {
     return this.skills.filter((s) => s.userId === userId);
   }
-  async addVersion(v: SkillVersion) {
+  public async addVersion(v: SkillVersion) {
     this.versions = [...this.versions, v];
   }
-  async markPromoted() {
+  public async markPromoted() {
     throw new Error("unused");
   }
-  async recordReplay(
+  public async recordReplay(
     userId: string,
     name: string,
     version: number,
@@ -95,56 +95,56 @@ class FakeSkills implements ISkillRepository {
         : v,
     );
   }
-  async listVersions(userId: string, name: string) {
+  public async listVersions(userId: string, name: string) {
     return this.versions.filter((v) => v.userId === userId && v.skillName === name);
   }
-  async deleteByUser() {
+  public async deleteByUser() {
     return 0;
   }
 }
 
 class FakeStore implements ISkillStore {
   constructor(private readonly byUser: Record<string, SkillFiles>) {}
-  async commitVersion(): Promise<string> {
+  public async commitVersion(): Promise<string> {
     throw new Error("staging never writes the repo");
   }
-  async rollback(): Promise<string> {
+  public async rollback(): Promise<string> {
     throw new Error("staging never writes the repo");
   }
-  async read(userId: string) {
+  public async read(userId: string) {
     return this.byUser[userId] ?? null;
   }
-  async removeUser() {}
+  public async removeUser() {}
 }
 
 class MemorySandbox implements ISandbox {
   readonly files = new Map<string, string>();
   disposed = false;
-  async exec() {
+  public async exec() {
     return { exitCode: 127, stdout: "", stderr: "" };
   }
-  async readFile(path: string) {
+  public async readFile(path: string) {
     const content = this.files.get(path);
     if (content === undefined) throw new Error(`No such file: ${path}`);
     return content;
   }
-  async writeFile(path: string, content: string) {
+  public async writeFile(path: string, content: string) {
     this.files.set(path, content);
   }
-  async listDir() {
+  public async listDir() {
     return [];
   }
-  async realPath(path: string) {
+  public async realPath(path: string) {
     return path;
   }
-  async dispose() {
+  public async dispose() {
     this.disposed = true;
   }
 }
 
 class MemorySandboxes implements ISandboxFactory {
   readonly made: { envelope: Envelope; sandbox: MemorySandbox }[] = [];
-  forSession(envelope: Envelope) {
+  public forSession(envelope: Envelope) {
     const sandbox = new MemorySandbox();
     this.made.push({ envelope, sandbox });
     return sandbox;
@@ -165,7 +165,7 @@ class ScriptedLoop implements ILoopRunner {
     private readonly sandboxes: MemorySandboxes,
     private readonly behaviour: (run: LoopRun, withSkill: boolean) => Promise<string>,
   ) {}
-  async *run(
+  public async *run(
     envelope: Envelope,
     context: readonly ModelMessage[],
     policy: Policy,

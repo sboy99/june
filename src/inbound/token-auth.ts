@@ -21,7 +21,7 @@ export class TokenAuth {
   ) {}
 
   /** Mints a token for `userId`. The plaintext is returned once; only its SHA-256 hash is stored. */
-  async create(userId: string): Promise<{ readonly id: string; readonly token: string }> {
+  public async create(userId: string): Promise<{ readonly id: string; readonly token: string }> {
     const token = `${TOKEN_PREFIX}${base64Url(crypto.getRandomValues(new Uint8Array(TOKEN_BYTES)))}`;
     const id = this.ids.next();
     await this.tokens.insert({
@@ -33,17 +33,17 @@ export class TokenAuth {
     return { id, token };
   }
 
-  revoke(id: string): Promise<boolean> {
+  public revoke(id: string): Promise<boolean> {
     return this.tokens.revoke(id, this.clock.now().toISOString());
   }
 
   /** `open` until the first token exists, then `token`: every route but health needs one. */
-  async mode(): Promise<AuthMode> {
+  public async mode(): Promise<AuthMode> {
     return (await this.tokens.countActive()) === 0 ? "open" : "token";
   }
 
   /** Checks an `Authorization` header value. */
-  async authenticate(header: string | undefined): Promise<AuthResult> {
+  public async authenticate(header: string | undefined): Promise<AuthResult> {
     const presented = header?.match(BEARER)?.[1];
     if (!presented) return { ok: false };
     const found = await this.tokens.findActiveByHash(await sha256Hex(presented));

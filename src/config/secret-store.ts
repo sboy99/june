@@ -20,7 +20,7 @@ export class SecretStore {
     private readonly scopes: SecretScopeTable = DEFAULT_SECRET_SCOPES,
   ) {}
 
-  get(name: string, toolScope: string | undefined): string {
+  public get(name: string, toolScope: string | undefined): string {
     if (!toolScope) {
       throw new Error(`Refused read of secret ${name}: a tool scope is required`);
     }

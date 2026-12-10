@@ -5,10 +5,10 @@ import { Lifecycle, type SignalSource } from "./lifecycle.ts";
 
 class FakeSignals implements SignalSource {
   readonly handlers = new Map<string, () => void>();
-  once(signal: string, handler: () => void): void {
+  public once(signal: string, handler: () => void): void {
     this.handlers.set(signal, handler);
   }
-  emit(signal: string): void {
+  public emit(signal: string): void {
     this.handlers.get(signal)?.();
   }
 }

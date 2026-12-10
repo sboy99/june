@@ -21,7 +21,7 @@ const MISSING_NAME = "Tool call had no tool name";
 export class ToolCallAssembler {
   private readonly partials = new Map<number, Partial>();
 
-  add(deltas: readonly ToolCallDelta[]): void {
+  public add(deltas: readonly ToolCallDelta[]): void {
     for (const delta of deltas) {
       const index = delta.index ?? 0;
       const partial = this.partials.get(index) ?? { id: undefined, name: "", args: "" };
@@ -33,7 +33,7 @@ export class ToolCallAssembler {
   }
 
   /** The completed calls in index order. */
-  finish(): ToolCallChunk[] {
+  public finish(): ToolCallChunk[] {
     return [...this.partials.entries()]
       .sort(([a], [b]) => a - b)
       .map(([index, partial]) => build(index, partial));

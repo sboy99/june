@@ -34,16 +34,16 @@ export class Lifecycle {
   constructor(private readonly options: LifecycleOptions = {}) {}
 
   /** True once shutdown has begun: loops should not start new work. */
-  get stopping(): boolean {
+  public get stopping(): boolean {
     return this.shutdownPromise !== undefined;
   }
 
-  register(name: string, run: ShutdownHook): void {
+  public register(name: string, run: ShutdownHook): void {
     this.hooks.push({ name, run });
   }
 
   /** Starts shutdown on SIGINT or SIGTERM, then exits with 0. Signals are handled nowhere else. */
-  listen(source: SignalSource): void {
+  public listen(source: SignalSource): void {
     for (const signal of SIGNALS) {
       source.once(signal, () => {
         void this.shutdown(signal).then(() => this.options.exit?.(0));
@@ -52,7 +52,7 @@ export class Lifecycle {
   }
 
   /** Runs every hook once, in order. Later calls share the first run. */
-  shutdown(reason: string): Promise<void> {
+  public shutdown(reason: string): Promise<void> {
     this.shutdownPromise ??= this.runHooks(reason);
     return this.shutdownPromise;
   }

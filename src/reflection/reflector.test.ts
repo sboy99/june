@@ -102,7 +102,7 @@ const GOOD = JSON.stringify({
 class ScriptedGateway implements IModelGateway {
   calls = 0;
   constructor(private replies: string[]) {}
-  async *stream(_request: ModelRequest): AsyncGenerator<Chunk> {
+  public async *stream(_request: ModelRequest): AsyncGenerator<Chunk> {
     this.calls += 1;
     yield { type: "delta", text: this.replies[Math.min(this.calls, this.replies.length) - 1]! };
     yield { type: "usage", model: "small", usage: { inputTokens: 1, outputTokens: 1 } };
@@ -112,7 +112,10 @@ class ScriptedGateway implements IModelGateway {
 class FakeWriter implements IMemoryWriter {
   readonly applied: { ops: readonly MemoryOp[]; envelope: Envelope }[] = [];
   private n = 0;
-  async apply(ops: readonly MemoryOp[], envelope: Envelope): Promise<readonly MemoryOpResult[]> {
+  public async apply(
+    ops: readonly MemoryOp[],
+    envelope: Envelope,
+  ): Promise<readonly MemoryOpResult[]> {
     this.applied.push({ ops, envelope });
     return ops.map((op) =>
       op.op === "forget"
@@ -130,12 +133,12 @@ class FakeWriter implements IMemoryWriter {
 
 class FakeLock {
   held = new Set<string>();
-  async tryAcquire(name: string) {
+  public async tryAcquire(name: string) {
     if (this.held.has(name)) return false;
     this.held.add(name);
     return true;
   }
-  async release(name: string) {
+  public async release(name: string) {
     this.held.delete(name);
   }
 }
@@ -148,7 +151,7 @@ class FakeAffect implements Pick<IAffectRepository, "moveRapport"> {
   moves: { step: number; cycleKey: string }[] = [];
   private lastKey: string | null = null;
   constructor(public row: Affect | null = null) {}
-  async moveRapport(userId: string, step: number, cycleKey: string, at: string) {
+  public async moveRapport(userId: string, step: number, cycleKey: string, at: string) {
     if (cycleKey === this.lastKey) return false;
     this.lastKey = cycleKey;
     this.moves = [...this.moves, { step, cycleKey }];

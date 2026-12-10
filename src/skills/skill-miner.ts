@@ -69,7 +69,7 @@ export class SkillMiner {
     this.clock = deps.clock;
   }
 
-  async handle(job: JobRecord, jobEnvelope: Envelope): Promise<readonly MineOutcome[]> {
+  public async handle(job: JobRecord, jobEnvelope: Envelope): Promise<readonly MineOutcome[]> {
     const payload = JSON.parse(job.payload) as SkillMinePayload;
     const envelope: Envelope = { ...jobEnvelope, userId: payload.userId };
     const loops = await this.candidates(payload);

@@ -18,12 +18,12 @@ const sleep = (ms: number): Promise<"timeout"> =>
 export class InFlight {
   private readonly running = new Set<Tracked>();
 
-  get size(): number {
+  public get size(): number {
     return this.running.size;
   }
 
   /** Runs `work`, remembering it (and its abort handle) until it settles. */
-  track<T>(abort: AbortController, work: () => Promise<T>): Promise<T> {
+  public track<T>(abort: AbortController, work: () => Promise<T>): Promise<T> {
     const done = work();
     const tracked: Tracked = { abort, done };
     this.running.add(tracked);
@@ -33,7 +33,7 @@ export class InFlight {
   }
 
   /** Waits up to `graceMs` for running work, aborts what remains, and waits briefly for it to wind down. */
-  async drain(graceMs: number): Promise<void> {
+  public async drain(graceMs: number): Promise<void> {
     if (await this.settledWithin(graceMs)) return;
     for (const { abort } of this.running) abort.abort();
     await this.settledWithin(ABORT_WIND_DOWN_MS);

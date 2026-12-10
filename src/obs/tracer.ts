@@ -33,15 +33,15 @@ export class ActiveSpan {
     this.startTimeMs = clock.now().getTime();
   }
 
-  setAttribute(key: string, value: AttributeValue): void {
+  public setAttribute(key: string, value: AttributeValue): void {
     this.attributes[key] = value;
   }
 
-  setError(message: string): void {
+  public setError(message: string): void {
     this.status = { code: "error", message };
   }
 
-  end(): void {
+  public end(): void {
     if (this.ended) return;
     this.ended = true;
     this.exporter.export({
@@ -64,7 +64,7 @@ export class Tracer {
     private readonly clock: IClock,
   ) {}
 
-  startSpan(name: string, options: StartSpanOptions = {}): ActiveSpan {
+  public startSpan(name: string, options: StartSpanOptions = {}): ActiveSpan {
     const traceId = options.parent?.traceId ?? options.traceId ?? randomHex(TRACE_ID_BYTES);
     return new ActiveSpan(
       this.exporter,

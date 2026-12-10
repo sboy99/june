@@ -18,7 +18,7 @@ const segment = (kind: string, value: string): string => {
 export class GitSkillReader implements Pick<ISkillStore, "read"> {
   constructor(private readonly root: string) {}
 
-  async read(userId: string, name: string, sha?: string): Promise<SkillFiles | null> {
+  public async read(userId: string, name: string, sha?: string): Promise<SkillFiles | null> {
     const relDir = `${segment("user", userId)}/${segment("name", name)}`;
     if (sha !== undefined && !SHA.test(sha)) throw new Error("invalid commit sha");
     if (!existsSync(join(this.root, ".git"))) return null;

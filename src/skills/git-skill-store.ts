@@ -38,7 +38,7 @@ export class GitSkillStore implements ISkillStore {
 
   constructor(private readonly root: string) {}
 
-  async commitVersion(userId: string, name: string, files: SkillFiles): Promise<string> {
+  public async commitVersion(userId: string, name: string, files: SkillFiles): Promise<string> {
     const relDir = this.relDir(userId, name);
     const entries = Object.entries(files).map(
       ([path, content]) => [filePath(path), content] as const,
@@ -55,7 +55,7 @@ export class GitSkillStore implements ISkillStore {
     });
   }
 
-  async rollback(userId: string, name: string, sha: string): Promise<string> {
+  public async rollback(userId: string, name: string, sha: string): Promise<string> {
     const relDir = this.relDir(userId, name);
     if (!SHA.test(sha)) throw new Error("invalid commit sha");
     return this.serial(async () => {
@@ -66,7 +66,7 @@ export class GitSkillStore implements ISkillStore {
     });
   }
 
-  async read(userId: string, name: string, sha?: string): Promise<SkillFiles | null> {
+  public async read(userId: string, name: string, sha?: string): Promise<SkillFiles | null> {
     const relDir = this.relDir(userId, name);
     if (sha !== undefined && !SHA.test(sha)) throw new Error("invalid commit sha");
     return this.serial(async () => {
@@ -93,7 +93,7 @@ export class GitSkillStore implements ISkillStore {
     });
   }
 
-  async removeUser(userId: string): Promise<void> {
+  public async removeUser(userId: string): Promise<void> {
     const dir = segment("user", userId);
     return this.serial(async () => {
       if (!existsSync(join(this.root, dir))) return;

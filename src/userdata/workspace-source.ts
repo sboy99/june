@@ -13,11 +13,11 @@ export class WorkspaceSource implements IUserDataSource {
 
   constructor(private readonly workspaceRoot: string) {}
 
-  async export(userId: string): Promise<{ workspace_files: string[] }> {
+  public async export(userId: string): Promise<{ workspace_files: string[] }> {
     return { workspace_files: await listUserFiles(this.workspaceRoot, userId) };
   }
 
-  delete(userId: string): Promise<number> {
+  public delete(userId: string): Promise<number> {
     return removeUserDirectory(this.workspaceRoot, userId);
   }
 }

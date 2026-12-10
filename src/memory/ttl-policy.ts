@@ -10,7 +10,7 @@ export const SEMANTIC_MAX_TTL_DAYS = 365;
 export class TtlPolicy {
   constructor(private readonly episodicTtlDays: number) {}
 
-  expiresAt(memory: NewMemory, now: string): string | null {
+  public expiresAt(memory: NewMemory, now: string): string | null {
     const nowMs = Date.parse(now);
     if (memory.kind === "episodic") return daysAfter(nowMs, this.episodicTtlDays);
     if (memory.expiresAt == null) return null;

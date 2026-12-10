@@ -13,11 +13,11 @@ export class ToolRegistry implements IToolRuntime {
     this.byName = new Map(tools.map((tool) => [tool.name, tool]));
   }
 
-  list(): readonly ITool[] {
+  public list(): readonly ITool[] {
     return this.tools;
   }
 
-  async run(call: ToolCall, envelope: Envelope, ctx?: ToolContext): Promise<ToolResult> {
+  public async run(call: ToolCall, envelope: Envelope, ctx?: ToolContext): Promise<ToolResult> {
     const tool = this.byName.get(call.toolName);
     if (!tool) return { ok: false, output: `Unknown tool: ${call.toolName}` };
     try {

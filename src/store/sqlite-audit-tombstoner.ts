@@ -18,7 +18,7 @@ export const TOMBSTONED_TABLES: readonly string[] = ["audit_log"];
 export class SqliteAuditTombstoner implements IAuditTombstoner {
   constructor(private readonly db: JuneDb) {}
 
-  async tombstoneUser(userId: string): Promise<{ tombstone: string; rows: number }> {
+  public async tombstoneUser(userId: string): Promise<{ tombstone: string; rows: number }> {
     const tombstone = await this.tombstoneOf(userId);
     const moved = this.db.orm
       .update(auditLog)

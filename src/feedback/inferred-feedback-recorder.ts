@@ -28,7 +28,7 @@ export class InferredFeedbackRecorder {
   }
 
   /** True when it stored a new row, false when this Turn already had one of that kind. */
-  async record(userId: string, turnId: string, kind: InferredKind): Promise<boolean> {
+  public async record(userId: string, turnId: string, kind: InferredKind): Promise<boolean> {
     const existing = await this.deps.feedback.listByTurn(userId, turnId);
     if (existing.some((f) => f.kind === kind)) return false;
     await this.deps.feedback.insert({

@@ -39,7 +39,7 @@ export class JobQueue {
     this.ids = options.ids;
   }
 
-  enqueue(kind: string, options: EnqueueOptions = {}): Promise<JobRecord> {
+  public enqueue(kind: string, options: EnqueueOptions = {}): Promise<JobRecord> {
     const now = this.clock.now().getTime();
     return this.store.insert({
       id: options.id ?? this.ids.next(),
@@ -51,26 +51,26 @@ export class JobQueue {
     });
   }
 
-  async claim(): Promise<JobRecord | null> {
+  public async claim(): Promise<JobRecord | null> {
     const now = this.clock.now().getTime();
     const job = await this.store.claimNext(now, now + this.leaseMs);
     if (job) this.held.add(job.id);
     return job;
   }
 
-  async complete(job: JobRecord): Promise<void> {
+  public async complete(job: JobRecord): Promise<void> {
     await this.store.markDone(job.id, this.clock.now().getTime());
     this.held.delete(job.id);
   }
 
   /** Shutdown: gives back every job this queue claimed and has not finished, so another worker takes it at once. */
-  async releaseHeld(): Promise<void> {
+  public async releaseHeld(): Promise<void> {
     await this.store.releaseLeases([...this.held], this.clock.now().getTime());
     this.held.clear();
   }
 
   /** Retries with backoff while attempts remain; otherwise the job fails for good. */
-  async fail(job: JobRecord, error: string): Promise<void> {
+  public async fail(job: JobRecord, error: string): Promise<void> {
     const now = this.clock.now().getTime();
     const retryAt =
       job.attempts >= job.maxAttempts ? null : now + this.backoffBaseMs * 2 ** (job.attempts - 1);
@@ -78,7 +78,7 @@ export class JobQueue {
     this.held.delete(job.id);
   }
 
-  get(id: string): Promise<JobRecord | null> {
+  public get(id: string): Promise<JobRecord | null> {
     return this.store.get(id);
   }
 }

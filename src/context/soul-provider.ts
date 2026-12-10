@@ -5,7 +5,7 @@ export class SoulProvider {
   private constructor(readonly text: string) {}
 
   /** Fails fast, naming the file, when it is missing, unreadable or empty. */
-  static async load(path: string, read: SoulReader): Promise<SoulProvider> {
+  public static async load(path: string, read: SoulReader): Promise<SoulProvider> {
     let raw: string;
     try {
       raw = await read(path);

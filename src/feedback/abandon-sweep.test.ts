@@ -31,12 +31,12 @@ const message = (
 
 class Log implements IMessageLog {
   constructor(private readonly all: readonly Message[]) {}
-  async listChatSince(userId: string, since: string | null, limit: number) {
+  public async listChatSince(userId: string, since: string | null, limit: number) {
     return this.all
       .filter((m) => m.userId === userId && (since === null || m.createdAt > since))
       .slice(0, limit);
   }
-  async listUserIds() {
+  public async listUserIds() {
     return [...new Set(this.all.map((m) => m.userId))];
   }
 }

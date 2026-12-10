@@ -27,7 +27,7 @@ export class AbandonSweep {
   }
 
   /** Returns how many Abandons it newly recorded. */
-  async sweep(): Promise<number> {
+  public async sweep(): Promise<number> {
     const users = await this.deps.messages.listUserIds();
     const counts = await Promise.all(users.map((userId) => this.sweepUser(userId)));
     return counts.reduce((sum, n) => sum + n, 0);

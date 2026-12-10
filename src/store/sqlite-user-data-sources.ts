@@ -52,7 +52,7 @@ class TableRowsSource implements IUserDataSource {
     this.tables = specs.map((spec) => getTableName(spec.table));
   }
 
-  async export(userId: string): Promise<Record<string, unknown[]>> {
+  public async export(userId: string): Promise<Record<string, unknown[]>> {
     const entries = this.specs.map((spec) => {
       const rows = this.db.orm.select().from(spec.table).where(spec.owned(userId)).all();
       const visible = rows.map((row) =>
@@ -63,7 +63,7 @@ class TableRowsSource implements IUserDataSource {
     return Object.fromEntries(entries);
   }
 
-  async delete(userId: string): Promise<number> {
+  public async delete(userId: string): Promise<number> {
     let removed = 0;
     for (const spec of this.specs)
       removed += this.db.orm.delete(spec.table).where(spec.owned(userId)).returning().all().length;

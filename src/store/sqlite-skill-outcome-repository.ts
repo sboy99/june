@@ -7,7 +7,7 @@ import type { JuneDb } from "./june-db.ts";
 export class SqliteSkillOutcomeRepository implements ISkillOutcomeRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async listOutcomes(userId: string): Promise<readonly SkillOutcome[]> {
+  public async listOutcomes(userId: string): Promise<readonly SkillOutcome[]> {
     const rows = this.db.orm.all<SkillOutcome>(sql`
       SELECT i.skill_name AS skillName,
              i.version AS version,

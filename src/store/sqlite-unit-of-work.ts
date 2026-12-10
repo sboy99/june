@@ -10,7 +10,7 @@ import type { JuneDb } from "./june-db.ts";
 export class SqliteUnitOfWork implements IUnitOfWork {
   constructor(private readonly db: JuneDb) {}
 
-  async run<T>(fn: () => Promise<T>): Promise<T> {
+  public async run<T>(fn: () => Promise<T>): Promise<T> {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const result = await fn();

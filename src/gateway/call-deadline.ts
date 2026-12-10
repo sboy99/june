@@ -26,15 +26,15 @@ export class CallDeadline {
     });
   }
 
-  get hasExpired(): boolean {
+  public get hasExpired(): boolean {
     return this.hit;
   }
 
-  error(): ModelError {
+  public error(): ModelError {
     return new ModelError("Model call exceeded its deadline", { retryable: true });
   }
 
-  clear(): void {
+  public clear(): void {
     clearTimeout(this.timer);
   }
 }

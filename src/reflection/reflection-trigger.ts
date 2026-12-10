@@ -68,7 +68,7 @@ export class ReflectionTrigger {
     this.clock = deps.clock;
   }
 
-  async check(userId: string): Promise<TriggerOutcome> {
+  public async check(userId: string): Promise<TriggerOutcome> {
     const { windowTurns, idleMs } = this.deps.config;
     const since = await this.cursor(userId);
     const raw = await this.deps.messages.listChatSince(
@@ -107,7 +107,7 @@ export class ReflectionTrigger {
   }
 
   /** Checks every user with chat history; returns how many Reflections it enqueued. */
-  async sweep(): Promise<number> {
+  public async sweep(): Promise<number> {
     const users = await this.deps.messages.listUserIds();
     const outcomes = await Promise.all(users.map((userId) => this.check(userId)));
     return outcomes.filter((o) => o === "enqueued").length;

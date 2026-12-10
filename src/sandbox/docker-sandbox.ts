@@ -53,7 +53,7 @@ export class DockerSandbox implements ISandbox {
     private readonly docker: DockerCli,
   ) {}
 
-  async exec(command: string, opts: ExecOptions = {}): Promise<ExecResult> {
+  public async exec(command: string, opts: ExecOptions = {}): Promise<ExecResult> {
     await this.ensureRunning();
     try {
       const result = await this.docker.run(
@@ -75,13 +75,13 @@ export class DockerSandbox implements ISandbox {
     }
   }
 
-  async readFile(path: string): Promise<string> {
+  public async readFile(path: string): Promise<string> {
     const result = await this.execArgs(["cat", "--", resolveSandboxPath(path)]);
     if (result.exitCode !== 0) throw new Error(`Cannot read ${path}: ${result.stderr.trim()}`);
     return result.stdout;
   }
 
-  async writeFile(path: string, content: string): Promise<void> {
+  public async writeFile(path: string, content: string): Promise<void> {
     const result = await this.execArgs(
       ["sh", "-c", WRITE_FILE_SCRIPT, "sh", resolveSandboxPath(path)],
       content,
@@ -89,7 +89,7 @@ export class DockerSandbox implements ISandbox {
     if (result.exitCode !== 0) throw new Error(`Cannot write ${path}: ${result.stderr.trim()}`);
   }
 
-  async listDir(path: string): Promise<readonly DirEntry[]> {
+  public async listDir(path: string): Promise<readonly DirEntry[]> {
     const result = await this.execArgs([
       "sh",
       "-c",
@@ -107,7 +107,7 @@ export class DockerSandbox implements ISandbox {
       }));
   }
 
-  async realPath(path: string): Promise<string> {
+  public async realPath(path: string): Promise<string> {
     const result = await this.execArgs([
       "sh",
       "-c",
@@ -119,7 +119,7 @@ export class DockerSandbox implements ISandbox {
     return result.stdout.trim();
   }
 
-  async dispose(): Promise<void> {
+  public async dispose(): Promise<void> {
     await this.removeContainer();
   }
 

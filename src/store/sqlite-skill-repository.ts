@@ -14,7 +14,7 @@ import { skillInjections, skills, skillVersions } from "./schema.ts";
 export class SqliteSkillRepository implements ISkillRepository, ISkillInjectionRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async save(skill: Skill): Promise<void> {
+  public async save(skill: Skill): Promise<void> {
     const { userId: _userId, name: _name, createdAt: _createdAt, ...changes } = skill;
     this.db.orm
       .insert(skills)
@@ -23,7 +23,7 @@ export class SqliteSkillRepository implements ISkillRepository, ISkillInjectionR
       .run();
   }
 
-  async find(userId: string, name: string): Promise<Skill | null> {
+  public async find(userId: string, name: string): Promise<Skill | null> {
     return (
       this.db.orm
         .select()
@@ -33,7 +33,7 @@ export class SqliteSkillRepository implements ISkillRepository, ISkillInjectionR
     );
   }
 
-  async listByUser(userId: string): Promise<readonly Skill[]> {
+  public async listByUser(userId: string): Promise<readonly Skill[]> {
     return this.db.orm
       .select()
       .from(skills)
@@ -42,14 +42,14 @@ export class SqliteSkillRepository implements ISkillRepository, ISkillInjectionR
       .all();
   }
 
-  async addVersion(version: SkillVersion): Promise<void> {
+  public async addVersion(version: SkillVersion): Promise<void> {
     this.db.orm
       .insert(skillVersions)
       .values({ ...version, toolCeiling: [...version.toolCeiling] })
       .run();
   }
 
-  async recordReplay(
+  public async recordReplay(
     userId: string,
     name: string,
     version: number,
@@ -71,7 +71,7 @@ export class SqliteSkillRepository implements ISkillRepository, ISkillInjectionR
     if (updated.length === 0) throw new Error(`skill ${name} has no version ${version}`);
   }
 
-  async markPromoted(
+  public async markPromoted(
     userId: string,
     name: string,
     version: number,
@@ -92,7 +92,7 @@ export class SqliteSkillRepository implements ISkillRepository, ISkillInjectionR
     if (updated.length === 0) throw new Error(`skill ${name} has no version ${version}`);
   }
 
-  async listVersions(userId: string, name: string): Promise<readonly SkillVersion[]> {
+  public async listVersions(userId: string, name: string): Promise<readonly SkillVersion[]> {
     return this.db.orm
       .select()
       .from(skillVersions)
@@ -101,11 +101,11 @@ export class SqliteSkillRepository implements ISkillRepository, ISkillInjectionR
       .all();
   }
 
-  async record(injection: SkillInjection): Promise<void> {
+  public async record(injection: SkillInjection): Promise<void> {
     this.db.orm.insert(skillInjections).values(injection).run();
   }
 
-  async listByTurn(userId: string, turnId: string): Promise<readonly SkillInjection[]> {
+  public async listByTurn(userId: string, turnId: string): Promise<readonly SkillInjection[]> {
     return this.db.orm
       .select()
       .from(skillInjections)
@@ -114,7 +114,7 @@ export class SqliteSkillRepository implements ISkillRepository, ISkillInjectionR
       .all();
   }
 
-  async deleteByUser(userId: string): Promise<number> {
+  public async deleteByUser(userId: string): Promise<number> {
     this.db.orm.delete(skillInjections).where(eq(skillInjections.userId, userId)).run();
     this.db.orm.delete(skillVersions).where(eq(skillVersions.userId, userId)).run();
     return this.db.orm

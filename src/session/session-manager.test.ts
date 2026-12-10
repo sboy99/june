@@ -7,20 +7,20 @@ import { SessionManager, SessionNotFound } from "./session-manager.ts";
 
 class MemorySessions implements ISessionRepository {
   readonly rows: Session[] = [];
-  async insert(session: Session): Promise<void> {
+  public async insert(session: Session): Promise<void> {
     this.rows.push(session);
   }
-  async findById(userId: string, sessionId: string): Promise<Session | null> {
+  public async findById(userId: string, sessionId: string): Promise<Session | null> {
     return this.rows.find((s) => s.id === sessionId && s.userId === userId) ?? null;
   }
 }
 
 class MemoryMessages implements IMessageRepository {
   readonly rows: Message[] = [];
-  async insert(message: Message): Promise<void> {
+  public async insert(message: Message): Promise<void> {
     this.rows.push(message);
   }
-  async listBySession(userId: string, sessionId: string): Promise<readonly Message[]> {
+  public async listBySession(userId: string, sessionId: string): Promise<readonly Message[]> {
     return this.rows.filter((m) => m.sessionId === sessionId && m.userId === userId);
   }
 }

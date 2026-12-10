@@ -17,11 +17,15 @@ import { ApprovalPause } from "./approval-pause.ts";
 class InMemoryApprovalRepository implements IApprovalRepository {
   private rows: ApprovalRecord[] = [];
 
-  async insert(record: ApprovalRecord): Promise<void> {
+  public async insert(record: ApprovalRecord): Promise<void> {
     this.rows = [...this.rows, record];
   }
 
-  async decide(userId: string, id: string, update: ApprovalDecisionUpdate): Promise<boolean> {
+  public async decide(
+    userId: string,
+    id: string,
+    update: ApprovalDecisionUpdate,
+  ): Promise<boolean> {
     const target = this.rows.find(
       (r) => r.id === id && r.userId === userId && r.status === "pending",
     );
@@ -30,15 +34,18 @@ class InMemoryApprovalRepository implements IApprovalRepository {
     return true;
   }
 
-  async findById(userId: string, id: string): Promise<ApprovalRecord | null> {
+  public async findById(userId: string, id: string): Promise<ApprovalRecord | null> {
     return this.rows.find((r) => r.id === id && r.userId === userId) ?? null;
   }
 
-  async listBySession(userId: string, sessionId: string): Promise<readonly ApprovalRecord[]> {
+  public async listBySession(
+    userId: string,
+    sessionId: string,
+  ): Promise<readonly ApprovalRecord[]> {
     return this.rows.filter((r) => r.userId === userId && r.sessionId === sessionId);
   }
 
-  async denyAllPending(decidedAt: string): Promise<readonly ApprovalRecord[]> {
+  public async denyAllPending(decidedAt: string): Promise<readonly ApprovalRecord[]> {
     const update = { status: "denied", decidedBy: null, decidedAt } as const;
     const pending = this.rows.filter((r) => r.status === "pending");
     this.rows = this.rows.map((r) => (r.status === "pending" ? { ...r, ...update } : r));

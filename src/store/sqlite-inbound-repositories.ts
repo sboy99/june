@@ -13,7 +13,7 @@ import { apiTokens, idempotencyKeys } from "./schema.ts";
 export class SqliteIdempotencyStore implements IIdempotencyStore {
   constructor(private readonly db: JuneDb) {}
 
-  async claim(
+  public async claim(
     userId: string,
     key: string,
     sessionId: string,
@@ -40,7 +40,7 @@ export class SqliteIdempotencyStore implements IIdempotencyStore {
     });
   }
 
-  async complete(userId: string, key: string, turnId: string): Promise<void> {
+  public async complete(userId: string, key: string, turnId: string): Promise<void> {
     this.db.orm
       .update(idempotencyKeys)
       .set({ turnId })
@@ -48,14 +48,14 @@ export class SqliteIdempotencyStore implements IIdempotencyStore {
       .run();
   }
 
-  async release(userId: string, key: string): Promise<void> {
+  public async release(userId: string, key: string): Promise<void> {
     this.db.orm
       .delete(idempotencyKeys)
       .where(and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, key)))
       .run();
   }
 
-  async prune(createdBeforeMs: number): Promise<number> {
+  public async prune(createdBeforeMs: number): Promise<number> {
     const deleted = this.db.orm
       .delete(idempotencyKeys)
       .where(lt(idempotencyKeys.createdAt, createdBeforeMs))
@@ -69,11 +69,11 @@ export class SqliteIdempotencyStore implements IIdempotencyStore {
 export class SqliteApiTokenRepository implements IApiTokenRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async insert(token: NewApiToken): Promise<void> {
+  public async insert(token: NewApiToken): Promise<void> {
     this.db.orm.insert(apiTokens).values(token).run();
   }
 
-  async revoke(id: string, revokedAt: string): Promise<boolean> {
+  public async revoke(id: string, revokedAt: string): Promise<boolean> {
     const revoked = this.db.orm
       .update(apiTokens)
       .set({ revokedAt })
@@ -83,7 +83,7 @@ export class SqliteApiTokenRepository implements IApiTokenRepository {
     return revoked.length > 0;
   }
 
-  async findActiveByHash(tokenHash: string): Promise<{ id: string; userId: string } | null> {
+  public async findActiveByHash(tokenHash: string): Promise<{ id: string; userId: string } | null> {
     const row = this.db.orm
       .select({ id: apiTokens.id, userId: apiTokens.userId })
       .from(apiTokens)
@@ -92,7 +92,7 @@ export class SqliteApiTokenRepository implements IApiTokenRepository {
     return row ?? null;
   }
 
-  async countActive(): Promise<number> {
+  public async countActive(): Promise<number> {
     const row = this.db.orm
       .select({ n: count() })
       .from(apiTokens)

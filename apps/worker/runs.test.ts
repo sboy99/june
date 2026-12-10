@@ -274,7 +274,7 @@ class GatedGateway implements IModelGateway {
   entered: () => void = () => {};
   readonly started = new Promise<void>((resolve) => (this.entered = resolve));
 
-  async *stream(_request: ModelRequest, _tier: Tier): AsyncGenerator<Chunk> {
+  public async *stream(_request: ModelRequest, _tier: Tier): AsyncGenerator<Chunk> {
     this.inFlight += 1;
     this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
     this.entered();

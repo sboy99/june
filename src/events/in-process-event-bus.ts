@@ -6,7 +6,7 @@ type Handler = (event: JuneEvent) => void | Promise<void>;
 export class InProcessEventBus implements IEventBus {
   private readonly handlers = new Map<string, Set<Handler>>();
 
-  subscribe<TType extends JuneEvent["type"]>(
+  public subscribe<TType extends JuneEvent["type"]>(
     type: TType,
     handler: (event: Extract<JuneEvent, { type: TType }>) => void | Promise<void>,
   ): Unsubscribe {
@@ -19,7 +19,7 @@ export class InProcessEventBus implements IEventBus {
     };
   }
 
-  async publish(event: JuneEvent): Promise<void> {
+  public async publish(event: JuneEvent): Promise<void> {
     const targets = [...(this.handlers.get(event.type) ?? [])];
     const results = await Promise.allSettled(targets.map(async (handler) => handler(event)));
     const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason as unknown] : []));

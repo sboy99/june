@@ -31,7 +31,7 @@ export class ActiveVersionCache {
   }
 
   /** Null when no version is active yet (before the first re-index). */
-  async get(): Promise<EmbeddingVersion | null> {
+  public async get(): Promise<EmbeddingVersion | null> {
     const now = this.clock.now().getTime();
     if (this.entry && now - this.entry.readAtMs < this.ttlMs) return this.entry.version;
     const version = await this.repo.getActiveVersion();
@@ -40,12 +40,12 @@ export class ActiveVersionCache {
   }
 
   /** Drops the cached entry and reads the version again (a reader found no vectors under the cached one). */
-  async refresh(): Promise<EmbeddingVersion | null> {
+  public async refresh(): Promise<EmbeddingVersion | null> {
     this.invalidate();
     return this.get();
   }
 
-  invalidate(): void {
+  public invalidate(): void {
     this.entry = null;
   }
 }

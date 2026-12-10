@@ -83,7 +83,7 @@ const draft = (toolCeiling: string[]) => ({
 /** Answers with the seeded notes only when the Skill is in context. */
 class NotesLoop implements ILoopRunner {
   constructor(private readonly sandboxes: FakeSandboxFactory) {}
-  async *run(
+  public async *run(
     envelope: Envelope,
     context: readonly ModelMessage[],
     _policy: Policy,

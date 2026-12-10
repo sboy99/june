@@ -22,7 +22,7 @@ const toRecord = (row: JobRow): JobRecord => ({
 export class SqliteJobStore implements IJobStore {
   constructor(private readonly db: JuneDb) {}
 
-  async insert(job: NewJob): Promise<JobRecord> {
+  public async insert(job: NewJob): Promise<JobRecord> {
     const row = this.db.orm
       .insert(jobs)
       .values({
@@ -39,7 +39,7 @@ export class SqliteJobStore implements IJobStore {
     return toRecord(row);
   }
 
-  async claimNext(now: number, leaseUntil: number): Promise<JobRecord | null> {
+  public async claimNext(now: number, leaseUntil: number): Promise<JobRecord | null> {
     return this.db.orm.transaction(
       (tx) => {
         const due = or(
@@ -76,7 +76,7 @@ export class SqliteJobStore implements IJobStore {
     );
   }
 
-  async markDone(id: string, now: number): Promise<void> {
+  public async markDone(id: string, now: number): Promise<void> {
     this.db.orm
       .update(jobs)
       .set({ status: "done", leaseUntil: null, updatedAt: now })
@@ -84,7 +84,12 @@ export class SqliteJobStore implements IJobStore {
       .run();
   }
 
-  async markFailed(id: string, now: number, error: string, retryAt: number | null): Promise<void> {
+  public async markFailed(
+    id: string,
+    now: number,
+    error: string,
+    retryAt: number | null,
+  ): Promise<void> {
     this.db.orm
       .update(jobs)
       .set({
@@ -98,12 +103,12 @@ export class SqliteJobStore implements IJobStore {
       .run();
   }
 
-  async get(id: string): Promise<JobRecord | null> {
+  public async get(id: string): Promise<JobRecord | null> {
     const row = this.db.orm.select().from(jobs).where(eq(jobs.id, id)).get();
     return row ? toRecord(row) : null;
   }
 
-  async releaseLeases(ids: readonly string[], now: number): Promise<void> {
+  public async releaseLeases(ids: readonly string[], now: number): Promise<void> {
     if (ids.length === 0) return;
     this.db.orm
       .update(jobs)

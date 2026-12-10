@@ -73,7 +73,7 @@ export class MemoryExtractor {
     this.clock = deps.clock;
   }
 
-  async handle(job: JobRecord, jobEnvelope: Envelope, parent?: ITraceSpan): Promise<void> {
+  public async handle(job: JobRecord, jobEnvelope: Envelope, parent?: ITraceSpan): Promise<void> {
     const payload = JSON.parse(job.payload) as TurnExtractPayload;
     if (payload.principal !== "user") return;
     const { userId, sessionId, turnId, traceId } = payload;

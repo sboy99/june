@@ -31,7 +31,7 @@ export class UserDataService {
   }
 
   /** One JSON-ready object, one key per source. Embeddings are not in it. */
-  async export(userId: string): Promise<UserDataExport> {
+  public async export(userId: string): Promise<UserDataExport> {
     const entries = await Promise.all(
       this.deps.sources.map(async (source) => [source.name, await source.export(userId)] as const),
     );
@@ -46,7 +46,7 @@ export class UserDataService {
    * Deletes every source in one unit of work, then tombstones the user's audit rows and writes
    * one `user.deleted` row. A failing source undoes the whole delete.
    */
-  async delete(userId: string): Promise<UserDeleteReport> {
+  public async delete(userId: string): Promise<UserDeleteReport> {
     return this.deps.unitOfWork.run(async () => {
       const counts: Record<string, number> = {};
       for (const source of this.deps.sources) counts[source.name] = await source.delete(userId);

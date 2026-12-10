@@ -46,7 +46,7 @@ export class DockerSandboxFactory implements ISandboxFactory {
     private readonly docker: DockerCli,
   ) {}
 
-  forSession(envelope: Envelope, profile: SandboxProfile = "default"): ISandbox {
+  public forSession(envelope: Envelope, profile: SandboxProfile = "default"): ISandbox {
     const { userId, sessionId } = envelope;
     const browser = profile === "browser";
     if (browser && this.options.browserImage === undefined)
@@ -74,7 +74,7 @@ export class DockerSandboxFactory implements ISandboxFactory {
   }
 
   /** Removes every container. Call on process shutdown; workspaces stay. */
-  async disposeAll(): Promise<void> {
+  public async disposeAll(): Promise<void> {
     const all = [...this.sandboxes.values()];
     this.sandboxes.clear();
     await Promise.all(all.map((s) => s.dispose()));

@@ -83,7 +83,7 @@ export class ToolsetSelector {
 
   constructor(private readonly deps: ToolsetSelectorDeps) {}
 
-  select(
+  public select(
     policy: Policy,
     tools: readonly ITool[],
     query: ToolQuery,

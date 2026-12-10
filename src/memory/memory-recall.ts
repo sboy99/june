@@ -61,7 +61,7 @@ export class MemoryRecall implements IMemoryReader {
     return this.deps.clock.now().toISOString();
   }
 
-  recall(
+  public recall(
     query: MemoryQuery,
     envelope: Envelope,
     options: RecallOptions = {},

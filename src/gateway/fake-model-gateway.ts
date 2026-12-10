@@ -22,11 +22,11 @@ export class FakeModelGateway implements IModelGateway {
   ) {}
 
   /** One script per Step: the first `stream` call plays the first, and so on. */
-  static steps(stepScripts: readonly (readonly FakeStep[])[]): FakeModelGateway {
+  public static steps(stepScripts: readonly (readonly FakeStep[])[]): FakeModelGateway {
     return new FakeModelGateway([], stepScripts);
   }
 
-  async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
+  public async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
     this.calls.push({ request, tier });
     for (const step of this.scriptForCall()) {
       if ("fail" in step) throw step.fail;

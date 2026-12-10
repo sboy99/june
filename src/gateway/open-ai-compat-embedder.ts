@@ -49,7 +49,7 @@ export class OpenAiCompatEmbedder implements IEmbedder {
     this.url = `${options.baseUrl.replace(/\/+$/, "")}/embeddings`;
   }
 
-  async embed(
+  public async embed(
     texts: readonly string[],
     version: EmbeddingVersion,
     role: EmbedRole = "document",

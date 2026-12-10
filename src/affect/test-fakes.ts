@@ -26,18 +26,18 @@ export const TEST_AFFECT_CONFIG: AffectConfig = {
 /** Minimal in-test Affect repository (modules may not import `@june/store`). */
 export class FakeAffectRepository implements IAffectRepository {
   rows: readonly Affect[] = [];
-  async get(userId: string) {
+  public async get(userId: string) {
     return this.rows.find((a) => a.userId === userId) ?? null;
   }
-  async save(affect: Affect) {
+  public async save(affect: Affect) {
     this.rows = [...this.rows.filter((a) => a.userId !== affect.userId), affect];
   }
-  async delete(userId: string) {
+  public async delete(userId: string) {
     const found = this.rows.some((a) => a.userId === userId);
     this.rows = this.rows.filter((a) => a.userId !== userId);
     return found;
   }
-  async applyFeedback(userId: string, change: AffectFeedbackChange): Promise<Affect> {
+  public async applyFeedback(userId: string, change: AffectFeedbackChange): Promise<Affect> {
     const base = (await this.get(userId)) ?? neutralAffect(userId, change.at);
     const hours = Math.max(0, Date.parse(change.at) - Date.parse(base.moodAt)) / MS_PER_HOUR;
     const next: Affect = {
@@ -57,7 +57,7 @@ export class FakeAffectRepository implements IAffectRepository {
     await this.save(next);
     return next;
   }
-  async moveRapport(): Promise<boolean> {
+  public async moveRapport(): Promise<boolean> {
     throw new Error("not used by the Affect module");
   }
 }
@@ -65,16 +65,16 @@ export class FakeAffectRepository implements IAffectRepository {
 /** Minimal in-test Feedback repository. */
 export class FakeFeedbackRepository implements IFeedbackRepository {
   rows: readonly Feedback[] = [];
-  async insert(feedback: Feedback) {
+  public async insert(feedback: Feedback) {
     this.rows = [...this.rows, feedback];
   }
-  async listByTurn(userId: string, turnId: string) {
+  public async listByTurn(userId: string, turnId: string) {
     return this.rows.filter((f) => f.userId === userId && f.turnId === turnId);
   }
-  async listSince(userId: string, since: string) {
+  public async listSince(userId: string, since: string) {
     return this.rows.filter((f) => f.userId === userId && f.createdAt >= since);
   }
-  async deleteByUser(userId: string) {
+  public async deleteByUser(userId: string) {
     const before = this.rows.length;
     this.rows = this.rows.filter((f) => f.userId !== userId);
     return before - this.rows.length;

@@ -62,12 +62,12 @@ export class Reindexer {
   }
 
   /** Job handler body: parses `{ version }` and runs. */
-  async handle(payload: string, envelope: Envelope): Promise<ReindexResult> {
+  public async handle(payload: string, envelope: Envelope): Promise<ReindexResult> {
     return this.run(parseTarget(payload), envelope);
   }
 
   /** Under the lock: embed until nothing is missing, then switch. Throws `ReindexBusy` if locked. */
-  async run(target: EmbeddingVersion, envelope: Envelope): Promise<ReindexResult> {
+  public async run(target: EmbeddingVersion, envelope: Envelope): Promise<ReindexResult> {
     if (!(await this.deps.lock.tryAcquire(REINDEX_LOCK))) throw new ReindexBusy();
     try {
       const active = await this.deps.repo.getActiveVersion();
@@ -91,7 +91,7 @@ export class Reindexer {
   }
 
   /** Embeds one batch of Memories missing `target`. Returns how many; 0 means none are missing. */
-  async embedBatch(target: EmbeddingVersion, limit = this.batchSize): Promise<number> {
+  public async embedBatch(target: EmbeddingVersion, limit = this.batchSize): Promise<number> {
     const batch = await this.deps.repo.listMissingVectors(target, limit);
     if (batch.length === 0) return 0;
     const vectors = await this.deps.embedder.embed(
@@ -114,7 +114,7 @@ export class Reindexer {
    * A reader still holding the old version in its cache falls back to a fresh read when its vector
    * search comes back empty (`MemoryRecall`), so the deletion needs no grace period.
    */
-  async switchTo(target: EmbeddingVersion, envelope: Envelope, embedded = 0): Promise<void> {
+  public async switchTo(target: EmbeddingVersion, envelope: Envelope, embedded = 0): Promise<void> {
     const previous = await this.deps.repo.getActiveVersion();
     await this.deps.repo.setActiveVersion(target);
     await this.deps.repo.deleteVectorsExcept(target);

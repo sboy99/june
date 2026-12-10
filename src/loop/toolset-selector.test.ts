@@ -10,7 +10,7 @@ const VERSION: EmbeddingVersion = { model: "words", dim: 0 };
 class FakeEmbedder implements IEmbedder {
   private readonly vocabulary = new Map<string, number>();
   private static readonly DIM = 256;
-  async embed(texts: readonly string[]): Promise<readonly Float32Array[]> {
+  public async embed(texts: readonly string[]): Promise<readonly Float32Array[]> {
     return texts.map((text) => {
       const vector = new Float32Array(FakeEmbedder.DIM);
       for (const word of text.toLowerCase().match(/[a-z]+/g) ?? []) {
@@ -35,7 +35,7 @@ class InMemorySpanExporter {
 
 class Tracer implements ITracer {
   constructor(private readonly exporter: InMemorySpanExporter) {}
-  startSpan(name: string) {
+  public startSpan(name: string) {
     const span: RecordedSpan = { name, attributes: {} };
     this.exporter.spans.push(span);
     return {
@@ -77,7 +77,7 @@ const POLICY: Policy = {
 class CountingEmbedder implements IEmbedder {
   calls: string[][] = [];
   constructor(private readonly inner: IEmbedder = new FakeEmbedder()) {}
-  embed(
+  public embed(
     texts: readonly string[],
     version: EmbeddingVersion,
     role?: "query" | "document",

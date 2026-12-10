@@ -14,11 +14,11 @@ import { runs, schedules } from "./schema.ts";
 export class SqliteScheduleRepository implements IScheduleRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async insert(schedule: Schedule): Promise<void> {
+  public async insert(schedule: Schedule): Promise<void> {
     this.db.orm.insert(schedules).values(schedule).run();
   }
 
-  async findById(userId: string, id: string): Promise<Schedule | null> {
+  public async findById(userId: string, id: string): Promise<Schedule | null> {
     const row = this.db.orm
       .select()
       .from(schedules)
@@ -27,7 +27,7 @@ export class SqliteScheduleRepository implements IScheduleRepository {
     return row ?? null;
   }
 
-  async listByUser(userId: string): Promise<readonly Schedule[]> {
+  public async listByUser(userId: string): Promise<readonly Schedule[]> {
     return this.db.orm
       .select()
       .from(schedules)
@@ -36,7 +36,7 @@ export class SqliteScheduleRepository implements IScheduleRepository {
       .all();
   }
 
-  async insertIfUnderLimit(schedule: Schedule, maxActive: number): Promise<boolean> {
+  public async insertIfUnderLimit(schedule: Schedule, maxActive: number): Promise<boolean> {
     // No await between the count and the insert: the synchronous driver makes the pair atomic.
     const row = this.db.orm
       .select({ count: sql<number>`count(*)` })
@@ -48,7 +48,7 @@ export class SqliteScheduleRepository implements IScheduleRepository {
     return true;
   }
 
-  async delete(userId: string, id: string): Promise<boolean> {
+  public async delete(userId: string, id: string): Promise<boolean> {
     const result = this.db.orm
       .delete(schedules)
       .where(and(eq(schedules.id, id), eq(schedules.userId, userId)))
@@ -57,7 +57,7 @@ export class SqliteScheduleRepository implements IScheduleRepository {
     return result.length > 0;
   }
 
-  async setStatus(
+  public async setStatus(
     userId: string,
     id: string,
     status: ScheduleStatus,
@@ -72,7 +72,7 @@ export class SqliteScheduleRepository implements IScheduleRepository {
     return result.length > 0;
   }
 
-  async listDue(now: string): Promise<readonly Schedule[]> {
+  public async listDue(now: string): Promise<readonly Schedule[]> {
     return this.db.orm
       .select()
       .from(schedules)
@@ -85,11 +85,11 @@ export class SqliteScheduleRepository implements IScheduleRepository {
 export class SqliteRunRepository implements IRunRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async insert(run: Run): Promise<void> {
+  public async insert(run: Run): Promise<void> {
     this.db.orm.insert(runs).values(run).run();
   }
 
-  async findById(userId: string, id: string): Promise<Run | null> {
+  public async findById(userId: string, id: string): Promise<Run | null> {
     const row = this.db.orm
       .select()
       .from(runs)
@@ -98,7 +98,7 @@ export class SqliteRunRepository implements IRunRepository {
     return row ?? null;
   }
 
-  async listByUser(userId: string, scheduleId?: string): Promise<readonly Run[]> {
+  public async listByUser(userId: string, scheduleId?: string): Promise<readonly Run[]> {
     const owned = eq(runs.userId, userId);
     return this.db.orm
       .select()
@@ -108,7 +108,7 @@ export class SqliteRunRepository implements IRunRepository {
       .all();
   }
 
-  async finish(userId: string, id: string, outcome: RunOutcome): Promise<boolean> {
+  public async finish(userId: string, id: string, outcome: RunOutcome): Promise<boolean> {
     const result = this.db.orm
       .update(runs)
       .set(outcome)

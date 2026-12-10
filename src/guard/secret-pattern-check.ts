@@ -22,7 +22,7 @@ const SECRET_RULES: readonly RedactionRule[] = [
  * can call `check` on a held window of reply text exactly as Gate 1 does on input.
  */
 export class SecretPatternCheck extends Check {
-  check(content: string): CheckResult {
+  public check(content: string): CheckResult {
     return redactWithRules(content, SECRET_RULES);
   }
 }

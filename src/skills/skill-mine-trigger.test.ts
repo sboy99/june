@@ -27,10 +27,10 @@ const reflectionJob = (id = "reflection.run:local:abc"): JobRecord => ({
 
 class FakeJobs {
   rows = new Map<string, { kind: string; payload: unknown }>();
-  async get(id: string) {
+  public async get(id: string) {
     return this.rows.has(id) ? ({ id } as JobRecord) : null;
   }
-  async enqueue(kind: string, options: { id?: string; payload?: unknown } = {}) {
+  public async enqueue(kind: string, options: { id?: string; payload?: unknown } = {}) {
     this.rows.set(options.id!, { kind, payload: options.payload });
   }
 }

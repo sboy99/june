@@ -65,7 +65,7 @@ export class Scheduler {
   }
 
   /** Fires every Schedule due at `now` (epoch ms). Returns how many Run Jobs it queued. */
-  async tick(now: number = this.clock.now().getTime()): Promise<number> {
+  public async tick(now: number = this.clock.now().getTime()): Promise<number> {
     if (this.deps.lock && !(await this.deps.lock.tryAcquire())) return 0;
     const due = await this.deps.schedules.listDue(isoAt(now));
     let queued = 0;

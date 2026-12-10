@@ -25,7 +25,11 @@ export class SkillJudge {
     private readonly prompts: IPromptRegistry,
   ) {}
 
-  async check(body: string, envelope: Envelope, parentSpan?: ITraceSpan): Promise<SkillJudgement> {
+  public async check(
+    body: string,
+    envelope: Envelope,
+    parentSpan?: ITraceSpan,
+  ): Promise<SkillJudgement> {
     const system = this.prompts.get("skill-judge");
     const response = await completeText(
       this.gateway,

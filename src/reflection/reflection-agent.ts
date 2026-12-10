@@ -47,7 +47,7 @@ export class ReflectionAgent {
     private readonly prompts: IPromptRegistry,
   ) {}
 
-  async reflect(
+  public async reflect(
     input: ReflectionInput,
     envelope: Envelope,
     parentSpan?: ITraceSpan,

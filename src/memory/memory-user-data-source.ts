@@ -16,7 +16,7 @@ export class MemoryUserDataSource implements IUserDataSource {
   constructor(private readonly deps: MemoryUserDataSourceDeps) {}
 
   /** Every Memory row (live, expired, superseded) and op. Embeddings are never part of it. */
-  async export(userId: string): Promise<{ memories: unknown; memory_ops: unknown }> {
+  public async export(userId: string): Promise<{ memories: unknown; memory_ops: unknown }> {
     const [memories, ops] = await Promise.all([
       this.deps.repo.listAll(userId),
       this.deps.repo.listOps(userId),
@@ -24,7 +24,7 @@ export class MemoryUserDataSource implements IUserDataSource {
     return { memories, memory_ops: ops };
   }
 
-  async delete(userId: string): Promise<number> {
+  public async delete(userId: string): Promise<number> {
     const forgotten = await this.deps.admin.forgetAll(this.deps.envelope(userId));
     const left = await this.deps.repo.listAll(userId);
     if (left.length > 0) throw new Error(`${left.length} Memory row(s) survived the forget`);

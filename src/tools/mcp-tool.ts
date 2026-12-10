@@ -44,7 +44,7 @@ export class McpTool implements ITool {
     this.parameters = definition.inputSchema;
   }
 
-  async execute(args: ToolArgs): Promise<ToolResult> {
+  public async execute(args: ToolArgs): Promise<ToolResult> {
     try {
       const result = await this.client.callTool(this.definition.name, args);
       return { ok: !result.isError, output: capOutput(result.text, this.outputMaxChars) };

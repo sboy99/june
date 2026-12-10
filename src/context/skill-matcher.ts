@@ -61,7 +61,7 @@ export class SkillMatcher implements ISkillMatcher {
 
   constructor(private readonly context: SkillContext) {}
 
-  async match(userId: string, text: string): Promise<MatchedSkill | null> {
+  public async match(userId: string, text: string): Promise<MatchedSkill | null> {
     const version = await this.context.versions.get();
     if (!version) return null;
     const candidates = await this.candidates(userId);

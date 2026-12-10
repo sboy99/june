@@ -39,7 +39,7 @@ export class SessionSummaryTrigger {
    * block at its cap). The window is that budget less a summary at its cap, so a Turn the next
    * context cuts is already summarized. Null when nothing new fell out.
    */
-  async job(
+  public async job(
     envelope: Envelope,
     turnId: string,
     messages: readonly Message[],

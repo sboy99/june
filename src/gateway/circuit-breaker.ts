@@ -23,7 +23,7 @@ export class CircuitBreaker {
   ) {}
 
   /** True when a call may go to this model. In half-open state only one caller gets true until a verdict. */
-  tryAcquire(): boolean {
+  public tryAcquire(): boolean {
     if (this.state === "open") {
       if (this.clock.now().getTime() - this.openedAtMs < this.options.cooldownMs) return false;
       this.transition("half_open");
@@ -35,13 +35,13 @@ export class CircuitBreaker {
     return true;
   }
 
-  recordSuccess(): void {
+  public recordSuccess(): void {
     this.failures = 0;
     this.probeInFlight = false;
     if (this.state !== "closed") this.transition("closed");
   }
 
-  recordFailure(): void {
+  public recordFailure(): void {
     this.probeInFlight = false;
     if (this.state === "half_open") return this.open();
     this.failures += 1;
@@ -49,7 +49,7 @@ export class CircuitBreaker {
   }
 
   /** The call ended without a verdict (the client left): free the probe slot. */
-  release(): void {
+  public release(): void {
     this.probeInFlight = false;
   }
 

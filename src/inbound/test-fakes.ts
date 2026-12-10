@@ -15,7 +15,7 @@ interface Entry {
 export class FakeIdempotencyStore implements IIdempotencyStore {
   private entries = new Map<string, Entry>();
 
-  async claim(
+  public async claim(
     userId: string,
     key: string,
     sessionId: string,
@@ -33,17 +33,17 @@ export class FakeIdempotencyStore implements IIdempotencyStore {
     return { status: "claimed" };
   }
 
-  async complete(userId: string, key: string, turnId: string): Promise<void> {
+  public async complete(userId: string, key: string, turnId: string): Promise<void> {
     const id = `${userId}\u0000${key}`;
     const existing = this.entries.get(id);
     if (existing) this.entries.set(id, { ...existing, turnId });
   }
 
-  async release(userId: string, key: string): Promise<void> {
+  public async release(userId: string, key: string): Promise<void> {
     this.entries.delete(`${userId}\u0000${key}`);
   }
 
-  async prune(createdBeforeMs: number): Promise<number> {
+  public async prune(createdBeforeMs: number): Promise<number> {
     const stale = [...this.entries].filter(([, entry]) => entry.createdAt < createdBeforeMs);
     for (const [id] of stale) this.entries.delete(id);
     return stale.length;
@@ -54,11 +54,11 @@ export class FakeIdempotencyStore implements IIdempotencyStore {
 export class FakeApiTokenRepository implements IApiTokenRepository {
   readonly stored: (NewApiToken & { revokedAt?: string })[] = [];
 
-  async insert(token: NewApiToken): Promise<void> {
+  public async insert(token: NewApiToken): Promise<void> {
     this.stored.push(token);
   }
 
-  async revoke(id: string, revokedAt: string): Promise<boolean> {
+  public async revoke(id: string, revokedAt: string): Promise<boolean> {
     const index = this.stored.findIndex((t) => t.id === id && !t.revokedAt);
     const row = this.stored[index];
     if (!row) return false;
@@ -66,12 +66,12 @@ export class FakeApiTokenRepository implements IApiTokenRepository {
     return true;
   }
 
-  async findActiveByHash(tokenHash: string): Promise<{ id: string; userId: string } | null> {
+  public async findActiveByHash(tokenHash: string): Promise<{ id: string; userId: string } | null> {
     const row = this.stored.find((t) => t.tokenHash === tokenHash && !t.revokedAt);
     return row ? { id: row.id, userId: row.userId } : null;
   }
 
-  async countActive(): Promise<number> {
+  public async countActive(): Promise<number> {
     return this.stored.filter((t) => !t.revokedAt).length;
   }
 }

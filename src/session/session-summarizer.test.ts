@@ -72,7 +72,7 @@ const jobFor = (throughTurnId: string): JobRecord => ({
 class ScriptedGateway implements IModelGateway {
   readonly calls: { request: ModelRequest; tier: Tier }[] = [];
   constructor(private readonly replies: readonly string[]) {}
-  async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
+  public async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
     this.calls.push({ request, tier });
     yield {
       type: "delta",
@@ -84,12 +84,12 @@ class ScriptedGateway implements IModelGateway {
 class MemorySummaries implements ISessionSummaryRepository {
   readonly saved: SessionSummary[] = [];
   constructor(private current: SessionSummary | null = null) {}
-  async find(userId: string, sessionId: string): Promise<SessionSummary | null> {
+  public async find(userId: string, sessionId: string): Promise<SessionSummary | null> {
     return this.current?.userId === userId && this.current.sessionId === sessionId
       ? this.current
       : null;
   }
-  async save(summary: SessionSummary): Promise<void> {
+  public async save(summary: SessionSummary): Promise<void> {
     this.current = summary;
     this.saved.push(summary);
   }
@@ -98,7 +98,7 @@ class MemorySummaries implements ISessionSummaryRepository {
 /** Gate 3 stand-in: redacts the word SECRET, denies DENY. */
 class FakeGate implements IGuard {
   readonly inputs: GuardInput[] = [];
-  async check(input: GuardInput): Promise<GuardVerdict> {
+  public async check(input: GuardInput): Promise<GuardVerdict> {
     this.inputs.push(input);
     if (input.content.includes("DENY")) return { action: "deny", reason: "size" };
     if (!input.content.includes("SECRET")) return { action: "allow" };

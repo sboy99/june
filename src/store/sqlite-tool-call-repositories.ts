@@ -14,14 +14,18 @@ import { approvals, toolCalls } from "./schema.ts";
 export class SqliteToolCallRepository implements IToolCallRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async insert(record: ToolCallRecord): Promise<void> {
+  public async insert(record: ToolCallRecord): Promise<void> {
     this.db.orm
       .insert(toolCalls)
       .values({ ...record, args: { ...record.args } })
       .run();
   }
 
-  async recordOutcome(userId: string, id: string, outcome: ToolCallOutcome): Promise<boolean> {
+  public async recordOutcome(
+    userId: string,
+    id: string,
+    outcome: ToolCallOutcome,
+  ): Promise<boolean> {
     const result = this.db.orm
       .update(toolCalls)
       .set(outcome)
@@ -31,7 +35,7 @@ export class SqliteToolCallRepository implements IToolCallRepository {
     return result.length > 0;
   }
 
-  async findById(userId: string, id: string): Promise<ToolCallRecord | null> {
+  public async findById(userId: string, id: string): Promise<ToolCallRecord | null> {
     const row = this.db.orm
       .select()
       .from(toolCalls)
@@ -40,7 +44,10 @@ export class SqliteToolCallRepository implements IToolCallRepository {
     return row ?? null;
   }
 
-  async listBySession(userId: string, sessionId: string): Promise<readonly ToolCallRecord[]> {
+  public async listBySession(
+    userId: string,
+    sessionId: string,
+  ): Promise<readonly ToolCallRecord[]> {
     return this.db.orm
       .select()
       .from(toolCalls)
@@ -53,11 +60,15 @@ export class SqliteToolCallRepository implements IToolCallRepository {
 export class SqliteApprovalRepository implements IApprovalRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async insert(record: ApprovalRecord): Promise<void> {
+  public async insert(record: ApprovalRecord): Promise<void> {
     this.db.orm.insert(approvals).values(record).run();
   }
 
-  async decide(userId: string, id: string, update: ApprovalDecisionUpdate): Promise<boolean> {
+  public async decide(
+    userId: string,
+    id: string,
+    update: ApprovalDecisionUpdate,
+  ): Promise<boolean> {
     const result = this.db.orm
       .update(approvals)
       .set(update)
@@ -69,7 +80,7 @@ export class SqliteApprovalRepository implements IApprovalRepository {
     return result.length > 0;
   }
 
-  async findById(userId: string, id: string): Promise<ApprovalRecord | null> {
+  public async findById(userId: string, id: string): Promise<ApprovalRecord | null> {
     const row = this.db.orm
       .select()
       .from(approvals)
@@ -78,7 +89,10 @@ export class SqliteApprovalRepository implements IApprovalRepository {
     return row ?? null;
   }
 
-  async listBySession(userId: string, sessionId: string): Promise<readonly ApprovalRecord[]> {
+  public async listBySession(
+    userId: string,
+    sessionId: string,
+  ): Promise<readonly ApprovalRecord[]> {
     return this.db.orm
       .select()
       .from(approvals)
@@ -87,7 +101,7 @@ export class SqliteApprovalRepository implements IApprovalRepository {
       .all();
   }
 
-  async denyAllPending(decidedAt: string): Promise<readonly ApprovalRecord[]> {
+  public async denyAllPending(decidedAt: string): Promise<readonly ApprovalRecord[]> {
     return this.db.orm
       .update(approvals)
       .set({ status: "denied", decidedBy: null, decidedAt })

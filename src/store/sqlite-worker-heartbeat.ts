@@ -8,7 +8,7 @@ import { workerHeartbeat } from "./schema.ts";
 export class SqliteWorkerHeartbeat implements IWorkerHeartbeat {
   constructor(private readonly db: JuneDb) {}
 
-  async beat(workerId: string, nowMs: number): Promise<void> {
+  public async beat(workerId: string, nowMs: number): Promise<void> {
     this.db.orm
       .insert(workerHeartbeat)
       .values({ workerId, beatAt: nowMs })
@@ -16,7 +16,7 @@ export class SqliteWorkerHeartbeat implements IWorkerHeartbeat {
       .run();
   }
 
-  async latest(): Promise<number | null> {
+  public async latest(): Promise<number | null> {
     const row = this.db.orm
       .select({ at: max(workerHeartbeat.beatAt) })
       .from(workerHeartbeat)
