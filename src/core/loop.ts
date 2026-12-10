@@ -77,7 +77,10 @@ export interface ILoopRunner {
  * counts exactly what is sent. Selection only narrows the Grant; Gate 2 still judges every call.
  */
 export interface IToolOffer {
-  /** The specs offered under `policy`, narrowed to `selection` (default: every granted tool), sorted by toolset then name. */
+  /**
+   * The specs a Loop's first Step offers under `policy`, narrowed to `selection` (default: every
+   * granted tool), sorted by toolset then name, then `tools.load` while a granted toolset is held back.
+   */
   offeredSpecs(policy: Policy, selection?: ToolSelection): readonly ToolSpec[];
   /** Picks toolsets by intent. Never throws: a failure offers every granted tool (`fallback`). */
   selectTools(policy: Policy, query: ToolQuery, scope: { readonly traceId?: string; readonly parent?: ITraceSpan }): Promise<ToolSelection>;

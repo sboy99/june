@@ -28,7 +28,9 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-const offered = (request: ModelRequest | undefined): string[] => (request?.tools ?? []).map((t) => t.name);
+/** The selected tools; `tools.load`, offered while a toolset is held back, is covered by evals/tasks/tools-load.test.ts. */
+const offered = (request: ModelRequest | undefined): string[] =>
+  (request?.tools ?? []).map((t) => t.name).filter((name) => name !== "tools.load");
 const browse = (callId: string): FakeStep => ({ type: "tool_call", callId, toolName: "browser", args: { url: "https://example.com" } });
 const say = (text: string): readonly FakeStep[] => [{ type: "delta", text }, RUN_USAGE];
 

@@ -1,8 +1,16 @@
 import type { ITool, Policy, ToolSelection, ToolSpec } from "@june/core";
 
-/** True when the Grant allows or asks for the tool. A tool outside the Grant is never offered. */
-export const isGranted = (policy: Policy, tool: ITool): boolean =>
-  policy.grant.some((rule) => rule.tool === tool.name && rule.verdict !== "deny");
+/**
+ * True when the Grant allows or asks for the tool. A tool outside the Grant is never offered.
+ * Like Gate 2, the first rule for the tool decides; a deny with an args pattern refuses only
+ * matching calls, so the rules after it still decide whether the tool is offered.
+ */
+export const isGranted = (policy: Policy, tool: ITool): boolean => {
+  const deciding = policy.grant.find(
+    (rule) => rule.tool === tool.name && (rule.verdict !== "deny" || rule.argsPattern === undefined),
+  );
+  return deciding !== undefined && deciding.verdict !== "deny";
+};
 
 const byToolsetThenName = (a: ITool, b: ITool): number =>
   a.toolset === b.toolset ? a.name.localeCompare(b.name) : a.toolset.localeCompare(b.toolset);

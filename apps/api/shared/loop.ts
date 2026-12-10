@@ -176,6 +176,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner & IToolOffer {
       ids: deps.ids,
       ...(deps.metrics ? { metrics: deps.metrics } : {}),
       ...(selector ? { selector } : {}),
+      toolsetDescriptions: TOOLSET_DESCRIPTIONS,
     },
   );
   return loop;

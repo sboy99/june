@@ -65,7 +65,9 @@ async function chat(steps: readonly (readonly FakeStep[])[], messages: readonly 
   return { ...evalApp, gateway, raws };
 }
 
-const offered = (request: ModelRequest | undefined): string[] => (request?.tools ?? []).map((t) => t.name);
+/** The selected tools; `tools.load`, offered while a toolset is held back, is covered by tools-load.test.ts. */
+const offered = (request: ModelRequest | undefined): string[] =>
+  (request?.tools ?? []).map((t) => t.name).filter((name) => name !== "tools.load");
 const FILES = ["files.list", "files.read", "files.write"];
 
 test("criterion 6: a query about files offers only the files toolset", async () => {
@@ -139,7 +141,7 @@ test("the budget report shows the tool tokens saved, and the meta event names th
   const build = exporter.spans.find((s) => s.name === "context.build");
   expect(build?.attributes["context.tokens.tools_saved"]).toBeGreaterThan(0);
   expect(build?.attributes["tools.selection"]).toBe("matched");
-  expect(raws[0]).toContain(`"tools":${JSON.stringify(FILES)}`);
+  expect(raws[0]).toContain(`"tools":${JSON.stringify([...FILES, "tools.load"])}`);
 });
 
 test("the query is embedded once per Turn and shared by toolset selection and Recall", async () => {
