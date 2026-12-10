@@ -16,7 +16,7 @@ export interface DeleteResult {
 }
 
 export class UserService {
-  public constructor(private readonly deps: UserDeps) {}
+  constructor(private readonly deps: UserDeps) {}
 
   public exportUser(): Promise<UserDataExport> {
     return this.deps.userData.export(this.deps.userId);

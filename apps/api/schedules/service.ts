@@ -46,7 +46,7 @@ const toView = ({
 
 /** The Schedules viewer's use cases over the configured user's Schedules. */
 export class SchedulesService {
-  public constructor(private readonly deps: SchedulesDeps) {}
+  constructor(private readonly deps: SchedulesDeps) {}
 
   /** Schedules of the configured user, oldest first. */
   public async list(): Promise<readonly ScheduleView[]> {

@@ -33,11 +33,11 @@ export class MemoryAdmin implements IMemoryAdmin {
     this.clock = deps.clock;
   }
 
-  list(envelope: Envelope, kind?: MemoryKind): Promise<readonly Memory[]> {
+  public list(envelope: Envelope, kind?: MemoryKind): Promise<readonly Memory[]> {
     return this.deps.repo.listLive(envelope.userId, this.clock.now().toISOString(), kind);
   }
 
-  async forgetAll(envelope: Envelope): Promise<number> {
+  public async forgetAll(envelope: Envelope): Promise<number> {
     const now = this.clock.now().toISOString();
     const { userId } = envelope;
     const [live, expired] = await Promise.all([
@@ -49,7 +49,7 @@ export class MemoryAdmin implements IMemoryAdmin {
     return heads.length;
   }
 
-  async forget(memoryId: string, envelope: Envelope): Promise<void> {
+  public async forget(memoryId: string, envelope: Envelope): Promise<void> {
     const provenance = { source: "user", turnId: null, traceId: envelope.traceId } as const;
     const [result] = await this.deps.writer.apply(
       [{ op: "forget", targetId: memoryId, provenance }],

@@ -25,7 +25,7 @@ const toView = ({ rapport, trust, mood, causeTurnIds, updatedAt }: Affect): Affe
 });
 
 export class AffectService {
-  public constructor(private readonly deps: AffectDeps) {}
+  constructor(private readonly deps: AffectDeps) {}
 
   /** The configured user's Affect with mood decayed to now; null when june has none yet. */
   public async viewAffect(): Promise<AffectView | null> {

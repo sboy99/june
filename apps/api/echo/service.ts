@@ -19,7 +19,7 @@ export interface EchoInput {
 }
 
 export class EchoService {
-  public constructor(private readonly deps: EchoDeps) {}
+  constructor(private readonly deps: EchoDeps) {}
 
   /** Audits the request (hash only) under one span and returns the body unchanged. */
   public async echo({ body, userId, sessionId }: EchoInput): Promise<string> {

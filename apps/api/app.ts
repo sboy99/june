@@ -6,9 +6,9 @@ import { approvalRoutes, type ApprovalsDeps } from "./approvals/index.ts";
 import { type EchoDeps, echoRoutes, EchoService } from "./echo/index.ts";
 import { type FeedbackDeps, feedbackRoutes } from "./feedback/index.ts";
 import { type HealthDeps, healthRoutes } from "./health/index.ts";
-import { type MemoriesDeps, memoryRoutes } from "./memories/index.ts";
+import { type MemoriesDeps, MemoriesService, memoryRoutes } from "./memories/index.ts";
 import { runRoutes, type RunsDeps, RunsService } from "./runs/index.ts";
-import { scheduleRoutes, type SchedulesDeps } from "./schedules/index.ts";
+import { scheduleRoutes, type SchedulesDeps, SchedulesService } from "./schedules/index.ts";
 import { sessionRoutes, type SessionsDeps, SessionsService } from "./sessions/index.ts";
 import { toApiError } from "./shared/error-mapper.ts";
 import { type InboundDeps, requireToken } from "./shared/inbound.ts";
@@ -47,9 +47,9 @@ export function createApp(deps: AppDeps): Hono {
     .route("/echo", echoRoutes(deps, new EchoService(deps)))
     .route("/sessions", sessionRoutes(deps, new SessionsService(deps)))
     .route("/approvals", approvalRoutes(deps))
-    .route("/memories", memoryRoutes(deps))
+    .route("/memories", memoryRoutes(new MemoriesService(deps)))
     .route("/skills", skillRoutes(new SkillsService(deps)))
-    .route("/schedules", scheduleRoutes(deps))
+    .route("/schedules", scheduleRoutes(new SchedulesService(deps)))
     .route("/runs", runRoutes(new RunsService(deps)))
     .route("/feedback", feedbackRoutes(deps))
     .route("/affect", affectRoutes(new AffectService(deps)));

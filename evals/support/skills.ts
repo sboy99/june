@@ -98,7 +98,7 @@ export const draftReply = (overrides: Record<string, unknown> = {}): readonly Fa
  * it cannot know. If Gate 2 denies the read, the answer lacks the notes, so the test fails.
  */
 export class NotesReplayGateway implements IModelGateway {
-  async *stream(request: ModelRequest): AsyncGenerator<Chunk> {
+  public async *stream(request: ModelRequest): AsyncGenerator<Chunk> {
     const messages: readonly ModelMessage[] = request.messages;
     const withSkill = messages.some((m) => m.role === "system" && m.content.includes(SKILL_MARK));
     const last = messages.at(-1);

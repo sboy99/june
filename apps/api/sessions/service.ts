@@ -44,7 +44,7 @@ export interface SessionsDeps extends Pick<InboundDeps, "limiter" | "deduper"> {
 const API_CHANNEL = "api";
 
 export class SessionsService {
-  public constructor(private readonly deps: SessionsDeps) {}
+  constructor(private readonly deps: SessionsDeps) {}
 
   /** Creates a session for the configured user and returns its id. */
   public async createSession(): Promise<string> {

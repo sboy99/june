@@ -39,7 +39,7 @@ const toView = ({
 });
 
 export class RunsService {
-  public constructor(private readonly deps: RunsDeps) {}
+  constructor(private readonly deps: RunsDeps) {}
 
   /** Runs of the configured user, newest first, optionally of one Schedule (a deleted Schedule's Runs stay listed). */
   public async listRuns(scheduleId?: string): Promise<readonly RunView[]> {

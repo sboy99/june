@@ -1,11 +1,10 @@
 import { Hono } from "hono";
 
 import { parseListQuery } from "./parser.ts";
-import { type MemoriesDeps, MemoriesService } from "./service.ts";
+import type { MemoriesService } from "./service.ts";
 
 /** Routes mounted at `/memories`. */
-export function memoryRoutes(deps: MemoriesDeps): Hono {
-  const service = new MemoriesService(deps);
+export function memoryRoutes(service: MemoriesService): Hono {
   const routes = new Hono();
 
   routes.get("/", async (c) => {

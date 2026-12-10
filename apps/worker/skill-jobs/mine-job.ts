@@ -10,7 +10,7 @@ export interface SkillMineFollowUp {
 
 /** `skills.mine`: drafts Skills from a Window, then queues staging for each Version written (when staging is on). */
 export class SkillMineJob {
-  public constructor(
+  constructor(
     private readonly miner: Pick<SkillMiner, "handle">,
     private readonly followUp: SkillMineFollowUp,
   ) {}

@@ -50,7 +50,7 @@ const SKILL_FORGET_MAX_ATTEMPTS = 5;
 
 /** The Memories viewer's use cases over the configured user's Memories. */
 export class MemoriesService {
-  public constructor(private readonly deps: MemoriesDeps) {}
+  constructor(private readonly deps: MemoriesDeps) {}
 
   /** Live Memories of the configured user, optionally of one kind. */
   public async list(kind?: MemoryKind): Promise<readonly MemoryView[]> {
