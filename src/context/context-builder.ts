@@ -218,20 +218,11 @@ export class ContextBuilder {
     const toolTokens = tools?.tokens ?? 0;
     const spent = soulTokens + toolTokens + tokensOf(reserved) + tokensOf(hint) + tokensOf(skill) + estimateTokens(userMessage);
     const historyBudget = Math.max(0, inputBudgetTokens(this.deps.window) - spent);
-    const nextHistoryBudget = Math.min(historyBudget, this.nextTurnBudget(userMessage, hint, skill, Math.max(toolTokens, tools?.maxTokens ?? 0)));
+    const nextTools = Math.max(toolTokens, tools?.maxTokens ?? 0);
+    const nextHistoryBudget = Math.min(historyBudget, this.nextTurnBudget(soulTokens, userMessage, hint, skill, nextTools));
     const kept = selectHistoryWindow(history, Math.max(0, historyBudget - tokensOf(summary)));
     const block = memoryBlock(outsideWindow(recalled, kept), tokensOf(reserved));
-    // Stable first (a cacheable prefix), query-specific last, next to the question (ADR-0012).
-    const messages: ModelMessage[] = [
-      { role: "system", content: this.deps.soul.text },
-      ...systemMessage(hint),
-      // The summary covers the Turns before the window, so it goes right before the history.
-      ...systemMessage(summary),
-      ...kept.map((m) => ({ role: m.role, content: m.content })),
-      ...systemMessage(skill),
-      ...systemMessage(block),
-      { role: "user", content: userMessage },
-    ];
+    const messages = this.layout({ hint, summary, kept, skill, block, userMessage });
     const budget = contextBudget(
       {
         soul: soulTokens,
@@ -245,19 +236,47 @@ export class ContextBuilder {
       },
       tools?.savedTokens ?? 0,
     );
+    return this.built({ messages, budget, historyBudget, nextHistoryBudget }, found);
+  }
+
+  /** Stable first (a cacheable prefix), query-specific last, next to the question (ADR-0012). */
+  private layout(parts: {
+    readonly hint: string | null;
+    readonly summary: string | null;
+    readonly kept: readonly Message[];
+    readonly skill: string | null;
+    readonly block: string | null;
+    readonly userMessage: string;
+  }): readonly ModelMessage[] {
+    return [
+      { role: "system", content: this.deps.soul.text },
+      ...systemMessage(parts.hint),
+      // The summary covers the Turns before the window, so it goes right before the history.
+      ...systemMessage(parts.summary),
+      ...parts.kept.map((m) => ({ role: m.role, content: m.content })),
+      ...systemMessage(parts.skill),
+      ...systemMessage(parts.block),
+      { role: "user", content: parts.userMessage },
+    ];
+  }
+
+  private built(
+    sized: Pick<BuiltContext, "messages" | "budget" | "historyBudget" | "nextHistoryBudget">,
+    found: Found,
+  ): BuiltContext {
     const matched = found.skill ? { skill: found.skill.match } : {};
-    return { messages, budget, window: this.deps.window, historyBudget, nextHistoryBudget, ...matched, ...(tools ? { tools: tools.built } : {}) };
+    return { ...sized, window: this.deps.window, ...matched, ...(found.tools ? { tools: found.tools.built } : {}) };
   }
 
   /** `window − reserve` less the Soul and every block of the next Turn at its cap. */
-  private nextTurnBudget(userMessage: string, hint: string | null, skill: string | null, toolTokens: number): number {
+  private nextTurnBudget(soulTokens: number, userMessage: string, hint: string | null, skill: string | null, toolTokens: number): number {
     const caps = this.deps.nextTurnCaps ?? {
       userMessageTokens: estimateTokens(userMessage),
       toneTokens: tokensOf(hint),
       skillTokens: tokensOf(skill),
     };
     const nextSpent =
-      estimateTokens(this.deps.soul.text) +
+      soulTokens +
       toolTokens +
       (this.deps.memory?.tokens ?? 0) +
       caps.toneTokens +
