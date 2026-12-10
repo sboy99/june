@@ -9,6 +9,10 @@ Living document. Update it in the same change whenever the folder structure or t
 ├── AGENTS.md            Agent instructions (CLAUDE.md points here)
 ├── CLAUDE.md            Pointer to AGENTS.md
 ├── README.md
+├── CONTRIBUTING.md      Setup, standards, commit and PR rules, release steps
+├── CHANGELOG.md         Release notes, generated from commit messages by git-cliff (`bun run changelog`)
+├── LICENSE              MIT
+├── cliff.toml           git-cliff config for the changelog
 ├── compose.yaml         Self-host stack: api, worker, one-shot cli and seed (profiles), build-only Sandbox images (profile `sandbox-images`), `june-state` volume
 ├── compose.evals.yaml   Overlay for the nightly evals: api and worker on the host network, loopback, open auth
 ├── .dockerignore

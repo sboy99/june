@@ -1,5 +1,53 @@
 # june
 
+**A personal AI agent that remembers you, uses tools safely, and keeps working while you're away.**
+
+june answers requests, runs tools in a locked-down sandbox, learns from every conversation, and picks up unfinished work on a schedule. It is self-hosted, talks to any OpenAI-compatible model, and keeps everything it knows about you in one SQLite file that you can export or delete with one command.
+
+[![CI](https://github.com/sboy99/june/actions/workflows/ci.yml/badge.svg)](https://github.com/sboy99/june/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Built with Bun](https://img.shields.io/badge/built%20with-Bun-f9f1e1.svg)](https://bun.sh)
+
+## Why june
+
+- **Memory that lasts.** Facts, episodes and lessons are extracted after each Turn, embedded, and recalled by relevance, recency and importance. Expired and duplicate memories are swept nightly. `/memories` shows what june knows; `/forget` removes it.
+- **Tools without the blast radius.** Shell, file and browser tools run in Docker Sandboxes. Four Gates guard the edges: input, tool call, memory write and reply. A prompt-injection suite and a red-team corpus run in CI.
+- **Gets better with use.** june reflects on past Turns, notices corrections and re-asks, and drafts reusable Skills. A Skill is staged only if it beats a no-Skill baseline, lives in git with versions, and is deprecated when it stops helping.
+- **Works unattended.** A worker process runs scheduled tasks, extraction, reflection and re-indexing from a durable job queue, and survives restarts.
+- **Yours to own.** One user, one SQLite database (with `sqlite-vec` for vectors), no hosted dependencies beyond the model endpoint. Export everything as JSON or delete it all from the CLI.
+- **Measured, not assumed.** Every stage ships with hard evals (fake model, no network) that block a PR, and live evals against a real model that record a score. Traces go out over OpenTelemetry; metrics land in a JSONL file.
+- **Extensible.** Add tools through [MCP](docs/mcp.md) servers; june offers the model only the toolsets a query needs, within a token budget.
+
+## Quick start
+
+You need [Bun](https://bun.sh) and an OpenAI-compatible chat model plus an embedding model.
+
+```bash
+git clone https://github.com/sboy99/june.git
+cd june
+bun install
+cp .env.example .env     # set the JUNE_LLM_* and JUNE_EMBED_* variables
+bun run dev:api          # terminal 1: the API
+bun run dev:worker       # terminal 2: background jobs
+bun run cli              # terminal 3: chat with june
+```
+
+To let june use tools, build the Sandbox image and start Docker (`docker build -t june-sandbox:latest deploy/sandbox`). To run the whole stack on one Docker host, see `compose.yaml` and [docs/operations.md](docs/operations.md).
+
+## How it fits together
+
+june is a modular monolith with manual dependency injection: layered modules under `src/`, composition roots under `apps/` (`api`, `worker`, `cli`, `seed`), and import rules enforced in CI by dependency-cruiser. Start with [docs/architecture.md](docs/architecture.md), the domain words in [GLOSSARY.md](GLOSSARY.md), and the decisions in [docs/adr](docs/adr). The persona lives in [SOUL.md](SOUL.md).
+
+## Contributing
+
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Changes are recorded in [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE)
+
+---
+
 ## Scripts
 
 ```bash
@@ -15,6 +63,7 @@ bun test            # unit and integration tests
 bun run evals       # hard eval suites (fake model, no network); fails on missing suite or failing test
 JUNE_EVAL_LIVE=1 bun run evals   # also runs the live evals (*.live.test.ts) against the real model
 bun run depcruise   # enforce module boundary rules
+bun run changelog   # regenerate CHANGELOG.md from commit messages (git-cliff)
 ```
 
 CI runs `bun check`, `bun test`, `bun evals/run.ts` and `bun run depcruise`.
