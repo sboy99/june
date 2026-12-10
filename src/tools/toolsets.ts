@@ -13,11 +13,14 @@ export const TOOLSET = {
  * rests on what the toolset does.
  */
 export const TOOLSET_DESCRIPTIONS: Readonly<Record<string, string>> = {
-  [TOOLSET.files]: "Files: read, write, list files, folders, notes, documents in workspace.",
+  [TOOLSET.files]:
+    "Workspace files: read, open, view the contents of a file; write, create, save, append to, edit text files, notes, markdown documents, logs, config files, summaries; list files and folders, see what is in a directory.",
   [TOOLSET.exec]:
-    "Shell: run commands, scripts, programs; build, test, install packages, grep, git, terminal.",
-  [TOOLSET.web]: "Web browser: browse websites, open URLs, fetch pages online, internet lookup.",
+    "Shell commands and terminal: run commands, scripts, programs, one-liners; execute python, node, bun; run tests, build, compile, install dependencies, npm, git status and log, grep and search code, count lines, check disk space, processes, ports, system information.",
+  [TOOLSET.web]:
+    "Internet and web: latest news, headlines, current events, election results, what happened, who won, weather today, forecast, temperature, rain, stock and crypto prices, live scores, search the internet, google it, look things up online, best restaurants, product reviews, open websites, URLs and links, read an article or news story, wikipedia, release notes, status pages, up-to-date information.",
   [TOOLSET.background]:
-    "Background work: schedule recurring jobs, reminders, cron; delegate tasks to sub-agents.",
-  [TOOLSET.skills]: "Skills: list learned skills, versions, roll back, deactivate skill.",
+    "Scheduling and delegation: remind me, reminders, ping me later, recurring tasks, repeat every day, every hour, every morning at a set time, every Monday, cron schedule, daily or weekly reports, timers, list or cancel schedules; delegate a task to a sub-agent or helper agent.",
+  [TOOLSET.skills]:
+    "Learned skills management: list my skills, show skill versions, roll back a skill to a previous version, deactivate or stop using a skill, which skills are active.",
 };

@@ -50,7 +50,7 @@ Not yet grilled; each is a config value with a default, so changing it later is 
 
 | Item | Default |
 | ---- | ------- |
-| Selection threshold | `JUNE_TOOLSET_THRESHOLD` cosine 0.30; toolsets above it, best first |
+| Selection threshold | `JUNE_TOOLSET_THRESHOLD` cosine 0.17; toolsets above it, best first |
 | Toolset cap | `JUNE_TOOLSET_MAX` 3 matched toolsets besides the pinned core |
 | Tool budget | `JUNE_TOOL_TOKENS` 15 % of the Tier window; toolsets added best first until it is spent; a pinned toolset always fits |
 | Caching | Offered specs sorted by toolset then name so an unchanged set gives an identical prefix; a `tools.load` changes the prefix only from that Step on |

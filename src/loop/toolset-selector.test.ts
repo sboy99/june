@@ -110,6 +110,28 @@ test("a query about the web is offered the pinned files toolset and web, nothing
   expect(selection).toEqual({ mode: "matched", toolsets: ["files", "web"] });
 });
 
+test("a query with a link is offered the web toolset even when the words do not match it", async () => {
+  const { selector: s } = selector();
+
+  const selection = await s.select(
+    POLICY,
+    TOOLS,
+    { text: "summarize https://example.com/post/42 for me" },
+    {},
+  );
+
+  expect(selection.toolsets).toEqual(["files", "web"]);
+});
+
+test("a link does not offer the web toolset when the Grant does not allow it", async () => {
+  const { selector: s } = selector();
+  const policy: Policy = { ...POLICY, grant: [{ tool: "files.read", verdict: "allow" }] };
+
+  const selection = await s.select(policy, TOOLS, { text: "read https://example.com" }, {});
+
+  expect(selection.toolsets).toEqual(["files"]);
+});
+
 test("a toolset without a known description is matched on its tools' descriptions (an MCP server)", async () => {
   const { selector: s } = selector();
 

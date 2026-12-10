@@ -47,7 +47,7 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_RECALL_HALF_LIFE_DAYS` | half-life of the recency term for Episodic memories (Semantic ones always score full recency) | 30 |
 | `JUNE_SKILL_TOKENS` | token budget for the `<skill>` block in a Turn's context (taken out of the history budget) | 400 |
 | `JUNE_SKILL_THRESHOLD` | minimum similarity (0 to 1) between the message and an active Skill's description to inject it | 0.5 |
-| `JUNE_TOOLSET_THRESHOLD` | minimum similarity (0 to 1) between the query (new and previous message) and a toolset's description to offer that toolset | 0.3 |
+| `JUNE_TOOLSET_THRESHOLD` | minimum similarity (0 to 1) between the query (new and previous message) and a toolset's description to offer that toolset | 0.17 |
 | `JUNE_TOOLSET_MAX` | most matched toolsets offered besides the pinned `files` | 3 |
 | `JUNE_TOOL_TOKENS` | token budget for the offered tool definitions; matched toolsets that do not fit are held back | 15 % of the `main` window |
 | `JUNE_SUMMARY_TOKENS` | cap on the Session summary of Turns that left the history window (its block comes out of the history budget) | 500 |

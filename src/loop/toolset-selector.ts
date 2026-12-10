@@ -2,6 +2,8 @@ import {
   cosineSimilarity,
   embeddingCacheKey,
   estimateToolSpecsTokens,
+  hasLink,
+  LINK_TOOLSETS,
   PINNED_TOOLSETS,
   safeErrorText,
   withSpan,
@@ -120,7 +122,8 @@ export class ToolsetSelector {
       score: cosineSimilarity(queryVector, descriptionVectors[i]!),
     }));
     const called = tools.filter((t) => query.calledTools?.includes(t.name)).map((t) => t.toolset);
-    const kept = [...PINNED_TOOLSETS, ...called];
+    const linked = hasLink(query.text) ? LINK_TOOLSETS : [];
+    const kept = [...PINNED_TOOLSETS, ...linked, ...called];
     const { threshold, maxMatched, budgetTokens } = this.deps;
     return {
       mode: "matched",
