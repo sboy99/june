@@ -1,6 +1,6 @@
 import { TEST_WINDOW } from "@app/api/shared/test-loop.ts";
 import { createWorker } from "@app/worker/main.ts";
-import { createRunLoop, type RunsDeps } from "@app/worker/runs.ts";
+import { RunLoopFactory, type RunsDeps } from "@app/worker/runs.ts";
 import { createSkills } from "@app/worker/skills.ts";
 import {
   DEFAULT_AFFECT_CONFIG,
@@ -163,13 +163,13 @@ export async function createSkillPipeline({
   const exporter = new InMemorySpanExporter();
   const clock = fakeClock(new SystemClock().now().getTime() + HOUR_MS);
   const ids = new UlidGenerator(clock);
-  const loop = createRunLoop(runsDeps, {
+  const loop = new RunLoopFactory(runsDeps, {
     audit: new SqliteAuditLog(db),
     events: new InProcessEventBus(),
     tracer: new Tracer(exporter, clock),
     clock,
     ids,
-  });
+  }).create();
   const worker = createWorker({
     db,
     exporter,
