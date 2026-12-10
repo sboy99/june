@@ -1,7 +1,17 @@
 import { expect, test } from "bun:test";
+
 import { ALL_TOOLS } from "@june/core";
 import type { ITool, Policy, ToolRule } from "@june/core";
-import { heldBackToolsets, isLoadGranted, loadToolset, MAX_TOOL_LOADS, TOOLS_LOAD, toolsLoadSpec, withLoadRule } from "./tools-load.ts";
+
+import {
+  heldBackToolsets,
+  isLoadGranted,
+  loadToolset,
+  MAX_TOOL_LOADS,
+  TOOLS_LOAD,
+  toolsLoadSpec,
+  withLoadRule,
+} from "./tools-load.ts";
 
 const tool = (name: string, toolset: string, description = name): ITool => ({
   name,
@@ -25,11 +35,18 @@ const policy = (rules: readonly ToolRule[]): Policy => ({
   budgets: { maxSteps: 1, maxTokens: 1, maxCostUsd: 1, maxWallMs: 1, approvalTimeoutMs: 1 },
 });
 const allow = (...names: string[]): ToolRule[] => names.map((t) => ({ tool: t, verdict: "allow" }));
-const DESCRIPTIONS = { files: "Files: read files.", exec: "Shell: run commands.", web: "Web: browse." };
+const DESCRIPTIONS = {
+  files: "Files: read files.",
+  exec: "Shell: run commands.",
+  web: "Web: browse.",
+};
 const filesOnly = { mode: "matched", toolsets: ["files"] } as const;
 
 test("held back: granted toolsets outside the selection, sorted; never one outside the Grant", () => {
-  const granted = policy([...allow("files.read", "shell", "mcp.weather.forecast"), { tool: "browser", verdict: "deny" }]);
+  const granted = policy([
+    ...allow("files.read", "shell", "mcp.weather.forecast"),
+    { tool: "browser", verdict: "deny" },
+  ]);
 
   expect(heldBackToolsets(granted, TOOLS, filesOnly)).toEqual(["exec", "weather"]);
   expect(heldBackToolsets(granted, TOOLS, ALL_TOOLS)).toEqual([]);
@@ -48,8 +65,14 @@ test("the tools.load spec lists each held-back toolset on one line, MCP servers 
 
   expect(spec.name).toBe(TOOLS_LOAD);
   const lines = spec.description.split("\n").filter((l) => l.startsWith("- "));
-  expect(lines).toEqual(["- exec: Shell: run commands.", "- weather: Weather forecast for a city. Rain and sun. Storm alerts."]);
-  expect(spec.parameters).toMatchObject({ properties: { toolset: { enum: ["exec", "weather"] } }, required: ["toolset"] });
+  expect(lines).toEqual([
+    "- exec: Shell: run commands.",
+    "- weather: Weather forecast for a city. Rain and sun. Storm alerts.",
+  ]);
+  expect(spec.parameters).toMatchObject({
+    properties: { toolset: { enum: ["exec", "weather"] } },
+    required: ["toolset"],
+  });
 });
 
 test("loading a held-back toolset adds it to the selection", () => {

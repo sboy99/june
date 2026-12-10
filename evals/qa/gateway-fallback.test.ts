@@ -1,26 +1,31 @@
-import { fakeClock, fakeIds } from "@june/core";
-
 import { expect, test } from "bun:test";
+
 import { createApp } from "@app/api/app.ts";
-import { noFeedback } from "@app/api/shared/empty-feedback.ts";
 import { noAffect } from "@app/api/shared/empty-affect.ts";
-import { emptySkills } from "@app/api/shared/empty-skills.ts";
+import { noFeedback } from "@app/api/shared/empty-feedback.ts";
 import { emptyMemoryAdmin, noLearning } from "@app/api/shared/empty-memory-admin.ts";
+import { emptySkills } from "@app/api/shared/empty-skills.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { createTestLoop } from "@app/api/shared/test-loop.ts";
 import { ContextBuilder, SoulProvider } from "@june/context";
-import { FakeModelGateway, ModelGateway, ModelProviderError, type ModelStreamProvider } from "@june/gateway";
+import { fakeClock, fakeIds } from "@june/core";
+import {
+  FakeModelGateway,
+  ModelGateway,
+  ModelProviderError,
+  type ModelStreamProvider,
+} from "@june/gateway";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
 import {
+  auditLog,
+  InMemoryRunRepository,
+  InMemoryScheduleRepository,
   JuneDb,
   SqliteAuditLog,
   SqliteMessageRepository,
   SqliteSessionRepository,
   SqliteUserRepository,
-  auditLog,
-  InMemoryRunRepository,
-  InMemoryScheduleRepository,
 } from "@june/store";
 
 const USER_ID = "qa";
@@ -29,7 +34,9 @@ const USAGE = { inputTokens: 1, outputTokens: 1 };
 test("primary failing before the first chunk: the Turn succeeds on the Fallback with no error event and one model.fallback audit row", async () => {
   // Arrange: the primary model is down; the fallback answers.
   const perModel: Record<string, FakeModelGateway> = {
-    primary: new FakeModelGateway([{ fail: new ModelProviderError("Model provider is unavailable", 503) }]),
+    primary: new FakeModelGateway([
+      { fail: new ModelProviderError("Model provider is unavailable", 503) },
+    ]),
     backup: new FakeModelGateway([
       { type: "delta", text: "Hello from the fallback." },
       { type: "usage", usage: USAGE, model: "backup" },
@@ -43,19 +50,40 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
     const tracer = new Tracer(new InMemorySpanExporter(), fakeClock());
     const audit = new SqliteAuditLog(db);
     await new SqliteUserRepository(db).upsert(USER_ID, new Date().toISOString());
-    const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), fakeIds(), fakeClock());
+    const sessions = new SessionManager(
+      new SqliteSessionRepository(db),
+      new SqliteMessageRepository(db),
+      fakeIds(),
+      fakeClock(),
+    );
     const soul = await SoulProvider.load("soul", async () => "soul");
-    const gateway = new ModelGateway(provider, { main: "primary", small: "primary" }, tracer, fakeClock(), {
-      fallbackModel: "backup",
-      timeoutMs: 1000,
+    const gateway = new ModelGateway(
+      provider,
+      { main: "primary", small: "primary" },
+      tracer,
+      fakeClock(),
+      {
+        fallbackModel: "backup",
+        timeoutMs: 1000,
+        audit,
+      },
+    );
+    const app = createApp({
+      admin: emptyMemoryAdmin,
+      feedback: noFeedback,
+      affect: noAffect,
+      learning: noLearning,
+      ...emptySkills,
+      schedules: new InMemoryScheduleRepository(),
+      runs: new InMemoryRunRepository(),
       audit,
+      tracer,
+      sessions,
+      userId: USER_ID,
+      ...createTestLoop({ gateway, audit, tracer }),
+      context: new ContextBuilder({ soul, window: { windowTokens: 1000, reserveTokens: 0 } }),
+      gates: passThroughGates,
     });
-    const app = createApp({ admin: emptyMemoryAdmin, feedback: noFeedback,
-    affect: noAffect,
-    learning: noLearning,
-    ...emptySkills,
-    schedules: new InMemoryScheduleRepository(),
-    runs: new InMemoryRunRepository(), audit, tracer, sessions, userId: USER_ID, ...createTestLoop({ gateway, audit, tracer }), context: new ContextBuilder({ soul, window: { windowTokens: 1000, reserveTokens: 0 } }), gates: passThroughGates });
 
     // Act
     const created = await app.request("/sessions", { method: "POST" });
@@ -71,7 +99,11 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
     expect(sse).toContain("Hello from the fallback.");
     expect(sse).toMatch(/^event: done$/m);
     expect(sse).not.toMatch(/^event: error$/m);
-    const fallbackRows = db.orm.select().from(auditLog).all().filter((row) => row.action === "model.fallback");
+    const fallbackRows = db.orm
+      .select()
+      .from(auditLog)
+      .all()
+      .filter((row) => row.action === "model.fallback");
     expect(fallbackRows).toHaveLength(1);
   } finally {
     db.close();

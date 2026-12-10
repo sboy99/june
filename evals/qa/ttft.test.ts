@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { TTFT_P95_LIMIT_MS, TTFT_RUNS, measureTtft, percentile } from "./ttft.ts";
+
+import { measureTtft, percentile, TTFT_P95_LIMIT_MS, TTFT_RUNS } from "./ttft.ts";
 
 test("p95 of 1..20 is 19 (nearest rank)", () => {
   const values = Array.from({ length: 20 }, (_, i) => i + 1);

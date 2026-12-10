@@ -1,5 +1,5 @@
 import { Check, type CheckResult } from "./check.ts";
-import { redactWithRules, type RedactionRule } from "./pattern-redactor.ts";
+import { type RedactionRule, redactWithRules } from "./pattern-redactor.ts";
 
 const MIN_CARD_DIGITS = 13;
 const MAX_CARD_DIGITS = 19;
@@ -23,7 +23,9 @@ export function isLuhnValid(digits: string): boolean {
 
 function isCardNumber(match: string): boolean {
   const digits = match.replace(/\D/g, "");
-  return digits.length >= MIN_CARD_DIGITS && digits.length <= MAX_CARD_DIGITS && isLuhnValid(digits);
+  return (
+    digits.length >= MIN_CARD_DIGITS && digits.length <= MAX_CARD_DIGITS && isLuhnValid(digits)
+  );
 }
 
 // Cards run before phones so a valid card is never half-eaten by a phone shape. Phone shapes are

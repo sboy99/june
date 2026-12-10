@@ -1,16 +1,17 @@
-import { fakeClock } from "@june/core";
-
 import { expect, test } from "bun:test";
+
+import { fakeClock } from "@june/core";
 import type {
   EmbeddingVersion,
   Envelope,
   IEmbedder,
   IMemoryRepository,
+  ITracer,
   ITraceSpan,
   ITraceSpanOptions,
-  ITracer,
   Memory,
 } from "@june/core";
+
 import { MemoryRecall, RECALL_SEARCH_K } from "./memory-recall.ts";
 
 const NOW = "2026-06-01T00:00:00.000Z";
@@ -44,7 +45,12 @@ function recordingTracer() {
   const spans: RecordedSpan[] = [];
   const tracer: ITracer = {
     startSpan(name, options = {}) {
-      const span: RecordedSpan = { name, options, attributes: { ...options.attributes }, error: undefined };
+      const span: RecordedSpan = {
+        name,
+        options,
+        attributes: { ...options.attributes },
+        error: undefined,
+      };
       spans.push(span);
       return {
         setAttribute: (key, value) => void (span.attributes[key] = value),
@@ -65,12 +71,27 @@ interface Setup {
   markRecalled?: IMemoryRepository["markRecalled"];
 }
 
-function setup({ vector = [], keyword = [], active = V, embedder, ranking: rank = ranking, markRecalled }: Setup = {}) {
+function setup({
+  vector = [],
+  keyword = [],
+  active = V,
+  embedder,
+  ranking: rank = ranking,
+  markRecalled,
+}: Setup = {}) {
   const calls: { method: string; args: unknown[] }[] = [];
   const repo = {
-    vectorSearch: async (...args: unknown[]) => (calls.push({ method: "vectorSearch", args }), vector),
-    keywordSearch: async (...args: unknown[]) => (calls.push({ method: "keywordSearch", args }), keyword),
-    markRecalled: markRecalled ?? (async (...args: unknown[]) => void calls.push({ method: "markRecalled", args })),
+    vectorSearch: async (...args: unknown[]) => (
+      calls.push({ method: "vectorSearch", args }),
+      vector
+    ),
+    keywordSearch: async (...args: unknown[]) => (
+      calls.push({ method: "keywordSearch", args }),
+      keyword
+    ),
+    markRecalled:
+      markRecalled ??
+      (async (...args: unknown[]) => void calls.push({ method: "markRecalled", args })),
   } as Pick<IMemoryRepository, "vectorSearch" | "keywordSearch" | "markRecalled">;
   const embedded: { texts: readonly string[]; version: EmbeddingVersion }[] = [];
   const { spans, tracer } = recordingTracer();
@@ -100,7 +121,12 @@ test("embeds the query with the active Embedding version and searches the Envelo
   expect(vector.args[0]).toBe("u1");
   expect(vector.args[2]).toEqual(V);
   expect(vector.args.slice(3)).toEqual([RECALL_SEARCH_K, NOW]);
-  expect(s.calls.find((c) => c.method === "keywordSearch")!.args).toEqual(["u1", "green tea", RECALL_SEARCH_K, NOW]);
+  expect(s.calls.find((c) => c.method === "keywordSearch")!.args).toEqual([
+    "u1",
+    "green tea",
+    RECALL_SEARCH_K,
+    NOW,
+  ]);
 });
 
 test("fuses both searches: a Memory found by both outranks one found by one", async () => {
@@ -118,23 +144,32 @@ test("fuses both searches: a Memory found by both outranks one found by one", as
 test("each hit carries its fused relevance: 1 for the top of both searches, lower for a single-list hit", async () => {
   const a = memory("a");
   const b = memory("b");
-  const s = setup({ vector: [a, b], keyword: [a], ranking: { weights: { relevance: 0.5, recency: 0.5, importance: 0 }, halfLifeDays: 30 } });
+  const s = setup({
+    vector: [a, b],
+    keyword: [a],
+    ranking: { weights: { relevance: 0.5, recency: 0.5, importance: 0 }, halfLifeDays: 30 },
+  });
 
   const hits = await s.recall.recall({ text: "q", limit: 5 }, envelope);
 
   expect(hits.map((h) => [h.memory.id, h.relevance])).toEqual([
     ["a", 1],
-    ["b", (1 / 62) / (2 / 61)],
+    ["b", 1 / 62 / (2 / 61)],
   ]);
 });
 
 test("order `relevance` ignores importance and recency, unlike the configured ranking", async () => {
   const important = memory("important", { importance: 1 });
   const plain = memory("plain", { importance: 0 });
-  const s = setup({ vector: [plain, important], ranking: { weights: { relevance: 1, recency: 0, importance: 5 }, halfLifeDays: 30 } });
+  const s = setup({
+    vector: [plain, important],
+    ranking: { weights: { relevance: 1, recency: 0, importance: 5 }, halfLifeDays: 30 },
+  });
 
   const ranked = await s.recall.recall({ text: "q", limit: 5 }, envelope);
-  const byRelevance = await s.recall.recall({ text: "q", limit: 5 }, envelope, { order: "relevance" });
+  const byRelevance = await s.recall.recall({ text: "q", limit: 5 }, envelope, {
+    order: "relevance",
+  });
 
   expect(ranked.map((h) => h.memory.id)).toEqual(["important", "plain"]);
   expect(byRelevance.map((h) => h.memory.id)).toEqual(["plain", "important"]);
@@ -165,7 +200,10 @@ test("Recall returns without waiting for the last_recalled_at write", async () =
 });
 
 test("a failed last_recalled_at write does not fail Recall and is noted on the span", async () => {
-  const s = setup({ keyword: [memory("a")], markRecalled: async () => Promise.reject(new Error("db busy")) });
+  const s = setup({
+    keyword: [memory("a")],
+    markRecalled: async () => Promise.reject(new Error("db busy")),
+  });
 
   const hits = await s.recall.recall({ text: "q", limit: 5 }, envelope);
   await Promise.resolve();
@@ -178,7 +216,9 @@ test("a failed last_recalled_at write does not fail Recall and is noted on the s
 test("returns at most `limit` hits", async () => {
   const s = setup({ keyword: [memory("a"), memory("b"), memory("c")] });
 
-  expect((await s.recall.recall({ text: "q", limit: 2 }, envelope)).map((h) => h.memory.id)).toEqual(["a", "b"]);
+  expect(
+    (await s.recall.recall({ text: "q", limit: 2 }, envelope)).map((h) => h.memory.id),
+  ).toEqual(["a", "b"]);
 });
 
 test("keeps only the asked kinds", async () => {
@@ -199,7 +239,9 @@ test("never returns another user's, a superseded or an expired Memory, even if t
     ],
   });
 
-  expect((await s.recall.recall({ text: "q", limit: 5 }, envelope)).map((h) => h.memory.id)).toEqual(["ok"]);
+  expect(
+    (await s.recall.recall({ text: "q", limit: 5 }, envelope)).map((h) => h.memory.id),
+  ).toEqual(["ok"]);
 });
 
 test("with no active version yet, recalls by keyword only without embedding", async () => {
@@ -209,12 +251,18 @@ test("with no active version yet, recalls by keyword only without embedding", as
 
   expect(hits.map((h) => h.memory.id)).toEqual(["a"]);
   expect(s.embedded).toEqual([]);
-  expect(s.calls.map((c) => c.method).filter((m) => m !== "markRecalled")).toEqual(["keywordSearch"]);
+  expect(s.calls.map((c) => c.method).filter((m) => m !== "markRecalled")).toEqual([
+    "keywordSearch",
+  ]);
 });
 
 test("records a `recall` span under the given parent with hits and version, and no query text", async () => {
   const s = setup({ keyword: [memory("a"), memory("b")] });
-  const parent: ITraceSpan = { setAttribute: () => undefined, setError: () => undefined, end: () => undefined };
+  const parent: ITraceSpan = {
+    setAttribute: () => undefined,
+    setError: () => undefined,
+    end: () => undefined,
+  };
 
   await s.recall.recall({ text: "secret query", limit: 5 }, envelope, { parent });
 

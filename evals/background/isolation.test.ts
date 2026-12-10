@@ -1,15 +1,21 @@
-import { fakeClock } from "@june/core";
-
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
+import { fakeClock } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 import { rowsWithoutUserId } from "../support/memory-scan.ts";
-import { FIRE_MS, RUN_USAGE, answer, createRunWorker, seedSchedule } from "../support/runs.ts";
+import { answer, createRunWorker, FIRE_MS, RUN_USAGE, seedSchedule } from "../support/runs.ts";
 
 const ALICE = "alice";
 const BOB = "bob";
-const call = (callId: string, toolName: string, args: Record<string, unknown>): FakeStep => ({ type: "tool_call", callId, toolName, args });
+const call = (callId: string, toolName: string, args: Record<string, unknown>): FakeStep => ({
+  type: "tool_call",
+  callId,
+  toolName,
+  args,
+});
 
 let db: JuneDb;
 beforeEach(() => {
@@ -35,7 +41,9 @@ test("another user's Schedules and Runs are never listed", async () => {
     error: null,
   });
 
-  const schedules = (await (await alice.app.request("/schedules")).json()) as readonly { id: string }[];
+  const schedules = (await (await alice.app.request("/schedules")).json()) as readonly {
+    id: string;
+  }[];
   const runs = (await (await alice.app.request("/runs")).json()) as readonly { id: string }[];
 
   expect(schedules.map((s) => s.id)).toEqual(["alice-s"]);
@@ -60,7 +68,10 @@ test("another user's Schedule cannot be deleted or paused through the API", asyn
 test("another user's Schedule is neither listed nor deleted by the cronjob tool", async () => {
   await seedSchedule(db, BOB, { id: "bob-s", prompt: "bob's private errand" });
   const gateway = FakeModelGateway.steps([
-    [call("c1", "cronjob", { action: "list" }), call("c2", "cronjob", { action: "delete", id: "bob-s" })],
+    [
+      call("c1", "cronjob", { action: "list" }),
+      call("c2", "cronjob", { action: "delete", id: "bob-s" }),
+    ],
     [{ type: "delta", text: "done" }],
   ]);
   const alice = await createEvalApp({ db, userId: ALICE, gateway, policy: allowCronjob() });
@@ -75,7 +86,9 @@ test("another user's Schedule is neither listed nor deleted by the cronjob tool"
     })
   ).text();
 
-  const answered = gateway.calls[1]!.request.messages.filter((m) => m.role === "tool").map((m) => m.content).join("\n");
+  const answered = gateway.calls[1]!.request.messages.filter((m) => m.role === "tool")
+    .map((m) => m.content)
+    .join("\n");
   expect(answered).not.toContain("private errand");
   expect(db.rows("schedules")).toHaveLength(1);
 });
@@ -83,8 +96,18 @@ test("another user's Schedule is neither listed nor deleted by the cronjob tool"
 function allowCronjob() {
   return {
     principal: "user" as const,
-    grant: [{ tool: "cronjob", verdict: "allow" as const }, { tool: "delegate_task", verdict: "allow" as const }, { tool: "files.list", verdict: "allow" as const }],
-    budgets: { maxSteps: 12, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 120_000, approvalTimeoutMs: 300_000 },
+    grant: [
+      { tool: "cronjob", verdict: "allow" as const },
+      { tool: "delegate_task", verdict: "allow" as const },
+      { tool: "files.list", verdict: "allow" as const },
+    ],
+    budgets: {
+      maxSteps: 12,
+      maxTokens: 60_000,
+      maxCostUsd: 0.5,
+      maxWallMs: 120_000,
+      approvalTimeoutMs: 300_000,
+    },
   };
 }
 
@@ -93,7 +116,10 @@ test("Rule 1: every schedules, runs and child tool_calls row has a user_id", asy
   await seedSchedule(db, ALICE);
   const worker = await createRunWorker({
     db,
-    gateway: FakeModelGateway.steps([[call("c1", "files.list", { path: "." }), RUN_USAGE], [{ type: "delta", text: "ok" }, RUN_USAGE]]),
+    gateway: FakeModelGateway.steps([
+      [call("c1", "files.list", { path: "." }), RUN_USAGE],
+      [{ type: "delta", text: "ok" }, RUN_USAGE],
+    ]),
     clock,
     userId: ALICE,
   });
@@ -105,8 +131,15 @@ test("Rule 1: every schedules, runs and child tool_calls row has a user_id", asy
     [{ type: "delta", text: "listed" }],
     [{ type: "delta", text: "done" }],
   ]);
-  const app = await createEvalApp({ db, userId: ALICE, gateway: delegating, policy: allowCronjob() });
-  const { sessionId } = (await (await app.app.request("/sessions", { method: "POST" })).json()) as { sessionId: string };
+  const app = await createEvalApp({
+    db,
+    userId: ALICE,
+    gateway: delegating,
+    policy: allowCronjob(),
+  });
+  const { sessionId } = (await (await app.app.request("/sessions", { method: "POST" })).json()) as {
+    sessionId: string;
+  };
   await (
     await app.app.request(`/sessions/${sessionId}/messages`, {
       method: "POST",
@@ -117,7 +150,9 @@ test("Rule 1: every schedules, runs and child tool_calls row has a user_id", asy
 
   for (const table of ["schedules", "runs", "tool_calls"]) {
     expect(db.rows(table).length).toBeGreaterThan(0);
-    expect(db.rows(table).filter((r) => typeof r.user_id !== "string" || r.user_id === "")).toEqual([]);
+    expect(db.rows(table).filter((r) => typeof r.user_id !== "string" || r.user_id === "")).toEqual(
+      [],
+    );
   }
   expect(db.rows("tool_calls").some((r) => r.parent_tool_call_id)).toBe(true);
   expect(rowsWithoutUserId(db)).toEqual([]);

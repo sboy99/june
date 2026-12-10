@@ -1,10 +1,20 @@
+import type { ContextBuilder, SkillMatch } from "@june/context";
 import {
   CONTEXT_COMPONENTS,
   contextBudgetAttributes,
   estimateToolSpecsTokens,
-  withToolTokens,
+  FEEDBACK_CLASSIFY_JOB,
+  feedbackClassifyJobId,
+  METRIC,
+  safeErrorText,
+  sha256Hex,
   SKILL_TOOLS,
-  FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, METRIC, safeErrorText, sha256Hex, TURN_EXTRACT_JOB, TURN_JOB_MAX_ATTEMPTS, turnExtractJobId, withSpan } from "@june/core";
+  TURN_EXTRACT_JOB,
+  TURN_JOB_MAX_ATTEMPTS,
+  turnExtractJobId,
+  withSpan,
+  withToolTokens,
+} from "@june/core";
 import type {
   ContextBudget,
   Envelope,
@@ -12,10 +22,10 @@ import type {
   IClock,
   ILogger,
   ILoopRunner,
-  IToolOffer,
   IMetrics,
   ISkillInjectionRepository,
   IToolCallRepository,
+  IToolOffer,
   ITraceSpan,
   LoopEvent,
   Message,
@@ -25,16 +35,15 @@ import type {
   Policy,
   Redaction,
   StopReason,
-  TurnExtractPayload,
   ToolQuery,
   ToolSelection,
+  TurnExtractPayload,
 } from "@june/core";
-import type { ContextBuilder, SkillMatch } from "@june/context";
-import { narrowToCeiling } from "@june/guard";
 import { ModelError } from "@june/errors";
+import { narrowToCeiling } from "@june/guard";
 import { LoopFailure } from "@june/loop";
 import type { ActiveSpan, Tracer } from "@june/obs";
-import { SessionNotFound, type SessionManager, type SessionSummaryTrigger } from "@june/session";
+import { type SessionManager, SessionNotFound, type SessionSummaryTrigger } from "@june/session";
 
 export type TurnErrorCode = "model_unavailable" | "gate4_blocked" | "tool_failed" | "internal";
 
@@ -66,25 +75,54 @@ export interface ReplyTurn {
  */
 export interface TurnGates {
   input(content: string, envelope: Envelope): Promise<InputGateResult>;
-  reply(stream: AsyncIterable<LoopEvent>, envelope: Envelope, turn: ReplyTurn): AsyncIterable<LoopEvent>;
+  reply(
+    stream: AsyncIterable<LoopEvent>,
+    envelope: Envelope,
+    turn: ReplyTurn,
+  ): AsyncIterable<LoopEvent>;
 }
 
 export type TurnEvent =
   /** `tools`: names of the tool definitions offered to the model this Turn (toolset selection); absent on a replay. */
-  | { readonly event: "meta"; readonly data: { sessionId: string; turnId: string; traceId: string; tools?: readonly string[] } }
+  | {
+      readonly event: "meta";
+      readonly data: {
+        sessionId: string;
+        turnId: string;
+        traceId: string;
+        tools?: readonly string[];
+      };
+    }
   | { readonly event: "delta"; readonly data: { text: string } }
   /** The model is reasoning. Carries no text; the reasoning itself is never sent. */
   | { readonly event: "thinking"; readonly data: Record<string, never> }
-  | { readonly event: "tool_call"; readonly data: { callId: string; tool: string; args: Record<string, unknown> } }
-  | { readonly event: "tool_result"; readonly data: { callId: string; ok: boolean; output: string } }
+  | {
+      readonly event: "tool_call";
+      readonly data: { callId: string; tool: string; args: Record<string, unknown> };
+    }
+  | {
+      readonly event: "tool_result";
+      readonly data: { callId: string; ok: boolean; output: string };
+    }
   /** The Loop waits for `POST /approvals/:approvalId`. `args` are the stored form (redacted, capped). */
   | {
       readonly event: "approval_required";
-      readonly data: { approvalId: string; callId: string; tool: string; args: Record<string, unknown> };
+      readonly data: {
+        approvalId: string;
+        callId: string;
+        tool: string;
+        args: Record<string, unknown>;
+      };
     }
   | {
       readonly event: "done";
-      readonly data: { model: string; usage: ModelUsage; partial: false; stopReason: StopReason; steps: number };
+      readonly data: {
+        model: string;
+        usage: ModelUsage;
+        partial: false;
+        stopReason: StopReason;
+        steps: number;
+      };
     }
   | { readonly event: "error"; readonly data: { code: TurnErrorCode; message: string } };
 
@@ -128,7 +166,12 @@ export async function startTurn(
   signal: AbortSignal,
 ): Promise<StartedTurn> {
   const root = deps.tracer.startSpan("turn");
-  const envelope: Envelope = { userId: deps.userId, sessionId, traceId: root.traceId, principal: "user" };
+  const envelope: Envelope = {
+    userId: deps.userId,
+    sessionId,
+    traceId: root.traceId,
+    principal: "user",
+  };
   try {
     const prepared = await prepare(deps, envelope, root, content);
     if (!prepared.ok) {
@@ -202,46 +245,81 @@ async function* stream(
   const log = deps.logger?.child({ ...envelope, spanId: root.spanId });
   log?.info("turn.start");
   try {
-    const { messages, selection, offered } = await traced(deps, root, "context.build", async (span) => {
-      const matched = await deps.loop.selectTools(deps.policy, await toolQuery(deps, envelope, prepared), { traceId: envelope.traceId, parent: span });
-      const specsFor = (match: SkillMatch | undefined) => deps.loop.offeredSpecs(policyFor(deps.policy, match), selectionFor(matched, match));
-      const built = await deps.context.build(prepared.history, prepared.text, {
-        envelope,
-        parent: root,
-        onSkill: (match) => (skill = match),
-        toolTokens: (match) => estimateToolSpecsTokens(specsFor(match)),
-        maxToolTokens: maxOfferTokens(deps.loop, deps.policy),
-      });
-      const specs = specsFor(skill);
-      const tools = estimateToolSpecsTokens(specs);
-      const granted = estimateToolSpecsTokens(deps.loop.offeredSpecs(policyFor(deps.policy, skill)));
-      recordBudget(span, deps.metrics, withToolTokens(built.budget, tools, granted - tools));
-      span.setAttribute("context.window_tokens", built.window.windowTokens);
-      span.setAttribute("context.reserve_tokens", built.window.reserveTokens);
-      span.setAttribute("tools.selection", selectionFor(matched, skill).mode);
-      summaryBudget = built.nextHistoryBudget;
-      return { messages: built.messages, selection: selectionFor(matched, skill), offered: specs.map((s) => s.name) };
-    });
+    const { messages, selection, offered } = await traced(
+      deps,
+      root,
+      "context.build",
+      async (span) => {
+        const matched = await deps.loop.selectTools(
+          deps.policy,
+          await toolQuery(deps, envelope, prepared),
+          { traceId: envelope.traceId, parent: span },
+        );
+        const specsFor = (match: SkillMatch | undefined) =>
+          deps.loop.offeredSpecs(policyFor(deps.policy, match), selectionFor(matched, match));
+        const built = await deps.context.build(prepared.history, prepared.text, {
+          envelope,
+          parent: root,
+          onSkill: (match) => (skill = match),
+          toolTokens: (match) => estimateToolSpecsTokens(specsFor(match)),
+          maxToolTokens: maxOfferTokens(deps.loop, deps.policy),
+        });
+        const specs = specsFor(skill);
+        const tools = estimateToolSpecsTokens(specs);
+        const granted = estimateToolSpecsTokens(
+          deps.loop.offeredSpecs(policyFor(deps.policy, skill)),
+        );
+        recordBudget(span, deps.metrics, withToolTokens(built.budget, tools, granted - tools));
+        span.setAttribute("context.window_tokens", built.window.windowTokens);
+        span.setAttribute("context.reserve_tokens", built.window.reserveTokens);
+        span.setAttribute("tools.selection", selectionFor(matched, skill).mode);
+        summaryBudget = built.nextHistoryBudget;
+        return {
+          messages: built.messages,
+          selection: selectionFor(matched, skill),
+          offered: specs.map((s) => s.name),
+        };
+      },
+    );
     userMessage = await deps.sessions.appendUser(envelope.userId, envelope.sessionId, {
       content: prepared.text,
       redactions: prepared.redactions,
       traceId: envelope.traceId,
     });
     const turnId = userMessage.id;
-    yield { event: "meta", data: { sessionId: envelope.sessionId, turnId, traceId: envelope.traceId, tools: offered } };
+    yield {
+      event: "meta",
+      data: { sessionId: envelope.sessionId, turnId, traceId: envelope.traceId, tools: offered },
+    };
     if (skill) await recordInjection(deps, envelope, turnId, skill);
-    yield* streamLoop(deps, envelope, root, messages, turnId, signal, draft, policyFor(deps.policy, skill), selection);
+    yield* streamLoop(
+      deps,
+      envelope,
+      root,
+      messages,
+      turnId,
+      signal,
+      draft,
+      policyFor(deps.policy, skill),
+      selection,
+    );
   } catch (error) {
     draft.failure = toFailure(error);
     root.setError(draft.failure.code);
     log?.error("turn.failed", { code: draft.failure.code, error: safeErrorText(error) });
   } finally {
     if (userMessage) {
-      await finish(deps, envelope, root, { history: prepared.history, user: userMessage, summaryBudget }, {
-        content: draft.content,
-        redactions: mergeRedactions(draft.redactionBatches),
-        partial: !draft.completed,
-      });
+      await finish(
+        deps,
+        envelope,
+        root,
+        { history: prepared.history, user: userMessage, summaryBudget },
+        {
+          content: draft.content,
+          redactions: mergeRedactions(draft.redactionBatches),
+          partial: !draft.completed,
+        },
+      );
     } else {
       root.end();
     }
@@ -251,9 +329,14 @@ async function* stream(
   }
   log?.info("turn.end", { completed: draft.completed, steps: draft.steps });
   if (draft.failure) {
-    yield { event: "error", data: { code: draft.failure.code, message: SAFE_MESSAGES[draft.failure.code] } };
+    yield {
+      event: "error",
+      data: { code: draft.failure.code, message: SAFE_MESSAGES[draft.failure.code] },
+    };
   } else if (draft.completed) {
-    yield { event: "done", data: {
+    yield {
+      event: "done",
+      data: {
         model: draft.model,
         usage: draft.usage,
         partial: false,
@@ -265,8 +348,13 @@ async function* stream(
 }
 
 /** The Turn's context budget as `context.tokens.<component>` span attributes and one `context.tokens` observation per component. */
-function recordBudget(span: ITraceSpan, metrics: IMetrics | undefined, budget: ContextBudget): void {
-  for (const [key, value] of Object.entries(contextBudgetAttributes(budget))) span.setAttribute(key, value);
+function recordBudget(
+  span: ITraceSpan,
+  metrics: IMetrics | undefined,
+  budget: ContextBudget,
+): void {
+  for (const [key, value] of Object.entries(contextBudgetAttributes(budget)))
+    span.setAttribute(key, value);
   for (const component of CONTEXT_COMPONENTS) {
     metrics?.histogram(METRIC.contextTokens, budget.tokens[component], { component });
   }
@@ -281,14 +369,22 @@ function selectionFor(matched: ToolSelection, skill: SkillMatch | undefined): To
  * What toolset selection matches on: the new message and the previous Turn's, and the tools the
  * previous Turn called. A failure to read those calls only loses the carry-over.
  */
-async function toolQuery(deps: TurnDeps, envelope: Envelope, prepared: Prepared): Promise<ToolQuery> {
+async function toolQuery(
+  deps: TurnDeps,
+  envelope: Envelope,
+  prepared: Prepared,
+): Promise<ToolQuery> {
   const previous = prepared.history.findLast((m) => m.role === "user");
   if (!previous) return { text: prepared.text };
-  const calls = await deps.toolCalls.listBySession(envelope.userId, envelope.sessionId).catch((error: unknown) => {
-    deps.logger?.warn("tools.carry_over_failed", { error: safeErrorText(error) });
-    return [];
-  });
-  const calledTools = calls.filter((c) => c.messageId === previous.id && c.parentToolCallId === null).map((c) => c.tool);
+  const calls = await deps.toolCalls
+    .listBySession(envelope.userId, envelope.sessionId)
+    .catch((error: unknown) => {
+      deps.logger?.warn("tools.carry_over_failed", { error: safeErrorText(error) });
+      return [];
+    });
+  const calledTools = calls
+    .filter((c) => c.messageId === previous.id && c.parentToolCallId === null)
+    .map((c) => c.tool);
   return { text: prepared.text, previous: previous.content, calledTools };
 }
 
@@ -297,7 +393,12 @@ function policyFor(policy: Policy, skill: SkillMatch | undefined): Policy {
   return skill ? { ...policy, grant: narrowToCeiling(policy.grant, skill.toolCeiling) } : policy;
 }
 
-async function recordInjection(deps: TurnDeps, envelope: Envelope, turnId: string, skill: SkillMatch): Promise<void> {
+async function recordInjection(
+  deps: TurnDeps,
+  envelope: Envelope,
+  turnId: string,
+  skill: SkillMatch,
+): Promise<void> {
   await deps.skillInjections?.record({
     userId: envelope.userId,
     turnId,
@@ -354,14 +455,24 @@ async function handleLoopEvent(
       rowIds.set(event.call.callId, await storeToolCall(deps, envelope, turnId, event));
       return {
         event: "tool_call",
-        data: { callId: event.call.callId, tool: event.call.toolName, args: { ...event.call.args } },
+        data: {
+          callId: event.call.callId,
+          tool: event.call.toolName,
+          args: { ...event.call.args },
+        },
       };
     case "tool_result": {
       const rowId = rowIds.get(event.callId);
       if (event.ran && rowId) {
-        await deps.toolCalls.recordOutcome(envelope.userId, rowId, { ...event.result, costUsd: event.costUsd ?? 0 });
+        await deps.toolCalls.recordOutcome(envelope.userId, rowId, {
+          ...event.result,
+          costUsd: event.costUsd ?? 0,
+        });
       }
-      return { event: "tool_result", data: { callId: event.callId, ok: event.result.ok, output: event.result.output } };
+      return {
+        event: "tool_result",
+        data: { callId: event.callId, ok: event.result.ok, output: event.result.output },
+      };
     }
     case "done":
       draft.model = event.model;
@@ -372,7 +483,12 @@ async function handleLoopEvent(
     case "approval_requested":
       return {
         event: "approval_required",
-        data: { approvalId: event.approvalId, callId: event.callId, tool: event.toolName, args: { ...event.args } },
+        data: {
+          approvalId: event.approvalId,
+          callId: event.callId,
+          tool: event.toolName,
+          args: { ...event.args },
+        },
       };
     case "approval_decided":
       return undefined;
@@ -424,7 +540,10 @@ interface FinishedTurn {
  */
 function maxOfferTokens(loop: IToolOffer, policy: Policy): number {
   const nothingSelected: ToolSelection = { mode: "matched", toolsets: [] };
-  return estimateToolSpecsTokens(loop.offeredSpecs(policy)) + estimateToolSpecsTokens(loop.offeredSpecs(policy, nothingSelected));
+  return (
+    estimateToolSpecsTokens(loop.offeredSpecs(policy)) +
+    estimateToolSpecsTokens(loop.offeredSpecs(policy, nothingSelected))
+  );
 }
 
 async function finish(
@@ -460,13 +579,28 @@ async function finish(
  * The `session.summarize` job when this reply pushes Turns out of the window, else null. Reads the
  * summary row only, never calls a model; a failed read means no job, never a lost reply.
  */
-async function summaryJobFor(deps: TurnDeps, envelope: Envelope, turn: FinishedTurn, reply: string): Promise<NewJob | null> {
+async function summaryJobFor(
+  deps: TurnDeps,
+  envelope: Envelope,
+  turn: FinishedTurn,
+  reply: string,
+): Promise<NewJob | null> {
   if (!deps.summaryTrigger) return null;
   // The reply is not stored yet (it commits with the job), so it is windowed under a placeholder id
   // that no Turn id can equal: only user message ids name a Turn.
-  const unstoredReply: Message = { ...turn.user, id: `${turn.user.id}:unstored-reply`, role: "assistant", content: reply };
+  const unstoredReply: Message = {
+    ...turn.user,
+    id: `${turn.user.id}:unstored-reply`,
+    role: "assistant",
+    content: reply,
+  };
   try {
-    return await deps.summaryTrigger.job(envelope, turn.user.id, [...turn.history, turn.user, unstoredReply], turn.summaryBudget);
+    return await deps.summaryTrigger.job(
+      envelope,
+      turn.user.id,
+      [...turn.history, turn.user, unstoredReply],
+      turn.summaryBudget,
+    );
   } catch (error) {
     deps.logger?.warn("session_summary.trigger_failed", { error: safeErrorText(error) });
     return null;
@@ -491,7 +625,10 @@ function turnJobs(deps: TurnDeps, envelope: Envelope, turnId: string): readonly 
     runAt: now,
     now,
   });
-  return [job(turnExtractJobId(turnId), TURN_EXTRACT_JOB), job(feedbackClassifyJobId(turnId), FEEDBACK_CLASSIFY_JOB)];
+  return [
+    job(turnExtractJobId(turnId), TURN_EXTRACT_JOB),
+    job(feedbackClassifyJobId(turnId), FEEDBACK_CLASSIFY_JOB),
+  ];
 }
 
 function toFailure(error: unknown): TurnFailure {
@@ -501,5 +638,9 @@ function toFailure(error: unknown): TurnFailure {
   return new TurnFailure("internal", "internal error");
 }
 
-const traced = <T>(deps: TurnDeps, root: ActiveSpan, name: string, run: (span: ITraceSpan) => Promise<T>): Promise<T> =>
-  withSpan(deps.tracer, name, { parent: root }, run);
+const traced = <T>(
+  deps: TurnDeps,
+  root: ActiveSpan,
+  name: string,
+  run: (span: ITraceSpan) => Promise<T>,
+): Promise<T> => withSpan(deps.tracer, name, { parent: root }, run);

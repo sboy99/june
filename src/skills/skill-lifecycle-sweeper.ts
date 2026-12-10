@@ -1,4 +1,12 @@
-import type { IClock, ILeaseLock, ISkillOutcomeRepository, ISkillRepository, Skill, SkillOutcome } from "@june/core";
+import type {
+  IClock,
+  ILeaseLock,
+  ISkillOutcomeRepository,
+  ISkillRepository,
+  Skill,
+  SkillOutcome,
+} from "@june/core";
+
 import type { SkillReviewer } from "./skill-reviewer.ts";
 
 /** The per-user Skill sweep lock; one Skill Lifecycle sweep at a time per user. */
@@ -71,7 +79,11 @@ export class SkillLifecycleSweeper {
     if (!(await this.deps.lock.tryAcquire(lockName))) throw new SkillLifecycleBusy();
     try {
       const deprecated = await this.plan(userId);
-      const report: SkillLifecycleReport = { userId, at: this.clock.now().toISOString(), deprecated };
+      const report: SkillLifecycleReport = {
+        userId,
+        at: this.clock.now().toISOString(),
+        deprecated,
+      };
       if (!dryRun) await this.apply(userId, deprecated);
       return { report, applied: !dryRun };
     } finally {
@@ -80,17 +92,30 @@ export class SkillLifecycleSweeper {
   }
 
   private async plan(userId: string): Promise<readonly DeprecatedEntry[]> {
-    const [skills, outcomes] = await Promise.all([this.deps.skills.listByUser(userId), this.deps.outcomes.listOutcomes(userId)]);
+    const [skills, outcomes] = await Promise.all([
+      this.deps.skills.listByUser(userId),
+      this.deps.outcomes.listOutcomes(userId),
+    ]);
     return skills.flatMap((skill) => this.weakness(skill, outcomes));
   }
 
   private weakness(skill: Skill, outcomes: readonly SkillOutcome[]): readonly DeprecatedEntry[] {
     if (skill.status !== "active" || skill.activeVersion === null) return [];
-    const outcome = outcomes.find((o) => o.skillName === skill.name && o.version === skill.activeVersion);
+    const outcome = outcomes.find(
+      (o) => o.skillName === skill.name && o.version === skill.activeVersion,
+    );
     if (!outcome || outcome.injections < this.deps.config.minInjections) return [];
     const badRate = outcome.badTurns / outcome.injections;
     if (badRate <= this.deps.config.maxBadRate) return [];
-    return [{ skillName: skill.name, version: outcome.version, injections: outcome.injections, badTurns: outcome.badTurns, badRate }];
+    return [
+      {
+        skillName: skill.name,
+        version: outcome.version,
+        injections: outcome.injections,
+        badTurns: outcome.badTurns,
+        badRate,
+      },
+    ];
   }
 
   private async apply(userId: string, deprecated: readonly DeprecatedEntry[]): Promise<void> {

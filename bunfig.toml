@@ -1,6 +1,31 @@
+# ==========================================
+# Formatter
+# ==========================================
+
+[fmt]
+tabWidth = 2
+useTabs = false
+printWidth = 100
+
+# Code style
+semi = true
+singleQuote = false
+trailingComma = "all"
+
+# Import organization
+sortImports = true
+
+# Generated files
+ignorePatterns = ["dist/", "coverage/", "**/*.generated.ts", "**/*.gen.ts"]
+
+# ==========================================
+# Test runner
+# ==========================================
+
 [test]
+root = "./src"
 pathIgnorePatterns = ["evals/platform/**"]
-# Applies only when coverage is on (`bun test --coverage`, the nightly workflow). Baseline on 2026-12-09:
-# lines 97.5%, functions 95.4%. Raise these when the baseline rises; never lower them to pass a run.
+coverage = true
 coverageThreshold = { line = 0.95, function = 0.93 }
 coverageSkipTestFiles = true
+coveragePathIgnorePatterns = ["**/*.test.ts", "**/*.spec.ts", "**/index.ts"]

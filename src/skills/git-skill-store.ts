@@ -1,11 +1,19 @@
 import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
 import type { ISkillStore, SkillFiles } from "@june/core";
 
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const SHA = /^[0-9a-f]{40}$/;
-const COMMITTER = ["-c", "user.name=june", "-c", "user.email=june@localhost", "-c", "commit.gpgsign=false"];
+const COMMITTER = [
+  "-c",
+  "user.name=june",
+  "-c",
+  "user.email=june@localhost",
+  "-c",
+  "commit.gpgsign=false",
+];
 
 /** A user id or Skill name is one safe path segment: no separators, no `..`, no leading dot. */
 function segment(kind: string, value: string): string {
@@ -16,7 +24,8 @@ function segment(kind: string, value: string): string {
 /** A file path is relative, stays inside the Skill directory and never touches `.git`. */
 function filePath(path: string): string {
   const parts = path.split("/");
-  if (parts.length === 0 || parts.some((p) => !SEGMENT.test(p) || p.includes(".."))) throw new Error("invalid skill file path");
+  if (parts.length === 0 || parts.some((p) => !SEGMENT.test(p) || p.includes("..")))
+    throw new Error("invalid skill file path");
   return path;
 }
 
@@ -31,7 +40,9 @@ export class GitSkillStore implements ISkillStore {
 
   async commitVersion(userId: string, name: string, files: SkillFiles): Promise<string> {
     const relDir = this.relDir(userId, name);
-    const entries = Object.entries(files).map(([path, content]) => [filePath(path), content] as const);
+    const entries = Object.entries(files).map(
+      ([path, content]) => [filePath(path), content] as const,
+    );
     return this.serial(async () => {
       await this.ensureRepo();
       await rm(join(this.root, relDir), { recursive: true, force: true });
@@ -61,12 +72,22 @@ export class GitSkillStore implements ISkillStore {
     return this.serial(async () => {
       if (!existsSync(join(this.root, ".git"))) return null;
       const ref = sha ?? "HEAD";
-      const listed = await this.gitOrNull("ls-tree", "-r", "--name-only", "-z", ref, "--", `${relDir}/`);
+      const listed = await this.gitOrNull(
+        "ls-tree",
+        "-r",
+        "--name-only",
+        "-z",
+        ref,
+        "--",
+        `${relDir}/`,
+      );
       if (listed === null) return null;
       const paths = listed.split("\0").filter((p) => p !== "");
       if (paths.length === 0) return null;
       const entries = await Promise.all(
-        paths.map(async (p) => [p.slice(relDir.length + 1), await this.git("show", `${ref}:${p}`)] as const),
+        paths.map(
+          async (p) => [p.slice(relDir.length + 1), await this.git("show", `${ref}:${p}`)] as const,
+        ),
       );
       return Object.fromEntries(entries);
     });
@@ -117,7 +138,11 @@ export class GitSkillStore implements ISkillStore {
 
   private async run(args: readonly string[]): Promise<{ code: number; out: string; err: string }> {
     const proc = Bun.spawn(["git", "-C", this.root, ...args], { stdout: "pipe", stderr: "pipe" });
-    const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+    const [out, err, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
     return { code, out, err };
   }
 }

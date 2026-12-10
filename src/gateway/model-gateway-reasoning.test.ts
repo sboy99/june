@@ -1,6 +1,7 @@
+import { expect, test } from "bun:test";
+
 import { fakeClock } from "@june/core";
 
-import { expect, test } from "bun:test";
 import type { Chunk, ITracer, ModelRequest } from "../core/index.ts";
 import { ModelGateway, type ModelStreamProvider } from "./model-gateway.ts";
 
@@ -32,7 +33,13 @@ async function collect(it: AsyncIterable<Chunk>): Promise<Chunk[]> {
 }
 
 test("does not time out a model that is reasoning before its first answer text", async () => {
-  const gateway = new ModelGateway(reasoningProvider, { main: "m", small: "s" }, tracer, fakeClock(), { timeoutMs: TIMEOUT_MS });
+  const gateway = new ModelGateway(
+    reasoningProvider,
+    { main: "m", small: "s" },
+    tracer,
+    fakeClock(),
+    { timeoutMs: TIMEOUT_MS },
+  );
 
   const chunks = await collect(gateway.stream(request, "small"));
 
@@ -46,7 +53,11 @@ test("still times out a model that sends nothing at all", async () => {
       yield { type: "delta", text: "late" };
     },
   };
-  const gateway = new ModelGateway(silent, { main: "m", small: "s" }, tracer, fakeClock(), { timeoutMs: TIMEOUT_MS });
+  const gateway = new ModelGateway(silent, { main: "m", small: "s" }, tracer, fakeClock(), {
+    timeoutMs: TIMEOUT_MS,
+  });
 
-  await expect(collect(gateway.stream(request, "small"))).rejects.toThrow("Model provider timed out");
+  await expect(collect(gateway.stream(request, "small"))).rejects.toThrow(
+    "Model provider timed out",
+  );
 });

@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import type { IMcpClient, McpServerConfig, McpToolDefinition } from "@june/core";
+
 import { loadMcpTools, mcpToolName } from "./mcp-tool.ts";
 
 const SERVER: McpServerConfig = { name: "files", url: "https://mcp.example/mcp" };
@@ -12,7 +14,8 @@ const ECHO: McpToolDefinition = {
 function fakeClient(call?: IMcpClient["callTool"]): IMcpClient {
   return {
     listTools: async () => [ECHO],
-    callTool: call ?? (async (_name, args) => ({ isError: false, text: `echo:${String(args.text)}` })),
+    callTool:
+      call ?? (async (_name, args) => ({ isError: false, text: `echo:${String(args.text)}` })),
     close: async () => {},
   };
 }

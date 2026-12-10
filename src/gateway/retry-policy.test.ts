@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { ModelProviderError } from "./model-provider-error.ts";
 import { RetryPolicy } from "./retry-policy.ts";
 

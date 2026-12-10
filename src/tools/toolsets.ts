@@ -14,8 +14,10 @@ export const TOOLSET = {
  */
 export const TOOLSET_DESCRIPTIONS: Readonly<Record<string, string>> = {
   [TOOLSET.files]: "Files: read, write, list files, folders, notes, documents in workspace.",
-  [TOOLSET.exec]: "Shell: run commands, scripts, programs; build, test, install packages, grep, git, terminal.",
+  [TOOLSET.exec]:
+    "Shell: run commands, scripts, programs; build, test, install packages, grep, git, terminal.",
   [TOOLSET.web]: "Web browser: browse websites, open URLs, fetch pages online, internet lookup.",
-  [TOOLSET.background]: "Background work: schedule recurring jobs, reminders, cron; delegate tasks to sub-agents.",
+  [TOOLSET.background]:
+    "Background work: schedule recurring jobs, reminders, cron; delegate tasks to sub-agents.",
   [TOOLSET.skills]: "Skills: list learned skills, versions, roll back, deactivate skill.",
 };

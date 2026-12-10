@@ -7,7 +7,9 @@ import type { AnswerOutcome, ApprovalScope, IApprovalPause, PendingApproval } fr
  */
 export class UnattendedApprovalPause implements IApprovalPause {
   async open(): Promise<PendingApproval> {
-    throw new Error("an Approval was requested in an unattended Loop; Gate 2 should have denied it");
+    throw new Error(
+      "an Approval was requested in an unattended Loop; Gate 2 should have denied it",
+    );
   }
 
   async answer(_scope: ApprovalScope, _approvalId: string): Promise<AnswerOutcome> {

@@ -1,7 +1,7 @@
 import type { IUserDataSource } from "@june/core";
-import { eq, getTableName, sql, type SQL } from "drizzle-orm";
-import type { SQLiteTable } from "drizzle-orm/sqlite-core";
-import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
+import { eq, getTableName, type SQL, sql } from "drizzle-orm";
+import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
+
 import type { JuneDb } from "./june-db.ts";
 import {
   affect,
@@ -34,7 +34,8 @@ interface TableSpec {
 const byColumn = (column: SQLiteColumn) => (userId: string) => eq(column, userId);
 
 /** Jobs have no `user_id` column; the user is in the JSON payload. `memory.reindex` jobs name no user and are never matched. */
-const byPayloadUser = (userId: string): SQL => sql`json_extract(${jobs.payload}, '$.userId') = ${userId}`;
+const byPayloadUser = (userId: string): SQL =>
+  sql`json_extract(${jobs.payload}, '$.userId') = ${userId}`;
 
 /**
  * A repository family's rows in `june.db`. Tables are listed child first, so deletes honour the
@@ -54,7 +55,9 @@ class TableRowsSource implements IUserDataSource {
   async export(userId: string): Promise<Record<string, unknown[]>> {
     const entries = this.specs.map((spec) => {
       const rows = this.db.orm.select().from(spec.table).where(spec.owned(userId)).all();
-      const visible = rows.map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => !spec.hide?.includes(key))));
+      const visible = rows.map((row) =>
+        Object.fromEntries(Object.entries(row).filter(([key]) => !spec.hide?.includes(key))),
+      );
       return [getTableName(spec.table), visible] as const;
     });
     return Object.fromEntries(entries);
@@ -62,7 +65,8 @@ class TableRowsSource implements IUserDataSource {
 
   async delete(userId: string): Promise<number> {
     let removed = 0;
-    for (const spec of this.specs) removed += this.db.orm.delete(spec.table).where(spec.owned(userId)).returning().all().length;
+    for (const spec of this.specs)
+      removed += this.db.orm.delete(spec.table).where(spec.owned(userId)).returning().all().length;
     return removed;
   }
 }

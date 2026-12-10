@@ -1,4 +1,9 @@
-import type { IApiTokenRepository, IIdempotencyStore, IdempotencyClaim, NewApiToken } from "@june/core";
+import type {
+  IApiTokenRepository,
+  IdempotencyClaim,
+  IIdempotencyStore,
+  NewApiToken,
+} from "@june/core";
 
 interface Entry {
   readonly sessionId: string;
@@ -10,11 +15,19 @@ interface Entry {
 export class FakeIdempotencyStore implements IIdempotencyStore {
   private entries = new Map<string, Entry>();
 
-  async claim(userId: string, key: string, sessionId: string, nowMs: number, ttlMs: number): Promise<IdempotencyClaim> {
+  async claim(
+    userId: string,
+    key: string,
+    sessionId: string,
+    nowMs: number,
+    ttlMs: number,
+  ): Promise<IdempotencyClaim> {
     const id = `${userId}\u0000${key}`;
     const existing = this.entries.get(id);
     if (existing && existing.createdAt > nowMs - ttlMs) {
-      return existing.turnId ? { status: "completed", sessionId: existing.sessionId, turnId: existing.turnId } : { status: "running" };
+      return existing.turnId
+        ? { status: "completed", sessionId: existing.sessionId, turnId: existing.turnId }
+        : { status: "running" };
     }
     this.entries.set(id, { sessionId, turnId: null, createdAt: nowMs });
     return { status: "claimed" };

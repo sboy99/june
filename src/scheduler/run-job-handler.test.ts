@@ -1,11 +1,11 @@
-import { fakeClock } from "@june/core";
-
 import { expect, test } from "bun:test";
+
+import { fakeClock } from "@june/core";
 import type {
   Envelope,
   ILoopRunner,
-  ITraceSpan,
   ITracer,
+  ITraceSpan,
   JobRecord,
   LoopEvent,
   Message,
@@ -14,6 +14,7 @@ import type {
   RunAlert,
   Schedule,
 } from "@june/core";
+
 import { RunJobHandler, type RunSessions } from "./run-job-handler.ts";
 
 const USER = "u";
@@ -67,7 +68,13 @@ interface Options {
   readonly existingRun?: Run;
 }
 
-function build({ events, failLoopAfter = false, failFinishOnce = false, failAlertOnce = false, existingRun }: Options) {
+function build({
+  events,
+  failLoopAfter = false,
+  failFinishOnce = false,
+  failAlertOnce = false,
+  existingRun,
+}: Options) {
   const messages: Message[] = [];
   const alerts: RunAlert[] = [];
   const runs: Run[] = existingRun ? [existingRun] : [];
@@ -158,12 +165,17 @@ test("a retry after a failed finish does not deliver the result twice", async ()
 
   const delivered = messages.filter((m) => m.kind === "scheduled_result");
   expect(delivered).toHaveLength(1);
-  expect(messages.filter((m) => m.sessionId === "run-session" && m.role === "assistant")).toHaveLength(1);
+  expect(
+    messages.filter((m) => m.sessionId === "run-session" && m.role === "assistant"),
+  ).toHaveLength(1);
   expect(alerts).toHaveLength(0);
 });
 
 test("the final-attempt failure alert names the denied Tool calls seen on that attempt", async () => {
-  const { handler, alerts, runs } = build({ events: [deniedCall("1"), deniedCall("2")], failLoopAfter: true });
+  const { handler, alerts, runs } = build({
+    events: [deniedCall("1"), deniedCall("2")],
+    failLoopAfter: true,
+  });
 
   await expect(handler.handle(job(3), envelope, span)).rejects.toThrow("model down");
 

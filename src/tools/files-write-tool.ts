@@ -1,9 +1,10 @@
-import { TOOLSET } from "./toolsets.ts";
-import { z } from "zod";
 import { isSandboxFailure, safeErrorText } from "@june/core";
 import type { Envelope, ISandboxFactory, ToolRisk } from "@june/core";
+import { z } from "zod";
+
 import { BaseTool } from "./base-tool.ts";
 import { ToolError } from "./tool-error.ts";
+import { TOOLSET } from "./toolsets.ts";
 import { resolveWorkPath } from "./work-path.ts";
 
 const schema = z.object({
@@ -15,7 +16,8 @@ type Args = z.infer<typeof schema>;
 /** Writes a text file in the session workspace. The Grant asks for Approval before it runs. */
 export class FilesWriteTool extends BaseTool<Args> {
   readonly name = "files.write";
-  readonly description = "Write a text file in the session workspace (/work). Needs the user's approval.";
+  readonly description =
+    "Write a text file in the session workspace (/work). Needs the user's approval.";
   readonly risk: ToolRisk = "high";
   readonly toolset = TOOLSET.files;
   protected readonly schema = schema;

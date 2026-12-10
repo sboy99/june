@@ -1,66 +1,74 @@
 import { createApp } from "@app/api/app.ts";
 import type { HealthDeps } from "@app/api/health/index.ts";
-import type { InboundDeps } from "@app/api/shared/inbound.ts";
-import type { InFlight } from "@june/lifecycle";
+import { createContext } from "@app/api/shared/context.ts";
 import { createGates } from "@app/api/shared/gates.ts";
+import type { InboundDeps } from "@app/api/shared/inbound.ts";
+import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { createTestLoop, TEST_WINDOW } from "@app/api/shared/test-loop.ts";
-import type { ApprovalPause } from "@june/approvals";
-import { createContext } from "@app/api/shared/context.ts";
-import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import { createUserData } from "@app/api/shared/user-data.ts";
-import type { UserDataService } from "@june/userdata";
-import { loadAffectConfig, loadMemoryWriteConfig, loadRecallConfig, loadSkillUseConfig, loadToolsetConfig, type RecallConfig, type ToolsetConfig } from "@june/config";
+import { AffectTracker } from "@june/affect";
+import type { ApprovalPause } from "@june/approvals";
+import {
+  loadAffectConfig,
+  loadMemoryWriteConfig,
+  loadRecallConfig,
+  loadSkillUseConfig,
+  loadToolsetConfig,
+  type RecallConfig,
+  type ToolsetConfig,
+} from "@june/config";
 import { SoulProvider } from "@june/context";
-import { SystemClock, UlidGenerator } from "@june/platform";
 import type {
   Budgets,
-  EmbeddingVersion,
-  IAuditLog,
-  IEmbedder,
-  IAffectRepository,
-  IFeedbackRepository,
-  IMemoryRepository,
-  IModelGateway,
-  ITool,
   ContextWindow,
-  ModelPriceTable,
+  EmbeddingVersion,
+  IAffectRepository,
+  IAuditLog,
+  IClock,
+  IEmbedder,
+  IFeedbackRepository,
+  IIdGenerator,
+  ILogger,
+  IMemoryRepository,
+  IMetrics,
+  IModelGateway,
   IRunRepository,
   IScheduleRepository,
-  IClock,
-  ILogger,
-  IMetrics,
-  IIdGenerator,
   ISkillInjectionRepository,
   ISkillRepository,
   ISkillStore,
+  ITool,
+  ModelPriceTable,
   Policy,
 } from "@june/core";
-import { AffectTracker } from "@june/affect";
+import { InProcessEventBus } from "@june/events";
 import { FeedbackRecorder } from "@june/feedback";
 import { FakeEmbedder, QueryEmbeddingCache } from "@june/gateway";
+import type { InFlight } from "@june/lifecycle";
 import type { ActiveVersionCache } from "@june/memory";
-import { InProcessEventBus } from "@june/events";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { SystemClock, UlidGenerator } from "@june/platform";
 import { FakeSandboxFactory, type FakeSandboxOptions } from "@june/sandbox";
 import { SessionManager } from "@june/session";
 import {
   type JuneDb,
-  SqliteApprovalRepository,
   SqliteAffectRepository,
+  SqliteApprovalRepository,
   SqliteAuditLog,
-  SqliteJobStore,
-  SqliteSkillRepository,
-  SqliteMemoryRepository,
-  SqliteRunRepository,
   SqliteFeedbackRepository,
-  SqliteScheduleRepository,
+  SqliteJobStore,
+  SqliteMemoryRepository,
   SqliteMessageRepository,
+  SqliteRunRepository,
+  SqliteScheduleRepository,
   SqliteSessionRepository,
   SqliteSessionSummaryRepository,
+  SqliteSkillRepository,
   SqliteToolCallRepository,
   SqliteUserRepository,
 } from "@june/store";
+import type { UserDataService } from "@june/userdata";
 
 const INPUT_MAX_CHARS = 8000;
 
@@ -191,7 +199,12 @@ export async function createEvalApp({
   const tracer = new Tracer(exporter, clock);
   const audit = new SqliteAuditLog(db);
   await new SqliteUserRepository(db).upsert(userId, clock.now().toISOString());
-  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
+  const sessions = new SessionManager(
+    new SqliteSessionRepository(db),
+    new SqliteMessageRepository(db),
+    ids,
+    clock,
+  );
   const soul = await SoulProvider.load("soul", async () => "soul");
   const memories = new SqliteMemoryRepository(db);
   const embedder = memory.embedder ?? new FakeEmbedder();
@@ -206,7 +219,11 @@ export async function createEvalApp({
     ids,
   });
   const affectRepository = new SqliteAffectRepository(db);
-  const affect = new AffectTracker({ affect: affectRepository, config: loadAffectConfig({}), clock });
+  const affect = new AffectTracker({
+    affect: affectRepository,
+    config: loadAffectConfig({}),
+    clock,
+  });
   const skillRepository = new SqliteSkillRepository(db);
   // As in main.ts: toolset selection embeds the query once and Recall reads it back.
   const queryEmbedder = new QueryEmbeddingCache(embedder);
@@ -215,7 +232,9 @@ export async function createEvalApp({
     ...(affectMode === "on" ? { tone: affect } : {}),
     soul,
     window,
-    ...(summaryTokens === undefined ? {} : { summary: { summaries: new SqliteSessionSummaryRepository(db), tokens: summaryTokens } }),
+    ...(summaryTokens === undefined
+      ? {}
+      : { summary: { summaries: new SqliteSessionSummaryRepository(db), tokens: summaryTokens } }),
     recall: memory.recall ?? loadRecallConfig({}),
     memories,
     embedder: queryEmbedder,
@@ -227,7 +246,14 @@ export async function createEvalApp({
   const gates =
     guards === "none"
       ? passThroughGates
-      : createGates({ audit, events: new InProcessEventBus(), clock, tracer, inputMaxChars, ...(metrics ? { metrics } : {}) });
+      : createGates({
+          audit,
+          events: new InProcessEventBus(),
+          clock,
+          tracer,
+          inputMaxChars,
+          ...(metrics ? { metrics } : {}),
+        });
   const schedules = new SqliteScheduleRepository(db);
   const runs = new SqliteRunRepository(db);
   const testLoop = createTestLoop({
@@ -239,7 +265,11 @@ export async function createEvalApp({
     audit,
     tracer,
     toolCalls: new SqliteToolCallRepository(db),
-    toolsets: { embedder: queryEmbedder, versions, config: memory.toolsets ?? loadToolsetConfig({}) },
+    toolsets: {
+      embedder: queryEmbedder,
+      versions,
+      config: memory.toolsets ?? loadToolsetConfig({}),
+    },
     ...(sandbox ? { sandbox } : {}),
     ...(outputMaxChars ? { outputMaxChars } : {}),
     approvalRepository: new SqliteApprovalRepository(db),
@@ -254,7 +284,18 @@ export async function createEvalApp({
   });
   const feedback = new SqliteFeedbackRepository(db);
   const userData = userDataOptions
-    ? createUserData({ db, audit, admin, memories, skills: skillRepository, skillFiles, skillsDir: userDataOptions.skillsDir, workspaceRoot: userDataOptions.workspaceRoot, clock, ids })
+    ? createUserData({
+        db,
+        audit,
+        admin,
+        memories,
+        skills: skillRepository,
+        skillFiles,
+        skillsDir: userDataOptions.skillsDir,
+        workspaceRoot: userDataOptions.workspaceRoot,
+        clock,
+        ids,
+      })
     : undefined;
   const app = createApp({
     ...(userData ? { userData } : {}),
@@ -290,5 +331,22 @@ export async function createEvalApp({
     ...(health ? { health } : {}),
     ...inbound,
   });
-  return { app, tracer, exporter, audit, sessions, sandboxes: testLoop.sandboxes, approvals: testLoop.approvals, memories, embedder, versions, schedules, runs, feedback, affectRepository, skillRepository, ...(userData ? { userData } : {}) };
+  return {
+    app,
+    tracer,
+    exporter,
+    audit,
+    sessions,
+    sandboxes: testLoop.sandboxes,
+    approvals: testLoop.approvals,
+    memories,
+    embedder,
+    versions,
+    schedules,
+    runs,
+    feedback,
+    affectRepository,
+    skillRepository,
+    ...(userData ? { userData } : {}),
+  };
 }

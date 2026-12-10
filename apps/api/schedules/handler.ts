@@ -1,6 +1,7 @@
 import { Hono } from "hono";
+
 import { parsePatchBody } from "./parser.ts";
-import { deleteSchedule, listSchedules, setScheduleStatus, type SchedulesDeps } from "./service.ts";
+import { deleteSchedule, listSchedules, type SchedulesDeps, setScheduleStatus } from "./service.ts";
 
 const NOT_FOUND = { error: "schedule not found" };
 
@@ -11,7 +12,8 @@ export function scheduleRoutes(deps: SchedulesDeps): Hono {
   routes.get("/", async (c) => c.json(await listSchedules(deps)));
 
   routes.delete("/:id", async (c) => {
-    if ((await deleteSchedule(deps, c.req.param("id"))) === "not_found") return c.json(NOT_FOUND, 404);
+    if ((await deleteSchedule(deps, c.req.param("id"))) === "not_found")
+      return c.json(NOT_FOUND, 404);
     return c.body(null, 204);
   });
 

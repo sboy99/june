@@ -1,4 +1,5 @@
 import type { SessionManager } from "@june/session";
+
 import type { TurnEvent } from "./turn.ts";
 
 /**
@@ -10,7 +11,13 @@ export async function* replayTurn(
   userId: string,
   sessionId: string,
   turnId: string,
-): AsyncGenerator<TurnEvent | { readonly event: "done"; readonly data: { readonly replayed: true; readonly partial: boolean } }> {
+): AsyncGenerator<
+  | TurnEvent
+  | {
+      readonly event: "done";
+      readonly data: { readonly replayed: true; readonly partial: boolean };
+    }
+> {
   const history = await sessions.history(userId, sessionId);
   const at = history.findIndex((message) => message.id === turnId);
   const asked = history[at];

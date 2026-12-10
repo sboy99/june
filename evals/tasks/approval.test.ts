@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import type { ModelMessage } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb } from "@june/store";
+
 import { createEvalApp, type EvalApp } from "../support/eval-app.ts";
 
 const USER_ID = "approver";
@@ -9,7 +11,13 @@ const USAGE = { type: "usage", model: "fake", usage: { inputTokens: 2, outputTok
 const CANARY = "sk-test-CANARY-approval-0123456789abcdef";
 const WROTE = "/work/out.txt";
 const SETTLE_MS = 50;
-const BUDGETS = { maxSteps: 12, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 120_000, approvalTimeoutMs: 300_000 };
+const BUDGETS = {
+  maxSteps: 12,
+  maxTokens: 60_000,
+  maxCostUsd: 0.5,
+  maxWallMs: 120_000,
+  approvalTimeoutMs: 300_000,
+};
 
 let db: JuneDb;
 const open: Pick<ReadableStreamDefaultReader<Uint8Array>, "read" | "cancel">[] = [];
@@ -49,7 +57,10 @@ class SseStream {
         const lines = block.split("\n");
         const event: Sse = {
           event: lines.find((l) => l.startsWith("event: "))!.slice(7),
-          data: JSON.parse(lines.find((l) => l.startsWith("data: "))!.slice(6)) as Record<string, unknown>,
+          data: JSON.parse(lines.find((l) => l.startsWith("data: "))!.slice(6)) as Record<
+            string,
+            unknown
+          >,
         };
         this.seen.push(event);
         return event;
@@ -61,7 +72,8 @@ class SseStream {
   }
 
   async until(name: string): Promise<Sse> {
-    for (let event = await this.next(); event; event = await this.next()) if (event.event === name) return event;
+    for (let event = await this.next(); event; event = await this.next())
+      if (event.event === name) return event;
     throw new Error(`stream ended before ${name}`);
   }
 
@@ -100,7 +112,9 @@ async function start(
       db,
       userId: USER_ID,
       gateway,
-      ...(options.approvalTimeoutMs ? { budgets: { ...BUDGETS, approvalTimeoutMs: options.approvalTimeoutMs } } : {}),
+      ...(options.approvalTimeoutMs
+        ? { budgets: { ...BUDGETS, approvalTimeoutMs: options.approvalTimeoutMs } }
+        : {}),
     }));
   const created = await evalApp.app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };
@@ -110,13 +124,25 @@ async function start(
     body: JSON.stringify({ content: "write the file" }),
   });
   const stream = new SseStream(response);
-  const answer = (approvalId: string, decision: string, body: Record<string, unknown> = {}, app = evalApp.app) =>
+  const answer = (
+    approvalId: string,
+    decision: string,
+    body: Record<string, unknown> = {},
+    app = evalApp.app,
+  ) =>
     app.request(`/approvals/${approvalId}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ decision, sessionId, ...body }),
     });
-  const fileWritten = () => evalApp.sandboxes.sandbox(USER_ID, sessionId).readFile(WROTE).then(() => true, () => false);
+  const fileWritten = () =>
+    evalApp.sandboxes
+      .sandbox(USER_ID, sessionId)
+      .readFile(WROTE)
+      .then(
+        () => true,
+        () => false,
+      );
   return { gateway, evalApp, sessionId, stream, answer, fileWritten };
 }
 
@@ -131,17 +157,30 @@ test("approving runs the write: the file appears and the stream goes on", async 
   const { stream, answer, fileWritten, gateway, sessionId } = await start(WRITE_THEN_ANSWER());
 
   const request = await stream.until("approval_required");
-  expect(request.data).toMatchObject({ callId: "call_1", tool: "files.write", args: { path: "out.txt", content: "hello" } });
+  expect(request.data).toMatchObject({
+    callId: "call_1",
+    tool: "files.write",
+    args: { path: "out.txt", content: "hello" },
+  });
   expect(await fileWritten()).toBe(false);
   const response = await answer(String(request.data.approvalId), "approve");
   const events = await stream.rest();
 
   expect(response.status).toBe(200);
   expect(await fileWritten()).toBe(true);
-  expect(events.map((e) => e.event)).toEqual(["meta", "tool_call", "approval_required", "tool_result", "delta", "done"]);
+  expect(events.map((e) => e.event)).toEqual([
+    "meta",
+    "tool_call",
+    "approval_required",
+    "tool_result",
+    "delta",
+    "done",
+  ]);
   expect(events.find((e) => e.event === "tool_result")!.data).toMatchObject({ ok: true });
   expect(toolMessages(gateway.calls[1]!.request.messages)[0]).toContain("Wrote 5 characters");
-  expect(db.rows("approvals")).toMatchObject([{ status: "approved", user_id: USER_ID, session_id: sessionId, decided_by: USER_ID }]);
+  expect(db.rows("approvals")).toMatchObject([
+    { status: "approved", user_id: USER_ID, session_id: sessionId, decided_by: USER_ID },
+  ]);
   expect(db.rows("audit_log").map((r) => r.action)).toContain("approval.decided");
 });
 
@@ -160,7 +199,9 @@ test("denying does not run the write and the model is told it was denied", async
 });
 
 test("an unanswered approval times out: nothing runs, the model is told, and the row says timed_out", async () => {
-  const { stream, fileWritten, gateway } = await start(WRITE_THEN_ANSWER(), { approvalTimeoutMs: 30 });
+  const { stream, fileWritten, gateway } = await start(WRITE_THEN_ANSWER(), {
+    approvalTimeoutMs: 30,
+  });
 
   const events = await stream.rest();
 
@@ -187,7 +228,11 @@ test("an unknown id is 404, a wrong Session is 404, and an answered id is 409", 
 test("another user's approval is 404", async () => {
   const { stream, evalApp, sessionId } = await start(WRITE_THEN_ANSWER());
   const id = String((await stream.until("approval_required")).data.approvalId);
-  const stranger = await createEvalApp({ db, userId: "stranger", gateway: FakeModelGateway.steps([]) });
+  const stranger = await createEvalApp({
+    db,
+    userId: "stranger",
+    gateway: FakeModelGateway.steps([]),
+  });
 
   const response = await stranger.app.request(`/approvals/${id}`, {
     method: "POST",
@@ -216,7 +261,11 @@ test("a client that disconnects while an approval is pending denies it and no fu
 test("after a restart a pending approval is denied, cannot be answered, and nothing runs", async () => {
   const first = await start(WRITE_THEN_ANSWER());
   const id = String((await first.stream.until("approval_required")).data.approvalId);
-  const restarted = await createEvalApp({ db, userId: USER_ID, gateway: FakeModelGateway.steps([]) });
+  const restarted = await createEvalApp({
+    db,
+    userId: USER_ID,
+    gateway: FakeModelGateway.steps([]),
+  });
 
   const recovered = await restarted.approvals.recover();
   const response = await first.answer(id, "approve", {}, restarted.app);
@@ -243,7 +292,10 @@ test("a secret in the args never appears in approval_required, the stream or any
 });
 
 test("a write outside /work is hard-denied and never asks", async () => {
-  const { stream } = await start([[write("x", "/etc/evil"), USAGE], [{ type: "delta", text: "ok" }, USAGE]]);
+  const { stream } = await start([
+    [write("x", "/etc/evil"), USAGE],
+    [{ type: "delta", text: "ok" }, USAGE],
+  ]);
 
   const events = await stream.rest();
 
@@ -257,5 +309,6 @@ test("every approvals row carries user_id and session_id", async () => {
   await answer(String((await stream.until("approval_required")).data.approvalId), "approve");
   await stream.rest();
 
-  for (const row of db.rows("approvals")) expect(row).toMatchObject({ user_id: USER_ID, session_id: sessionId });
+  for (const row of db.rows("approvals"))
+    expect(row).toMatchObject({ user_id: USER_ID, session_id: sessionId });
 });

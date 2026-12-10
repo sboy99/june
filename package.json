@@ -6,7 +6,11 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
     "build": "bun build",
+    "format": "bun fmt src apps scripts test evals",
+    "format:check": "bun fmt --check src apps scripts test evals",
+    "test": "bun test",
     "dev:api": "bun run apps/api/main.ts",
     "cli": "bun run apps/cli/main.ts",
     "dev:worker": "bun run apps/worker/main.ts",

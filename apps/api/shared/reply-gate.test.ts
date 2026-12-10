@@ -1,11 +1,12 @@
-import { fakeClock } from "@june/core";
-
 import { expect, test } from "bun:test";
+
+import { fakeClock } from "@june/core";
 import type { AuditEntry, Envelope, IAuditLog, IEventBus, LoopEvent, Redaction } from "@june/core";
 import { GuardPipeline, SecretPatternCheck, StreamGuard } from "@june/guard";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
-import { replyGate } from "./gates.ts";
+
 import { TurnFailure } from "../sessions/turn.ts";
+import { replyGate } from "./gates.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
 const CANARY = "sk-canary0123456789abcdefghijklmnop";
@@ -17,15 +18,22 @@ function setup() {
   const bus: IEventBus = { publish: async () => {}, subscribe: () => () => {} };
   const exporter = new InMemorySpanExporter();
   const tracer = new Tracer(exporter, fakeClock());
-  const gate = replyGate(new StreamGuard(new GuardPipeline(4, [new SecretPatternCheck()], audit, bus, fakeClock())), tracer);
+  const gate = replyGate(
+    new StreamGuard(new GuardPipeline(4, [new SecretPatternCheck()], audit, bus, fakeClock())),
+    tracer,
+  );
   const root = tracer.startSpan("turn");
   const redactions: Redaction[] = [];
-  const turn = { parent: root, onRedactions: (r: readonly Redaction[]) => void redactions.push(...r) };
+  const turn = {
+    parent: root,
+    onRedactions: (r: readonly Redaction[]) => void redactions.push(...r),
+  };
   return { gate, entries, exporter, turn, root, redactions };
 }
 
 async function* deltas(text: string, size: number): AsyncGenerator<LoopEvent> {
-  for (let i = 0; i < text.length; i += size) yield { type: "delta", text: text.slice(i, i + size) };
+  for (let i = 0; i < text.length; i += size)
+    yield { type: "delta", text: text.slice(i, i + size) };
 }
 
 test("replyGate redacts a split canary and records a gate4 span as a child of the turn span", async () => {

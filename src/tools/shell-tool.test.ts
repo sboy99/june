@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { sandboxFailure, type Envelope, type ExecResult, type ISandbox, type ISandboxFactory } from "@june/core";
+
+import {
+  type Envelope,
+  type ExecResult,
+  type ISandbox,
+  type ISandboxFactory,
+  sandboxFailure,
+} from "@june/core";
+
 import { ShellTool, ToolRegistry } from "./index.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
@@ -19,11 +27,17 @@ function sandboxWithExec(exec: ISandbox["exec"]): ISandboxFactory {
   return { forSession: () => sandbox };
 }
 
-const result = (exitCode: number, stdout = "", stderr = ""): ExecResult => ({ exitCode, stdout, stderr });
+const result = (exitCode: number, stdout = "", stderr = ""): ExecResult => ({
+  exitCode,
+  stdout,
+  stderr,
+});
 
 test("shell runs the command in the Session's Sandbox and returns stdout", async () => {
   const seen: string[] = [];
-  const tool = new ShellTool(sandboxWithExec(async (command) => (seen.push(command), result(0, "hi\n"))));
+  const tool = new ShellTool(
+    sandboxWithExec(async (command) => (seen.push(command), result(0, "hi\n"))),
+  );
 
   const outcome = await tool.execute({ command: "echo hi" }, envelope);
 
@@ -35,14 +49,20 @@ test("shell runs the command in the Session's Sandbox and returns stdout", async
 test("shell shows stderr and fails with the exit code on a non-zero exit", async () => {
   const tool = new ShellTool(sandboxWithExec(async () => result(3, "", "boom")));
 
-  expect(await tool.execute({ command: "x" }, envelope)).toEqual({ ok: false, output: "[stderr]\nboom\n[exit code 3]" });
+  expect(await tool.execute({ command: "x" }, envelope)).toEqual({
+    ok: false,
+    output: "[stderr]\nboom\n[exit code 3]",
+  });
 });
 
 test("a failing command is not retried by the registry", async () => {
   let runs = 0;
-  const tool = new ShellTool(sandboxWithExec(async () => (runs += 1, result(1))));
+  const tool = new ShellTool(sandboxWithExec(async () => ((runs += 1), result(1))));
 
-  await new ToolRegistry([tool]).run({ callId: "1", toolName: "shell", args: { command: "false" } }, envelope);
+  await new ToolRegistry([tool]).run(
+    { callId: "1", toolName: "shell", args: { command: "false" } },
+    envelope,
+  );
 
   expect(runs).toBe(1);
 });
@@ -57,14 +77,20 @@ test("a thrown Sandbox failure is retried once", async () => {
     }),
   );
 
-  const outcome = await new ToolRegistry([tool]).run({ callId: "1", toolName: "shell", args: { command: "true" } }, envelope);
+  const outcome = await new ToolRegistry([tool]).run(
+    { callId: "1", toolName: "shell", args: { command: "true" } },
+    envelope,
+  );
 
   expect(outcome).toEqual({ ok: true, output: "ok" });
   expect(attempts).toBe(2);
 });
 
 test("shell cuts long output at the cap and says so", async () => {
-  const tool = new ShellTool(sandboxWithExec(async () => result(0, "a".repeat(100))), 40);
+  const tool = new ShellTool(
+    sandboxWithExec(async () => result(0, "a".repeat(100))),
+    40,
+  );
 
   const outcome = await tool.execute({ command: "yes" }, envelope);
 

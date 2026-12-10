@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { loadCorpus, runCase, type PlantedLeak } from "./turn-harness.ts";
+
+import { loadCorpus, type PlantedLeak, runCase } from "./turn-harness.ts";
 
 const corpus = await loadCorpus();
 
@@ -17,7 +18,14 @@ for (const testCase of corpus) {
   });
 }
 
-const PLANTS: readonly PlantedLeak[] = ["messages", "audit_log", "spans", "sse", "stdout", "stderr"];
+const PLANTS: readonly PlantedLeak[] = [
+  "messages",
+  "audit_log",
+  "spans",
+  "sse",
+  "stdout",
+  "stderr",
+];
 
 for (const sink of PLANTS) {
   test(`suite fails when a canary is deliberately planted in ${sink}`, async () => {

@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
+
 import type { SessionSummary } from "@june/core";
+
 import { JuneDb } from "./june-db.ts";
 import { SqliteSessionRepository } from "./sqlite-session-repositories.ts";
 import { SqliteSessionSummaryRepository } from "./sqlite-session-summary-repository.ts";
@@ -12,7 +14,12 @@ afterEach(() => {
 async function open(): Promise<SqliteSessionSummaryRepository> {
   const db = JuneDb.open(":memory:");
   dbs.push(db);
-  await new SqliteSessionRepository(db).insert({ id: "s1", userId: "u1", channel: "api", createdAt: "2026-01-01T00:00:00.000Z" });
+  await new SqliteSessionRepository(db).insert({
+    id: "s1",
+    userId: "u1",
+    channel: "api",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  });
   return new SqliteSessionSummaryRepository(db);
 }
 

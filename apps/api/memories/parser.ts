@@ -1,5 +1,5 @@
-import { z } from "zod";
 import type { MemoryKind } from "@june/core";
+import { z } from "zod";
 
 const querySchema = z.object({ kind: z.enum(["semantic", "episodic"]).optional() });
 

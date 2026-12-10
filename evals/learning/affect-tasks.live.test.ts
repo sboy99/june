@@ -1,8 +1,10 @@
-import { SystemClock } from "@june/platform";
 import { expect, test } from "bun:test";
 import { isAbsolute, join, resolve } from "node:path";
+
 import { answerApproval, createSession, sendFeedback, sendMessage } from "@app/cli/client.ts";
 import { loadConfig } from "@june/config";
+import { SystemClock } from "@june/platform";
+
 import { liveEnabled } from "../run.ts";
 import { createTaskRunner, hostWorkspaces, type TaskApi } from "../tasks/task-harness.ts";
 import { loadTasks, scoreTasks, writeTaskScore } from "../tasks/task-suite.ts";
@@ -17,13 +19,16 @@ const TIMEOUT_MS = PER_TASK_TIMEOUT_MS * TASK_COUNT_UPPER_BOUND * SUITE_RUNS;
 const DEFAULT_SCORE_TOLERANCE = 0.05;
 
 /** How far the score with Affect on may fall below the score with it off before the test fails. */
-const AFFECT_SCORE_TOLERANCE = Number(process.env.JUNE_AFFECT_SCORE_TOLERANCE ?? DEFAULT_SCORE_TOLERANCE);
+const AFFECT_SCORE_TOLERANCE = Number(
+  process.env.JUNE_AFFECT_SCORE_TOLERANCE ?? DEFAULT_SCORE_TOLERANCE,
+);
 
 function cliApi(apiUrl: string): TaskApi {
   return {
     createSession: () => createSession(apiUrl),
     sendMessage: (sessionId, content) => sendMessage(apiUrl, sessionId, content),
-    answerApproval: (sessionId, approvalId, decision) => answerApproval(apiUrl, approvalId, sessionId, decision),
+    answerApproval: (sessionId, approvalId, decision) =>
+      answerApproval(apiUrl, approvalId, sessionId, decision),
   };
 }
 
@@ -36,14 +41,16 @@ function workspaceRoot(): string {
 async function seedAffect(apiUrl: string): Promise<void> {
   const sessionId = await createSession(apiUrl);
   for await (const event of sendMessage(apiUrl, sessionId, "Say hello.")) {
-    if (event.event === "meta") await sendFeedback(apiUrl, sessionId, event.data.turnId, "thumbs_down");
+    if (event.event === "meta")
+      await sendFeedback(apiUrl, sessionId, event.data.turnId, "thumbs_down");
   }
 }
 
 /** Removes the user's Affect, so the Context builder adds no tone hint: Affect off for the next run. */
 async function resetAffect(apiUrl: string): Promise<void> {
   const response = await fetch(`${apiUrl}/affect`, { method: "DELETE" });
-  if (!response.ok) throw new Error(`Could not reset Affect: the API returned status ${response.status}.`);
+  if (!response.ok)
+    throw new Error(`Could not reset Affect: the API returned status ${response.status}.`);
 }
 
 // Exit criterion 10. Needs a running API (`bun run dev:api`) with the real model and the built Sandbox image, as for
@@ -63,9 +70,16 @@ test.skipIf(!liveEnabled())(
     await seedAffect(apiUrl);
     const on = await scoreTasks(tasks, runner);
 
-    await writeTaskScore(join(import.meta.dir, "last-affect-score.json"), { affectOn: on, affectOff: off, tolerance: AFFECT_SCORE_TOLERANCE }, new SystemClock());
-    process.stderr.write(`task suite score: Affect off ${off.score}, Affect on ${on.score} (tolerance ${AFFECT_SCORE_TOLERANCE})\n`);
-    if (on.failed.length > 0) process.stderr.write(`task suite (Affect on) failed tasks: ${on.failed.join(", ")}\n`);
+    await writeTaskScore(
+      join(import.meta.dir, "last-affect-score.json"),
+      { affectOn: on, affectOff: off, tolerance: AFFECT_SCORE_TOLERANCE },
+      new SystemClock(),
+    );
+    process.stderr.write(
+      `task suite score: Affect off ${off.score}, Affect on ${on.score} (tolerance ${AFFECT_SCORE_TOLERANCE})\n`,
+    );
+    if (on.failed.length > 0)
+      process.stderr.write(`task suite (Affect on) failed tasks: ${on.failed.join(", ")}\n`);
     expect(on.score).toBeGreaterThanOrEqual(off.score - AFFECT_SCORE_TOLERANCE);
   },
   TIMEOUT_MS,

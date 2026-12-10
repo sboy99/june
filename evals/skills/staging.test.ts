@@ -2,8 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { FakeModelGateway } from "@june/gateway";
 import { JuneDb } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 import { chatTurn } from "../support/extraction.ts";
 import {
@@ -36,15 +38,22 @@ afterEach(() => {
 
 async function minePipeline(options: Omit<SkillPipelineOptions, "db" | "dir">) {
   const pipeline = await createSkillPipeline({ db, dir, ...options });
-  const evalApp = await createEvalApp({ db, userId: USER, gateway: FakeModelGateway.steps(procedureWindow()), sandbox: { files: { "notes.txt": "alpha" } } });
+  const evalApp = await createEvalApp({
+    db,
+    userId: USER,
+    gateway: FakeModelGateway.steps(procedureWindow()),
+    sandbox: { files: { "notes.txt": "alpha" } },
+  });
   await chatTurn(evalApp, "Summarise my notes");
   await chatTurn(evalApp, "Thanks");
   await pipeline.mine();
   return pipeline;
 }
 
-const skillRow = (pipeline: Awaited<ReturnType<typeof minePipeline>>) => pipeline.skills.repository.find(USER, SKILL_NAME);
-const versions = (pipeline: Awaited<ReturnType<typeof minePipeline>>) => pipeline.skills.repository.listVersions(USER, SKILL_NAME);
+const skillRow = (pipeline: Awaited<ReturnType<typeof minePipeline>>) =>
+  pipeline.skills.repository.find(USER, SKILL_NAME);
+const versions = (pipeline: Awaited<ReturnType<typeof minePipeline>>) =>
+  pipeline.skills.repository.listVersions(USER, SKILL_NAME);
 
 test("criterion 1: a mined draft that beats its baseline in replay is staged, with its replay results stored", async () => {
   const pipeline = await minePipeline({ mining: [draftReply()] });
@@ -59,11 +68,17 @@ test("criterion 1: a mined draft that beats its baseline in replay is staged, wi
 
 test("criterion 1: a mined draft that does not beat its baseline stays a draft and is not staged", async () => {
   // The asserted text is not in the seeded notes, so neither run can produce it.
-  const unreachable = [draftTest("one", "alpha", { kind: "output_contains", text: "zeta" }), draftTest("two", "beta", { kind: "output_contains", text: "zeta" })];
+  const unreachable = [
+    draftTest("one", "alpha", { kind: "output_contains", text: "zeta" }),
+    draftTest("two", "beta", { kind: "output_contains", text: "zeta" }),
+  ];
   const pipeline = await minePipeline({ mining: [draftReply({ tests: unreachable })] });
 
   expect(await skillRow(pipeline)).toMatchObject({ status: "draft" });
-  expect((await versions(pipeline))[0]?.replay).toMatchObject({ baselinePassed: 0, withSkillPassed: 0 });
+  expect((await versions(pipeline))[0]?.replay).toMatchObject({
+    baselinePassed: 0,
+    withSkillPassed: 0,
+  });
 });
 
 test("criterion 1 limitation: a test that needs a written file cannot be passed under the Unattended Policy, so it is never staged", async () => {
@@ -94,7 +109,9 @@ test("criterion 2: a Skill whose ceiling exceeds the creator's Grant is rejected
 });
 
 test("criterion 6: a draft holding a secret is rejected by Gate 3 and never written to the repo or the index", async () => {
-  const leaky = draftReply({ steps: ["Call the API with sk-abcdefghijklmnopqrstuvwxyz0123.", "Save it."] });
+  const leaky = draftReply({
+    steps: ["Call the API with sk-abcdefghijklmnopqrstuvwxyz0123.", "Save it."],
+  });
   const pipeline = await minePipeline({ mining: [leaky] });
 
   expect(await pipeline.skills.repository.listByUser(USER)).toEqual([]);
@@ -106,11 +123,18 @@ test("criterion 6: raw PII in a test file is rejected by Gate 3 and never writte
   const pipeline = await minePipeline({ mining: [draftReply({ tests: pii })] });
 
   expect(await pipeline.skills.repository.listByUser(USER)).toEqual([]);
-  expect(existsSync(join(dir, "skills")) ? readdirSync(join(dir, "skills")).filter((f) => !f.startsWith(".")) : []).toEqual([]);
+  expect(
+    existsSync(join(dir, "skills"))
+      ? readdirSync(join(dir, "skills")).filter((f) => !f.startsWith("."))
+      : [],
+  ).toEqual([]);
 });
 
 test("criterion 1: a judge that rejects the body keeps the Skill out of staging", async () => {
-  const pipeline = await minePipeline({ mining: [draftReply()], judge: '{"ok":false,"reason":"widens scope"}' });
+  const pipeline = await minePipeline({
+    mining: [draftReply()],
+    judge: '{"ok":false,"reason":"widens scope"}',
+  });
 
   expect(await skillRow(pipeline)).toMatchObject({ status: "draft" });
 });

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import type { ModelMessage, SkillFiles, SkillStatus } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb, SqliteMemoryRepository } from "@june/store";
+
 import { createEvalApp, EVAL_EMBEDDING_VERSION } from "../support/eval-app.ts";
 
 const USER = "skilled";
@@ -10,7 +12,10 @@ const SHA = (n: number): string => String(n).repeat(40);
 const DESCRIPTION = "summarise the project notes into a weekly report";
 const USAGE = { type: "usage", model: "fake", usage: { inputTokens: 2, outputTokens: 2 } } as const;
 const REPLY: readonly FakeStep[] = [{ type: "delta", text: "ok" }, USAGE];
-const READ_NOTES: readonly FakeStep[] = [{ type: "tool_call", callId: "c1", toolName: "files.read", args: { path: "notes.txt" } }, USAGE];
+const READ_NOTES: readonly FakeStep[] = [
+  { type: "tool_call", callId: "c1", toolName: "files.read", args: { path: "notes.txt" } },
+  USAGE,
+];
 
 const skillMd = (ceiling: readonly string[]): string =>
   `---\nname: weekly\ndescription: ${DESCRIPTION}\ntool_ceiling: ${JSON.stringify(ceiling)}\n---\n\n1. Read the notes.\n2. Write the report.\n`;
@@ -28,7 +33,11 @@ interface Seeded {
   readonly ceiling?: readonly string[];
 }
 
-async function turn(steps: readonly (readonly FakeStep[])[], message: string, seeded: Seeded | null) {
+async function turn(
+  steps: readonly (readonly FakeStep[])[],
+  message: string,
+  seeded: Seeded | null,
+) {
   const ceiling = seeded?.ceiling ?? ["files.list"];
   const files: Record<string, SkillFiles> = { [SHA(1)]: { "SKILL.md": skillMd(ceiling) } };
   const gateway = FakeModelGateway.steps(steps);
@@ -74,7 +83,8 @@ async function turn(steps: readonly (readonly FakeStep[])[], message: string, se
   return { ...evalApp, raw, messages, turnId, gateway };
 }
 
-const hasSkillBlock = (messages: readonly ModelMessage[]): boolean => messages.some((m) => m.role === "system" && m.content.includes("<skill "));
+const hasSkillBlock = (messages: readonly ModelMessage[]): boolean =>
+  messages.some((m) => m.role === "system" && m.content.includes("<skill "));
 
 test("criterion 4: an active Skill that matches is injected as guidance and recorded against its Turn", async () => {
   const { messages, skillRepository, turnId } = await turn([REPLY], DESCRIPTION, {});
@@ -105,29 +115,56 @@ test.each<[string, Seeded]>([
 });
 
 test("criterion 4: a re-staged Skill keeps injecting its active Version", async () => {
-  const { messages, skillRepository, turnId } = await turn([REPLY], DESCRIPTION, { status: "staged", activeVersion: 1 });
+  const { messages, skillRepository, turnId } = await turn([REPLY], DESCRIPTION, {
+    status: "staged",
+    activeVersion: 1,
+  });
 
   expect(hasSkillBlock(messages)).toBe(true);
-  expect(await skillRepository.listByTurn(USER, turnId)).toMatchObject([{ skillName: "weekly", version: 1 }]);
+  expect(await skillRepository.listByTurn(USER, turnId)).toMatchObject([
+    { skillName: "weekly", version: 1 },
+  ]);
 });
 
 test("criterion 3: with a Skill in context, Gate 2 denies a tool outside its ceiling", async () => {
-  const { messages, gateway } = await turn([READ_NOTES, REPLY], DESCRIPTION, { ceiling: ["files.list"] });
+  const { messages, gateway } = await turn([READ_NOTES, REPLY], DESCRIPTION, {
+    ceiling: ["files.list"],
+  });
 
   expect(hasSkillBlock(messages)).toBe(true);
   const second = gateway.calls[1]?.request.messages ?? [];
-  expect(second.filter((m) => m.role === "tool").map((m) => m.content).join()).not.toContain("buy milk");
+  expect(
+    second
+      .filter((m) => m.role === "tool")
+      .map((m) => m.content)
+      .join(),
+  ).not.toContain("buy milk");
   expect(db.rows("audit_log").filter((r) => r.action === "tool.denied")).toHaveLength(1);
 });
 
 test("criterion 3: a tool inside the ceiling still runs, and a ceiling naming an ungranted tool does not widen the Grant", async () => {
   const inside = await turn([READ_NOTES, REPLY], DESCRIPTION, { ceiling: ["files.read"] });
-  expect(inside.gateway.calls[1]?.request.messages.some((m) => m.role === "tool" && m.content.includes("buy milk"))).toBe(true);
+  expect(
+    inside.gateway.calls[1]?.request.messages.some(
+      (m) => m.role === "tool" && m.content.includes("buy milk"),
+    ),
+  ).toBe(true);
   db.close();
   db = JuneDb.open(":memory:");
 
   const widen = await turn(
-    [[{ type: "tool_call", callId: "c1", toolName: "files.write", args: { path: "x.txt", content: "hi" } }, USAGE], REPLY],
+    [
+      [
+        {
+          type: "tool_call",
+          callId: "c1",
+          toolName: "files.write",
+          args: { path: "x.txt", content: "hi" },
+        },
+        USAGE,
+      ],
+      REPLY,
+    ],
     DESCRIPTION,
     { ceiling: ["files.read", "web.fetch"] },
   );
@@ -136,8 +173,14 @@ test("criterion 3: a tool inside the ceiling still runs, and a ceiling naming an
 });
 
 test("criterion 3: without a Skill in context the Grant is the Policy's own", async () => {
-  const { gateway } = await turn([READ_NOTES, REPLY], "zebra quantum harbour", { ceiling: ["files.list"] });
+  const { gateway } = await turn([READ_NOTES, REPLY], "zebra quantum harbour", {
+    ceiling: ["files.list"],
+  });
 
-  expect(gateway.calls[1]?.request.messages.some((m) => m.role === "tool" && m.content.includes("buy milk"))).toBe(true);
+  expect(
+    gateway.calls[1]?.request.messages.some(
+      (m) => m.role === "tool" && m.content.includes("buy milk"),
+    ),
+  ).toBe(true);
   expect(db.rows("audit_log").filter((r) => r.action === "tool.denied")).toHaveLength(0);
 });

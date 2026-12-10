@@ -31,9 +31,20 @@ export class AuditSessionAlerter implements IAlerter {
 
   async alert(alert: RunAlert): Promise<void> {
     await this.deps.audit.append({
-      envelope: { userId: alert.userId, sessionId: alert.originSessionId, traceId: alert.traceId, principal: "scheduler" },
+      envelope: {
+        userId: alert.userId,
+        sessionId: alert.originSessionId,
+        traceId: alert.traceId,
+        principal: "scheduler",
+      },
       action: "run.alerted",
-      payloadHash: await sha256Hex(JSON.stringify({ runId: alert.runId, scheduleId: alert.scheduleId, summary: alert.summary })),
+      payloadHash: await sha256Hex(
+        JSON.stringify({
+          runId: alert.runId,
+          scheduleId: alert.scheduleId,
+          summary: alert.summary,
+        }),
+      ),
       occurredAt: this.clock.now().toISOString(),
     });
     // Delivered as a scheduled result so no new Message kind is needed.

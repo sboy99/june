@@ -1,5 +1,14 @@
-import { RUN_JOB, isoAt, runJobId, sha256Hex } from "@june/core";
-import type { IAuditLog, IClock, IIdGenerator, IScheduleFirer, IScheduleRepository, RunPayload, Schedule } from "@june/core";
+import { isoAt, RUN_JOB, runJobId, sha256Hex } from "@june/core";
+import type {
+  IAuditLog,
+  IClock,
+  IIdGenerator,
+  IScheduleFirer,
+  IScheduleRepository,
+  RunPayload,
+  Schedule,
+} from "@june/core";
+
 import { nextFireAfter } from "./next-fire.ts";
 
 export const TICK_INTERVAL_MS = 15_000;
@@ -72,7 +81,10 @@ export class Scheduler {
     if (latest === undefined) return false;
     if (next === null) {
       await this.deps.schedules.setStatus(schedule.userId, schedule.id, "paused");
-      await this.audit(schedule, "schedule.invalid", { scheduleId: schedule.id, cron: schedule.cron });
+      await this.audit(schedule, "schedule.invalid", {
+        scheduleId: schedule.id,
+        cron: schedule.cron,
+      });
       return false;
     }
     const runLatest = now - latest <= this.graceMs;
@@ -108,7 +120,11 @@ export class Scheduler {
     });
   }
 
-  private async audit(schedule: Schedule, action: string, detail: Record<string, unknown>): Promise<void> {
+  private async audit(
+    schedule: Schedule,
+    action: string,
+    detail: Record<string, unknown>,
+  ): Promise<void> {
     await this.deps.audit.append({
       envelope: {
         userId: schedule.userId,

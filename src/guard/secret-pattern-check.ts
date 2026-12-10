@@ -1,5 +1,5 @@
 import { Check, type CheckResult } from "./check.ts";
-import { redactWithRules, type RedactionRule } from "./pattern-redactor.ts";
+import { type RedactionRule, redactWithRules } from "./pattern-redactor.ts";
 
 // Token prefixes are unanchored so a key glued to preceding word characters is still caught
 // (failing closed on rare look-alikes such as "task-...").

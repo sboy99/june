@@ -23,5 +23,9 @@ export function startLocalLlmServer(response: CannedResponse): LocalLlmServer {
       });
     },
   });
-  return { baseUrl: `http://localhost:${server.port}/v1`, requests, stop: () => void server.stop(true) };
+  return {
+    baseUrl: `http://localhost:${server.port}/v1`,
+    requests,
+    stop: () => void server.stop(true),
+  };
 }

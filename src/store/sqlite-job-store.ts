@@ -1,5 +1,6 @@
 import type { IJobStore, JobRecord, NewJob } from "@june/core";
 import { and, eq, gt, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
+
 import type { JuneDb } from "./june-db.ts";
 import { jobs } from "./schema.ts";
 
@@ -50,7 +51,13 @@ export class SqliteJobStore implements IJobStore {
             gt(jobs.maxAttempts, jobs.attempts),
           ),
         );
-        const candidate = tx.select().from(jobs).where(due).orderBy(jobs.runAt, jobs.createdAt).limit(1).get();
+        const candidate = tx
+          .select()
+          .from(jobs)
+          .where(due)
+          .orderBy(jobs.runAt, jobs.createdAt)
+          .limit(1)
+          .get();
         if (!candidate) return null;
         const claimed = tx
           .update(jobs)
@@ -100,7 +107,12 @@ export class SqliteJobStore implements IJobStore {
     if (ids.length === 0) return;
     this.db.orm
       .update(jobs)
-      .set({ status: "pending", leaseUntil: null, attempts: sql`max(${jobs.attempts} - 1, 0)`, updatedAt: now })
+      .set({
+        status: "pending",
+        leaseUntil: null,
+        attempts: sql`max(${jobs.attempts} - 1, 0)`,
+        updatedAt: now,
+      })
       .where(and(inArray(jobs.id, [...ids]), eq(jobs.status, "running")))
       .run();
   }

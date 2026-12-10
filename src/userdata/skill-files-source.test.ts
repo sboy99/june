@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { SkillFilesSource } from "./skill-files-source.ts";
 
 const roots: string[] = [];
@@ -27,7 +28,9 @@ function setup() {
 test("export holds each Skill's files at the newest commit", async () => {
   const { source } = setup();
 
-  expect(await source.export("me")).toEqual({ skill_files: { tidy: { "SKILL.md": "tidy of me" } } });
+  expect(await source.export("me")).toEqual({
+    skill_files: { tidy: { "SKILL.md": "tidy of me" } },
+  });
 });
 
 test("delete removes the user's directory and no one else's, and a second delete is a no-op", async () => {

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { canonicalJson, canonicalToolCall } from "./index.ts";
 
 test("keys are sorted at every depth and arrays keep their order", () => {

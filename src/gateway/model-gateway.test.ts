@@ -1,11 +1,12 @@
+import { afterEach, expect, test } from "bun:test";
+
 import { fakeClock } from "@june/core";
 
-import { afterEach, expect, test } from "bun:test";
-import type { Chunk, ITraceSpanOptions, ITracer, ModelRequest } from "../core/index.ts";
+import type { Chunk, ITracer, ITraceSpanOptions, ModelRequest } from "../core/index.ts";
+import { type LocalLlmServer, startLocalLlmServer } from "./local-llm-server.ts";
 import { ModelGateway } from "./model-gateway.ts";
 import { ModelProviderError } from "./model-provider-error.ts";
 import { OpenAiCompatProvider } from "./open-ai-compat-provider.ts";
-import { startLocalLlmServer, type LocalLlmServer } from "./local-llm-server.ts";
 
 const fixture = (name: string) => Bun.file(new URL(`./fixtures/${name}`, import.meta.url)).text();
 
@@ -116,7 +117,11 @@ test("estimates usage at chars/4 when the server omits it", async () => {
   const chunks = await collect(build(server).gateway.stream(request, "main"));
 
   // "say hello please" = 16 chars -> 4; "Hello world" = 11 chars -> 3
-  expect(chunks.at(-1)).toEqual({ type: "usage", usage: { inputTokens: 4, outputTokens: 3 }, model: "big-model" });
+  expect(chunks.at(-1)).toEqual({
+    type: "usage",
+    usage: { inputTokens: 4, outputTokens: 3 },
+    model: "big-model",
+  });
 });
 
 test("provider failure becomes a typed error without raw provider text", async () => {

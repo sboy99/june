@@ -1,10 +1,10 @@
-import { fakeClock, fakeIds } from "@june/core";
-
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { ContextBuilder, SoulProvider } from "@june/context";
+import { fakeClock, fakeIds } from "@june/core";
 import type { AuditEntry, IAuditLog } from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
@@ -18,11 +18,12 @@ import {
   SqliteMessageRepository,
   SqliteSessionRepository,
 } from "@june/store";
+
 import { createApp } from "../app.ts";
-import { noFeedback } from "../shared/empty-feedback.ts";
 import { noAffect } from "../shared/empty-affect.ts";
-import { emptySkills } from "../shared/empty-skills.ts";
+import { noFeedback } from "../shared/empty-feedback.ts";
 import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
+import { emptySkills } from "../shared/empty-skills.ts";
 import { inputGate } from "../shared/gates.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { createTestLoop } from "../shared/test-loop.ts";
@@ -51,12 +52,19 @@ async function setup() {
   const entries: AuditEntry[] = [];
   const audit: IAuditLog = { append: async (entry) => void entries.push(entry) };
   const gateway = new FakeModelGateway(script);
-  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), fakeIds(), fakeClock());
+  const sessions = new SessionManager(
+    new SqliteSessionRepository(db),
+    new SqliteMessageRepository(db),
+    fakeIds(),
+    fakeClock(),
+  );
   const gate1 = new GuardPipeline(
     1,
     [new SizeCapCheck(MAX_CHARS), new SecretPatternCheck(), new PiiPatternCheck()],
     audit,
-    new InProcessEventBus(), fakeClock());
+    new InProcessEventBus(),
+    fakeClock(),
+  );
   const tracer = new Tracer(new InMemorySpanExporter(), fakeClock());
   const app = createApp({
     audit,
@@ -71,7 +79,10 @@ async function setup() {
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway, audit, tracer }),
-    context: new ContextBuilder({ soul: await SoulProvider.load("p.md", async () => "SOUL"), window: { windowTokens: 1000, reserveTokens: 0 } }),
+    context: new ContextBuilder({
+      soul: await SoulProvider.load("p.md", async () => "SOUL"),
+      window: { windowTokens: 1000, reserveTokens: 0 },
+    }),
     gates: { ...passThroughGates, input: inputGate(gate1) },
   });
   const { sessionId } = (await (await app.request("/sessions", { method: "POST" })).json()) as {

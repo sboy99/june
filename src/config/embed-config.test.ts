@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { DEFAULT_SECRET_SCOPES, EMBED_SCOPE, SecretStore } from "./secret-store.ts";
+
 import { loadEmbedConfig, readEmbedApiKey } from "./embed-config.ts";
+import { DEFAULT_SECRET_SCOPES, EMBED_SCOPE, SecretStore } from "./secret-store.ts";
 
 const required = {
   JUNE_LLM_BASE_URL: "https://llm.example.com/v1",
@@ -23,7 +24,9 @@ test("reads JUNE_EMBED_TYPE=asymmetric and treats a blank type as symmetric", ()
 });
 
 test("fails naming JUNE_EMBED_TYPE when it is neither symmetric nor asymmetric", () => {
-  expect(() => loadEmbedConfig({ ...required, JUNE_EMBED_TYPE: "bidirectional" })).toThrow(/JUNE_EMBED_TYPE/);
+  expect(() => loadEmbedConfig({ ...required, JUNE_EMBED_TYPE: "bidirectional" })).toThrow(
+    /JUNE_EMBED_TYPE/,
+  );
 });
 
 test("reads its own base URL and timeout", () => {
@@ -36,7 +39,9 @@ test("reads its own base URL and timeout", () => {
 });
 
 test("treats a blank base URL as unset", () => {
-  expect(loadEmbedConfig({ ...required, JUNE_EMBED_BASE_URL: "" }).baseUrl).toBe("https://llm.example.com/v1");
+  expect(loadEmbedConfig({ ...required, JUNE_EMBED_BASE_URL: "" }).baseUrl).toBe(
+    "https://llm.example.com/v1",
+  );
 });
 
 test.each(["JUNE_EMBED_MODEL", "JUNE_EMBED_DIM"])("fails naming %s when it is missing", (name) => {
@@ -60,7 +65,9 @@ test("fails naming JUNE_EMBED_BASE_URL when neither base URL is usable", () => {
   const env: Record<string, string> = { ...required };
   delete env.JUNE_LLM_BASE_URL;
   expect(() => loadEmbedConfig(env)).toThrow(/JUNE_EMBED_BASE_URL/);
-  expect(() => loadEmbedConfig({ ...required, JUNE_EMBED_BASE_URL: "not a url" })).toThrow(/JUNE_EMBED_BASE_URL/);
+  expect(() => loadEmbedConfig({ ...required, JUNE_EMBED_BASE_URL: "not a url" })).toThrow(
+    /JUNE_EMBED_BASE_URL/,
+  );
 });
 
 test("reads JUNE_EMBED_API_KEY under scope embed", () => {

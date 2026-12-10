@@ -1,7 +1,8 @@
+import { expect, test } from "bun:test";
+
 import { fakeClock } from "@june/core";
 
-import { expect, test } from "bun:test";
-import type { AuditEntry, Chunk, ITraceSpanOptions, ITracer, ModelRequest } from "../core/index.ts";
+import type { AuditEntry, Chunk, ITracer, ITraceSpanOptions, ModelRequest } from "../core/index.ts";
 import { ModelGateway, type ModelStreamProvider } from "./model-gateway.ts";
 import { ModelProviderError } from "./model-provider-error.ts";
 
@@ -33,7 +34,10 @@ function scriptedProvider(scripts: Record<string, Script>) {
   return { provider, calls };
 }
 
-function harness(scripts: Record<string, Script>, options: { fallbackModel: string | undefined } = { fallbackModel: "backup" }) {
+function harness(
+  scripts: Record<string, Script>,
+  options: { fallbackModel: string | undefined } = { fallbackModel: "backup" },
+) {
   const audits: AuditEntry[] = [];
   const spans: { name: string; options: ITraceSpanOptions }[] = [];
   const tracer: ITracer = {
@@ -58,7 +62,11 @@ async function collect(it: AsyncIterable<Chunk>): Promise<Chunk[]> {
 }
 
 const hello: Chunk = { type: "delta", text: "hello" };
-const usage = (model: string): Chunk => ({ type: "usage", usage: { inputTokens: 1, outputTokens: 1 }, model });
+const usage = (model: string): Chunk => ({
+  type: "usage",
+  usage: { inputTokens: 1, outputTokens: 1 },
+  model,
+});
 const down = new ModelProviderError("Model provider is unavailable", 503);
 
 test("primary failing before the first chunk is served by the fallback with one audit row", async () => {
@@ -108,7 +116,10 @@ test("failure after the first chunk ends the stream with the error and no second
 });
 
 test("without a fallback model the primary error surfaces", async () => {
-  const { gateway, calls, audits } = harness({ big: [{ fail: down }] }, { fallbackModel: undefined });
+  const { gateway, calls, audits } = harness(
+    { big: [{ fail: down }] },
+    { fallbackModel: undefined },
+  );
 
   const error = await collect(gateway.stream(request, "main")).catch((e: unknown) => e);
 
@@ -141,7 +152,10 @@ test("every attempt is a child span of the request's parent span", async () => {
 
   await collect(gateway.stream({ ...request, parentSpan }, "main"));
 
-  expect(spans.map((s) => s.options.attributes?.["gen_ai.request.model"])).toEqual(["big", "backup"]);
+  expect(spans.map((s) => s.options.attributes?.["gen_ai.request.model"])).toEqual([
+    "big",
+    "backup",
+  ]);
   expect(spans[0]!.options.parent).toBe(parentSpan);
   expect(spans[1]!.options.parent).toBe(parentSpan);
 });
@@ -149,7 +163,9 @@ test("every attempt is a child span of the request's parent span", async () => {
 test("the timeout applies even when no gateway options besides the timeout are given", async () => {
   const { provider } = scriptedProvider({ big: [{ delayMs: 500 }, hello] });
   const tracer: ITracer = { startSpan: () => ({ setAttribute() {}, setError() {}, end() {} }) };
-  const gateway = new ModelGateway(provider, models, tracer, fakeClock(), { timeoutMs: TIMEOUT_MS });
+  const gateway = new ModelGateway(provider, models, tracer, fakeClock(), {
+    timeoutMs: TIMEOUT_MS,
+  });
 
   const error = await collect(gateway.stream(request, "main")).catch((e: unknown) => e);
 
@@ -161,9 +177,9 @@ test("a client abort does not trigger the fallback", async () => {
   const { gateway, calls, audits } = harness({ big: [{ delayMs: 500 }, hello], backup: [hello] });
   setTimeout(() => controller.abort(), 5);
 
-  const error = await collect(gateway.stream({ ...request, signal: controller.signal }, "main")).catch(
-    (e: unknown) => e,
-  );
+  const error = await collect(
+    gateway.stream({ ...request, signal: controller.signal }, "main"),
+  ).catch((e: unknown) => e);
 
   expect(error).toBeInstanceOf(Error);
   expect(calls.map((c) => c.model)).toEqual(["big"]);

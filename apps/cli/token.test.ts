@@ -2,9 +2,11 @@ import { afterEach, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { fakeClock, fakeIds } from "@june/core";
 import { TokenAuth } from "@june/inbound";
 import { JuneDb, SqliteApiTokenRepository } from "@june/store";
+
 import { readApiToken, runTokenCommand } from "./token.ts";
 
 const dirs: string[] = [];
@@ -19,7 +21,8 @@ function setup() {
   dbs.push(db);
   const auth = new TokenAuth(new SqliteApiTokenRepository(db), fakeIds("tok"), fakeClock(0));
   const out: string[] = [];
-  const run = (args: readonly string[]) => runTokenCommand(args, { auth, userId: "u1", print: (text) => out.push(text) });
+  const run = (args: readonly string[]) =>
+    runTokenCommand(args, { auth, userId: "u1", print: (text) => out.push(text) });
   return { auth, db, out, run };
 }
 

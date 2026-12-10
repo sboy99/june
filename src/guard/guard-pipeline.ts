@@ -12,6 +12,7 @@ import type {
   ToolArgs,
   ToolCall,
 } from "@june/core";
+
 import type { Check } from "./check.ts";
 
 interface Run {
@@ -21,7 +22,11 @@ interface Run {
   readonly stop?: { readonly action: "ask" | "deny"; readonly reason: string };
 }
 
-const TOOL_AUDIT_ACTION = { allow: "tool.allowed", ask: "tool.asked", deny: "tool.denied" } as const;
+const TOOL_AUDIT_ACTION = {
+  allow: "tool.allowed",
+  ask: "tool.asked",
+  deny: "tool.denied",
+} as const;
 const UNPARSEABLE_ARGS: ToolArgs = { redacted: "[REDACTED:unparseable_args]" };
 
 /** One Gate: runs its Checks in order, audits any redaction or denial (hash only), publishes denials. */
@@ -59,7 +64,8 @@ export class GuardPipeline implements IGuard {
   async record(input: GuardInput, verdict: GuardVerdict): Promise<void> {
     this.counted(verdict);
     if (input.toolCall) return this.recordToolVerdict(input, verdict);
-    if (verdict.action === "redact") await this.audit.append(await this.entry(input, "gate.redacted"));
+    if (verdict.action === "redact")
+      await this.audit.append(await this.entry(input, "gate.redacted"));
     if (verdict.action === "deny") await this.recordDeny(input, "gate.denied", verdict.reason);
   }
 
@@ -70,13 +76,19 @@ export class GuardPipeline implements IGuard {
 
   private async checkToolCall(input: GuardInput, call: ToolCall): Promise<GuardVerdict> {
     if (input.invalidArgs) {
-      const denied: GuardVerdict = { action: "deny", reason: "invalid tool call", redactedArgs: {} };
+      const denied: GuardVerdict = {
+        action: "deny",
+        reason: "invalid tool call",
+        redactedArgs: {},
+      };
       await this.record(input, denied);
       return denied;
     }
     const run = this.run(input.content, input);
     const redactedArgs = run.redactions.length === 0 ? call.args : parseArgs(run.content);
-    const verdict: GuardVerdict = run.stop ? { ...run.stop, redactedArgs } : { action: "allow", redactedArgs };
+    const verdict: GuardVerdict = run.stop
+      ? { ...run.stop, redactedArgs }
+      : { action: "allow", redactedArgs };
     await this.record(input, verdict);
     return verdict;
   }
@@ -87,7 +99,8 @@ export class GuardPipeline implements IGuard {
     let ask: Run["stop"];
     for (const check of this.checks) {
       const result = check.check(content, input);
-      if (result.action === "deny") return { content, redactions, stop: { action: "deny", reason: result.reason } };
+      if (result.action === "deny")
+        return { content, redactions, stop: { action: "deny", reason: result.reason } };
       if (result.action === "ask") ask ??= { action: "ask", reason: result.reason };
       if (result.action === "redact") {
         content = result.content;
@@ -104,7 +117,11 @@ export class GuardPipeline implements IGuard {
     await this.audit.append(await this.entry(input, TOOL_AUDIT_ACTION[verdict.action]));
   }
 
-  private async recordDeny(input: GuardInput, action: "gate.denied" | "tool.denied", reason: string): Promise<void> {
+  private async recordDeny(
+    input: GuardInput,
+    action: "gate.denied" | "tool.denied",
+    reason: string,
+  ): Promise<void> {
     await this.audit.append(await this.entry(input, action));
     await this.events.publish({
       type: "gate.denied",
@@ -135,14 +152,22 @@ function verdictOf(run: Run): GuardVerdict {
 function parseArgs(redactedCall: string): ToolArgs {
   try {
     const parsed: unknown = JSON.parse(redactedCall);
-    const args = typeof parsed === "object" && parsed !== null ? (parsed as { args?: unknown }).args : undefined;
-    return typeof args === "object" && args !== null && !Array.isArray(args) ? (args as ToolArgs) : UNPARSEABLE_ARGS;
+    const args =
+      typeof parsed === "object" && parsed !== null
+        ? (parsed as { args?: unknown }).args
+        : undefined;
+    return typeof args === "object" && args !== null && !Array.isArray(args)
+      ? (args as ToolArgs)
+      : UNPARSEABLE_ARGS;
   } catch {
     return UNPARSEABLE_ARGS;
   }
 }
 
-function mergeRedactions(base: readonly Redaction[], added: readonly Redaction[]): readonly Redaction[] {
+function mergeRedactions(
+  base: readonly Redaction[],
+  added: readonly Redaction[],
+): readonly Redaction[] {
   const counts = new Map(base.map((r) => [r.kind, r.count]));
   for (const { kind, count } of added) counts.set(kind, (counts.get(kind) ?? 0) + count);
   return [...counts].map(([kind, count]) => ({ kind, count }));

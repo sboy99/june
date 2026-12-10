@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import { defaultUserPolicy, loadToolsetConfig } from "@june/config";
 import { fakeClock } from "@june/core";
 import type { EmbeddingVersion, ModelRequest, Policy, ToolRule } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb, SqliteMemoryRepository } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
-import { FIRE_MS, RUN_BUDGETS, RUN_USAGE, createRunWorker, seedSchedule } from "../support/runs.ts";
+import { createRunWorker, FIRE_MS, RUN_BUDGETS, RUN_USAGE, seedSchedule } from "../support/runs.ts";
 
 const USER = "toolsets-unattended";
 /** A wide vector keeps unrelated words of `FakeEmbedder` apart, as a real embedder does. */
@@ -20,7 +22,11 @@ const UNATTENDED_RULES: readonly ToolRule[] = [
   { tool: "shell", verdict: "ask" },
   { tool: "browser", verdict: "ask" },
 ];
-const unattended = (principal: "scheduler" | "subagent"): Policy => ({ principal, grant: UNATTENDED_RULES, budgets: RUN_BUDGETS });
+const unattended = (principal: "scheduler" | "subagent"): Policy => ({
+  principal,
+  grant: UNATTENDED_RULES,
+  budgets: RUN_BUDGETS,
+});
 
 let db: JuneDb;
 beforeEach(() => {
@@ -31,7 +37,12 @@ afterEach(() => db.close());
 /** The selected tools; `tools.load`, offered while a toolset is held back, is covered by evals/tasks/tools-load.test.ts. */
 const offered = (request: ModelRequest | undefined): string[] =>
   (request?.tools ?? []).map((t) => t.name).filter((name) => name !== "tools.load");
-const browse = (callId: string): FakeStep => ({ type: "tool_call", callId, toolName: "browser", args: { url: "https://example.com" } });
+const browse = (callId: string): FakeStep => ({
+  type: "tool_call",
+  callId,
+  toolName: "browser",
+  args: { url: "https://example.com" },
+});
 const say = (text: string): readonly FakeStep[] => [{ type: "delta", text }, RUN_USAGE];
 
 test("criterion 8: a scheduled Run is offered the toolsets its prompt matches, and `ask` still becomes `deny`", async () => {
@@ -39,7 +50,14 @@ test("criterion 8: a scheduled Run is offered the toolsets its prompt matches, a
   await seedSchedule(db, USER, { prompt: WEB_TASK });
   await new SqliteMemoryRepository(db).setActiveVersion(VERSION);
   const gateway = FakeModelGateway.steps([[browse("c1"), RUN_USAGE], say("done")]);
-  const env = await createRunWorker({ db, gateway, clock, userId: USER, schedulerPolicy: unattended("scheduler"), toolsets: loadToolsetConfig({}) });
+  const env = await createRunWorker({
+    db,
+    gateway,
+    clock,
+    userId: USER,
+    schedulerPolicy: unattended("scheduler"),
+    toolsets: loadToolsetConfig({}),
+  });
 
   await env.scheduler.tick(clock.ms);
   await env.worker.runner.drain();
@@ -53,7 +71,14 @@ test("criterion 8: a scheduled Run about files is offered only files", async () 
   await seedSchedule(db, USER, { prompt: "read my notes files" });
   await new SqliteMemoryRepository(db).setActiveVersion(VERSION);
   const gateway = FakeModelGateway.steps([say("done")]);
-  const env = await createRunWorker({ db, gateway, clock, userId: USER, schedulerPolicy: unattended("scheduler"), toolsets: loadToolsetConfig({}) });
+  const env = await createRunWorker({
+    db,
+    gateway,
+    clock,
+    userId: USER,
+    schedulerPolicy: unattended("scheduler"),
+    toolsets: loadToolsetConfig({}),
+  });
 
   await env.scheduler.tick(clock.ms);
   await env.worker.runner.drain();
@@ -62,9 +87,25 @@ test("criterion 8: a scheduled Run about files is offered only files", async () 
 });
 
 test("criterion 8: a sub-agent is offered the toolsets its task matches, and `ask` still becomes `deny`", async () => {
-  const delegate: FakeStep = { type: "tool_call", callId: "p1", toolName: "delegate_task", args: { task: WEB_TASK } };
-  const gateway = FakeModelGateway.steps([[delegate, RUN_USAGE], [browse("c1"), RUN_USAGE], say("child done"), say("done")]);
-  const evalApp = await createEvalApp({ db, userId: USER, gateway, policy: defaultUserPolicy(RUN_BUDGETS), subagentPolicy: unattended("subagent") });
+  const delegate: FakeStep = {
+    type: "tool_call",
+    callId: "p1",
+    toolName: "delegate_task",
+    args: { task: WEB_TASK },
+  };
+  const gateway = FakeModelGateway.steps([
+    [delegate, RUN_USAGE],
+    [browse("c1"), RUN_USAGE],
+    say("child done"),
+    say("done"),
+  ]);
+  const evalApp = await createEvalApp({
+    db,
+    userId: USER,
+    gateway,
+    policy: defaultUserPolicy(RUN_BUDGETS),
+    subagentPolicy: unattended("subagent"),
+  });
   await new SqliteMemoryRepository(db).setActiveVersion(VERSION);
   const created = await evalApp.app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };
@@ -81,6 +122,8 @@ test("criterion 8: a sub-agent is offered the toolsets its task matches, and `as
   expect(offered(child)).toEqual([...FILES, "browser"]);
   const childRow = db.rows("tool_calls").find((r) => r.parent_tool_call_id !== null);
   expect([childRow?.tool, childRow?.verdict]).toEqual(["browser", "deny"]);
-  const selections = evalApp.exporter.spans.filter((s) => s.name === "tools.select").map((s) => s.attributes["tools.selection"]);
+  const selections = evalApp.exporter.spans
+    .filter((s) => s.name === "tools.select")
+    .map((s) => s.attributes["tools.selection"]);
   expect(selections).toEqual(["matched", "matched"]);
 });

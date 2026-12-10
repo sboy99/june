@@ -1,27 +1,28 @@
-import { fakeClock, fakeIds } from "@june/core";
-
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { ContextBuilder, SoulProvider } from "@june/context";
+import { fakeClock, fakeIds } from "@june/core";
 import type { LoopEvent } from "@june/core";
-import { FakeModelGateway, ModelProviderError, type FakeStep } from "@june/gateway";
+import { FakeModelGateway, type FakeStep, ModelProviderError } from "@june/gateway";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
 import {
+  InMemoryRunRepository,
+  InMemoryScheduleRepository,
   JuneDb,
   SqliteAuditLog,
   SqliteMessageRepository,
   SqliteSessionRepository,
-  InMemoryRunRepository,
-  InMemoryScheduleRepository,
 } from "@june/store";
+
 import { createApp } from "../app.ts";
-import { noFeedback } from "../shared/empty-feedback.ts";
 import { noAffect } from "../shared/empty-affect.ts";
-import { emptySkills } from "../shared/empty-skills.ts";
+import { noFeedback } from "../shared/empty-feedback.ts";
 import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
+import { emptySkills } from "../shared/empty-skills.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { createTestLoop } from "../shared/test-loop.ts";
 import { TurnFailure, type TurnGates } from "./turn.ts";
@@ -53,7 +54,12 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
   const app = createApp({
     audit,
     tracer,
-    sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), fakeIds(), fakeClock()),
+    sessions: new SessionManager(
+      new SqliteSessionRepository(db),
+      new SqliteMessageRepository(db),
+      fakeIds(),
+      fakeClock(),
+    ),
     userId: "local",
     admin: emptyMemoryAdmin,
     feedback: noFeedback,
@@ -63,7 +69,10 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({ gateway, audit, tracer }),
-    context: new ContextBuilder({ soul: await SoulProvider.load("p.md", async () => "SOUL"), window: { windowTokens: 1000, reserveTokens: 0 } }),
+    context: new ContextBuilder({
+      soul: await SoulProvider.load("p.md", async () => "SOUL"),
+      window: { windowTokens: 1000, reserveTokens: 0 },
+    }),
     gates: gates ?? passThroughGates,
   });
   const created = await app.request("/sessions", { method: "POST" });
@@ -93,7 +102,11 @@ const parseSse = (text: string): SseEvent[] =>
       return { event, data: JSON.parse(data) as Record<string, unknown> };
     });
 
-const passInput: TurnGates["input"] = async (content) => ({ action: "allow", text: content, redactions: [] });
+const passInput: TurnGates["input"] = async (content) => ({
+  action: "allow",
+  text: content,
+  redactions: [],
+});
 
 test("streams meta first, then deltas, then done, and stores both messages", async () => {
   const { send, sessionId } = await setup(reply("Hel", "lo"));
@@ -104,7 +117,13 @@ test("streams meta first, then deltas, then done, and stores both messages", asy
   expect(res.headers.get("content-type")).toContain("text/event-stream");
   expect(events.map((e) => e.event)).toEqual(["meta", "delta", "delta", "done"]);
   expect(events[0]!.data).toMatchObject({ sessionId });
-  expect(events[3]!.data).toEqual({ model: "m", usage: { inputTokens: 3, outputTokens: 2 }, partial: false, stopReason: "end", steps: 1 });
+  expect(events[3]!.data).toEqual({
+    model: "m",
+    usage: { inputTokens: 3, outputTokens: 2 },
+    partial: false,
+    stopReason: "end",
+    steps: 1,
+  });
   const rows = db.rows("messages");
   expect(rows.map((r) => [r.role, r.content, r.partial])).toEqual([
     ["user", "hi", 0],
@@ -132,7 +151,11 @@ test("a finished turn leaves one memory.extract job named after its turn", async
   const { turnId, traceId } = events[0]!.data as { turnId: string; traceId: string };
   const jobs = db.rows("jobs").filter((j) => j.kind === "memory.extract");
   expect(jobs).toHaveLength(1);
-  expect(jobs[0]).toMatchObject({ id: `memory.extract:${turnId}`, kind: "memory.extract", status: "pending" });
+  expect(jobs[0]).toMatchObject({
+    id: `memory.extract:${turnId}`,
+    kind: "memory.extract",
+    status: "pending",
+  });
   expect(JSON.parse(jobs[0]!.payload as string)).toEqual({
     userId: "local",
     sessionId,
@@ -190,7 +213,10 @@ test("invalid body gives 400 with no stream", async () => {
 
   const empty = await send("");
   const wrongType = await send(42);
-  const notJson = await app.request(`/sessions/${sessionId}/messages`, { method: "POST", body: "{{" });
+  const notJson = await app.request(`/sessions/${sessionId}/messages`, {
+    method: "POST",
+    body: "{{",
+  });
 
   expect([empty.status, wrongType.status, notJson.status]).toEqual([400, 400, 400]);
   expect(gateway.calls).toHaveLength(0);
@@ -211,7 +237,11 @@ test("a Gate 1 deny gives 422 before any stream or storage", async () => {
 
 test("Gate 1 redacted text is what is stored and sent to the model", async () => {
   const gates: TurnGates = {
-    input: async () => ({ action: "allow", text: "[REDACTED:email]", redactions: [{ kind: "email", count: 1 }] }),
+    input: async () => ({
+      action: "allow",
+      text: "[REDACTED:email]",
+      redactions: [{ kind: "email", count: 1 }],
+    }),
     reply: (s) => s,
   };
   const { send, gateway } = await setup(reply("x"), gates);
@@ -283,7 +313,8 @@ test("client disconnect aborts the model request and stores a partial message", 
   const res = await send("hi");
   const reader = res.body!.getReader();
   let seen = "";
-  while (!seen.includes("event: delta")) seen += new TextDecoder().decode((await reader.read()).value);
+  while (!seen.includes("event: delta"))
+    seen += new TextDecoder().decode((await reader.read()).value);
   await reader.cancel();
   await Bun.sleep(200);
 
@@ -329,7 +360,9 @@ test("the gateway call and gate 4 nest under the turn's spans", async () => {
   expect(gateParentId).toBe(root.spanId);
   expect(loopSpan.parentSpanId).toBe(root.spanId);
   expect(stepSpan.parentSpanId).toBe(loopSpan.spanId);
-  expect((gateway.calls[0]!.request.parentSpan as unknown as { spanId: string }).spanId).toBe(stepSpan.spanId);
+  expect((gateway.calls[0]!.request.parentSpan as unknown as { spanId: string }).spanId).toBe(
+    stepSpan.spanId,
+  );
 });
 
 test("one trace per turn covers the stored rows and the named spans", async () => {
@@ -339,7 +372,9 @@ test("one trace per turn covers the stored rows and the named spans", async () =
 
   const traceId = events[0]!.data.traceId;
   const names = exporter.spans.filter((s) => s.traceId === traceId).map((s) => s.name);
-  expect(names).toEqual(expect.arrayContaining(["session.load", "gate1", "context.build", "loop", "step", "turn"]));
+  expect(names).toEqual(
+    expect.arrayContaining(["session.load", "gate1", "context.build", "loop", "step", "turn"]),
+  );
   for (const row of db.rows("messages")) {
     expect(row).toMatchObject({ user_id: "local", trace_id: traceId });
     expect(row.session_id).toBeTruthy();
@@ -349,7 +384,10 @@ test("one trace per turn covers the stored rows and the named spans", async () =
 test("POST /sessions returns 201 with an id and stores the session for the configured user", async () => {
   const { app } = await setup(reply("x"));
 
-  const res = await app.request("/sessions", { method: "POST", headers: { "x-user-id": "mallory" } });
+  const res = await app.request("/sessions", {
+    method: "POST",
+    headers: { "x-user-id": "mallory" },
+  });
 
   expect(res.status).toBe(201);
   const { sessionId } = (await res.json()) as { sessionId: string };

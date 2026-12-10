@@ -36,7 +36,8 @@ export const sessionSummaryBlock = (content: string): string =>
 export const SESSION_SUMMARIZE_JOB = "session.summarize";
 
 /** The deterministic job id that makes enqueueing a summary exactly-once per Turn. */
-export const sessionSummarizeJobId = (sessionId: string, turnId: string): string => `${SESSION_SUMMARIZE_JOB}:${sessionId}:${turnId}`;
+export const sessionSummarizeJobId = (sessionId: string, turnId: string): string =>
+  `${SESSION_SUMMARIZE_JOB}:${sessionId}:${turnId}`;
 
 export interface SessionSummarizePayload {
   readonly principal: Principal;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
@@ -10,8 +11,14 @@ const TOOL_WINDOW_SHARE = 0.15;
 const blankAsUnset = (value: unknown): unknown => (value === "" ? undefined : value);
 
 const toolsetEnvSchema = z.object({
-  JUNE_TOOLSET_THRESHOLD: z.preprocess(blankAsUnset, z.coerce.number().min(0).max(1).default(DEFAULT_THRESHOLD)),
-  JUNE_TOOLSET_MAX: z.preprocess(blankAsUnset, z.coerce.number().int().min(0).default(DEFAULT_MAX_MATCHED)),
+  JUNE_TOOLSET_THRESHOLD: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().min(0).max(1).default(DEFAULT_THRESHOLD),
+  ),
+  JUNE_TOOLSET_MAX: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().int().min(0).default(DEFAULT_MAX_MATCHED),
+  ),
   JUNE_TOOL_TOKENS: z.preprocess(blankAsUnset, z.coerce.number().int().positive().optional()),
 });
 
@@ -29,7 +36,11 @@ export interface ToolsetConfig {
 export function loadToolsetConfig(env: Env = process.env): ToolsetConfig {
   const result = toolsetEnvSchema.safeParse(env);
   if (!result.success) throw invalidConfig(result.error.issues);
-  const { JUNE_TOOLSET_THRESHOLD: threshold, JUNE_TOOLSET_MAX: maxMatched, JUNE_TOOL_TOKENS: toolTokens } = result.data;
+  const {
+    JUNE_TOOLSET_THRESHOLD: threshold,
+    JUNE_TOOLSET_MAX: maxMatched,
+    JUNE_TOOL_TOKENS: toolTokens,
+  } = result.data;
   return { threshold, maxMatched, ...(toolTokens === undefined ? {} : { toolTokens }) };
 }
 

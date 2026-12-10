@@ -1,9 +1,17 @@
 import { expect, test } from "bun:test";
+
 import { type Budgets, fakeClock } from "@june/core";
+
 import { BudgetTracker } from "./budget-tracker.ts";
 import { PriceTable } from "./price-table.ts";
 
-const BUDGETS: Budgets = { maxSteps: 3, maxTokens: 100, maxCostUsd: 0.01, maxWallMs: 1000, approvalTimeoutMs: 1 };
+const BUDGETS: Budgets = {
+  maxSteps: 3,
+  maxTokens: 100,
+  maxCostUsd: 0.01,
+  maxWallMs: 1000,
+  approvalTimeoutMs: 1,
+};
 const PRICES = new PriceTable({ m: { inputPerMillion: 1, outputPerMillion: 2 } }, () => {});
 
 function tracker(budgets: Partial<Budgets> = {}) {
@@ -78,7 +86,13 @@ test("a child gets at most half of what is left, never more than its own caps", 
   budget.recordStep();
   budget.recordStep();
   budget.recordUsage("m", { inputTokens: 100, outputTokens: 100 });
-  const cap: Budgets = { maxSteps: 100, maxTokens: 100_000, maxCostUsd: 100, maxWallMs: 100_000, approvalTimeoutMs: 7 };
+  const cap: Budgets = {
+    maxSteps: 100,
+    maxTokens: 100_000,
+    maxCostUsd: 100,
+    maxWallMs: 100_000,
+    approvalTimeoutMs: 7,
+  };
   const child = budget.childBudgets(cap);
   expect(child.maxSteps).toBe(4);
   expect(child.maxTokens).toBe(400);

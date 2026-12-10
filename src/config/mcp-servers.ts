@@ -1,5 +1,6 @@
-import { z } from "zod";
 import type { McpServerConfig } from "@june/core";
+import { z } from "zod";
+
 import type { SecretScopeTable } from "./secret-store.ts";
 
 const serverSchema = z.object({
@@ -16,13 +17,20 @@ export const mcpSecretScope = (serverName: string): string => `mcp:${serverName}
 export function parseMcpServers(raw: unknown): readonly McpServerConfig[] {
   const result = fileSchema.safeParse(raw);
   if (!result.success) {
-    const detail = result.error.issues.map((i) => `${i.path.join(".") || "file"}: ${i.message}`).join("; ");
+    const detail = result.error.issues
+      .map((i) => `${i.path.join(".") || "file"}: ${i.message}`)
+      .join("; ");
     throw new Error(`Invalid MCP servers file: ${detail}`);
   }
   const names = result.data.servers.map((s) => s.name);
   const duplicate = names.find((name, index) => names.indexOf(name) !== index);
-  if (duplicate !== undefined) throw new Error(`Invalid MCP servers file: duplicate server name ${duplicate}`);
-  return result.data.servers.map(({ name, url, secret }) => ({ name, url, ...(secret ? { secret } : {}) }));
+  if (duplicate !== undefined)
+    throw new Error(`Invalid MCP servers file: duplicate server name ${duplicate}`);
+  return result.data.servers.map(({ name, url, secret }) => ({
+    name,
+    url,
+    ...(secret ? { secret } : {}),
+  }));
 }
 
 /** Reads and validates the MCP servers file (JSON). */
@@ -37,11 +45,15 @@ export async function loadMcpServersFile(path: string): Promise<readonly McpServ
 }
 
 /** The scope table plus one entry per server secret, scoped to that server alone. */
-export function secretScopesWithMcp(servers: readonly McpServerConfig[], base: SecretScopeTable): SecretScopeTable {
+export function secretScopesWithMcp(
+  servers: readonly McpServerConfig[],
+  base: SecretScopeTable,
+): SecretScopeTable {
   const added: Record<string, readonly string[]> = {};
   for (const { name, secret } of servers) {
     if (secret === undefined) continue;
-    if (secret in base || secret in added) throw new Error(`Invalid MCP servers file: secret for ${name} is shared or reserved`);
+    if (secret in base || secret in added)
+      throw new Error(`Invalid MCP servers file: secret for ${name} is shared or reserved`);
     added[secret] = [mcpSecretScope(name)];
   }
   return { ...base, ...added };

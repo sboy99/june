@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { SoulProvider } from "./soul-provider.ts";
 
 test("loads the soul text once through the injected reader", async () => {

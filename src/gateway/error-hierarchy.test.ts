@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
+
 import { ModelError } from "@june/errors";
-import { EmbedderError, embedderErrorForStatus, errorForStatus, ModelProviderError } from "./index.ts";
+
+import {
+  EmbedderError,
+  embedderErrorForStatus,
+  errorForStatus,
+  ModelProviderError,
+} from "./index.ts";
 
 test("ModelProviderError extends ModelError and keeps its message, name and status", () => {
   const error = errorForStatus(429);

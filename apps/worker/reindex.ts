@@ -1,7 +1,7 @@
 import type { EmbeddingVersion, Envelope, IAuditLog, IClock, IEmbedder } from "@june/core";
 import type { JobQueue, LeaseLock } from "@june/jobs";
-import { Reindexer, scheduleReindex, type ScheduleOutcome } from "@june/memory";
-import { SqliteMemoryRepository, type JuneDb } from "@june/store";
+import { Reindexer, type ScheduleOutcome, scheduleReindex } from "@june/memory";
+import { type JuneDb, SqliteMemoryRepository } from "@june/store";
 
 export interface ReindexDeps {
   readonly embedder: IEmbedder;
@@ -25,11 +25,15 @@ export interface Reindex {
 }
 
 /** Builds the `Reindexer` over the real store; the worker and the evals share it. */
-export function createReindex(deps: ReindexDeps, { db, audit, queue, lock, clock }: Collaborators): Reindex {
+export function createReindex(
+  deps: ReindexDeps,
+  { db, audit, queue, lock, clock }: Collaborators,
+): Reindex {
   const repo = new SqliteMemoryRepository(db);
   const reindexer = new Reindexer({ repo, embedder: deps.embedder, lock, audit, clock });
   return {
     reindexer,
-    schedule: (envelope) => scheduleReindex({ repo, queue, reindexer, clock }, deps.wantedVersion, envelope),
+    schedule: (envelope) =>
+      scheduleReindex({ repo, queue, reindexer, clock }, deps.wantedVersion, envelope),
   };
 }

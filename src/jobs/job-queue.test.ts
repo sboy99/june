@@ -1,9 +1,19 @@
 import { expect, test } from "bun:test";
+
 import type { IClock, IIdGenerator, IJobStore, JobRecord } from "@june/core";
+
 import { JobQueue } from "./job-queue.ts";
 
 const record = (id: string): JobRecord => ({
-  id, kind: "noop", payload: "{}", status: "running", attempts: 1, maxAttempts: 3, runAt: 0, leaseUntil: 1, lastError: null,
+  id,
+  kind: "noop",
+  payload: "{}",
+  status: "running",
+  attempts: 1,
+  maxAttempts: 3,
+  runAt: 0,
+  leaseUntil: 1,
+  lastError: null,
 });
 
 function setup(claimable: readonly string[]) {

@@ -1,8 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EVAL_SUITES, SOFT_SUITES, liveEnabled, runSuites } from "./run.ts";
+
+import { EVAL_SUITES, liveEnabled, runSuites, SOFT_SUITES } from "./run.ts";
 
 const roots: string[] = [];
 

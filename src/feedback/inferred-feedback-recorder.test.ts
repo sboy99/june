@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { recorderWith } from "./test-fakes.ts";
 
 test("records an inferred kind once per Turn and moves Affect once", async () => {
@@ -10,7 +11,13 @@ test("records an inferred kind once per Turn and moves Affect once", async () =>
   expect(first).toBe(true);
   expect(second).toBe(false);
   expect(feedback.rows).toEqual([
-    { id: "fb1", userId: "me", turnId: "turn1", kind: "correction", createdAt: "2026-01-01T01:00:00.000Z" },
+    {
+      id: "fb1",
+      userId: "me",
+      turnId: "turn1",
+      kind: "correction",
+      createdAt: "2026-01-01T01:00:00.000Z",
+    },
   ]);
   expect(applied).toEqual(["me:correction:turn1"]);
 });

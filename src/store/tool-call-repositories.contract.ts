@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import type { ApprovalRecord, IApprovalRepository, IToolCallRepository, ToolCallRecord } from "@june/core";
+
+import type {
+  ApprovalRecord,
+  IApprovalRepository,
+  IToolCallRepository,
+  ToolCallRecord,
+} from "@june/core";
 
 export interface ToolCallRepositories {
   readonly toolCalls: IToolCallRepository;
@@ -71,7 +77,11 @@ export function describeToolCallRepositories(
     const { toolCalls } = await setup();
     await toolCalls.insert(toolCallRecord());
 
-    const updated = await toolCalls.recordOutcome("local", "tc1", { ok: false, output: "boom", costUsd: 0.25 });
+    const updated = await toolCalls.recordOutcome("local", "tc1", {
+      ok: false,
+      output: "boom",
+      costUsd: 0.25,
+    });
 
     expect(updated).toBe(true);
     expect(await toolCalls.findById("local", "tc1")).toEqual(
@@ -83,7 +93,11 @@ export function describeToolCallRepositories(
     const { toolCalls } = await setup();
     await toolCalls.insert(toolCallRecord());
 
-    const updated = await toolCalls.recordOutcome("other", "tc1", { ok: true, output: "x", costUsd: 0 });
+    const updated = await toolCalls.recordOutcome("other", "tc1", {
+      ok: true,
+      output: "x",
+      costUsd: 0,
+    });
 
     expect(updated).toBe(false);
     expect((await toolCalls.findById("local", "tc1"))?.ok).toBeNull();
@@ -124,7 +138,11 @@ export function describeToolCallRepositories(
 
     expect(decided).toBe(true);
     expect(await approvals.findById("local", "a1")).toEqual(
-      approvalRecord({ status: "approved", decidedBy: "local", decidedAt: "2026-01-01T00:00:03.000Z" }),
+      approvalRecord({
+        status: "approved",
+        decidedBy: "local",
+        decidedAt: "2026-01-01T00:00:03.000Z",
+      }),
     );
   });
 
@@ -132,7 +150,11 @@ export function describeToolCallRepositories(
     const { toolCalls, approvals } = await setup();
     await toolCalls.insert(toolCallRecord());
     await approvals.insert(approvalRecord());
-    const update = { status: "denied", decidedBy: "local", decidedAt: "2026-01-01T00:00:03.000Z" } as const;
+    const update = {
+      status: "denied",
+      decidedBy: "local",
+      decidedAt: "2026-01-01T00:00:03.000Z",
+    } as const;
     await approvals.decide("local", "a1", update);
 
     const second = await approvals.decide("local", "a1", { ...update, status: "approved" });
@@ -174,13 +196,23 @@ export function describeToolCallRepositories(
     await toolCalls.insert(toolCallRecord({ id: "tc3", userId: "other", sessionId: "s3" }));
     await approvals.insert(approvalRecord({ id: "a1", toolCallId: "tc1" }));
     await approvals.insert(approvalRecord({ id: "a2", toolCallId: "tc2", sessionId: "s2" }));
-    await approvals.insert(approvalRecord({ id: "a3", toolCallId: "tc3", userId: "other", sessionId: "s3" }));
-    await approvals.decide("local", "a2", { status: "approved", decidedBy: "local", decidedAt: "2026-01-01T00:00:03.000Z" });
+    await approvals.insert(
+      approvalRecord({ id: "a3", toolCallId: "tc3", userId: "other", sessionId: "s3" }),
+    );
+    await approvals.decide("local", "a2", {
+      status: "approved",
+      decidedBy: "local",
+      decidedAt: "2026-01-01T00:00:03.000Z",
+    });
 
     const denied = await approvals.denyAllPending("2026-01-02T00:00:00.000Z");
 
     expect(denied.map((r) => r.id).sort()).toEqual(["a1", "a3"]);
-    expect(await approvals.findById("local", "a1")).toMatchObject({ status: "denied", decidedBy: null, decidedAt: "2026-01-02T00:00:00.000Z" });
+    expect(await approvals.findById("local", "a1")).toMatchObject({
+      status: "denied",
+      decidedBy: null,
+      decidedAt: "2026-01-02T00:00:00.000Z",
+    });
     expect((await approvals.findById("local", "a2"))?.status).toBe("approved");
   });
 }

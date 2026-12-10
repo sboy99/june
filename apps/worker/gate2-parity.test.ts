@@ -1,20 +1,27 @@
-import { fakeClock, fakeIds } from "@june/core";
+import { expect, test } from "bun:test";
 
 import { createLoop } from "@app/api/shared/loop.ts";
-import { defaultUserPolicy, unattendedPolicy } from "@june/config";
 import { TEST_WINDOW } from "@app/api/shared/test-loop.ts";
+import { ApprovalPause } from "@june/approvals";
+import { defaultUserPolicy, unattendedPolicy } from "@june/config";
+import { fakeClock, fakeIds } from "@june/core";
 import type { Budgets, Envelope, ILoopRunner, LoopEvent, Principal, ToolVerdict } from "@june/core";
-import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InProcessEventBus } from "@june/events";
+import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { FakeSandboxFactory } from "@june/sandbox";
 import { InMemoryApprovalRepository } from "@june/store";
-import { ApprovalPause } from "@june/approvals";
-import { expect, test } from "bun:test";
+
 import { createRunLoop } from "./runs.ts";
 import type { RunsDeps } from "./runs.ts";
 
-const BUDGETS: Budgets = { maxSteps: 12, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 120_000, approvalTimeoutMs: 300_000 };
+const BUDGETS: Budgets = {
+  maxSteps: 12,
+  maxTokens: 60_000,
+  maxCostUsd: 0.5,
+  maxWallMs: 120_000,
+  approvalTimeoutMs: 300_000,
+};
 const USAGE = { type: "usage", model: "fake", usage: { inputTokens: 1, outputTokens: 1 } } as const;
 const policies = {
   user: defaultUserPolicy(BUDGETS),
@@ -32,7 +39,10 @@ const CALLS: readonly (readonly [string, Record<string, unknown>])[] = [
 ];
 
 const script = (): readonly (readonly FakeStep[])[] => [
-  ...CALLS.map(([toolName, args], i): readonly FakeStep[] => [{ type: "tool_call", callId: `c${i}`, toolName, args }, USAGE]),
+  ...CALLS.map(([toolName, args], i): readonly FakeStep[] => [
+    { type: "tool_call", callId: `c${i}`, toolName, args },
+    USAGE,
+  ]),
   [{ type: "delta", text: "done" }, USAGE],
 ];
 
@@ -40,8 +50,14 @@ async function verdicts(loop: ILoopRunner, principal: Principal): Promise<readon
   const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal };
   const out: ToolVerdict[] = [];
   const policy = policies[principal];
-  for await (const event of loop.run(envelope, [{ role: "user", content: "go" }], policy, new AbortController().signal)) {
-    if (event.type === "tool_call") out.push((event as Extract<LoopEvent, { type: "tool_call" }>).verdict);
+  for await (const event of loop.run(
+    envelope,
+    [{ role: "user", content: "go" }],
+    policy,
+    new AbortController().signal,
+  )) {
+    if (event.type === "tool_call")
+      out.push((event as Extract<LoopEvent, { type: "tool_call" }>).verdict);
   }
   return out;
 }
@@ -49,13 +65,21 @@ async function verdicts(loop: ILoopRunner, principal: Principal): Promise<readon
 function apiLoop() {
   const audit = { append: async () => {} };
   const events = new InProcessEventBus();
-  return createLoop({ clock: fakeClock(), ids: fakeIds(),
+  return createLoop({
+    clock: fakeClock(),
+    ids: fakeIds(),
     gateway: FakeModelGateway.steps(script()),
     sandboxes: new FakeSandboxFactory({}),
     audit,
     events,
     tracer: new Tracer(new InMemorySpanExporter(), fakeClock()),
-    approvals: new ApprovalPause(new InMemoryApprovalRepository(), audit, events, fakeClock(), fakeIds()),
+    approvals: new ApprovalPause(
+      new InMemoryApprovalRepository(),
+      audit,
+      events,
+      fakeClock(),
+      fakeIds(),
+    ),
     policies,
     outputMaxChars: 8192,
     prices: {},
@@ -74,7 +98,9 @@ function workerLoop() {
     warn: () => {},
     window: TEST_WINDOW,
   } as unknown as RunsDeps;
-  return createRunLoop(deps, { clock: fakeClock(), ids: fakeIds(),
+  return createRunLoop(deps, {
+    clock: fakeClock(),
+    ids: fakeIds(),
     audit: { append: async () => {} },
     events: new InProcessEventBus(),
     tracer: new Tracer(new InMemorySpanExporter(), fakeClock()),

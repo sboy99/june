@@ -7,16 +7,18 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { createWorker } from "@app/worker/main.ts";
 import { loadRecallConfig } from "@june/config";
 import { SESSION_SUMMARIZE_JOB } from "@june/core";
 import type { ContextWindow, ModelMessage } from "@june/core";
-import { redactSecretsAndPii } from "@june/guard";
 import { FakeModelGateway } from "@june/gateway";
+import { redactSecretsAndPii } from "@june/guard";
 import { InMemorySpanExporter, JsonLogger } from "@june/obs";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { PromptRegistry } from "@june/prompts";
 import { JuneDb, SqliteAffectRepository } from "@june/store";
+
 import { createEvalApp, type EvalApp } from "../support/eval-app.ts";
 
 const USER_ID = "summarized";
@@ -51,7 +53,10 @@ let db: JuneDb;
 let dirs: string[];
 beforeEach(() => {
   db = JuneDb.open(":memory:");
-  dirs = [mkdtempSync(join(tmpdir(), "june-summary-skills-")), mkdtempSync(join(tmpdir(), "june-summary-ws-"))];
+  dirs = [
+    mkdtempSync(join(tmpdir(), "june-summary-skills-")),
+    mkdtempSync(join(tmpdir(), "june-summary-ws-")),
+  ];
 });
 afterEach(() => {
   db.close();
@@ -67,7 +72,8 @@ async function send(evalApp: EvalApp, sessionId: string, content: string): Promi
   await res.text();
 }
 
-const summarizeJobs = (): number => db.rows("jobs").filter((row) => row.kind === SESSION_SUMMARIZE_JOB).length;
+const summarizeJobs = (): number =>
+  db.rows("jobs").filter((row) => row.kind === SESSION_SUMMARIZE_JOB).length;
 
 function summaryWorker(small: FakeModelGateway, lines: string[]) {
   const clock = new SystemClock();
@@ -80,7 +86,11 @@ function summaryWorker(small: FakeModelGateway, lines: string[]) {
     clock,
     ids: new UlidGenerator(clock),
     onError: (message, error) => lines.push(`${message}: ${String(error)}`),
-    sessionSummary: { gateway: small, prompts: new PromptRegistry(PROMPTS), summaryTokens: SUMMARY_TOKENS },
+    sessionSummary: {
+      gateway: small,
+      prompts: new PromptRegistry(PROMPTS),
+      summaryTokens: SUMMARY_TOKENS,
+    },
   });
   return { worker, exporter };
 }
@@ -95,7 +105,12 @@ const userTurns = (): { id: string; content: string }[] =>
 test("dropped Turns come back as an escaped, redacted Session summary between tone and history, with no gap", async () => {
   // Arrange: the real app with summaries on, a mood low enough for a tone hint, and a logger that keeps its lines.
   const lines: string[] = [];
-  const logger = new JsonLogger({ level: "debug", clock: new SystemClock(), redact: redactSecretsAndPii, write: (line) => lines.push(line) });
+  const logger = new JsonLogger({
+    level: "debug",
+    clock: new SystemClock(),
+    redact: redactSecretsAndPii,
+    write: (line) => lines.push(line),
+  });
   const gateway = new FakeModelGateway(REPLY);
   const evalApp = await createEvalApp({
     db,
@@ -108,8 +123,18 @@ test("dropped Turns come back as an escaped, redacted Session summary between to
     memory: { recall: loadRecallConfig({ JUNE_MEMORY_TOKENS: "50" }) },
     userData: { skillsDir: dirs[0]!, workspaceRoot: dirs[1]! },
   });
-  await new SqliteAffectRepository(db).save({ userId: USER_ID, rapport: 0.5, trust: 0.5, mood: -0.5, moodAt: NOW, causeTurnIds: [], updatedAt: NOW });
-  const { sessionId } = (await (await evalApp.app.request("/sessions", { method: "POST" })).json()) as { sessionId: string };
+  await new SqliteAffectRepository(db).save({
+    userId: USER_ID,
+    rapport: 0.5,
+    trust: 0.5,
+    mood: -0.5,
+    moodAt: NOW,
+    causeTurnIds: [],
+    updatedAt: NOW,
+  });
+  const { sessionId } = (await (
+    await evalApp.app.request("/sessions", { method: "POST" })
+  ).json()) as { sessionId: string };
   const small = new FakeModelGateway([{ type: "delta", text: SUMMARY }, USAGE]);
   const { worker, exporter: workerSpans } = summaryWorker(small, lines);
 
@@ -127,7 +152,10 @@ test("dropped Turns come back as an escaped, redacted Session summary between to
   // A replay of a job finds nothing new to fold: no model call, the summary does not move.
   const calls = small.calls.length;
   const [job] = db.rows("jobs").filter((row) => row.kind === SESSION_SUMMARIZE_JOB);
-  await worker.queue.enqueue(SESSION_SUMMARIZE_JOB, { id: `${String(job!.id)}:replay`, payload: JSON.parse(String(job!.payload)) });
+  await worker.queue.enqueue(SESSION_SUMMARIZE_JOB, {
+    id: `${String(job!.id)}:replay`,
+    payload: JSON.parse(String(job!.payload)),
+  });
   await worker.runner.drain();
   expect(small.calls).toHaveLength(calls);
   // The last message is at the Gate 1 cap, so this Turn's window is smaller than any before it.
@@ -150,20 +178,33 @@ test("dropped Turns come back as an escaped, redacted Session summary between to
   const dropped = earlier.filter((turn) => !sent.has(turn.content)).map((turn) => turn.id);
   const coveredThrough = earlier.findIndex((turn) => turn.id === String(rows[0]!.through_turn_id));
   expect(dropped.length).toBeGreaterThan(0);
-  expect(dropped.every((id) => earlier.findIndex((turn) => turn.id === id) <= coveredThrough)).toBe(true);
+  expect(dropped.every((id) => earlier.findIndex((turn) => turn.id === id) <= coveredThrough)).toBe(
+    true,
+  );
   // The Turns kept are the newest, in order, each with its reply.
   const kept = earlier.filter((turn) => sent.has(turn.content)).map((turn) => turn.content);
-  expect(messages.slice(at + 1, -1).map((m) => m.content)).toEqual(kept.flatMap((content) => [content, "ok"]));
+  expect(messages.slice(at + 1, -1).map((m) => m.content)).toEqual(
+    kept.flatMap((content) => [content, "ok"]),
+  );
   const block = messages[at]!.content;
   expect([...(block.match(/<\/\s*session_summary/gi) ?? [])]).toEqual(["</session_summary"]);
   // No secret or email in the row, the context, any span of the app or worker, or any log line.
-  for (const text of [JSON.stringify(rows), block, JSON.stringify(evalApp.exporter.spans), JSON.stringify(workerSpans.spans), lines.join("\n")]) {
+  for (const text of [
+    JSON.stringify(rows),
+    block,
+    JSON.stringify(evalApp.exporter.spans),
+    JSON.stringify(workerSpans.spans),
+    lines.join("\n"),
+  ]) {
     expect(text).not.toContain(SECRET);
     expect(text).not.toContain(EMAIL);
   }
 
   // Act 3 + Assert: a full user delete leaves no summary row.
-  const deleted = await evalApp.app.request("/user", { method: "DELETE", headers: { "X-Confirm-Delete": USER_ID } });
+  const deleted = await evalApp.app.request("/user", {
+    method: "DELETE",
+    headers: { "X-Confirm-Delete": USER_ID },
+  });
   expect(deleted.status).toBe(200);
   expect(db.rows("session_summaries")).toEqual([]);
 });

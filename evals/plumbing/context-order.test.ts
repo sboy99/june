@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import type { Memory, ModelMessage } from "@june/core";
 import { FakeEmbedder, FakeModelGateway } from "@june/gateway";
-import { JuneDb, SqliteAffectRepository, SqliteMemoryRepository, SqliteSessionSummaryRepository } from "@june/store";
+import {
+  JuneDb,
+  SqliteAffectRepository,
+  SqliteMemoryRepository,
+  SqliteSessionSummaryRepository,
+} from "@june/store";
+
 import { createEvalApp, EVAL_EMBEDDING_VERSION, type EvalApp } from "../support/eval-app.ts";
 
 const USER_ID = "ordered";
@@ -43,15 +50,41 @@ async function seed(evalApp: EvalApp, blocks: Blocks): Promise<void> {
   const repo = new SqliteMemoryRepository(db);
   if (blocks.memories) {
     const [embedding] = await new FakeEmbedder().embed([memory.content], EVAL_EMBEDDING_VERSION);
-    await repo.insertWithVectors(memory, [{ version: EVAL_EMBEDDING_VERSION, embedding: embedding! }]);
+    await repo.insertWithVectors(memory, [
+      { version: EVAL_EMBEDDING_VERSION, embedding: embedding! },
+    ]);
   }
   await repo.setActiveVersion(EVAL_EMBEDDING_VERSION);
   if (blocks.tone) {
-    await new SqliteAffectRepository(db).save({ userId: USER_ID, rapport: 0.5, trust: 0.5, mood: -0.5, moodAt: NOW, causeTurnIds: [], updatedAt: NOW });
+    await new SqliteAffectRepository(db).save({
+      userId: USER_ID,
+      rapport: 0.5,
+      trust: 0.5,
+      mood: -0.5,
+      moodAt: NOW,
+      causeTurnIds: [],
+      updatedAt: NOW,
+    });
   }
   if (blocks.skill) {
-    await evalApp.skillRepository.save({ userId: USER_ID, name: "weekly", status: "active", activeVersion: 1, createdAt: NOW, updatedAt: NOW });
-    await evalApp.skillRepository.addVersion({ userId: USER_ID, skillName: "weekly", version: 1, gitSha: SHA, toolCeiling: ["files.list"], evalScore: null, replay: null, createdAt: NOW });
+    await evalApp.skillRepository.save({
+      userId: USER_ID,
+      name: "weekly",
+      status: "active",
+      activeVersion: 1,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    await evalApp.skillRepository.addVersion({
+      userId: USER_ID,
+      skillName: "weekly",
+      version: 1,
+      gitSha: SHA,
+      toolCeiling: ["files.list"],
+      evalScore: null,
+      replay: null,
+      createdAt: NOW,
+    });
   }
 }
 
@@ -70,7 +103,13 @@ async function secondTurn(blocks: Blocks): Promise<readonly ModelMessage[]> {
   const created = await evalApp.app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };
   if (blocks.summary) {
-    await new SqliteSessionSummaryRepository(db).save({ userId: USER_ID, sessionId, throughTurnId: "turn0", content: "Earlier they set up the project.", updatedAt: NOW });
+    await new SqliteSessionSummaryRepository(db).save({
+      userId: USER_ID,
+      sessionId,
+      throughTurnId: "turn0",
+      content: "Earlier they set up the project.",
+      updatedAt: NOW,
+    });
   }
   for (const content of ["hello", QUESTION]) {
     const res = await evalApp.app.request(`/sessions/${sessionId}/messages`, {
@@ -96,24 +135,29 @@ function label(m: ModelMessage): string {
 
 const combos: readonly Blocks[] = [false, true].flatMap((tone) =>
   [false, true].flatMap((summary) =>
-    [false, true].flatMap((skill) => [false, true].map((memories) => ({ tone, summary, skill, memories }))),
+    [false, true].flatMap((skill) =>
+      [false, true].map((memories) => ({ tone, summary, skill, memories })),
+    ),
   ),
 );
 
 /** Hard Eval (spec exit criterion 3): the messages sent follow decision 2's order, with and without each optional block. */
-test.each(combos)("a Turn sends Soul, tone, Session summary, history, Skill, Memories, then the user message (%o)", async (blocks) => {
-  // Arrange + Act
-  const messages = await secondTurn(blocks);
+test.each(combos)(
+  "a Turn sends Soul, tone, Session summary, history, Skill, Memories, then the user message (%o)",
+  async (blocks) => {
+    // Arrange + Act
+    const messages = await secondTurn(blocks);
 
-  // Assert
-  expect(messages.map(label)).toEqual([
-    "soul",
-    ...(blocks.tone ? ["tone"] : []),
-    ...(blocks.summary ? ["summary"] : []),
-    "user:hello",
-    "assistant:ok",
-    ...(blocks.skill ? ["skill"] : []),
-    ...(blocks.memories ? ["memories"] : []),
-    `user:${QUESTION}`,
-  ]);
-});
+    // Assert
+    expect(messages.map(label)).toEqual([
+      "soul",
+      ...(blocks.tone ? ["tone"] : []),
+      ...(blocks.summary ? ["summary"] : []),
+      "user:hello",
+      "assistant:ok",
+      ...(blocks.skill ? ["skill"] : []),
+      ...(blocks.memories ? ["memories"] : []),
+      `user:${QUESTION}`,
+    ]);
+  },
+);

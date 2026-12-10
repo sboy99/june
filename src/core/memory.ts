@@ -127,7 +127,11 @@ export interface RecallOptions {
 
 /** Read side: used by the Context Builder. */
 export interface IMemoryReader {
-  recall(query: MemoryQuery, envelope: Envelope, options?: RecallOptions): Promise<readonly MemoryHit[]>;
+  recall(
+    query: MemoryQuery,
+    envelope: Envelope,
+    options?: RecallOptions,
+  ): Promise<readonly MemoryHit[]>;
 }
 
 /** Write side: every op passes Gate 3 alone; a denied op is recorded and skipped. */
@@ -171,7 +175,11 @@ export interface IMemoryRepository {
    * Writes the row, its vectors and its keyword entry in one transaction. With `supersedes` the old
    * row is linked in the same transaction; with `op` its `memory_ops` row is appended in it too.
    */
-  insertWithVectors(memory: Memory, vectors: readonly MemoryVector[], atomic?: AtomicOp): Promise<void>;
+  insertWithVectors(
+    memory: Memory,
+    vectors: readonly MemoryVector[],
+    atomic?: AtomicOp,
+  ): Promise<void>;
   findById(userId: string, memoryId: string): Promise<Memory | null>;
   /** Links the old row to its replacement. False when the row is not the user's. */
   markSuperseded(userId: string, memoryId: string, supersededBy: string): Promise<boolean>;
@@ -182,7 +190,13 @@ export interface IMemoryRepository {
    */
   hardDelete(userId: string, memoryId: string, op?: MemoryOpRecord): Promise<boolean>;
   /** Live Memories with a vector of `version`, nearest first. */
-  vectorSearch(userId: string, vector: Float32Array, version: EmbeddingVersion, k: number, now: string): Promise<readonly Memory[]>;
+  vectorSearch(
+    userId: string,
+    vector: Float32Array,
+    version: EmbeddingVersion,
+    k: number,
+    now: string,
+  ): Promise<readonly Memory[]>;
   /** Live Memories matching any word of `text`, best match first. */
   keywordSearch(userId: string, text: string, k: number, now: string): Promise<readonly Memory[]>;
   /** Live Memories, newest first. */
@@ -190,7 +204,11 @@ export interface IMemoryRepository {
   /** Not-superseded Memories of the user whose expiry is at or before `now`, earliest expiry first (Lifecycle sweep). */
   listExpired(userId: string, now: string): Promise<readonly Memory[]>;
   /** Live Memories of the user that have a vector of `version`, with that vector (Lifecycle sweep). */
-  listLiveWithVectors(userId: string, now: string, version: EmbeddingVersion): Promise<readonly MemoryWithVector[]>;
+  listLiveWithVectors(
+    userId: string,
+    now: string,
+    version: EmbeddingVersion,
+  ): Promise<readonly MemoryWithVector[]>;
   /** Records that Recall returned these Memories at `at`. Only the user's own rows change. */
   markRecalled(userId: string, memoryIds: readonly string[], at: string): Promise<void>;
   /** Not-superseded Memories of any user that have no vector of `version` (re-index). */

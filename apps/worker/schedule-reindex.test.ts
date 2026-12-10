@@ -1,14 +1,20 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { REINDEX_JOB, fakeClock, fakeIds } from "@june/core";
+
+import { fakeClock, fakeIds, REINDEX_JOB } from "@june/core";
 import type { EmbeddingVersion, Memory } from "@june/core";
 import { FakeEmbedder } from "@june/gateway";
 import { JobQueue, LeaseLock } from "@june/jobs";
-import { JuneDb, SqliteJobStore, SqliteLockStore, SqliteMemoryRepository } from "@june/store";
 import { Reindexer, scheduleReindex } from "@june/memory";
+import { JuneDb, SqliteJobStore, SqliteLockStore, SqliteMemoryRepository } from "@june/store";
 
 const OLD: EmbeddingVersion = { model: "old", dim: 8 };
 const NEW: EmbeddingVersion = { model: "new", dim: 16 };
-const ENVELOPE = { userId: "system", sessionId: "worker:start", traceId: "t", principal: "scheduler" } as const;
+const ENVELOPE = {
+  userId: "system",
+  sessionId: "worker:start",
+  traceId: "t",
+  principal: "scheduler",
+} as const;
 
 let db: JuneDb;
 let repo: SqliteMemoryRepository;
@@ -17,8 +23,13 @@ let reindexer: Reindexer;
 beforeEach(() => {
   db = JuneDb.open(":memory:");
   repo = new SqliteMemoryRepository(db);
-  queue = new JobQueue(new SqliteJobStore(db), { clock: fakeClock(), ids: fakeIds(), leaseMs: 1000 });
-  reindexer = new Reindexer({ clock: fakeClock(),
+  queue = new JobQueue(new SqliteJobStore(db), {
+    clock: fakeClock(),
+    ids: fakeIds(),
+    leaseMs: 1000,
+  });
+  reindexer = new Reindexer({
+    clock: fakeClock(),
     repo,
     embedder: new FakeEmbedder(),
     lock: new LeaseLock(new SqliteLockStore(db), "w", { clock: fakeClock(), leaseMs: 1000 }),

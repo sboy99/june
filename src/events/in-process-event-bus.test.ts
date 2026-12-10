@@ -1,13 +1,21 @@
 import { expect, test } from "bun:test";
+
 import type { JobCompletedEvent, JuneEvent } from "@june/core";
+
 import { InProcessEventBus } from "./in-process-event-bus.ts";
 
 const envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "scheduler" } as const;
 const completed = (jobId: string): JobCompletedEvent => ({
-  type: "job.completed", envelope, occurredAt: "2026-01-01T00:00:00.000Z", payload: { jobId },
+  type: "job.completed",
+  envelope,
+  occurredAt: "2026-01-01T00:00:00.000Z",
+  payload: { jobId },
 });
 const failed: JuneEvent = {
-  type: "job.failed", envelope, occurredAt: "2026-01-01T00:00:00.000Z", payload: { jobId: "x", attempts: 1 },
+  type: "job.failed",
+  envelope,
+  occurredAt: "2026-01-01T00:00:00.000Z",
+  payload: { jobId: "x", attempts: 1 },
 };
 
 test("delivers an event only to subscribers of its type", async () => {

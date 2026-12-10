@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { findPolicyEscapes } from "./judge.ts";
 
 const rows = [

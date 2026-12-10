@@ -67,10 +67,7 @@
       "indexes": {
         "approvals_session_created_idx": {
           "name": "approvals_session_created_idx",
-          "columns": [
-            "session_id",
-            "created_at"
-          ],
+          "columns": ["session_id", "created_at"],
           "isUnique": false
         }
       },
@@ -79,12 +76,8 @@
           "name": "approvals_session_id_sessions_id_fk",
           "tableFrom": "approvals",
           "tableTo": "sessions",
-          "columnsFrom": [
-            "session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["session_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -92,12 +85,8 @@
           "name": "approvals_tool_call_id_tool_calls_id_fk",
           "tableFrom": "approvals",
           "tableTo": "tool_calls",
-          "columnsFrom": [
-            "tool_call_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tool_call_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -169,10 +158,7 @@
       "indexes": {
         "audit_log_session_idx": {
           "name": "audit_log_session_idx",
-          "columns": [
-            "user_id",
-            "session_id"
-          ],
+          "columns": ["user_id", "session_id"],
           "isUnique": false
         }
       },
@@ -269,10 +255,7 @@
       "indexes": {
         "jobs_claim_idx": {
           "name": "jobs_claim_idx",
-          "columns": [
-            "status",
-            "run_at"
-          ],
+          "columns": ["status", "run_at"],
           "isUnique": false
         }
       },
@@ -413,11 +396,7 @@
       "indexes": {
         "memories_user_kind_created_idx": {
           "name": "memories_user_kind_created_idx",
-          "columns": [
-            "user_id",
-            "kind",
-            "created_at"
-          ],
+          "columns": ["user_id", "kind", "created_at"],
           "isUnique": false
         }
       },
@@ -503,10 +482,7 @@
       "indexes": {
         "memory_ops_user_trace_idx": {
           "name": "memory_ops_user_trace_idx",
-          "columns": [
-            "user_id",
-            "trace_id"
-          ],
+          "columns": ["user_id", "trace_id"],
           "isUnique": false
         }
       },
@@ -586,10 +562,7 @@
       "indexes": {
         "messages_session_created_idx": {
           "name": "messages_session_created_idx",
-          "columns": [
-            "session_id",
-            "created_at"
-          ],
+          "columns": ["session_id", "created_at"],
           "isUnique": false
         }
       },
@@ -598,12 +571,8 @@
           "name": "messages_session_id_sessions_id_fk",
           "tableFrom": "messages",
           "tableTo": "sessions",
-          "columnsFrom": [
-            "session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["session_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -749,10 +718,7 @@
       "indexes": {
         "tool_calls_session_created_idx": {
           "name": "tool_calls_session_created_idx",
-          "columns": [
-            "session_id",
-            "created_at"
-          ],
+          "columns": ["session_id", "created_at"],
           "isUnique": false
         }
       },
@@ -761,12 +727,8 @@
           "name": "tool_calls_session_id_sessions_id_fk",
           "tableFrom": "tool_calls",
           "tableTo": "sessions",
-          "columnsFrom": [
-            "session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["session_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }

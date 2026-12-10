@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
+
 import { fakeClock, fakeIds, sha256Hex } from "@june/core";
 import { ConfigError } from "@june/errors";
-import { assertAuthPosture, isLoopbackHost, TokenAuth } from "./token-auth.ts";
+
 import { FakeApiTokenRepository } from "./test-fakes.ts";
+import { assertAuthPosture, isLoopbackHost, TokenAuth } from "./token-auth.ts";
 
 function setup() {
   const tokens = new FakeApiTokenRepository();

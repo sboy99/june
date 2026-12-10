@@ -1,8 +1,18 @@
+import { MAX_TONE_HINT_TOKENS } from "@june/affect";
 import type { RecallConfig, SkillUseConfig } from "@june/config";
 import { ContextBuilder, SkillMatcher, type SoulProvider } from "@june/context";
 import { charsToTokens } from "@june/core";
-import type { ContextWindow, IClock, IEmbedder, IMemoryRepository, ISessionSummaryReader, ISkillRepository, ISkillStore, IToneSource, ITracer } from "@june/core";
-import { MAX_TONE_HINT_TOKENS } from "@june/affect";
+import type {
+  ContextWindow,
+  IClock,
+  IEmbedder,
+  IMemoryRepository,
+  ISessionSummaryReader,
+  ISkillRepository,
+  ISkillStore,
+  IToneSource,
+  ITracer,
+} from "@june/core";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 import { SessionSummaryTrigger } from "@june/session";
 
@@ -63,16 +73,28 @@ export function createContext({
   warn,
   versionTtlMs,
 }: ContextDeps): MemoryContextParts {
-  const versions = new ActiveVersionCache(memories, { clock, ...(versionTtlMs === undefined ? {} : { ttlMs: versionTtlMs }) });
-  const reader = new MemoryRecall({ repo: memories, embedder, versions, ranking: recall.ranking, tracer, clock });
-  const skillMatcher = skills && new SkillMatcher({
-    skills: skills.repository,
-    files: skills.files,
+  const versions = new ActiveVersionCache(memories, {
+    clock,
+    ...(versionTtlMs === undefined ? {} : { ttlMs: versionTtlMs }),
+  });
+  const reader = new MemoryRecall({
+    repo: memories,
     embedder,
     versions,
-    tokens: skills.config.tokens,
-    threshold: skills.config.threshold,
+    ranking: recall.ranking,
+    tracer,
+    clock,
   });
+  const skillMatcher =
+    skills &&
+    new SkillMatcher({
+      skills: skills.repository,
+      files: skills.files,
+      embedder,
+      versions,
+      tokens: skills.config.tokens,
+      threshold: skills.config.threshold,
+    });
   const context = new ContextBuilder({
     soul,
     window,
@@ -89,6 +111,12 @@ export function createContext({
     },
     warn,
   });
-  const summaryTrigger = summary && new SessionSummaryTrigger({ summaries: summary.summaries, summaryTokens: summary.tokens, clock });
+  const summaryTrigger =
+    summary &&
+    new SessionSummaryTrigger({
+      summaries: summary.summaries,
+      summaryTokens: summary.tokens,
+      clock,
+    });
   return { context, reader, versions, ...(summaryTrigger ? { summaryTrigger } : {}) };
 }

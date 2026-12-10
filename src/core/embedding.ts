@@ -16,7 +16,11 @@ export interface IEmbedder {
    * One vector per text, in order, each of length `version.dim`. An asymmetric model embeds by
    * `role`; a symmetric one ignores it. Defaults to `document`.
    */
-  embed(texts: readonly string[], version: EmbeddingVersion, role?: EmbedRole): Promise<readonly Float32Array[]>;
+  embed(
+    texts: readonly string[],
+    version: EmbeddingVersion,
+    role?: EmbedRole,
+  ): Promise<readonly Float32Array[]>;
 }
 
 /** Canonical string form: `<model>@<dim>`. */

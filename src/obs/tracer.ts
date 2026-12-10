@@ -1,4 +1,5 @@
-import { toHex, type IClock } from "@june/core";
+import { type IClock, toHex } from "@june/core";
+
 import type { Attributes, AttributeValue, ISpanExporter, SpanStatus } from "./span.ts";
 
 export interface StartSpanOptions {

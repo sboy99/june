@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
+
+import { defaultUserPolicy, loadConfig } from "@june/config";
 import type { Envelope, IAuditLog, IEventBus, ToolCall } from "@june/core";
 import { canonicalToolCall, fakeClock } from "@june/core";
-import { defaultUserPolicy, loadConfig } from "@june/config";
 import { ArgsRedactionCheck, GuardPipeline, ToolPolicyCheck } from "@june/guard";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
@@ -10,13 +11,19 @@ const audit: IAuditLog = { append: async () => {} };
 const bus: IEventBus = { publish: async () => {}, subscribe: () => () => {} };
 const gate2 = new GuardPipeline(
   2,
-  [new ArgsRedactionCheck(), new ToolPolicyCheck({ user: defaultUserPolicy(loadConfig({}).budgets) })],
+  [
+    new ArgsRedactionCheck(),
+    new ToolPolicyCheck({ user: defaultUserPolicy(loadConfig({}).budgets) }),
+  ],
   audit,
-  bus, fakeClock());
+  bus,
+  fakeClock(),
+);
 
 async function decide(toolName: string, args: Record<string, unknown>): Promise<string> {
   const toolCall: ToolCall = { callId: "c", toolName, args };
-  return (await gate2.check({ gate: 2, envelope, content: canonicalToolCall(toolCall), toolCall })).action;
+  return (await gate2.check({ gate: 2, envelope, content: canonicalToolCall(toolCall), toolCall }))
+    .action;
 }
 
 test("the default user Policy allows reads and lists, asks for writes and shell, denies the unknown", async () => {

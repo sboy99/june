@@ -3,14 +3,16 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { registerApiShutdown } from "@app/api/shared/shutdown.ts";
 import { registerWorkerShutdown } from "@app/worker/shutdown.ts";
 import { fakeClock, fakeIds } from "@june/core";
+import { InProcessEventBus } from "@june/events";
 import { FakeModelGateway } from "@june/gateway";
 import { JobQueue, JobRunner } from "@june/jobs";
 import { InFlight, Lifecycle, type SignalSource } from "@june/lifecycle";
-import { InProcessEventBus } from "@june/events";
 import { JuneDb, SqliteAuditLog, SqliteJobStore } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 
 const USAGE = { inputTokens: 1, outputTokens: 1 };
@@ -37,7 +39,8 @@ function tempDbPath(): string {
 }
 
 /** A clean checkpoint leaves no WAL content behind. */
-const walBytes = (dbPath: string): number => (existsSync(`${dbPath}-wal`) ? statSync(`${dbPath}-wal`).size : 0);
+const walBytes = (dbPath: string): number =>
+  existsSync(`${dbPath}-wal`) ? statSync(`${dbPath}-wal`).size : 0;
 
 /** The db as the shutdown hooks see it, recording the order of `checkpoint` and `close` (closing a db also removes its WAL, so file size alone proves little). */
 function recordedDb(db: JuneDb, calls: string[]) {
@@ -111,7 +114,11 @@ test("SIGTERM mid-turn lets the turn finish, stops accepting first, and leaves a
   const reopened = JuneDb.open(run.dbPath);
   try {
     expect(reopened.pragma("integrity_check")).toBe("ok");
-    expect(reopened.rows("messages").some((row) => row.role === "assistant" && String(row.content).includes("partial answer"))).toBe(true);
+    expect(
+      reopened
+        .rows("messages")
+        .some((row) => row.role === "assistant" && String(row.content).includes("partial answer")),
+    ).toBe(true);
   } finally {
     reopened.close();
   }
@@ -202,7 +209,8 @@ test("signals are handled only by Lifecycle: the api, worker and seed roots and 
   const offenders: string[] = [];
   for await (const path of glob.scan(".")) {
     if (path.endsWith(".test.ts") || path.startsWith("src/lifecycle/")) continue;
-    if (/\bSIG(INT|TERM)\b|process\.(once|on)\(/.test(await Bun.file(path).text())) offenders.push(path);
+    if (/\bSIG(INT|TERM)\b|process\.(once|on)\(/.test(await Bun.file(path).text()))
+      offenders.push(path);
   }
 
   expect(offenders).toEqual([]);

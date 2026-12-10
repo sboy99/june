@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { loadGatewayResilienceConfig } from "./gateway-resilience-config.ts";
 
 test("defaults apply when nothing is set", () => {
@@ -27,7 +28,13 @@ test("values come from the environment, and blank counts as unset", () => {
 });
 
 test("a bad value names its variable and never echoes the value", () => {
-  expect(() => loadGatewayResilienceConfig({ JUNE_MODEL_DEADLINE_MS: "-1" })).toThrow("JUNE_MODEL_DEADLINE_MS");
-  expect(() => loadGatewayResilienceConfig({ JUNE_MODEL_BREAKER_FAILURES: "0" })).toThrow("JUNE_MODEL_BREAKER_FAILURES");
-  expect(() => loadGatewayResilienceConfig({ JUNE_MODEL_RETRIES: "secret-x" })).toThrow(/^Invalid configuration: JUNE_MODEL_RETRIES$/);
+  expect(() => loadGatewayResilienceConfig({ JUNE_MODEL_DEADLINE_MS: "-1" })).toThrow(
+    "JUNE_MODEL_DEADLINE_MS",
+  );
+  expect(() => loadGatewayResilienceConfig({ JUNE_MODEL_BREAKER_FAILURES: "0" })).toThrow(
+    "JUNE_MODEL_BREAKER_FAILURES",
+  );
+  expect(() => loadGatewayResilienceConfig({ JUNE_MODEL_RETRIES: "secret-x" })).toThrow(
+    /^Invalid configuration: JUNE_MODEL_RETRIES$/,
+  );
 });

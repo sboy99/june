@@ -1,5 +1,5 @@
-import type { Affect } from "@june/core";
 import type { AffectTracker } from "@june/affect";
+import type { Affect } from "@june/core";
 
 export interface AffectDeps {
   readonly affect: Pick<AffectTracker, "current" | "reset">;

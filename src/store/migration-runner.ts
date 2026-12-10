@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 
@@ -55,9 +56,13 @@ export class MigrationRunner {
   }
 
   private lastAppliedAt(): number | undefined {
-    const table = this.sqlite.query("SELECT 1 AS found FROM sqlite_master WHERE name = '__drizzle_migrations'").get();
+    const table = this.sqlite
+      .query("SELECT 1 AS found FROM sqlite_master WHERE name = '__drizzle_migrations'")
+      .get();
     if (!table) return undefined;
-    const row = this.sqlite.query("SELECT max(created_at) AS at FROM __drizzle_migrations").get() as { at: number | null };
+    const row = this.sqlite
+      .query("SELECT max(created_at) AS at FROM __drizzle_migrations")
+      .get() as { at: number | null };
     return row.at ?? undefined;
   }
 
@@ -80,6 +85,7 @@ export class MigrationRunner {
     const names = readdirSync(snapshotDir)
       .filter((name) => name.startsWith(SNAPSHOT_PREFIX) && name.endsWith(SNAPSHOT_SUFFIX))
       .sort();
-    for (const name of names.slice(0, Math.max(0, names.length - keep))) rmSync(join(snapshotDir, name));
+    for (const name of names.slice(0, Math.max(0, names.length - keep)))
+      rmSync(join(snapshotDir, name));
   }
 }

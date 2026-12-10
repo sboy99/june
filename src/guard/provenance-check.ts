@@ -1,4 +1,5 @@
-import { provenanceOf, type GuardInput, type ProvenanceSource } from "@june/core";
+import { type GuardInput, provenanceOf, type ProvenanceSource } from "@june/core";
+
 import { Check, type CheckResult } from "./check.ts";
 
 const SOURCES: ReadonlySet<ProvenanceSource> = new Set(["extraction", "user", "reflection"]);
@@ -12,8 +13,10 @@ export class ProvenanceCheck extends Check {
     if (!SOURCES.has(source)) return deny("Memory write without a known source.");
     if (!traceId) return deny("Memory write without a trace id.");
     if (source === "extraction" && !turnId) return deny("Extracted Memory without a Turn id.");
-    if (source === "reflection" && !reflectionRunId) return deny("Reflection Memory without a run id.");
-    if (source === "reflection" && !supportingTurnIds?.length) return deny("Reflection Memory without supporting Turns.");
+    if (source === "reflection" && !reflectionRunId)
+      return deny("Reflection Memory without a run id.");
+    if (source === "reflection" && !supportingTurnIds?.length)
+      return deny("Reflection Memory without supporting Turns.");
     return { action: "pass" };
   }
 }

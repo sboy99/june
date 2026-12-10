@@ -1,15 +1,20 @@
-import { fakeClock } from "@june/core";
-
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import type { AuditEntry, Envelope, EmbeddingVersion, IEmbedder, Memory } from "@june/core";
+
+import { fakeClock } from "@june/core";
+import type { AuditEntry, EmbeddingVersion, Envelope, IEmbedder, Memory } from "@june/core";
 import { FakeEmbedder } from "@june/gateway";
 import { LeaseLock } from "@june/jobs";
+import { REINDEX_LOCK, ReindexBusy, Reindexer } from "@june/memory";
 import { JuneDb, SqliteLockStore, SqliteMemoryRepository } from "@june/store";
-import { REINDEX_LOCK, Reindexer, ReindexBusy } from "@june/memory";
 
 const OLD: EmbeddingVersion = { model: "old", dim: 8 };
 const NEW: EmbeddingVersion = { model: "new", dim: 16 };
-const ENVELOPE: Envelope = { userId: "system", sessionId: "job:1", traceId: "t1", principal: "scheduler" };
+const ENVELOPE: Envelope = {
+  userId: "system",
+  sessionId: "job:1",
+  traceId: "t1",
+  principal: "scheduler",
+};
 
 let db: JuneDb;
 let repo: SqliteMemoryRepository;
@@ -45,11 +50,17 @@ async function seed(count: number, version: EmbeddingVersion = OLD): Promise<voi
   await repo.setActiveVersion(version);
 }
 
-function reindexer(options: { embedder?: IEmbedder; owner?: string; batchSize?: number } = {}): Reindexer {
-  return new Reindexer({ clock: fakeClock(),
+function reindexer(
+  options: { embedder?: IEmbedder; owner?: string; batchSize?: number } = {},
+): Reindexer {
+  return new Reindexer({
+    clock: fakeClock(),
     repo,
     embedder: options.embedder ?? new FakeEmbedder(),
-    lock: new LeaseLock(new SqliteLockStore(db), options.owner ?? "a", { clock: fakeClock(), leaseMs: 60_000 }),
+    lock: new LeaseLock(new SqliteLockStore(db), options.owner ?? "a", {
+      clock: fakeClock(),
+      leaseMs: 60_000,
+    }),
     audit: { append: async (entry) => void audit.push(entry) },
     batchSize: options.batchSize ?? 2,
   });
@@ -113,7 +124,10 @@ test("a crashed re-index resumes with only the Memories still missing", async ()
 
 test("a second re-index while the lock is held throws ReindexBusy and embeds nothing", async () => {
   await seed(2);
-  const holder = new LeaseLock(new SqliteLockStore(db), "other", { clock: fakeClock(), leaseMs: 60_000 });
+  const holder = new LeaseLock(new SqliteLockStore(db), "other", {
+    clock: fakeClock(),
+    leaseMs: 60_000,
+  });
   await holder.tryAcquire(REINDEX_LOCK);
 
   await expect(reindexer().run(NEW, ENVELOPE)).rejects.toBeInstanceOf(ReindexBusy);
@@ -124,7 +138,10 @@ test("releases the lock after a run, so the next run can start", async () => {
   await seed(1);
   await reindexer({ owner: "a" }).run(NEW, ENVELOPE);
 
-  expect(await reindexer({ owner: "b" }).run(NEW, ENVELOPE)).toEqual({ status: "current", embedded: 0 });
+  expect(await reindexer({ owner: "b" }).run(NEW, ENVELOPE)).toEqual({
+    status: "current",
+    embedded: 0,
+  });
 });
 
 test("the audit row records the switch by hash only", async () => {
@@ -140,7 +157,9 @@ test("handles the job payload and rejects a malformed one", async () => {
   await seed(1);
   const r = reindexer();
 
-  await expect(r.handle(JSON.stringify({ version: "bad" }), ENVELOPE)).rejects.toThrow("memory.reindex");
+  await expect(r.handle(JSON.stringify({ version: "bad" }), ENVELOPE)).rejects.toThrow(
+    "memory.reindex",
+  );
   await r.handle(JSON.stringify({ version: "new@16" }), ENVELOPE);
   expect(await repo.getActiveVersion()).toEqual(NEW);
 });

@@ -1,5 +1,6 @@
 import { isoAt } from "@june/core";
 import type { IClock, IMessageLog, Message } from "@june/core";
+
 import type { InferredFeedbackRecorder } from "./inferred-feedback-recorder.ts";
 
 /** Most chat messages read per user in one sweep; the lookback keeps it well under this. */
@@ -35,11 +36,15 @@ export class AbandonSweep {
   private async sweepUser(userId: string): Promise<number> {
     const now = this.clock.now().getTime();
     const since = isoAt(now - this.deps.config.abandonLookbackMs);
-    const chat = (await this.deps.messages.listChatSince(userId, since, MAX_MESSAGES_PER_USER)).filter(
-      (m) => m.kind === "chat",
+    const chat = (
+      await this.deps.messages.listChatSince(userId, since, MAX_MESSAGES_PER_USER)
+    ).filter((m) => m.kind === "chat");
+    const turnIds = [...bySession(chat).values()].flatMap((session) =>
+      this.abandonedTurn(session, now),
     );
-    const turnIds = [...bySession(chat).values()].flatMap((session) => this.abandonedTurn(session, now));
-    const recorded = await Promise.all(turnIds.map((turnId) => this.deps.recorder.record(userId, turnId, "abandon")));
+    const recorded = await Promise.all(
+      turnIds.map((turnId) => this.deps.recorder.record(userId, turnId, "abandon")),
+    );
     return recorded.filter(Boolean).length;
   }
 
@@ -54,6 +59,7 @@ export class AbandonSweep {
 
 function bySession(messages: readonly Message[]): ReadonlyMap<string, readonly Message[]> {
   const sessions = new Map<string, readonly Message[]>();
-  for (const message of messages) sessions.set(message.sessionId, [...(sessions.get(message.sessionId) ?? []), message]);
+  for (const message of messages)
+    sessions.set(message.sessionId, [...(sessions.get(message.sessionId) ?? []), message]);
   return sessions;
 }

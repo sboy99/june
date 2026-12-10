@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { cosineSimilarity } from "./cosine.ts";
 
 test("parallel vectors have similarity 1 and orthogonal ones 0", () => {

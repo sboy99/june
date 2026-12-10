@@ -15,7 +15,10 @@ export interface WorkerShutdownDeps {
  * The worker's shutdown order: stop polling (the old `stopping` flag), release job leases and every lock,
  * remove Sandbox containers (workspaces stay on disk), checkpoint the WAL, close june.db.
  */
-export function registerWorkerShutdown(lifecycle: Lifecycle, { polling, queue, releaseLocks, sandboxes, db }: WorkerShutdownDeps): void {
+export function registerWorkerShutdown(
+  lifecycle: Lifecycle,
+  { polling, queue, releaseLocks, sandboxes, db }: WorkerShutdownDeps,
+): void {
   lifecycle.register("stop-polling", () => polling());
   lifecycle.register("release-job-leases", () => queue.releaseHeld());
   lifecycle.register("release-locks", releaseLocks);

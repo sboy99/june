@@ -17,13 +17,21 @@ export function formatSkills(skills: readonly SkillItem[]): string {
 /** The shown Version's replay results, then its diff against the base Version. */
 export function formatSkillDetail(detail: SkillDetailItem): string {
   const { shown, diff } = detail;
-  const lines = [`${detail.name} ${detail.status} (showing v${shown.version}, tools: ${shown.toolCeiling.join(", ") || "none"})`];
+  const lines = [
+    `${detail.name} ${detail.status} (showing v${shown.version}, tools: ${shown.toolCeiling.join(", ") || "none"})`,
+  ];
   const replay = shown.replay;
   if (!replay) lines.push("No replay results yet.");
   else {
-    lines.push(`Replay: baseline passed ${replay.baselinePassed}, with the skill ${replay.withSkillPassed}, regressions ${replay.regressions}`);
-    for (const r of replay.results) lines.push(`  ${r.test}: baseline ${r.baselinePassed ? "pass" : "fail"}, with skill ${r.withSkillPassed ? "pass" : "fail"}`);
-    if (replay.judge) lines.push(`Judge: ${replay.judge.passed ? "passed" : "rejected"} (${replay.judge.reason})`);
+    lines.push(
+      `Replay: baseline passed ${replay.baselinePassed}, with the skill ${replay.withSkillPassed}, regressions ${replay.regressions}`,
+    );
+    for (const r of replay.results)
+      lines.push(
+        `  ${r.test}: baseline ${r.baselinePassed ? "pass" : "fail"}, with skill ${r.withSkillPassed ? "pass" : "fail"}`,
+      );
+    if (replay.judge)
+      lines.push(`Judge: ${replay.judge.passed ? "passed" : "rejected"} (${replay.judge.reason})`);
   }
   lines.push(diff.base === null ? "Diff against nothing:" : `Diff against v${diff.base}:`);
   if (diff.files.length === 0) lines.push("  no changes");
@@ -32,12 +40,16 @@ export function formatSkillDetail(detail: SkillDetailItem): string {
 }
 
 /** Maps what the person typed (a name or any unique prefix) to a full Skill name. */
-export function resolveSkillName(skills: readonly SkillItem[], typed: string): string | { readonly error: string } {
+export function resolveSkillName(
+  skills: readonly SkillItem[],
+  typed: string,
+): string | { readonly error: string } {
   const exact = skills.find((s) => s.name === typed);
   if (exact) return exact.name;
   const matches = skills.filter((s) => s.name.startsWith(typed));
   const [only] = matches;
   if (only && matches.length === 1) return only.name;
-  if (matches.length > 1) return { error: `More than one skill starts with ${typed}. Use more characters.` };
+  if (matches.length > 1)
+    return { error: `More than one skill starts with ${typed}. Use more characters.` };
   return { error: `No skill named ${typed}.` };
 }

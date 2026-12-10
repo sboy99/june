@@ -1,9 +1,10 @@
+import { afterEach, expect, test } from "bun:test";
+
 import { fakeClock } from "@june/core";
 
-import { afterEach, expect, test } from "bun:test";
-import { completeText, type Chunk, type ModelRequest, type ToolSpec } from "../core/index.ts";
+import { type Chunk, completeText, type ModelRequest, type ToolSpec } from "../core/index.ts";
 import { FakeModelGateway } from "./fake-model-gateway.ts";
-import { startLocalLlmServer, type LocalLlmServer } from "./local-llm-server.ts";
+import { type LocalLlmServer, startLocalLlmServer } from "./local-llm-server.ts";
 import { ModelGateway } from "./model-gateway.ts";
 import { OpenAiCompatProvider } from "./open-ai-compat-provider.ts";
 
@@ -22,7 +23,9 @@ const gatewayFor = (s: LocalLlmServer) =>
   new ModelGateway(
     new OpenAiCompatProvider({ baseUrl: s.baseUrl, apiKey: "k" }),
     { main: "big-model", small: "tiny-model" },
-    noopTracer, fakeClock());
+    noopTracer,
+    fakeClock(),
+  );
 
 async function collect(it: AsyncIterable<Chunk>): Promise<Chunk[]> {
   const out: Chunk[] = [];
@@ -49,7 +52,14 @@ test("sends tools in the OpenAI function format", async () => {
 
   expect(server.requests[0]!.body).toMatchObject({
     tools: [
-      { type: "function", function: { name: "files__read", description: "Read a file", parameters: { type: "object" } } },
+      {
+        type: "function",
+        function: {
+          name: "files__read",
+          description: "Read a file",
+          parameters: { type: "object" },
+        },
+      },
     ],
   });
 });
@@ -75,7 +85,11 @@ test("sends assistant tool calls and tool results in the OpenAI message format",
         role: "assistant",
         content: "",
         tool_calls: [
-          { id: "call_a", type: "function", function: { name: "files__read", arguments: '{"path":"a.txt"}' } },
+          {
+            id: "call_a",
+            type: "function",
+            function: { name: "files__read", arguments: '{"path":"a.txt"}' },
+          },
         ],
       },
       { role: "tool", tool_call_id: "call_a", content: "hello" },
@@ -110,10 +124,16 @@ test("falls back when the first attempt fails before any chunk, tool request inc
       yield { type: "tool_call", callId: "c", toolName: "files.read", args: {} };
     },
   };
-  const gateway = new ModelGateway(provider, { main: "big-model", small: "s" }, noopTracer, fakeClock(), {
-    fallbackModel: "backup",
-    audit: { append: async () => {} } as never,
-  });
+  const gateway = new ModelGateway(
+    provider,
+    { main: "big-model", small: "s" },
+    noopTracer,
+    fakeClock(),
+    {
+      fallbackModel: "backup",
+      audit: { append: async () => {} } as never,
+    },
+  );
 
   const chunks = await collect(gateway.stream(request, "main"));
 
@@ -130,7 +150,9 @@ test("plays a scripted multi-Step conversation, one Step per stream call", async
   const first = await collect(fake.stream(request, "main"));
   const second = await completeText(fake, request, "main");
 
-  expect(first).toEqual([{ type: "tool_call", callId: "c1", toolName: "files.read", args: { path: "a" } }]);
+  expect(first).toEqual([
+    { type: "tool_call", callId: "c1", toolName: "files.read", args: { path: "a" } },
+  ]);
   expect(second.content).toBe("done");
   expect(fake.calls).toHaveLength(2);
 });

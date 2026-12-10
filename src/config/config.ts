@@ -1,7 +1,9 @@
 import { join } from "node:path";
-import { invalidConfig } from "./config-error.ts";
-import { z } from "zod";
+
 import type { Budgets, ModelInfoTable } from "@june/core";
+import { z } from "zod";
+
+import { invalidConfig } from "./config-error.ts";
 import { DEFAULT_MODEL_INFO } from "./model-info.ts";
 
 const DEFAULT_PORT = 3000;
@@ -46,16 +48,29 @@ const envSchema = z.object({
   JUNE_BROWSER_IMAGE: z.string().min(1).default(DEFAULT_BROWSER_IMAGE),
   JUNE_SANDBOX_IDLE_MS: z.coerce.number().int().positive().default(DEFAULT_SANDBOX_IDLE_MS),
   JUNE_WORKSPACE_ROOT: z.string().min(1).optional(),
-  JUNE_SANDBOX_CPUS: z.string().regex(/^\d+(\.\d+)?$/).default(DEFAULT_SANDBOX_CPUS),
-  JUNE_SANDBOX_MEMORY: z.string().regex(/^\d+[kmg]$/i).default(DEFAULT_SANDBOX_MEMORY),
+  JUNE_SANDBOX_CPUS: z
+    .string()
+    .regex(/^\d+(\.\d+)?$/)
+    .default(DEFAULT_SANDBOX_CPUS),
+  JUNE_SANDBOX_MEMORY: z
+    .string()
+    .regex(/^\d+[kmg]$/i)
+    .default(DEFAULT_SANDBOX_MEMORY),
   JUNE_LOOP_MAX_STEPS: z.coerce.number().int().positive().default(DEFAULT_MAX_STEPS),
   JUNE_LOOP_MAX_TOKENS: z.coerce.number().int().positive().default(DEFAULT_MAX_TOKENS),
   JUNE_LOOP_MAX_COST_USD: z.coerce.number().positive().default(DEFAULT_MAX_COST_USD),
   JUNE_LOOP_MAX_WALL_MS: z.coerce.number().int().positive().default(DEFAULT_MAX_WALL_MS),
   JUNE_APPROVAL_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_APPROVAL_TIMEOUT_MS),
   JUNE_MCP_SERVERS_FILE: z.string().min(1).optional(),
-  JUNE_FAKE_MODEL: z.preprocess((value) => (value === "" ? undefined : value), z.enum(["0", "1"]).default("0")),
-  JUNE_TOOL_OUTPUT_MAX_BYTES: z.coerce.number().int().positive().default(DEFAULT_TOOL_OUTPUT_MAX_BYTES),
+  JUNE_FAKE_MODEL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["0", "1"]).default("0"),
+  ),
+  JUNE_TOOL_OUTPUT_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_TOOL_OUTPUT_MAX_BYTES),
 });
 
 export interface Config {
