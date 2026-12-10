@@ -3,14 +3,13 @@ import { Hono } from "hono";
 
 import { type AffectDeps, affectRoutes, AffectService } from "./affect/index.ts";
 import { approvalRoutes, type ApprovalsDeps } from "./approvals/index.ts";
-import { echoRoutes } from "./echo/index.ts";
-import type { EchoDeps } from "./echo/index.ts";
+import { type EchoDeps, echoRoutes, EchoService } from "./echo/index.ts";
 import { type FeedbackDeps, feedbackRoutes } from "./feedback/index.ts";
 import { type HealthDeps, healthRoutes } from "./health/index.ts";
 import { type MemoriesDeps, memoryRoutes } from "./memories/index.ts";
-import { runRoutes, type RunsDeps } from "./runs/index.ts";
+import { runRoutes, type RunsDeps, RunsService } from "./runs/index.ts";
 import { scheduleRoutes, type SchedulesDeps } from "./schedules/index.ts";
-import { sessionRoutes, type SessionsDeps } from "./sessions/index.ts";
+import { sessionRoutes, type SessionsDeps, SessionsService } from "./sessions/index.ts";
 import { toApiError } from "./shared/error-mapper.ts";
 import { type InboundDeps, requireToken } from "./shared/inbound.ts";
 import { skillRoutes, type SkillsDeps, SkillsService } from "./skills/index.ts";
@@ -45,13 +44,13 @@ export function createApp(deps: AppDeps): Hono {
       span.end();
       return c.json(mapped.body, mapped.status);
     })
-    .route("/echo", echoRoutes(deps))
-    .route("/sessions", sessionRoutes(deps))
+    .route("/echo", echoRoutes(deps, new EchoService(deps)))
+    .route("/sessions", sessionRoutes(deps, new SessionsService(deps)))
     .route("/approvals", approvalRoutes(deps))
     .route("/memories", memoryRoutes(deps))
     .route("/skills", skillRoutes(new SkillsService(deps)))
     .route("/schedules", scheduleRoutes(deps))
-    .route("/runs", runRoutes(deps))
+    .route("/runs", runRoutes(new RunsService(deps)))
     .route("/feedback", feedbackRoutes(deps))
     .route("/affect", affectRoutes(new AffectService(deps)));
   // User data export and delete are mounted only when the composition root supplies a `UserDataService`.

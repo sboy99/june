@@ -4,7 +4,7 @@ import { streamSSE } from "hono/streaming";
 import { parseIdempotencyKey } from "../shared/inbound.ts";
 import { parseSendMessage } from "./parser.ts";
 import { replayTurn } from "./replay.ts";
-import { createSession, sendMessage, type SessionsDeps } from "./service.ts";
+import type { SessionsDeps, SessionsService } from "./service.ts";
 
 const REJECTION_STATUS = { not_found: 404, denied: 422 } as const;
 
@@ -55,12 +55,12 @@ function sse(
 }
 
 /** Routes mounted at `/sessions`. */
-export function sessionRoutes(deps: SessionsDeps): Hono {
+export function sessionRoutes(deps: SessionsDeps, service: SessionsService): Hono {
   const routes = new Hono();
 
   routes.post("/", async (c) => {
     // The user comes from configuration; a client-supplied x-user-id is ignored.
-    return c.json({ sessionId: await createSession(deps) }, 201);
+    return c.json({ sessionId: await service.createSession() }, 201);
   });
 
   routes.post("/:id/messages", async (c) => {
@@ -95,9 +95,9 @@ export function sessionRoutes(deps: SessionsDeps): Hono {
     const releaseKey = async (): Promise<void> => {
       if (key !== undefined) await deps.deduper?.finish(deps.userId, key, undefined);
     };
-    let turn: Awaited<ReturnType<typeof sendMessage>>;
+    let turn: Awaited<ReturnType<SessionsService["sendMessage"]>>;
     try {
-      turn = await sendMessage(deps, sessionId, input.content, abort.signal);
+      turn = await service.sendMessage(sessionId, input.content, abort.signal);
     } catch (error) {
       await releaseKey();
       throw error;
