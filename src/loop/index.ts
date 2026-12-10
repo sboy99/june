@@ -1,4 +1,4 @@
-export { LoopRunner, type LoopSupport } from "./loop-runner.ts";
+export { LoopRunner, type LoopSupport } from "./loop-runner/index.ts";
 export { LoopFailure } from "./loop-failure.ts";
 export { BudgetTracker, type BudgetStop } from "./budget-tracker.ts";
 export { ContextCompactor } from "./context-compactor.ts";
