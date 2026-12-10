@@ -17,6 +17,7 @@ export {
   type ContextComponent,
   type ContextTokens,
 } from "./context-budget.ts";
+export { edgeOrder } from "./edge-order.ts";
 export { selectHistoryWindow, turnsBetween, turnsToSummarize } from "./history-window.ts";
 export type * from "./session.ts";
 export type * from "./tool.ts";

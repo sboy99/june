@@ -1,4 +1,4 @@
-import { ALL_TOOLS, contextBudget, estimateTokens, inputBudgetTokens, safeErrorText, selectHistoryWindow, sessionSummaryBlock } from "@june/core";
+import { ALL_TOOLS, contextBudget, edgeOrder, estimateTokens, inputBudgetTokens, safeErrorText, selectHistoryWindow, sessionSummaryBlock } from "@june/core";
 import type {
   ContextBudget,
   ContextWindow,
@@ -12,6 +12,7 @@ import type {
   ITraceSpan,
   MatchedSkill,
   Memory,
+  MemoryHit,
   Message,
   ModelMessage,
   NarrowToCeiling,
@@ -90,23 +91,28 @@ const tokensOf = (text: string | null): number => (text ? estimateTokens(text) :
 
 const wrapBlock = (lines: readonly string[]): string => [OPEN_TAG, ...lines, CLOSE_TAG].join("\n");
 
-/** The best-ranked Memories whose block fits `tokens`; one that does not fit is skipped. Null when none fit. */
-function memoryBlock(memories: readonly Memory[], tokens: number): string | null {
-  let lines: readonly string[] = [];
-  for (const m of memories) {
-    const candidate = [...lines, memoryLine(m)];
-    if (estimateTokens(wrapBlock(candidate)) <= tokens) lines = candidate;
+/**
+ * The best-ranked Memories whose block fits `tokens`; one that does not fit is skipped. Selection
+ * takes the hits best first; only the ones chosen are then put in edge order (best first,
+ * second-best last, weakest in the middle) so the same Memories, and tokens, are sent. Null when none fit.
+ */
+function memoryBlock(hits: readonly MemoryHit[], tokens: number): string | null {
+  let chosen: readonly MemoryHit[] = [];
+  for (const hit of hits) {
+    const candidate = [...chosen, hit];
+    if (estimateTokens(wrapBlock(candidate.map((h) => memoryLine(h.memory)))) <= tokens) chosen = candidate;
   }
-  return lines.length === 0 ? null : wrapBlock(lines);
+  if (chosen.length === 0) return null;
+  return wrapBlock(edgeOrder(chosen, (h) => h.relevance).map((h) => memoryLine(h.memory)));
 }
 
 /**
  * Drops Memories extracted from a Turn in the history window: the model already sees that Turn.
  * A Turn's id is its user message's id; Memories with no Turn id (Reflection, user-stated) stay.
  */
-function outsideWindow(memories: readonly Memory[], kept: readonly Message[]): readonly Memory[] {
+function outsideWindow(hits: readonly MemoryHit[], kept: readonly Message[]): readonly MemoryHit[] {
   const inWindow = new Set(kept.filter((m) => m.role === "user").map((m) => m.id));
-  return memories.filter((m) => m.provenance.turnId === null || !inWindow.has(m.provenance.turnId));
+  return hits.filter(({ memory }) => memory.provenance.turnId === null || !inWindow.has(memory.provenance.turnId));
 }
 
 /**
@@ -146,7 +152,7 @@ export interface ContextBuilderDeps {
 
 /** What the Turn's lookups found; each is absent when its source is off or failed. */
 interface Found {
-  readonly recalled: readonly Memory[];
+  readonly recalled: readonly MemoryHit[];
   readonly hint: string | null;
   readonly skill: MatchedSkill | null;
   readonly summary: string | null;
@@ -158,9 +164,20 @@ const NOTHING_FOUND: Found = { recalled: [], hint: null, skill: null, summary: n
 const systemMessage = (content: string | null): readonly ModelMessage[] => (content ? [{ role: "system", content }] : []);
 
 /**
- * Builds the model context in this order: Soul, tone hint, the `<session_summary untrusted="true">`
- * block, history, the `<skill>` block, the `<memories untrusted="true">` block, then the new user message. Each optional block is its own
- * system message and is left out when empty. Without `memory` (or without a Turn) there is no Recall.
+ * The layout of the model context, in order (ADR-0012, ADR-0013). Each slot names where a model
+ * attends (start, middle, end of the context) and why the slot sits there:
+ *
+ * 1. Soul: start. Stable, so the provider's prompt cache can match the prefix; the persona is read first.
+ * 2. Tone hint: start. Changes slowly; still part of the cacheable prefix.
+ * 3. `<session_summary>`: start/middle. Changes only when refreshed; read in order before the Turns it precedes.
+ * 4. History: middle. Chronological and grows by appending, so the prefix stays cacheable. The middle is
+ *    where attention is lowest, but the Turns cannot be reordered, and the Session summary is not repeated.
+ * 5. `<skill>`: end. Chosen for this message; one item, so there is no inner order.
+ * 6. `<memories>`: end. Chosen for this message; ranked, so inside the block the best Memory is
+ *    first, the second-best last and the weakest in the middle (edge order, ADR-0013).
+ * 7. New user message: end. The question, with the most attention.
+ *
+ * Each optional block is its own system message and is left out when empty. Without `memory` (or without a Turn) there is no Recall.
  * Skill matching and tool matching are separate steps; "Skill wins" combines them after both.
  */
 export class ContextBuilder {
@@ -306,13 +323,13 @@ export class ContextBuilder {
    * The recalled Memories at or above the relevance floor, best first. A Recall failure means a
    * Turn without Memories; the reader's `recall` span records the failure.
    */
-  private async recallMemories(text: string, turn: ContextTurn): Promise<readonly Memory[]> {
+  private async recallMemories(text: string, turn: ContextTurn): Promise<readonly MemoryHit[]> {
     if (!this.deps.memory) return [];
     const options = turn.parent ? { parent: turn.parent } : {};
     const floor = this.deps.memory.minRelevance ?? 0;
     try {
       const hits = await this.deps.memory.reader.recall({ text, limit: RECALL_LIMIT }, turn.envelope, options);
-      return hits.filter((h) => h.relevance >= floor).map((h) => h.memory);
+      return hits.filter((h) => h.relevance >= floor);
     } catch {
       return [];
     }
