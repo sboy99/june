@@ -1,4 +1,4 @@
-import { createToolCallRecorder, isoAt, safeErrorText, sha256Hex } from "@june/core";
+import { createToolCallRecorder, isoAt, safeErrorText, sha256Hex, SKILL_TOOLS } from "@june/core";
 import type {
   Channel,
   Envelope,
@@ -6,6 +6,7 @@ import type {
   IAuditLog,
   IClock,
   ILoopRunner,
+  ISkillInjectionRepository,
   IRunRepository,
   IScheduleRepository,
   IToolCallRepository,
@@ -16,12 +17,14 @@ import type {
   Message,
   MessageKind,
   ModelMessage,
+  NarrowToCeiling,
   Policy,
   Redaction,
   Run,
   RunPayload,
   Schedule,
   Session,
+  SkillMatch,
   StopReason,
 } from "@june/core";
 
@@ -48,7 +51,7 @@ export interface RunContext {
     history: readonly Message[],
     userMessage: string,
     turn: { readonly envelope: Envelope; readonly parent: ITraceSpan },
-  ): Promise<{ readonly messages: readonly ModelMessage[] }>;
+  ): Promise<{ readonly messages: readonly ModelMessage[]; readonly skill?: SkillMatch }>;
 }
 
 export type RunInputVerdict =
@@ -79,6 +82,10 @@ export interface RunJobHandlerDeps {
   /** The `scheduler` Policy. */
   readonly policy: Policy;
   readonly context: RunContext;
+  /** `narrowToCeiling` from `src/guard`; a Run with a matched Skill runs under its Tool ceiling. */
+  readonly narrowToCeiling: NarrowToCeiling;
+  /** Stores each Skill injection against the Run's Turn. */
+  readonly skillInjections?: ISkillInjectionRepository;
   readonly gates: RunGates;
   readonly clock: IClock;
   /** Aborts an in-flight Run when the worker stops. */
@@ -228,15 +235,18 @@ export class RunJobHandler {
   ): Promise<Outcome> {
     const verdict = await this.deps.gates.input(schedule.prompt, envelope);
     if (verdict.action === "deny") return { content: "", redactions: [], stopReason: "no_result", deniedCountsByTool: denied };
-    const { messages } = await this.deps.context.build([], verdict.text, { envelope, parent });
+    const { messages, skill } = await this.deps.context.build([], verdict.text, { envelope, parent });
     const turn = await this.deps.sessions.appendUser(envelope.userId, envelope.sessionId, {
       content: verdict.text,
       redactions: verdict.redactions,
       traceId: envelope.traceId,
     });
+    if (skill) await this.recordInjection(envelope, turn.id, skill);
+    // "Skill wins", as in a chat Turn: the Grant narrows to the Skill's Tool ceiling and its ceiling picks the toolsets.
+    const policy = skill ? { ...this.deps.policy, grant: this.deps.narrowToCeiling(this.deps.policy.grant, skill.toolCeiling) } : this.deps.policy;
     const batches: (readonly Redaction[])[] = [];
     const events = this.deps.gates.reply(
-      this.deps.loop.run(envelope, messages, this.deps.policy, this.deps.signal ?? new AbortController().signal, parent),
+      this.deps.loop.run(envelope, messages, policy, this.deps.signal ?? new AbortController().signal, parent, skill ? SKILL_TOOLS : undefined),
       envelope,
       { parent, onRedactions: (redactions) => batches.push(redactions) },
     );
@@ -256,6 +266,18 @@ export class RunJobHandler {
       }
     }
     return { content, redactions: mergeRedactions(batches), stopReason, deniedCountsByTool: denied };
+  }
+
+  private async recordInjection(envelope: Envelope, turnId: string, skill: SkillMatch): Promise<void> {
+    await this.deps.skillInjections?.record({
+      userId: envelope.userId,
+      turnId,
+      traceId: envelope.traceId,
+      skillName: skill.name,
+      version: skill.version,
+      similarity: skill.similarity,
+      injectedAt: this.clock.now().toISOString(),
+    });
   }
 
   /**
