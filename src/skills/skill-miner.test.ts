@@ -93,7 +93,7 @@ const reply = (value: unknown): string => JSON.stringify(value);
 class ScriptedGateway implements IModelGateway {
   requests: ModelRequest[] = [];
   constructor(private readonly replies: string[]) {}
-  async *stream(request: ModelRequest): AsyncGenerator<Chunk> {
+  public async *stream(request: ModelRequest): AsyncGenerator<Chunk> {
     this.requests.push(request);
     yield {
       type: "delta",
@@ -106,45 +106,45 @@ class ScriptedGateway implements IModelGateway {
 class FakeSkills implements ISkillRepository {
   skills: Skill[] = [];
   versions: SkillVersion[] = [];
-  async save(s: Skill) {
+  public async save(s: Skill) {
     this.skills = [...this.skills.filter((x) => !(x.userId === s.userId && x.name === s.name)), s];
   }
-  async find(userId: string, name: string) {
+  public async find(userId: string, name: string) {
     return this.skills.find((s) => s.userId === userId && s.name === name) ?? null;
   }
-  async listByUser(userId: string) {
+  public async listByUser(userId: string) {
     return this.skills.filter((s) => s.userId === userId);
   }
-  async addVersion(v: SkillVersion) {
+  public async addVersion(v: SkillVersion) {
     this.versions = [...this.versions, v];
   }
-  async markPromoted() {
+  public async markPromoted() {
     throw new Error("unused");
   }
-  async recordReplay() {
+  public async recordReplay() {
     throw new Error("unused");
   }
-  async listVersions(userId: string, name: string) {
+  public async listVersions(userId: string, name: string) {
     return this.versions.filter((v) => v.userId === userId && v.skillName === name);
   }
-  async deleteByUser() {
+  public async deleteByUser() {
     return 0;
   }
 }
 
 class FakeStore implements ISkillStore {
   commits: { userId: string; name: string; files: SkillFiles }[] = [];
-  async commitVersion(userId: string, name: string, files: SkillFiles) {
+  public async commitVersion(userId: string, name: string, files: SkillFiles) {
     this.commits = [...this.commits, { userId, name, files }];
     return `sha${this.commits.length}`.padEnd(40, "0");
   }
-  async rollback(): Promise<string> {
+  public async rollback(): Promise<string> {
     throw new Error("unused");
   }
-  async read(userId: string, name: string) {
+  public async read(userId: string, name: string) {
     return this.commits.findLast((c) => c.userId === userId && c.name === name)?.files ?? null;
   }
-  async removeUser() {}
+  public async removeUser() {}
 }
 
 const SECRET = "sk-abcdefghijklmnopqrstuvwxyz0123";
@@ -152,7 +152,7 @@ const SECRET = "sk-abcdefghijklmnopqrstuvwxyz0123";
 /** A Gate 3 stand-in that denies content holding a secret, like the real pipeline's redaction. */
 class FakeGate3 implements IGuard {
   inputs: GuardInput[] = [];
-  async check(input: GuardInput): Promise<GuardVerdict> {
+  public async check(input: GuardInput): Promise<GuardVerdict> {
     this.inputs = [...this.inputs, input];
     if (input.content.includes(SECRET))
       return {

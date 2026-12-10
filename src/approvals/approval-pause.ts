@@ -42,7 +42,7 @@ export class ApprovalPause implements IApprovalPause {
     private readonly ids: IIdGenerator,
   ) {}
 
-  async open(
+  public async open(
     envelope: Envelope,
     call: ToolCall,
     options: OpenApprovalOptions,
@@ -78,7 +78,7 @@ export class ApprovalPause implements IApprovalPause {
     return { approvalId, decision };
   }
 
-  async answer(
+  public async answer(
     scope: ApprovalScope,
     approvalId: string,
     decision: ApprovalDecision,
@@ -92,7 +92,7 @@ export class ApprovalPause implements IApprovalPause {
   }
 
   /** Startup: denies every Approval a previous process left pending. Returns how many. */
-  async recover(): Promise<number> {
+  public async recover(): Promise<number> {
     const decidedAt = this.clock.now().toISOString();
     const denied = await this.approvals.denyAllPending(decidedAt);
     for (const record of denied) await this.auditDecision(record, "denied", decidedAt);

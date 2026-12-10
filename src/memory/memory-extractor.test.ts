@@ -81,7 +81,7 @@ const memory = (id: string, content: string, kind: Memory["kind"] = "semantic"):
 class ScriptedGateway implements IModelGateway {
   readonly calls: { request: ModelRequest; tier: Tier }[] = [];
   constructor(private readonly text: string) {}
-  async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
+  public async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
     this.calls.push({ request, tier });
     yield { type: "delta", text: this.text };
     yield { type: "usage", model: "small-model", usage: { inputTokens: 1, outputTokens: 1 } };
@@ -92,7 +92,7 @@ class FakeReader implements IMemoryReader {
   readonly queries: { query: MemoryQuery; envelope: Envelope }[] = [];
   readonly options: (RecallOptions | undefined)[] = [];
   constructor(private readonly memories: readonly Memory[]) {}
-  async recall(query: MemoryQuery, envelope: Envelope, options?: RecallOptions) {
+  public async recall(query: MemoryQuery, envelope: Envelope, options?: RecallOptions) {
     this.queries.push({ query, envelope });
     this.options.push(options);
     return this.memories.map((m) => ({ memory: m, score: 1, relevance: 1 }));
@@ -101,7 +101,10 @@ class FakeReader implements IMemoryReader {
 
 class FakeWriter implements IMemoryWriter {
   readonly applied: { ops: readonly MemoryOp[]; envelope: Envelope }[] = [];
-  async apply(ops: readonly MemoryOp[], envelope: Envelope): Promise<readonly MemoryOpResult[]> {
+  public async apply(
+    ops: readonly MemoryOp[],
+    envelope: Envelope,
+  ): Promise<readonly MemoryOpResult[]> {
     this.applied.push({ ops, envelope });
     return ops.map(() => ({ status: "denied", reason: "fake" }));
   }
@@ -109,7 +112,7 @@ class FakeWriter implements IMemoryWriter {
 
 class FakeTracer implements ITracer {
   readonly spans: { name: string; parent: ITraceSpan | undefined; error?: string }[] = [];
-  startSpan(name: string, options?: { parent?: ITraceSpan }): ITraceSpan {
+  public startSpan(name: string, options?: { parent?: ITraceSpan }): ITraceSpan {
     const entry: { name: string; parent: ITraceSpan | undefined; error?: string } = {
       name,
       parent: options?.parent,

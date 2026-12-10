@@ -18,11 +18,11 @@ export class UlidGenerator implements IIdGenerator {
 
   constructor(private readonly clock: IClock) {}
 
-  next(): string {
+  public next(): string {
     return encode(this.nextValue());
   }
 
-  nextTraceId(): string {
+  public nextTraceId(): string {
     return this.nextValue().toString(16).padStart(TRACE_HEX_LENGTH, "0");
   }
 

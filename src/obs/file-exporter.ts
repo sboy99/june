@@ -9,7 +9,7 @@ export class FileSpanExporter implements ISpanExporter {
     mkdirSync(dirname(path), { recursive: true });
   }
 
-  export(span: SpanData): void {
+  public export(span: SpanData): void {
     appendFileSync(this.path, `${JSON.stringify(span)}\n`);
   }
 }

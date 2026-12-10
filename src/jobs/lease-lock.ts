@@ -22,20 +22,20 @@ export class LeaseLock {
     this.clock = options.clock;
   }
 
-  async tryAcquire(name: string): Promise<boolean> {
+  public async tryAcquire(name: string): Promise<boolean> {
     const now = this.clock.now().getTime();
     const acquired = await this.store.tryAcquire(name, this.owner, now, now + this.leaseMs);
     if (acquired) this.held = new Set([...this.held, name]);
     return acquired;
   }
 
-  async release(name: string): Promise<void> {
+  public async release(name: string): Promise<void> {
     this.held = new Set([...this.held].filter((held) => held !== name));
     await this.store.release(name, this.owner);
   }
 
   /** Releases every lock this owner acquired; one failing release does not stop the rest. Throws the first failure after trying all. */
-  async releaseAll(): Promise<void> {
+  public async releaseAll(): Promise<void> {
     const results = await Promise.allSettled([...this.held].map((name) => this.release(name)));
     const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
     if (failed) throw failed.reason;

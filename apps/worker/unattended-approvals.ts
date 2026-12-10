@@ -6,13 +6,13 @@ import type { AnswerOutcome, ApprovalScope, IApprovalPause, PendingApproval } fr
  * never reaches `open`; if it does, that is a wiring bug and it fails loudly.
  */
 export class UnattendedApprovalPause implements IApprovalPause {
-  async open(): Promise<PendingApproval> {
+  public async open(): Promise<PendingApproval> {
     throw new Error(
       "an Approval was requested in an unattended Loop; Gate 2 should have denied it",
     );
   }
 
-  async answer(_scope: ApprovalScope, _approvalId: string): Promise<AnswerOutcome> {
+  public async answer(_scope: ApprovalScope, _approvalId: string): Promise<AnswerOutcome> {
     return "not_found";
   }
 }

@@ -7,7 +7,7 @@ export class ArgsRedactionCheck extends Check {
   private readonly secrets = new SecretPatternCheck();
   private readonly pii = new PiiPatternCheck();
 
-  check(content: string): CheckResult {
+  public check(content: string): CheckResult {
     const first = this.secrets.check(content);
     const afterSecrets = first.action === "redact" ? first.content : content;
     const second = this.pii.check(afterSecrets);

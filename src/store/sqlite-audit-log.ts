@@ -7,7 +7,7 @@ import { auditLog } from "./schema.ts";
 export class SqliteAuditLog implements IAuditLog {
   constructor(private readonly db: JuneDb) {}
 
-  async append(entry: AuditEntry): Promise<void> {
+  public async append(entry: AuditEntry): Promise<void> {
     this.db.orm
       .insert(auditLog)
       .values({

@@ -38,7 +38,7 @@ export class FeedbackRecorder {
     this.ids = deps.ids;
   }
 
-  async record(
+  public async record(
     userId: string,
     sessionId: string,
     turnId: string,

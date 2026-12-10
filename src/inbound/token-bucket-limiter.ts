@@ -27,7 +27,7 @@ export class TokenBucketLimiter {
     private readonly clock: IClock,
   ) {}
 
-  take(userId: string): RateDecision {
+  public take(userId: string): RateDecision {
     const now = this.clock.now().getTime();
     const bucket = this.refilled(this.buckets.get(userId), now);
     if (bucket.tokens >= 1) {

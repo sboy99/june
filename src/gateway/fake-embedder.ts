@@ -33,7 +33,7 @@ function embedText(text: string, dim: number): Float32Array {
  * texts that share words are closer than texts that do not. No network.
  */
 export class FakeEmbedder implements IEmbedder {
-  async embed(
+  public async embed(
     texts: readonly string[],
     version: EmbeddingVersion,
     _role?: EmbedRole,

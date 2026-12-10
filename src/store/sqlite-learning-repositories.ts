@@ -22,11 +22,11 @@ const HOURS_PER_DAY = 24;
 export class SqliteFeedbackRepository implements IFeedbackRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async insert(record: Feedback): Promise<void> {
+  public async insert(record: Feedback): Promise<void> {
     this.db.orm.insert(feedback).values(record).run();
   }
 
-  async listByTurn(userId: string, turnId: string): Promise<readonly Feedback[]> {
+  public async listByTurn(userId: string, turnId: string): Promise<readonly Feedback[]> {
     return this.db.orm
       .select()
       .from(feedback)
@@ -35,7 +35,7 @@ export class SqliteFeedbackRepository implements IFeedbackRepository {
       .all();
   }
 
-  async listSince(userId: string, since: string): Promise<readonly Feedback[]> {
+  public async listSince(userId: string, since: string): Promise<readonly Feedback[]> {
     return this.db.orm
       .select()
       .from(feedback)
@@ -44,7 +44,7 @@ export class SqliteFeedbackRepository implements IFeedbackRepository {
       .all();
   }
 
-  async deleteByUser(userId: string): Promise<number> {
+  public async deleteByUser(userId: string): Promise<number> {
     return this.db.orm
       .delete(feedback)
       .where(eq(feedback.userId, userId))
@@ -56,7 +56,7 @@ export class SqliteFeedbackRepository implements IFeedbackRepository {
 export class SqliteAffectRepository implements IAffectRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async get(userId: string): Promise<Affect | null> {
+  public async get(userId: string): Promise<Affect | null> {
     const { rapportCycleKey: _key, ...row } = this.db.orm
       .select()
       .from(affect)
@@ -65,7 +65,7 @@ export class SqliteAffectRepository implements IAffectRepository {
     return "userId" in row ? row : null;
   }
 
-  async save(record: Affect): Promise<void> {
+  public async save(record: Affect): Promise<void> {
     const row = { ...record, causeTurnIds: [...record.causeTurnIds] };
     this.db.orm
       .insert(affect)
@@ -74,7 +74,7 @@ export class SqliteAffectRepository implements IAffectRepository {
       .run();
   }
 
-  async applyFeedback(userId: string, change: AffectFeedbackChange): Promise<Affect> {
+  public async applyFeedback(userId: string, change: AffectFeedbackChange): Promise<Affect> {
     const { trustDelta, moodDelta, moodHalfLifeHours, turnId, at } = change;
     const halfLivesElapsed = sql`((julianday(${at}) - julianday(${affect.moodAt})) * ${HOURS_PER_DAY} / ${moodHalfLifeHours})`;
     const decayedMood = sql`(${affect.mood} * pow(${HALF_LIFE_BASE}, max(0, ${halfLivesElapsed})))`;
@@ -104,7 +104,12 @@ export class SqliteAffectRepository implements IAffectRepository {
     return row;
   }
 
-  async moveRapport(userId: string, step: number, cycleKey: string, at: string): Promise<boolean> {
+  public async moveRapport(
+    userId: string,
+    step: number,
+    cycleKey: string,
+    at: string,
+  ): Promise<boolean> {
     const moved = this.db.orm
       .insert(affect)
       .values({
@@ -131,7 +136,7 @@ export class SqliteAffectRepository implements IAffectRepository {
     return moved.length > 0;
   }
 
-  async delete(userId: string): Promise<boolean> {
+  public async delete(userId: string): Promise<boolean> {
     return (
       this.db.orm
         .delete(affect)
@@ -150,7 +155,7 @@ const toDiff = (diff: ReflectionDiff | null) =>
 export class SqliteReflectionRunRepository implements IReflectionRunRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async start(run: ReflectionRun): Promise<boolean> {
+  public async start(run: ReflectionRun): Promise<boolean> {
     const inserted = this.db.orm
       .insert(reflectionRuns)
       .values({ ...run, diff: toDiff(run.diff) })
@@ -160,7 +165,7 @@ export class SqliteReflectionRunRepository implements IReflectionRunRepository {
     return inserted.length > 0;
   }
 
-  async findByKey(userId: string, key: string): Promise<ReflectionRun | null> {
+  public async findByKey(userId: string, key: string): Promise<ReflectionRun | null> {
     return (
       this.db.orm
         .select()
@@ -170,7 +175,7 @@ export class SqliteReflectionRunRepository implements IReflectionRunRepository {
     );
   }
 
-  async findById(userId: string, id: string): Promise<ReflectionRun | null> {
+  public async findById(userId: string, id: string): Promise<ReflectionRun | null> {
     return (
       this.db.orm
         .select()
@@ -180,7 +185,7 @@ export class SqliteReflectionRunRepository implements IReflectionRunRepository {
     );
   }
 
-  async listByUser(userId: string): Promise<readonly ReflectionRun[]> {
+  public async listByUser(userId: string): Promise<readonly ReflectionRun[]> {
     return this.db.orm
       .select()
       .from(reflectionRuns)
@@ -189,7 +194,7 @@ export class SqliteReflectionRunRepository implements IReflectionRunRepository {
       .all();
   }
 
-  async finish(userId: string, id: string, outcome: ReflectionRunOutcome): Promise<boolean> {
+  public async finish(userId: string, id: string, outcome: ReflectionRunOutcome): Promise<boolean> {
     const updated = this.db.orm
       .update(reflectionRuns)
       .set({ ...outcome, diff: toDiff(outcome.diff) })

@@ -11,7 +11,7 @@ const NOTHING_LEFT = /^[\s,.;:()"'-]*$/;
  * redaction markers are removed. A Forget has no content and passes.
  */
 export class EmptyMemoryCheck extends Check {
-  check(content: string, input?: GuardInput): CheckResult {
+  public check(content: string, input?: GuardInput): CheckResult {
     if (input?.memoryOp?.op === "forget") return { action: "pass" };
     if (!NOTHING_LEFT.test(content.replace(REDACTION_MARKER_PATTERN, "")))
       return { action: "pass" };

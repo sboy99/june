@@ -36,22 +36,22 @@ const turns = (n: number, userId = "local"): Message[] =>
 
 class FakeLog {
   constructor(public all: Message[]) {}
-  async listChatSince(userId: string, since: string | null, limit: number) {
+  public async listChatSince(userId: string, since: string | null, limit: number) {
     return this.all
       .filter((m) => m.userId === userId && (since === null || m.createdAt > since))
       .slice(0, limit);
   }
-  async listUserIds() {
+  public async listUserIds() {
     return [...new Set(this.all.map((m) => m.userId))];
   }
 }
 
 class FakeJobs {
   readonly jobs = new Map<string, { kind: string; payload: ReflectionPayload }>();
-  async get(id: string): Promise<JobRecord | null> {
+  public async get(id: string): Promise<JobRecord | null> {
     return this.jobs.has(id) ? ({ id } as JobRecord) : null;
   }
-  async enqueue(kind: string, options: { id?: string; payload?: unknown } = {}) {
+  public async enqueue(kind: string, options: { id?: string; payload?: unknown } = {}) {
     this.jobs.set(options.id!, { kind, payload: options.payload as ReflectionPayload });
     return {} as JobRecord;
   }

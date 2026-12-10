@@ -71,7 +71,7 @@ export class ModelGateway implements IModelGateway {
     this.retryPolicy = new RetryPolicy(options.retry ?? NO_RETRIES, options.random);
   }
 
-  async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
+  public async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
     const deadline = new CallDeadline(this.options.deadlineMs, request.signal);
     try {
       yield* this.streamWithFallback(request, deadline, this.models[tier]);

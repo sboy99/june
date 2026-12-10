@@ -21,7 +21,7 @@ export class InboundDeduper {
     private readonly config: DedupeConfig,
   ) {}
 
-  async begin(userId: string, key: string, sessionId: string): Promise<DedupeDecision> {
+  public async begin(userId: string, key: string, sessionId: string): Promise<DedupeDecision> {
     const claim = await this.store.claim(
       userId,
       key,
@@ -35,13 +35,13 @@ export class InboundDeduper {
   }
 
   /** Records the Turn the key produced; with none (the request was rejected early) the key is freed for a retry. */
-  async finish(userId: string, key: string, turnId: string | undefined): Promise<void> {
+  public async finish(userId: string, key: string, turnId: string | undefined): Promise<void> {
     if (turnId === undefined) await this.store.release(userId, key);
     else await this.store.complete(userId, key, turnId);
   }
 
   /** Deletes entries past their TTL. The worker calls this on its lifecycle runner. */
-  prune(): Promise<number> {
+  public prune(): Promise<number> {
     return this.store.prune(this.clock.now().getTime() - this.config.ttlMs);
   }
 }

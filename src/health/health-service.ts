@@ -62,11 +62,11 @@ export class HealthService {
 
   constructor(private readonly deps: HealthDeps) {}
 
-  live(): { readonly status: "ok" } {
+  public live(): { readonly status: "ok" } {
     return { status: "ok" };
   }
 
-  async ready(): Promise<ReadyReport> {
+  public async ready(): Promise<ReadyReport> {
     const [model, worker] = await Promise.all([this.modelCheck(), this.workerCheck()]);
     const checks = { db: attempt(this.deps.checkDb), vec: attempt(this.deps.checkVec), model };
     const ready = Object.values(checks).every((result) => result === "ok");

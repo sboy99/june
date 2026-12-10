@@ -51,7 +51,7 @@ export class ToolPolicyCheck extends Check {
     return compiled;
   }
 
-  check(_content: string, input?: GuardInput): CheckResult {
+  public check(_content: string, input?: GuardInput): CheckResult {
     const call = input?.toolCall;
     if (!call) return { action: "deny", reason: "no tool call to check" };
     const grant = input.grant

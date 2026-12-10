@@ -7,11 +7,11 @@ import { DockerSandbox, type DockerSandboxOptions } from "./docker-sandbox.ts";
 
 class RecordingDocker implements DockerCli {
   readonly calls: (readonly string[])[] = [];
-  async run(args: readonly string[], _opts?: DockerRunOptions): Promise<DockerRunResult> {
+  public async run(args: readonly string[], _opts?: DockerRunOptions): Promise<DockerRunResult> {
     this.calls.push(args);
     return { exitCode: 0, stdout: "", stderr: "", timedOut: false };
   }
-  count(verb: string): number {
+  public count(verb: string): number {
     return this.calls.filter((c) => c[0] === verb).length;
   }
 }

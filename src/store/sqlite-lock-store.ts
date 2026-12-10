@@ -8,7 +8,12 @@ import { locks } from "./schema.ts";
 export class SqliteLockStore implements ILockStore {
   constructor(private readonly db: JuneDb) {}
 
-  async tryAcquire(name: string, owner: string, now: number, leaseUntil: number): Promise<boolean> {
+  public async tryAcquire(
+    name: string,
+    owner: string,
+    now: number,
+    leaseUntil: number,
+  ): Promise<boolean> {
     return this.db.orm.transaction(
       (tx) => {
         const current = tx.select().from(locks).where(eq(locks.name, name)).get();
@@ -24,7 +29,7 @@ export class SqliteLockStore implements ILockStore {
     );
   }
 
-  async release(name: string, owner: string): Promise<void> {
+  public async release(name: string, owner: string): Promise<void> {
     this.db.orm
       .delete(locks)
       .where(and(eq(locks.name, name), eq(locks.owner, owner)))

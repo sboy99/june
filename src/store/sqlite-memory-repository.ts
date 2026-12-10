@@ -39,7 +39,7 @@ function liveAt(now: string): SQL | undefined {
 export class SqliteMemoryRepository implements IMemoryRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async insertWithVectors(
+  public async insertWithVectors(
     memory: Memory,
     vectors: readonly MemoryVector[],
     atomic: AtomicOp = {},
@@ -64,7 +64,7 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     });
   }
 
-  async findById(userId: string, memoryId: string): Promise<Memory | null> {
+  public async findById(userId: string, memoryId: string): Promise<Memory | null> {
     const row = this.db.orm
       .select()
       .from(memories)
@@ -73,7 +73,11 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     return row ?? null;
   }
 
-  async markSuperseded(userId: string, memoryId: string, supersededBy: string): Promise<boolean> {
+  public async markSuperseded(
+    userId: string,
+    memoryId: string,
+    supersededBy: string,
+  ): Promise<boolean> {
     const updated = this.db.orm
       .update(memories)
       .set({ supersededBy })
@@ -83,7 +87,11 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     return updated.length > 0;
   }
 
-  async markRecalled(userId: string, memoryIds: readonly string[], at: string): Promise<void> {
+  public async markRecalled(
+    userId: string,
+    memoryIds: readonly string[],
+    at: string,
+  ): Promise<void> {
     if (memoryIds.length === 0) return;
     this.db.orm
       .update(memories)
@@ -92,7 +100,7 @@ export class SqliteMemoryRepository implements IMemoryRepository {
       .run();
   }
 
-  async hardDelete(userId: string, memoryId: string, op?: MemoryOpRecord): Promise<boolean> {
+  public async hardDelete(userId: string, memoryId: string, op?: MemoryOpRecord): Promise<boolean> {
     if (!(await this.findById(userId, memoryId))) return false;
     const tables = allVecTables(this.db);
     this.db.transaction(() => {
@@ -109,7 +117,7 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     return true;
   }
 
-  async vectorSearch(
+  public async vectorSearch(
     userId: string,
     vector: Float32Array,
     version: EmbeddingVersion,
@@ -130,7 +138,7 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     return this.loadInOrder(rows.map((row) => row.id));
   }
 
-  async keywordSearch(
+  public async keywordSearch(
     userId: string,
     text: string,
     k: number,
@@ -149,7 +157,11 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     return this.loadInOrder(rows.map((row) => row.id));
   }
 
-  async listLive(userId: string, now: string, kind?: MemoryKind): Promise<readonly Memory[]> {
+  public async listLive(
+    userId: string,
+    now: string,
+    kind?: MemoryKind,
+  ): Promise<readonly Memory[]> {
     return this.db.orm
       .select()
       .from(memories)
@@ -160,7 +172,7 @@ export class SqliteMemoryRepository implements IMemoryRepository {
       .all();
   }
 
-  async listExpired(userId: string, now: string): Promise<readonly Memory[]> {
+  public async listExpired(userId: string, now: string): Promise<readonly Memory[]> {
     return this.db.orm
       .select()
       .from(memories)
@@ -175,7 +187,7 @@ export class SqliteMemoryRepository implements IMemoryRepository {
       .all();
   }
 
-  async listLiveWithVectors(
+  public async listLiveWithVectors(
     userId: string,
     now: string,
     version: EmbeddingVersion,
@@ -197,7 +209,10 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     });
   }
 
-  async listMissingVectors(version: EmbeddingVersion, limit: number): Promise<readonly Memory[]> {
+  public async listMissingVectors(
+    version: EmbeddingVersion,
+    limit: number,
+  ): Promise<readonly Memory[]> {
     const covered = vecTableExists(this.db, version.dim)
       ? `AND m.id NOT IN (SELECT memory_id FROM ${vecTableName(version.dim)} WHERE version = ?)`
       : "";
@@ -209,25 +224,25 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     return this.loadInOrder(rows.map((row) => row.id));
   }
 
-  async putVector(userId: string, memoryId: string, vector: MemoryVector): Promise<boolean> {
+  public async putVector(userId: string, memoryId: string, vector: MemoryVector): Promise<boolean> {
     prepareVectors(this.db, [vector]);
     if (!(await this.findById(userId, memoryId))) return false;
     this.db.transaction(() => writeVector(this.db, memoryId, vector));
     return true;
   }
 
-  async deleteVectorsExcept(keep: EmbeddingVersion): Promise<void> {
+  public async deleteVectorsExcept(keep: EmbeddingVersion): Promise<void> {
     const keepKey = embeddingVersionKey(keep);
     for (const table of allVecTables(this.db))
       this.db.run(`DELETE FROM ${table} WHERE version != ?`, keepKey);
   }
 
-  async getActiveVersion(): Promise<EmbeddingVersion | null> {
+  public async getActiveVersion(): Promise<EmbeddingVersion | null> {
     const row = this.db.orm.select().from(kv).where(eq(kv.key, ACTIVE_VERSION_KEY)).get();
     return row ? parseEmbeddingVersion(row.value) : null;
   }
 
-  async setActiveVersion(version: EmbeddingVersion): Promise<void> {
+  public async setActiveVersion(version: EmbeddingVersion): Promise<void> {
     const value = embeddingVersionKey(version);
     this.db.orm
       .insert(kv)
@@ -236,11 +251,11 @@ export class SqliteMemoryRepository implements IMemoryRepository {
       .run();
   }
 
-  async appendOp(record: MemoryOpRecord): Promise<void> {
+  public async appendOp(record: MemoryOpRecord): Promise<void> {
     this.db.orm.insert(memoryOps).values(record).run();
   }
 
-  async listOpsByTrace(userId: string, traceId: string): Promise<readonly MemoryOpRecord[]> {
+  public async listOpsByTrace(userId: string, traceId: string): Promise<readonly MemoryOpRecord[]> {
     return this.db.orm
       .select()
       .from(memoryOps)
@@ -249,7 +264,7 @@ export class SqliteMemoryRepository implements IMemoryRepository {
       .all();
   }
 
-  async listAll(userId: string): Promise<readonly Memory[]> {
+  public async listAll(userId: string): Promise<readonly Memory[]> {
     return this.db.orm
       .select()
       .from(memories)
@@ -258,7 +273,7 @@ export class SqliteMemoryRepository implements IMemoryRepository {
       .all();
   }
 
-  async listOps(userId: string): Promise<readonly MemoryOpRecord[]> {
+  public async listOps(userId: string): Promise<readonly MemoryOpRecord[]> {
     return this.db.orm
       .select()
       .from(memoryOps)
@@ -267,7 +282,7 @@ export class SqliteMemoryRepository implements IMemoryRepository {
       .all();
   }
 
-  async deleteOps(userId: string): Promise<number> {
+  public async deleteOps(userId: string): Promise<number> {
     return this.db.transaction(() => {
       // The memory_ops trigger lets a delete through only while this key names the row's user.
       this.db.orm

@@ -29,7 +29,7 @@ export class AuditSessionAlerter implements IAlerter {
     this.clock = deps.clock;
   }
 
-  async alert(alert: RunAlert): Promise<void> {
+  public async alert(alert: RunAlert): Promise<void> {
     await this.deps.audit.append({
       envelope: {
         userId: alert.userId,

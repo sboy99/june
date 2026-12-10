@@ -35,7 +35,7 @@ export class SkillDrafter {
   ) {}
 
   /** A draft, or null when the model sees no reusable procedure. */
-  async draft(
+  public async draft(
     loop: CandidateLoop,
     envelope: Envelope,
     parentSpan?: ITraceSpan,

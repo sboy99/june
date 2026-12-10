@@ -42,7 +42,7 @@ export class InMemoryMetrics implements IMetrics {
   private counters = new Map<string, CounterSeries>();
   private histograms = new Map<string, HistogramSeries>();
 
-  counter(name: string, labels: MetricLabels = {}, by = 1): void {
+  public counter(name: string, labels: MetricLabels = {}, by = 1): void {
     const key = seriesKey(name, labels);
     const current = this.counters.get(key);
     this.counters = new Map(this.counters).set(key, {
@@ -52,7 +52,7 @@ export class InMemoryMetrics implements IMetrics {
     });
   }
 
-  histogram(name: string, value: number, labels: MetricLabels = {}): void {
+  public histogram(name: string, value: number, labels: MetricLabels = {}): void {
     const key = seriesKey(name, labels);
     const c = this.histograms.get(key);
     const next: HistogramSeries = c
@@ -68,12 +68,12 @@ export class InMemoryMetrics implements IMetrics {
     this.histograms = new Map(this.histograms).set(key, next);
   }
 
-  counterValue(name: string, labels: MetricLabels = {}): number {
+  public counterValue(name: string, labels: MetricLabels = {}): number {
     return this.counters.get(seriesKey(name, labels))?.value ?? 0;
   }
 
   /** The histogram summary for `name` and `labels`, or undefined when nothing was observed. */
-  histogramSummary(
+  public histogramSummary(
     name: string,
     labels: MetricLabels = {},
   ): Omit<HistogramSeries, "name" | "labels"> | undefined {
@@ -82,7 +82,7 @@ export class InMemoryMetrics implements IMetrics {
   }
 
   /** Every counter, then every histogram, cumulative since the process started. */
-  snapshot(): readonly MetricPoint[] {
+  public snapshot(): readonly MetricPoint[] {
     return [
       ...[...this.counters.values()].map((c): MetricPoint => ({
         name: c.name,

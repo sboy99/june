@@ -27,7 +27,7 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
   private ops: readonly MemoryOpRecord[] = [];
   private activeVersion: string | null = null;
 
-  async insertWithVectors(
+  public async insertWithVectors(
     memory: Memory,
     vectors: readonly MemoryVector[],
     atomic: AtomicOp = {},
@@ -43,24 +43,32 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
     if (atomic.op) await this.appendOp(atomic.op);
   }
 
-  async findById(userId: string, memoryId: string): Promise<Memory | null> {
+  public async findById(userId: string, memoryId: string): Promise<Memory | null> {
     return this.owned(userId, memoryId) ?? null;
   }
 
-  async markSuperseded(userId: string, memoryId: string, supersededBy: string): Promise<boolean> {
+  public async markSuperseded(
+    userId: string,
+    memoryId: string,
+    supersededBy: string,
+  ): Promise<boolean> {
     const target = this.owned(userId, memoryId);
     if (!target) return false;
     this.memories = this.memories.map((m) => (m === target ? { ...m, supersededBy } : m));
     return true;
   }
 
-  async markRecalled(userId: string, memoryIds: readonly string[], at: string): Promise<void> {
+  public async markRecalled(
+    userId: string,
+    memoryIds: readonly string[],
+    at: string,
+  ): Promise<void> {
     this.memories = this.memories.map((m) =>
       m.userId === userId && memoryIds.includes(m.id) ? { ...m, lastRecalledAt: at } : m,
     );
   }
 
-  async hardDelete(userId: string, memoryId: string, op?: MemoryOpRecord): Promise<boolean> {
+  public async hardDelete(userId: string, memoryId: string, op?: MemoryOpRecord): Promise<boolean> {
     const target = this.owned(userId, memoryId);
     if (!target) return false;
     if (op) this.assertOpFree(op);
@@ -71,7 +79,7 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
     return true;
   }
 
-  async vectorSearch(
+  public async vectorSearch(
     userId: string,
     vector: Float32Array,
     version: EmbeddingVersion,
@@ -91,7 +99,7 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
       .map((hit) => hit.memory);
   }
 
-  async keywordSearch(
+  public async keywordSearch(
     userId: string,
     text: string,
     k: number,
@@ -109,14 +117,18 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
       .map((hit) => hit.memory);
   }
 
-  async listLive(userId: string, now: string, kind?: MemoryKind): Promise<readonly Memory[]> {
+  public async listLive(
+    userId: string,
+    now: string,
+    kind?: MemoryKind,
+  ): Promise<readonly Memory[]> {
     return [...this.liveOf(userId, now)]
       .reverse()
       .filter((m) => kind === undefined || m.kind === kind)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  async listExpired(userId: string, now: string): Promise<readonly Memory[]> {
+  public async listExpired(userId: string, now: string): Promise<readonly Memory[]> {
     return this.memories
       .filter(
         (m) =>
@@ -128,7 +140,7 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
       .sort((a, b) => a.expiresAt!.localeCompare(b.expiresAt!));
   }
 
-  async listLiveWithVectors(
+  public async listLiveWithVectors(
     userId: string,
     now: string,
     version: EmbeddingVersion,
@@ -140,7 +152,10 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
     });
   }
 
-  async listMissingVectors(version: EmbeddingVersion, limit: number): Promise<readonly Memory[]> {
+  public async listMissingVectors(
+    version: EmbeddingVersion,
+    limit: number,
+  ): Promise<readonly Memory[]> {
     const key = embeddingVersionKey(version);
     return this.memories
       .filter((m) => m.supersededBy === null)
@@ -148,47 +163,47 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
       .slice(0, limit);
   }
 
-  async putVector(userId: string, memoryId: string, vector: MemoryVector): Promise<boolean> {
+  public async putVector(userId: string, memoryId: string, vector: MemoryVector): Promise<boolean> {
     assertVectorDim(vector.embedding, vector.version.dim);
     if (!this.owned(userId, memoryId)) return false;
     this.storeVector(memoryId, vector);
     return true;
   }
 
-  async deleteVectorsExcept(keep: EmbeddingVersion): Promise<void> {
+  public async deleteVectorsExcept(keep: EmbeddingVersion): Promise<void> {
     const key = embeddingVersionKey(keep);
     this.vectors = this.vectors.filter((v) => v.versionKey === key);
   }
 
-  async getActiveVersion(): Promise<EmbeddingVersion | null> {
+  public async getActiveVersion(): Promise<EmbeddingVersion | null> {
     return this.activeVersion === null ? null : parseEmbeddingVersion(this.activeVersion);
   }
 
-  async setActiveVersion(version: EmbeddingVersion): Promise<void> {
+  public async setActiveVersion(version: EmbeddingVersion): Promise<void> {
     this.activeVersion = embeddingVersionKey(version);
   }
 
-  async appendOp(record: MemoryOpRecord): Promise<void> {
+  public async appendOp(record: MemoryOpRecord): Promise<void> {
     if (!record.userId) throw new Error("memory op needs a user_id");
     this.assertOpFree(record);
     this.ops = [...this.ops, record];
   }
 
-  async listAll(userId: string): Promise<readonly Memory[]> {
+  public async listAll(userId: string): Promise<readonly Memory[]> {
     return this.memories.filter((m) => m.userId === userId);
   }
 
-  async listOps(userId: string): Promise<readonly MemoryOpRecord[]> {
+  public async listOps(userId: string): Promise<readonly MemoryOpRecord[]> {
     return this.ops.filter((op) => op.userId === userId);
   }
 
-  async deleteOps(userId: string): Promise<number> {
+  public async deleteOps(userId: string): Promise<number> {
     const removed = this.ops.filter((op) => op.userId === userId).length;
     this.ops = this.ops.filter((op) => op.userId !== userId);
     return removed;
   }
 
-  async listOpsByTrace(userId: string, traceId: string): Promise<readonly MemoryOpRecord[]> {
+  public async listOpsByTrace(userId: string, traceId: string): Promise<readonly MemoryOpRecord[]> {
     return this.ops.filter((op) => op.userId === userId && op.traceId === traceId);
   }
 

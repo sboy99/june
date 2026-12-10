@@ -45,7 +45,7 @@ export class GuardPipeline implements IGuard {
    * Runs the Checks and records the outcome. A Tool call is canonicalised here, so the checked
    * and hashed content has one source; its verdict always carries the redacted args.
    */
-  async check(input: GuardInput): Promise<GuardVerdict> {
+  public async check(input: GuardInput): Promise<GuardVerdict> {
     const call = input.toolCall;
     if (call) return this.checkToolCall({ ...input, content: canonicalToolCall(call) }, call);
     // Gate 3: the Memory writer records every verdict itself (one `memory_ops` row and one audit row).
@@ -56,12 +56,12 @@ export class GuardPipeline implements IGuard {
   }
 
   /** Pure: runs the Checks with no audit and no event, so a stream can probe a window repeatedly. */
-  inspect(text: string): GuardVerdict {
+  public inspect(text: string): GuardVerdict {
     return verdictOf(this.run(text));
   }
 
   /** Audits a verdict (hash of `input.content` only) and publishes denials. */
-  async record(input: GuardInput, verdict: GuardVerdict): Promise<void> {
+  public async record(input: GuardInput, verdict: GuardVerdict): Promise<void> {
     this.counted(verdict);
     if (input.toolCall) return this.recordToolVerdict(input, verdict);
     if (verdict.action === "redact")

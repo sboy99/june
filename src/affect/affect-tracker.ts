@@ -31,13 +31,13 @@ export class AffectTracker implements IToneSource {
   }
 
   /** The user's Affect with mood as of now; null when there is none. */
-  async current(userId: string): Promise<Affect | null> {
+  public async current(userId: string): Promise<Affect | null> {
     const stored = await this.deps.affect.get(userId);
     return stored ? { ...stored, mood: this.decayedMood(stored) } : null;
   }
 
   /** Applies the kind's deltas to the decayed state and stores the cause Turn, atomically. */
-  applyFeedback(userId: string, kind: FeedbackKind, turnId: string): Promise<Affect> {
+  public applyFeedback(userId: string, kind: FeedbackKind, turnId: string): Promise<Affect> {
     const { trust, mood } = this.deps.config.deltas[kind];
     return this.deps.affect.applyFeedback(userId, {
       trustDelta: trust,
@@ -49,11 +49,11 @@ export class AffectTracker implements IToneSource {
   }
 
   /** Removes the user's Affect. False when there was none. */
-  reset(userId: string): Promise<boolean> {
+  public reset(userId: string): Promise<boolean> {
     return this.deps.affect.delete(userId);
   }
 
-  async toneHint(userId: string): Promise<string | null> {
+  public async toneHint(userId: string): Promise<string | null> {
     return toneHintFor(await this.current(userId));
   }
 

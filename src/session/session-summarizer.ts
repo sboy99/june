@@ -44,7 +44,7 @@ export interface SessionSummarizerDeps {
 export class SessionSummarizer {
   constructor(private readonly deps: SessionSummarizerDeps) {}
 
-  async handle(job: JobRecord, jobEnvelope: Envelope, span?: ITraceSpan): Promise<void> {
+  public async handle(job: JobRecord, jobEnvelope: Envelope, span?: ITraceSpan): Promise<void> {
     const { userId, sessionId, throughTurnId } = JSON.parse(job.payload) as SessionSummarizePayload;
     const previous = await this.deps.summaries.find(userId, sessionId);
     const messages = await this.deps.messages.listBySession(userId, sessionId);

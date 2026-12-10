@@ -24,13 +24,13 @@ export abstract class BaseTool<A extends ToolArgs> implements ITool {
   abstract readonly toolset: string;
   protected abstract readonly schema: z.ZodType<A>;
 
-  get parameters(): JsonSchema {
+  public get parameters(): JsonSchema {
     return z.toJSONSchema(this.schema) as JsonSchema;
   }
 
   protected abstract run(args: A, envelope: Envelope, ctx?: ToolContext): Promise<string>;
 
-  async execute(args: ToolArgs, envelope: Envelope, ctx?: ToolContext): Promise<ToolResult> {
+  public async execute(args: ToolArgs, envelope: Envelope, ctx?: ToolContext): Promise<ToolResult> {
     const parsed = this.schema.safeParse(args);
     if (!parsed.success) {
       const issues = parsed.error.issues

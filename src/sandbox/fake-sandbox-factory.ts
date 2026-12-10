@@ -11,13 +11,17 @@ export class FakeSandboxFactory implements ISandboxFactory {
   /** Profiles requested so far, in order. Tests use it to prove a networked Sandbox was (not) asked for. */
   readonly requestedProfiles: SandboxProfile[] = [];
 
-  forSession(envelope: Envelope, profile: SandboxProfile = "default"): ISandbox {
+  public forSession(envelope: Envelope, profile: SandboxProfile = "default"): ISandbox {
     this.requestedProfiles.push(profile);
     return this.sandbox(envelope.userId, envelope.sessionId, profile);
   }
 
   /** The Session's sandbox, for assertions. */
-  sandbox(userId: string, sessionId: string, profile: SandboxProfile = "default"): FakeSandbox {
+  public sandbox(
+    userId: string,
+    sessionId: string,
+    profile: SandboxProfile = "default",
+  ): FakeSandbox {
     const key = `${userId}/${sessionId}/${profile}`;
     const existing = this.sandboxes.get(key);
     if (existing) return existing;

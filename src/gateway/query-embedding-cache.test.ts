@@ -10,7 +10,7 @@ const V2: EmbeddingVersion = { model: "fake-embed", dim: 16 };
 class Counting implements IEmbedder {
   readonly calls: { texts: readonly string[]; role: EmbedRole | undefined }[] = [];
   private readonly inner = new FakeEmbedder();
-  embed(
+  public embed(
     texts: readonly string[],
     version: EmbeddingVersion,
     role?: EmbedRole,

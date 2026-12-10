@@ -20,23 +20,23 @@ export class JsonLogger implements ILogger {
     private readonly bound: Readonly<Record<string, string>> = {},
   ) {}
 
-  debug(message: string, fields?: LogFields): void {
+  public debug(message: string, fields?: LogFields): void {
     this.log("debug", message, fields);
   }
 
-  info(message: string, fields?: LogFields): void {
+  public info(message: string, fields?: LogFields): void {
     this.log("info", message, fields);
   }
 
-  warn(message: string, fields?: LogFields): void {
+  public warn(message: string, fields?: LogFields): void {
     this.log("warn", message, fields);
   }
 
-  error(message: string, fields?: LogFields): void {
+  public error(message: string, fields?: LogFields): void {
     this.log("error", message, fields);
   }
 
-  child(context: LogContext): ILogger {
+  public child(context: LogContext): ILogger {
     return new JsonLogger(this.options, { ...this.bound, ...bindings(context) });
   }
 

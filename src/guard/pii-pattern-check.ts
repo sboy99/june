@@ -42,7 +42,7 @@ const PII_RULES: readonly RedactionRule[] = [
 
 /** Email, phone and Luhn-validated payment-card numbers. */
 export class PiiPatternCheck extends Check {
-  check(content: string): CheckResult {
+  public check(content: string): CheckResult {
     return redactWithRules(content, PII_RULES);
   }
 }

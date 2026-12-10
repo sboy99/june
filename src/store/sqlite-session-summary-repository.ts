@@ -8,7 +8,7 @@ import { sessionSummaries } from "./schema.ts";
 export class SqliteSessionSummaryRepository implements ISessionSummaryRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async find(userId: string, sessionId: string): Promise<SessionSummary | null> {
+  public async find(userId: string, sessionId: string): Promise<SessionSummary | null> {
     const row = this.db.orm
       .select()
       .from(sessionSummaries)
@@ -17,7 +17,7 @@ export class SqliteSessionSummaryRepository implements ISessionSummaryRepository
     return row ?? null;
   }
 
-  async save(summary: SessionSummary): Promise<void> {
+  public async save(summary: SessionSummary): Promise<void> {
     const { throughTurnId, content, updatedAt } = summary;
     this.db.orm
       .insert(sessionSummaries)

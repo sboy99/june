@@ -14,7 +14,7 @@ export class PriceTable {
     private readonly warn: (message: string) => void,
   ) {}
 
-  costUsd(model: string, usage: ModelUsage): number {
+  public costUsd(model: string, usage: ModelUsage): number {
     const price = Object.hasOwn(this.prices, model) ? this.prices[model] : undefined;
     if (price === undefined) {
       this.warnOnce(model);

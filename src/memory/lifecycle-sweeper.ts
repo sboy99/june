@@ -93,7 +93,7 @@ export class LifecycleSweeper {
     this.threshold = deps.duplicateSimilarity ?? DUPLICATE_SIMILARITY;
   }
 
-  async sweep(userId: string, { dryRun }: SweepOptions): Promise<SweepResult> {
+  public async sweep(userId: string, { dryRun }: SweepOptions): Promise<SweepResult> {
     const held = await this.acquire(userId);
     try {
       const at = this.clock.now().toISOString();

@@ -34,34 +34,34 @@ const skill = (name: string, overrides: Partial<Skill> = {}): Skill => ({
 class FakeSkills {
   skills: readonly Skill[] = [];
   versions: readonly SkillVersion[] = [];
-  async save(skill: Skill): Promise<void> {
+  public async save(skill: Skill): Promise<void> {
     this.skills = [
       ...this.skills.filter((s) => !(s.userId === skill.userId && s.name === skill.name)),
       skill,
     ];
   }
-  async find(userId: string, name: string): Promise<Skill | null> {
+  public async find(userId: string, name: string): Promise<Skill | null> {
     return this.skills.find((s) => s.userId === userId && s.name === name) ?? null;
   }
-  async listByUser(userId: string): Promise<readonly Skill[]> {
+  public async listByUser(userId: string): Promise<readonly Skill[]> {
     return this.skills.filter((s) => s.userId === userId);
   }
-  async addVersion(version: SkillVersion): Promise<void> {
+  public async addVersion(version: SkillVersion): Promise<void> {
     this.versions = [...this.versions, version];
   }
-  async listVersions(userId: string, name: string): Promise<readonly SkillVersion[]> {
+  public async listVersions(userId: string, name: string): Promise<readonly SkillVersion[]> {
     return this.versions.filter((v) => v.userId === userId && v.skillName === name);
   }
 }
 
 class FakeLock implements ILeaseLock {
   readonly held = new Set<string>();
-  async tryAcquire(name: string): Promise<boolean> {
+  public async tryAcquire(name: string): Promise<boolean> {
     if (this.held.has(name)) return false;
     this.held.add(name);
     return true;
   }
-  async release(name: string): Promise<void> {
+  public async release(name: string): Promise<void> {
     this.held.delete(name);
   }
 }

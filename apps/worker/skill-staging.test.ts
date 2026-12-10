@@ -58,7 +58,7 @@ const skillMd = (ceiling: string[]) =>
 class NotesLoop implements ILoopRunner {
   policies: Policy[] = [];
   constructor(private readonly sandboxes: FakeSandboxFactory) {}
-  async *run(
+  public async *run(
     envelope: Envelope,
     context: readonly ModelMessage[],
     policy: Policy,

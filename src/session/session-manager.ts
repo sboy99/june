@@ -38,7 +38,7 @@ export class SessionManager {
     private readonly clock: IClock,
   ) {}
 
-  async create(userId: string, channel: Channel): Promise<Session> {
+  public async create(userId: string, channel: Channel): Promise<Session> {
     const session: Session = {
       id: this.ids.next(),
       userId,
@@ -49,14 +49,14 @@ export class SessionManager {
     return session;
   }
 
-  async get(userId: string, sessionId: string): Promise<Session> {
+  public async get(userId: string, sessionId: string): Promise<Session> {
     const session = await this.sessions.findById(userId, sessionId);
     if (!session) throw new SessionNotFound();
     return session;
   }
 
   /** The conversation oldest first; with a token budget, only the newest whole Turns that fit. */
-  async history(
+  public async history(
     userId: string,
     sessionId: string,
     budgetTokens?: number,
@@ -66,12 +66,12 @@ export class SessionManager {
     return budgetTokens === undefined ? all : selectHistoryWindow(all, budgetTokens);
   }
 
-  appendUser(userId: string, sessionId: string, message: NewMessage): Promise<Message> {
+  public appendUser(userId: string, sessionId: string, message: NewMessage): Promise<Message> {
     return this.append(userId, sessionId, "user", message);
   }
 
   /** With `job`, the reply and the job commit in one transaction (ADR-0005). */
-  appendAssistant(
+  public appendAssistant(
     userId: string,
     sessionId: string,
     message: NewMessage,

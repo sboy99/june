@@ -15,7 +15,7 @@ export class RetryPolicy {
   ) {}
 
   /** `attempt` counts from 0 for the first call. */
-  shouldRetry(attempt: number, error: unknown): boolean {
+  public shouldRetry(attempt: number, error: unknown): boolean {
     return (
       attempt < this.options.maxRetries &&
       error instanceof ModelProviderError &&
@@ -23,7 +23,7 @@ export class RetryPolicy {
     );
   }
 
-  delayMs(attempt: number): number {
+  public delayMs(attempt: number): number {
     const ceiling = Math.min(this.options.maxDelayMs, this.options.baseDelayMs * 2 ** attempt);
     return Math.floor(this.random() * ceiling);
   }

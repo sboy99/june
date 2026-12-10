@@ -18,7 +18,7 @@ export class QueryEmbeddingCache implements IEmbedder {
     private readonly maxEntries = DEFAULT_MAX_ENTRIES,
   ) {}
 
-  async embed(
+  public async embed(
     texts: readonly string[],
     version: EmbeddingVersion,
     role?: EmbedRole,

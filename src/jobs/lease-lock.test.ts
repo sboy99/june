@@ -10,14 +10,14 @@ const LEASE_MS = 30_000;
 class MapLockStore implements ILockStore {
   readonly owners = new Map<string, string>();
 
-  async tryAcquire(name: string, owner: string): Promise<boolean> {
+  public async tryAcquire(name: string, owner: string): Promise<boolean> {
     const current = this.owners.get(name);
     if (current !== undefined && current !== owner) return false;
     this.owners.set(name, owner);
     return true;
   }
 
-  async release(name: string, owner: string): Promise<void> {
+  public async release(name: string, owner: string): Promise<void> {
     if (this.owners.get(name) === owner) this.owners.delete(name);
   }
 }

@@ -43,7 +43,7 @@ export class SkillReviewer {
     this.clock = deps.clock;
   }
 
-  async apply({ userId, name, action, version }: ReviewRequest): Promise<ReviewOutcome> {
+  public async apply({ userId, name, action, version }: ReviewRequest): Promise<ReviewOutcome> {
     const skill = await this.deps.skills.find(userId, name);
     if (!skill) return { status: "not_found" };
     const versions = await this.deps.skills.listVersions(userId, name);

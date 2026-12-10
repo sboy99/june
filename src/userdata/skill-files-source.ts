@@ -20,7 +20,7 @@ export class SkillFilesSource implements IUserDataSource {
 
   constructor(private readonly deps: SkillFilesSourceDeps) {}
 
-  async export(userId: string): Promise<{ skill_files: Record<string, unknown> }> {
+  public async export(userId: string): Promise<{ skill_files: Record<string, unknown> }> {
     const skills = await this.deps.skills.listByUser(userId);
     const entries = await Promise.all(
       skills.map(async ({ name }) => [name, await this.deps.files.read(userId, name)] as const),
@@ -28,7 +28,7 @@ export class SkillFilesSource implements IUserDataSource {
     return { skill_files: Object.fromEntries(entries) };
   }
 
-  async delete(userId: string): Promise<number> {
+  public async delete(userId: string): Promise<number> {
     return removeUserDirectory(this.deps.skillsDir, userId);
   }
 }

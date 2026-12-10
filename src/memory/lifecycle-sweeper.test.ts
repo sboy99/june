@@ -45,10 +45,10 @@ class FakeRepo implements SweepRepo {
   ) {
     this.memories = memories;
   }
-  async getActiveVersion() {
+  public async getActiveVersion() {
     return this.version;
   }
-  async listExpired(userId: string, now: string) {
+  public async listExpired(userId: string, now: string) {
     return this.memories.filter(
       (m) =>
         m.userId === userId &&
@@ -57,7 +57,10 @@ class FakeRepo implements SweepRepo {
         m.expiresAt <= now,
     );
   }
-  async listLiveWithVectors(userId: string, now: string): Promise<readonly MemoryWithVector[]> {
+  public async listLiveWithVectors(
+    userId: string,
+    now: string,
+  ): Promise<readonly MemoryWithVector[]> {
     return this.memories
       .filter(
         (m) =>
@@ -69,13 +72,13 @@ class FakeRepo implements SweepRepo {
         this.vectors[m.id] ? [{ memory: m, embedding: new Float32Array(this.vectors[m.id]!) }] : [],
       );
   }
-  async markSuperseded(userId: string, id: string, by: string) {
+  public async markSuperseded(userId: string, id: string, by: string) {
     this.memories = this.memories.map((m) =>
       m.userId === userId && m.id === id ? { ...m, supersededBy: by } : m,
     );
     return true;
   }
-  async hardDelete(userId: string, id: string, op?: MemoryOpRecord) {
+  public async hardDelete(userId: string, id: string, op?: MemoryOpRecord) {
     this.memories = this.memories.filter((m) => !(m.userId === userId && m.id === id));
     this.deleted.push(id);
     if (op) this.ops.push(op);
@@ -85,12 +88,12 @@ class FakeRepo implements SweepRepo {
 
 class FakeLock {
   held = new Set<string>();
-  async tryAcquire(name: string) {
+  public async tryAcquire(name: string) {
     if (this.held.has(name)) return false;
     this.held.add(name);
     return true;
   }
-  async release(name: string) {
+  public async release(name: string) {
     this.held.delete(name);
   }
 }

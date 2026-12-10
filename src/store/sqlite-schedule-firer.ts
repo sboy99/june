@@ -8,7 +8,7 @@ import { jobs, schedules } from "./schema.ts";
 export class SqliteScheduleFirer implements IScheduleFirer {
   constructor(private readonly db: JuneDb) {}
 
-  async fire(
+  public async fire(
     scheduleId: string,
     expectedNextRunAt: string,
     nextRunAt: string,

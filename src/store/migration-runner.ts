@@ -40,7 +40,7 @@ export class MigrationRunner {
     private readonly options: MigrationRunnerOptions,
   ) {}
 
-  run(): MigrationResult {
+  public run(): MigrationResult {
     const first = this.firstPending();
     const { snapshotDir } = this.options;
     const snapshot = first && snapshotDir ? this.snapshot(snapshotDir, first.tag) : undefined;

@@ -47,7 +47,7 @@ export class ContextCompactor {
    * `loopStart` is the index of the first message of the current Loop; earlier messages are untouched.
    * `toolTokens` is the estimate of the tool definitions sent with the messages.
    */
-  compact(
+  public compact(
     messages: readonly ModelMessage[],
     loopStart: number,
     toolTokens = 0,
@@ -63,7 +63,7 @@ export class ContextCompactor {
   }
 
   /** Tokens the messages and tool definitions still exceed the input budget by; 0 when they fit. */
-  overBy(messages: readonly ModelMessage[], toolTokens = 0): number {
+  public overBy(messages: readonly ModelMessage[], toolTokens = 0): number {
     return Math.max(0, estimateMessagesTokens(messages) + toolTokens - this.inputTokens);
   }
 

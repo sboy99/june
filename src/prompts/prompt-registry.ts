@@ -13,7 +13,7 @@ const PROMPT_NAME = /^[a-z0-9][a-z0-9-]*$/;
 export class PromptRegistry implements IPromptRegistry {
   constructor(private readonly dir: string) {}
 
-  get(name: string): Prompt {
+  public get(name: string): Prompt {
     if (!PROMPT_NAME.test(name)) throw new Error(`Invalid prompt name: ${name}`);
     let text: string;
     try {

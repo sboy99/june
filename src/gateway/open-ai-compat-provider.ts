@@ -38,7 +38,7 @@ export class OpenAiCompatProvider {
     this.doFetch = options.fetch ?? fetch;
   }
 
-  async *stream(request: ModelRequest, model: string): AsyncGenerator<Chunk> {
+  public async *stream(request: ModelRequest, model: string): AsyncGenerator<Chunk> {
     const body = await this.open(request, model);
     let output = "";
     let usage: ModelUsage | undefined;

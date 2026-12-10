@@ -8,7 +8,7 @@ import { type HealthDeps, HealthService } from "./health-service.ts";
 class CountingGateway implements IModelGateway {
   readonly calls: { request: ModelRequest; tier: Tier }[] = [];
   constructor(private readonly outcome: "ok" | "fail") {}
-  async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
+  public async *stream(request: ModelRequest, tier: Tier): AsyncGenerator<Chunk> {
     this.calls.push({ request, tier });
     if (this.outcome === "fail") throw new Error("provider down sk-secret");
     yield { type: "delta", text: "." };

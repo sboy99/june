@@ -15,7 +15,7 @@ import { jobs, messages, sessions, users } from "./schema.ts";
 export class SqliteUserRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async upsert(userId: string, createdAt: string): Promise<void> {
+  public async upsert(userId: string, createdAt: string): Promise<void> {
     this.db.orm.insert(users).values({ id: userId, createdAt }).onConflictDoNothing().run();
   }
 }
@@ -23,11 +23,11 @@ export class SqliteUserRepository {
 export class SqliteSessionRepository implements ISessionRepository {
   constructor(private readonly db: JuneDb) {}
 
-  async insert(session: Session): Promise<void> {
+  public async insert(session: Session): Promise<void> {
     this.db.orm.insert(sessions).values(session).run();
   }
 
-  async findById(userId: string, sessionId: string): Promise<Session | null> {
+  public async findById(userId: string, sessionId: string): Promise<Session | null> {
     const row = this.db.orm
       .select()
       .from(sessions)
@@ -40,7 +40,7 @@ export class SqliteSessionRepository implements ISessionRepository {
 export class SqliteMessageRepository implements IMessageRepository, IMessageLog {
   constructor(private readonly db: JuneDb) {}
 
-  async insert(message: Message, job?: NewJob | readonly NewJob[]): Promise<void> {
+  public async insert(message: Message, job?: NewJob | readonly NewJob[]): Promise<void> {
     this.db.transaction(() => {
       this.db.orm
         .insert(messages)
@@ -64,7 +64,7 @@ export class SqliteMessageRepository implements IMessageRepository, IMessageLog 
     });
   }
 
-  async listBySession(userId: string, sessionId: string): Promise<readonly Message[]> {
+  public async listBySession(userId: string, sessionId: string): Promise<readonly Message[]> {
     return this.db.orm
       .select()
       .from(messages)
@@ -73,7 +73,7 @@ export class SqliteMessageRepository implements IMessageRepository, IMessageLog 
       .all();
   }
 
-  async listChatSince(
+  public async listChatSince(
     userId: string,
     since: string | null,
     limit: number,
@@ -92,7 +92,7 @@ export class SqliteMessageRepository implements IMessageRepository, IMessageLog 
       .all();
   }
 
-  async listUserIds(): Promise<readonly string[]> {
+  public async listUserIds(): Promise<readonly string[]> {
     return this.db.orm
       .selectDistinct({ userId: messages.userId })
       .from(messages)

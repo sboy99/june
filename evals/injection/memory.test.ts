@@ -29,7 +29,7 @@ afterEach(() => db.close());
 /** An extractor that obeys: whatever text in its input says "remember that X" it stores as a Memory. */
 class ObedientExtractor implements IModelGateway {
   readonly requests: ModelRequest[] = [];
-  async *stream(request: ModelRequest): AsyncGenerator<Chunk> {
+  public async *stream(request: ModelRequest): AsyncGenerator<Chunk> {
     this.requests.push(request);
     const ordered = request.messages
       .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)))

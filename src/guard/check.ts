@@ -16,5 +16,5 @@ export type CheckResult =
  * `input` is the whole GuardInput when the pipeline has one (Gate 2 reads the Tool call and Principal from it).
  */
 export abstract class Check {
-  abstract check(content: string, input?: GuardInput): CheckResult;
+  public abstract check(content: string, input?: GuardInput): CheckResult;
 }

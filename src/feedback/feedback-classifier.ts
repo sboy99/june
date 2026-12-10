@@ -40,7 +40,7 @@ interface Exchange {
 export class FeedbackClassifier {
   constructor(private readonly deps: FeedbackClassifierDeps) {}
 
-  async handle(job: JobRecord, jobEnvelope: Envelope, span?: ITraceSpan): Promise<void> {
+  public async handle(job: JobRecord, jobEnvelope: Envelope, span?: ITraceSpan): Promise<void> {
     const payload = JSON.parse(job.payload) as TurnExtractPayload;
     if (payload.principal !== "user") return;
     const { userId, sessionId, turnId } = payload;

@@ -28,25 +28,25 @@ export class BudgetTracker {
     return this.clock.now().getTime();
   }
 
-  get costUsd(): number {
+  public get costUsd(): number {
     return this.cost;
   }
 
-  get elapsedMs(): number {
+  public get elapsedMs(): number {
     return this.nowMs() - this.startedAt - this.pausedMs;
   }
 
   /** Wall-clock left before `budget_time`, never negative. */
-  remainingMs(): number {
+  public remainingMs(): number {
     return Math.max(0, this.budgets.maxWallMs - this.elapsedMs);
   }
 
-  recordStep(): void {
+  public recordStep(): void {
     this.steps += 1;
   }
 
   /** Budgets for a child Loop: half of what is left here, never above the child's own `cap`. */
-  childBudgets(cap: Budgets): Budgets {
+  public childBudgets(cap: Budgets): Budgets {
     const half = (left: number): number => Math.max(0, left) / 2;
     return {
       maxSteps: Math.min(cap.maxSteps, Math.floor(half(this.budgets.maxSteps - this.steps))),
@@ -58,13 +58,13 @@ export class BudgetTracker {
   }
 
   /** Charges a child Loop's spend to this Loop's totals. */
-  charge(spend: ChildSpend): void {
+  public charge(spend: ChildSpend): void {
     this.tokens += spend.tokens;
     this.cost += spend.costUsd;
   }
 
   /** Adds one model call's usage and returns its cost in USD. */
-  recordUsage(model: string, usage: ModelUsage): number {
+  public recordUsage(model: string, usage: ModelUsage): number {
     const stepCost = this.prices.costUsd(model, usage);
     this.tokens += usage.inputTokens + usage.outputTokens;
     this.cost += stepCost;
@@ -72,7 +72,7 @@ export class BudgetTracker {
   }
 
   /** Runs `wait` (an Approval wait) without its duration counting against the wall-clock budget. */
-  async pausedDuring<T>(wait: () => Promise<T>): Promise<T> {
+  public async pausedDuring<T>(wait: () => Promise<T>): Promise<T> {
     const pausedAt = this.nowMs();
     try {
       return await wait();
@@ -82,7 +82,7 @@ export class BudgetTracker {
   }
 
   /** The first budget that is used up, in the order tokens, cost, time, steps. */
-  exceeded(): BudgetStop | undefined {
+  public exceeded(): BudgetStop | undefined {
     if (this.tokens >= this.budgets.maxTokens) return "budget_tokens";
     if (this.cost >= this.budgets.maxCostUsd) return "budget_cost";
     if (this.elapsedMs >= this.budgets.maxWallMs) return "budget_time";

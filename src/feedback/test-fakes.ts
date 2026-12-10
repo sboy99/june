@@ -14,16 +14,16 @@ import { InferredFeedbackRecorder } from "./inferred-feedback-recorder.ts";
 /** Minimal in-test Feedback repository (modules may not import `@june/store`). */
 export class FakeFeedback implements IFeedbackRepository {
   rows: Feedback[] = [];
-  async insert(feedback: Feedback): Promise<void> {
+  public async insert(feedback: Feedback): Promise<void> {
     this.rows = [...this.rows, feedback];
   }
-  async listByTurn(userId: string, turnId: string) {
+  public async listByTurn(userId: string, turnId: string) {
     return this.rows.filter((f) => f.userId === userId && f.turnId === turnId);
   }
-  async listSince(userId: string, since: string) {
+  public async listSince(userId: string, since: string) {
     return this.rows.filter((f) => f.userId === userId && f.createdAt >= since);
   }
-  async deleteByUser(userId: string): Promise<number> {
+  public async deleteByUser(userId: string): Promise<number> {
     const before = this.rows.length;
     this.rows = this.rows.filter((f) => f.userId !== userId);
     return before - this.rows.length;
@@ -34,7 +34,7 @@ export class FakeFeedback implements IFeedbackRepository {
 export class ScriptedGateway implements IModelGateway {
   readonly requests: ModelRequest[] = [];
   constructor(private readonly replies: readonly string[]) {}
-  async *stream(request: ModelRequest): AsyncGenerator<Chunk> {
+  public async *stream(request: ModelRequest): AsyncGenerator<Chunk> {
     this.requests.push(request);
     yield {
       type: "delta",

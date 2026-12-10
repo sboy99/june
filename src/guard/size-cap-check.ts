@@ -6,7 +6,7 @@ export class SizeCapCheck extends Check {
     super();
   }
 
-  check(content: string): CheckResult {
+  public check(content: string): CheckResult {
     if (content.length <= this.maxChars) return { action: "pass" };
     return { action: "deny", reason: `Input is too long (limit ${this.maxChars} characters).` };
   }

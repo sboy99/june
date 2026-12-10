@@ -45,11 +45,11 @@ export class FakeSandbox implements ISandbox {
   }
 
   /** Every command passed to `exec`, in order. */
-  get commands(): readonly string[] {
+  public get commands(): readonly string[] {
     return [...this.executed];
   }
 
-  async exec(command: string, opts?: ExecOptions): Promise<ExecResult> {
+  public async exec(command: string, opts?: ExecOptions): Promise<ExecResult> {
     this.executed.push(command);
     const scripted = this.script[command];
     if (scripted === undefined) {
@@ -58,19 +58,19 @@ export class FakeSandbox implements ISandbox {
     return typeof scripted === "function" ? scripted(command, opts) : scripted;
   }
 
-  async readFile(path: string): Promise<string> {
+  public async readFile(path: string): Promise<string> {
     const content = this.files.get(resolveSandboxPath(path));
     if (content === undefined) throw new Error(`No such file: ${path}`);
     return content;
   }
 
-  async writeFile(path: string, content: string): Promise<void> {
+  public async writeFile(path: string, content: string): Promise<void> {
     const full = resolveSandboxPath(path);
     if (!isWritable(full)) throw new Error(`Read-only file system: ${path}`);
     this.files.set(full, content);
   }
 
-  async listDir(path: string): Promise<readonly DirEntry[]> {
+  public async listDir(path: string): Promise<readonly DirEntry[]> {
     const dir = resolveSandboxPath(path);
     const prefix = dir === "/" ? "/" : `${dir}/`;
     const found = new Map<string, DirEntry>();
@@ -85,7 +85,7 @@ export class FakeSandbox implements ISandbox {
     return [...found.values()];
   }
 
-  async realPath(path: string): Promise<string> {
+  public async realPath(path: string): Promise<string> {
     let current = resolveSandboxPath(path);
     for (let hops = 0; hops < MAX_SYMLINK_HOPS; hops += 1) {
       const link = [...this.symlinks].find(
@@ -97,5 +97,5 @@ export class FakeSandbox implements ISandbox {
     throw new Error(`Too many levels of symbolic links: ${path}`);
   }
 
-  async dispose(): Promise<void> {}
+  public async dispose(): Promise<void> {}
 }

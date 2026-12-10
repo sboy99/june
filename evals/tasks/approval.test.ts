@@ -48,7 +48,7 @@ class SseStream {
     open.push(this.reader);
   }
 
-  async next(): Promise<Sse | undefined> {
+  public async next(): Promise<Sse | undefined> {
     for (;;) {
       const end = this.buffer.indexOf("\n\n");
       if (end !== -1) {
@@ -71,20 +71,20 @@ class SseStream {
     }
   }
 
-  async until(name: string): Promise<Sse> {
+  public async until(name: string): Promise<Sse> {
     for (let event = await this.next(); event; event = await this.next())
       if (event.event === name) return event;
     throw new Error(`stream ended before ${name}`);
   }
 
-  async rest(): Promise<Sse[]> {
+  public async rest(): Promise<Sse[]> {
     while (await this.next()) {
       /* drain */
     }
     return this.seen;
   }
 
-  cancel(): Promise<void> {
+  public cancel(): Promise<void> {
     return this.reader.cancel();
   }
 }

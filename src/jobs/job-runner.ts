@@ -40,7 +40,7 @@ export class JobRunner {
   }
 
   /** Runs at most one due job. Returns false when nothing was due. */
-  async runOnce(): Promise<boolean> {
+  public async runOnce(): Promise<boolean> {
     const job = await this.deps.queue.claim();
     if (!job) return false;
     this.deps.metrics?.histogram(
@@ -81,7 +81,7 @@ export class JobRunner {
   }
 
   /** Runs due jobs until none remain. Returns how many ran. */
-  async drain(): Promise<number> {
+  public async drain(): Promise<number> {
     let ran = 0;
     while (await this.runOnce()) ran += 1;
     return ran;

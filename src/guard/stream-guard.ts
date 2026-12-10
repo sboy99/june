@@ -42,7 +42,7 @@ export class StreamGuard {
   constructor(private readonly gate: GuardPipeline) {}
 
   /** `onRedactions` is called with the kinds and counts each time held reply text is redacted. */
-  async *guard<T extends StreamItem>(
+  public async *guard<T extends StreamItem>(
     stream: AsyncIterable<T>,
     envelope: Envelope,
     onRedactions: (redactions: readonly Redaction[]) => void = () => {},
