@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { createApp } from "@app/api/app.ts";
+import { createHonoApp } from "@app/api/hono.ts";
 import { noAffect } from "@app/api/shared/empty-affect.ts";
 import { noFeedback } from "@app/api/shared/empty-feedback.ts";
 import { emptyMemoryAdmin, noLearning } from "@app/api/shared/empty-memory-admin.ts";
@@ -69,7 +69,7 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
       },
     );
     const testLoop = createTestLoop({ gateway, audit, tracer });
-    const app = createApp({
+    const app = createHonoApp({
       admin: emptyMemoryAdmin,
       feedback: noFeedback,
       affect: noAffect,

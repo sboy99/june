@@ -19,7 +19,7 @@ import {
   SqliteSessionRepository,
 } from "@june/store";
 
-import { createApp } from "../app.ts";
+import { createHonoApp } from "../hono.ts";
 import { noAffect } from "../shared/empty-affect.ts";
 import { noFeedback } from "../shared/empty-feedback.ts";
 import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
@@ -67,7 +67,7 @@ async function setup() {
   );
   const tracer = new Tracer(new InMemorySpanExporter(), fakeClock());
   const testLoop = createTestLoop({ gateway, audit, tracer });
-  const app = createApp({
+  const app = createHonoApp({
     audit,
     tracer,
     sessions,

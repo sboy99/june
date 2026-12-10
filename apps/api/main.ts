@@ -1,4 +1,4 @@
-// API composition root: validates startup, then wires one subsystem per file in `wiring/`.
+// API composition root: validates startup, then wires one subsystem per file (platform, learning, agent, app).
 import {
   assertSecretsReadable,
   DEFAULT_SECRET_SCOPES,
@@ -11,13 +11,13 @@ import { SoulProvider } from "@june/context";
 import { safeErrorText } from "@june/core";
 import { Lifecycle } from "@june/lifecycle";
 
+import { createAgent } from "./agent.ts";
+import { createApp } from "./app.ts";
+import { createLearning } from "./learning.ts";
+import { createPlatform } from "./platform.ts";
 import { createModels } from "./shared/models.ts";
 import { registerApiShutdown } from "./shared/shutdown.ts";
 import { createSecretStore, validateStartupWithDefaults } from "./shared/startup.ts";
-import { createAgent } from "./wiring/agent.ts";
-import { createHttp } from "./wiring/http.ts";
-import { createLearning } from "./wiring/learning.ts";
-import { createPlatform } from "./wiring/platform.ts";
 
 const SHUTDOWN_HOOK_TIMEOUT_MS = 40_000;
 
@@ -58,7 +58,7 @@ const agent = await createAgent({
   learning,
   gateway,
 });
-const { app, inFlight } = await createHttp({ config, env, platform, learning, agent, gateway });
+const { app, inFlight } = await createApp({ config, env, platform, learning, agent, gateway });
 
 const server = Bun.serve({
   hostname: config.host,

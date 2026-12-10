@@ -24,12 +24,12 @@ import {
 } from "@june/store";
 import { loadMcpTools } from "@june/tools";
 
-import { createContext } from "../shared/context.ts";
-import { createLoop } from "../shared/loop.ts";
-import { createDockerSandboxes } from "../shared/sandboxes.ts";
-import { assertContextFits, resolveWindows } from "../shared/windows.ts";
 import type { Learning } from "./learning.ts";
 import type { Platform } from "./platform.ts";
+import { createContext } from "./shared/context.ts";
+import { createLoop } from "./shared/loop.ts";
+import { createDockerSandboxes } from "./shared/sandboxes.ts";
+import { assertContextFits, resolveWindows } from "./shared/windows.ts";
 
 export type McpServers = Awaited<ReturnType<typeof loadMcpServersFile>>;
 

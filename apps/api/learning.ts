@@ -9,10 +9,10 @@ import {
   SqliteSkillRepository,
 } from "@june/store";
 
-import { createVersionCache } from "../shared/context.ts";
-import { createMemoryWrite } from "../shared/memory.ts";
-import { GitSkillReader } from "../shared/skill-reader.ts";
 import type { Platform } from "./platform.ts";
+import { createVersionCache } from "./shared/context.ts";
+import { createMemoryWrite } from "./shared/memory.ts";
+import { GitSkillReader } from "./shared/skill-reader.ts";
 
 export interface LearningDeps {
   readonly config: Config;

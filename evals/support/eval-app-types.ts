@@ -1,5 +1,5 @@
-import type { createApp } from "@app/api/app.ts";
 import type { HealthDeps } from "@app/api/health/index.ts";
+import type { createHonoApp } from "@app/api/hono.ts";
 import type { InboundDeps } from "@app/api/shared/inbound.ts";
 import type { ApprovalPause } from "@june/approvals";
 import type { RecallConfig, ToolsetConfig } from "@june/config";
@@ -100,7 +100,7 @@ export interface EvalAppOptions {
 }
 
 export interface EvalApp {
-  readonly app: ReturnType<typeof createApp>;
+  readonly app: ReturnType<typeof createHonoApp>;
   readonly tracer: Tracer;
   readonly exporter: InMemorySpanExporter;
   readonly audit: IAuditLog;

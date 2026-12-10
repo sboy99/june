@@ -1,65 +1,121 @@
-import { safeErrorText } from "@june/core";
-import { Hono } from "hono";
+import { type Config, type Env, loadInboundConfig } from "@june/config";
+import type { IModelGateway } from "@june/core";
+import { FeedbackRecorder } from "@june/feedback";
+import { HealthService } from "@june/health";
+import { assertAuthPosture, TokenAuth, TokenBucketLimiter } from "@june/inbound";
+import { InFlight } from "@june/lifecycle";
+import { SessionManager } from "@june/session";
+import {
+  SqliteApiTokenRepository,
+  SqliteMessageRepository,
+  SqliteRunRepository,
+  SqliteSessionRepository,
+  SqliteWorkerHeartbeat,
+} from "@june/store";
 
-import { type AffectDeps, affectRoutes, AffectService } from "./affect/index.ts";
-import { approvalRoutes, type ApprovalsDeps } from "./approvals/index.ts";
-import { type EchoDeps, echoRoutes, EchoService } from "./echo/index.ts";
-import { type FeedbackDeps, feedbackRoutes } from "./feedback/index.ts";
-import { type HealthDeps, healthRoutes } from "./health/index.ts";
-import { type MemoriesDeps, MemoriesService, memoryRoutes } from "./memories/index.ts";
-import { runRoutes, type RunsDeps, RunsService } from "./runs/index.ts";
-import { scheduleRoutes, type SchedulesDeps, SchedulesService } from "./schedules/index.ts";
-import { sessionRoutes, type SessionsDeps, SessionsService } from "./sessions/index.ts";
-import { toApiError } from "./shared/error-mapper.ts";
-import { type InboundDeps, requireToken } from "./shared/inbound.ts";
-import { skillRoutes, type SkillsDeps, SkillsService } from "./skills/index.ts";
-import { type UserDeps, userRoutes, UserService } from "./user/index.ts";
+import type { Agent } from "./agent.ts";
+import { createHonoApp } from "./hono.ts";
+import type { Learning } from "./learning.ts";
+import type { Platform } from "./platform.ts";
+import { createGates } from "./shared/gates.ts";
+import { createInboundDeduper } from "./shared/idempotency.ts";
+import { createUserData } from "./shared/user-data.ts";
 
-export type AppDeps = EchoDeps &
-  SessionsDeps &
-  ApprovalsDeps &
-  MemoriesDeps &
-  SchedulesDeps &
-  RunsDeps &
-  FeedbackDeps &
-  AffectDeps &
-  SkillsDeps &
-  Partial<HealthDeps> &
-  InboundDeps &
-  Partial<Pick<UserDeps, "userData">>;
+export interface AppDeps {
+  readonly config: Config;
+  readonly env: Env;
+  readonly platform: Platform;
+  readonly learning: Learning;
+  readonly agent: Agent;
+  readonly gateway: IModelGateway;
+}
 
-/** Builds the Hono app from injected collaborators; the composition root supplies them. */
-export function createApp(deps: AppDeps): Hono {
-  const app = new Hono();
-  // Registered first so it guards every route mounted below; health is exempt inside it.
-  if (deps.auth) app.use("*", requireToken(deps.auth));
-  app
-    .onError((error, c) => {
-      const mapped = toApiError(error);
-      const span = deps.tracer.startSpan("api.error");
-      span.setError(safeErrorText(error));
-      deps.logger
-        ?.child({ traceId: span.traceId, spanId: span.spanId })
-        .error("request.failed", { status: mapped.status, error: safeErrorText(error) });
-      span.end();
-      return c.json(mapped.body, mapped.status);
-    })
-    .route("/echo", echoRoutes(deps, new EchoService(deps)))
-    .route("/sessions", sessionRoutes(deps, new SessionsService(deps)))
-    .route("/approvals", approvalRoutes(deps))
-    .route("/memories", memoryRoutes(new MemoriesService(deps)))
-    .route("/skills", skillRoutes(new SkillsService(deps)))
-    .route("/schedules", scheduleRoutes(new SchedulesService(deps)))
-    .route("/runs", runRoutes(new RunsService(deps)))
-    .route("/feedback", feedbackRoutes(deps))
-    .route("/affect", affectRoutes(new AffectService(deps)));
-  // User data export and delete are mounted only when the composition root supplies a `UserDataService`.
-  const withUser = deps.userData
-    ? app.route(
-        "/user",
-        userRoutes(new UserService({ userId: deps.userId, userData: deps.userData })),
-      )
-    : app;
-  // Probes are mounted only when the composition root supplies a HealthService.
-  return deps.health ? withUser.route("/", healthRoutes({ health: deps.health })) : withUser;
+/** The Hono app with its inbound guards (auth, rate limit, dedupe), health probes and every route's collaborators. */
+export async function createApp({ config, env, platform, learning, agent, gateway }: AppDeps) {
+  const { db, clock, ids, tracer, metrics, logger, audit, events } = platform;
+  const sessions = new SessionManager(
+    new SqliteSessionRepository(db),
+    new SqliteMessageRepository(db),
+    ids,
+    clock,
+  );
+  const inFlight = new InFlight();
+  const health = new HealthService({
+    clock,
+    ids,
+    gateway,
+    heartbeat: new SqliteWorkerHeartbeat(db),
+    checkDb: () => db.ping(),
+    checkVec: () => void db.vecVersion(),
+    logger,
+  });
+  const inboundConfig = loadInboundConfig(env);
+  const tokenAuth = new TokenAuth(new SqliteApiTokenRepository(db), ids, clock);
+  // A non-loopback HOST with no API token refuses to start (ConfigError); loopback with none stays open and says so.
+  const authMode = await assertAuthPosture(tokenAuth, config.host);
+  if (authMode === "open")
+    logger.warn(
+      "auth mode open: no API token exists, so every route is unauthenticated; run `june token create` to require one",
+    );
+  else logger.info("auth mode token: every route except /healthz and /readyz needs a bearer token");
+  const userData = createUserData({
+    db,
+    audit,
+    admin: learning.admin,
+    memories: learning.memoryRepository,
+    skills: learning.skillRepository,
+    skillFiles: learning.skillReader,
+    skillsDir: config.skillsDir,
+    workspaceRoot: config.workspaceRoot,
+    clock,
+    ids,
+  });
+  const app = createHonoApp({
+    userData,
+    logger,
+    metrics,
+    health,
+    auth: tokenAuth,
+    limiter: new TokenBucketLimiter(inboundConfig.rate, clock),
+    deduper: createInboundDeduper(db, clock, inboundConfig.idempotencyTtlMs),
+    inFlight,
+    feedback: new FeedbackRecorder({
+      sessions: new SqliteSessionRepository(db),
+      messages: new SqliteMessageRepository(db),
+      feedback: learning.feedbackRepository,
+      affect: learning.affect,
+      clock,
+      ids,
+    }),
+    affect: learning.affect,
+    admin: learning.admin,
+    jobs: agent.jobStore,
+    skills: learning.skillRepository,
+    skillInjections: learning.skillRepository,
+    skillFiles: learning.skillReader,
+    learning: { feedback: learning.feedbackRepository, affect: learning.affectRepository },
+    schedules: agent.schedules,
+    runs: new SqliteRunRepository(db),
+    audit,
+    tracer,
+    sessions,
+    userId: config.userId,
+    clock,
+    ids,
+    approvals: agent.approvals,
+    loop: agent.loop,
+    policy: agent.userPolicy,
+    toolCalls: agent.toolCalls,
+    context: agent.context,
+    ...(agent.summaryTrigger ? { summaryTrigger: agent.summaryTrigger } : {}),
+    gates: createGates({
+      audit,
+      events,
+      clock,
+      tracer,
+      inputMaxChars: config.inputMaxChars,
+      metrics,
+    }),
+  });
+  return { app, inFlight };
 }

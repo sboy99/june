@@ -1,4 +1,4 @@
-import { createApp } from "@app/api/app.ts";
+import { createHonoApp } from "@app/api/hono.ts";
 import { createGates } from "@app/api/shared/gates.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { TEST_WINDOW } from "@app/api/shared/test-loop.ts";
@@ -120,7 +120,7 @@ export async function createEvalApp(options: EvalAppOptions): Promise<EvalApp> {
         ids,
       })
     : undefined;
-  const app = createApp({
+  const app = createHonoApp({
     ...(userData ? { userData } : {}),
     jobs: new SqliteJobStore(db),
     skills: skillRepository,
