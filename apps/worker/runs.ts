@@ -64,6 +64,8 @@ export interface RunsDeps {
   readonly toolsets?: ToolsetConfig;
 }
 
+type LoopCollaborators = Pick<Collaborators, "audit" | "events" | "tracer" | "clock" | "ids">;
+
 interface Collaborators {
   readonly db: JuneDb;
   readonly audit: IAuditLog;
@@ -83,91 +85,98 @@ export interface Runs {
  * The worker's own Loop (ADR-0006): the same `createLoop` the API calls, so Gate 2 is wired
  * identically, with an Approval pause that is never used.
  */
-export function createRunLoop(
-  deps: RunsDeps,
-  {
-    audit,
-    events,
-    tracer,
-    clock,
-    ids,
-  }: Pick<Collaborators, "audit" | "events" | "tracer" | "clock" | "ids">,
-  toolsets?: ToolsetDeps,
-): ILoopRunner & IToolOffer {
-  return createLoop({
-    ...(toolsets ? { toolsets } : {}),
-    gateway: deps.gateway,
-    sandboxes: deps.sandboxes,
-    audit,
-    events,
-    tracer,
-    approvals: new UnattendedApprovalPause(),
-    policies: deps.policies,
-    outputMaxChars: deps.outputMaxChars,
-    prices: deps.prices,
-    warn: deps.warn,
-    window: deps.window,
-    ...(deps.extraTools ? { extraTools: deps.extraTools } : {}),
-    ...(deps.metrics ? { metrics: deps.metrics } : {}),
-    clock,
-    ids,
-  });
+export class RunLoopFactory {
+  public constructor(
+    private readonly deps: RunsDeps,
+    private readonly collaborators: LoopCollaborators,
+  ) {}
+
+  public create(toolsets?: ToolsetDeps): ILoopRunner & IToolOffer {
+    const { deps } = this;
+    const { audit, events, tracer, clock, ids } = this.collaborators;
+    return createLoop({
+      ...(toolsets ? { toolsets } : {}),
+      gateway: deps.gateway,
+      sandboxes: deps.sandboxes,
+      audit,
+      events,
+      tracer,
+      approvals: new UnattendedApprovalPause(),
+      policies: deps.policies,
+      outputMaxChars: deps.outputMaxChars,
+      prices: deps.prices,
+      warn: deps.warn,
+      window: deps.window,
+      ...(deps.extraTools ? { extraTools: deps.extraTools } : {}),
+      ...(deps.metrics ? { metrics: deps.metrics } : {}),
+      clock,
+      ids,
+    });
+  }
 }
 
 /** Builds the Scheduler and the Run handler over the real store; the worker and the evals share it. */
-export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
-  const { db, audit, events, tracer, clock, ids, tickLock } = collaborators;
-  const policy = deps.policies.scheduler;
-  if (!policy) throw new Error("Invalid policy: no policy for the scheduler principal");
-  const schedules = new SqliteScheduleRepository(db);
-  // Recall and toolset selection both embed the Schedule prompt; the cache makes that one call.
-  const embedder = new QueryEmbeddingCache(deps.embedder);
-  const memories = new SqliteMemoryRepository(db);
-  const versions = createVersionCache(memories, clock);
-  // No tool step: a Run's Loop selects its tools on the Schedule prompt.
-  const { context } = createContext({
-    soul: deps.soul,
-    window: deps.window,
-    recall: deps.recall,
-    memories,
-    versions,
-    embedder,
-    tracer,
-    clock,
-    inputMaxChars: deps.inputMaxChars,
-  });
-  const sessions = new SessionManager(
-    new SqliteSessionRepository(db),
-    new SqliteMessageRepository(db),
-    ids,
-    clock,
-  );
-  const toolsets = deps.toolsets ? { embedder, versions, config: deps.toolsets } : undefined;
-  const loop = createRunLoop(deps, { audit, events, tracer, clock, ids }, toolsets);
-  assertContextFits({ main: deps.window }, deps.soul, loop, policy);
-  const handler = new RunJobHandler({
-    schedules,
-    runs: new SqliteRunRepository(db),
-    sessions,
-    alerter: new AuditSessionAlerter({ audit, sessions, clock }),
-    toolCalls: new SqliteToolCallRepository(db),
-    audit,
-    tracer,
-    loop,
-    policy,
-    context,
-    narrowToCeiling,
-    skillInjections: new SqliteSkillRepository(db),
-    gates: createGates({ audit, events, clock, tracer, inputMaxChars: deps.inputMaxChars }),
-    clock,
-  });
-  const scheduler = new Scheduler({
-    schedules,
-    firer: new SqliteScheduleFirer(db),
-    audit,
-    lock: tickLock,
-    clock,
-    ids,
-  });
-  return { handler, scheduler };
+export class RunsFactory {
+  public constructor(
+    private readonly deps: RunsDeps,
+    private readonly collaborators: Collaborators,
+  ) {}
+
+  public create(): Runs {
+    const { deps } = this;
+    const { db, audit, events, tracer, clock, ids, tickLock } = this.collaborators;
+    const policy = deps.policies.scheduler;
+    if (!policy) throw new Error("Invalid policy: no policy for the scheduler principal");
+    const schedules = new SqliteScheduleRepository(db);
+    // Recall and toolset selection both embed the Schedule prompt; the cache makes that one call.
+    const embedder = new QueryEmbeddingCache(deps.embedder);
+    const memories = new SqliteMemoryRepository(db);
+    const versions = createVersionCache(memories, clock);
+    // No tool step: a Run's Loop selects its tools on the Schedule prompt.
+    const { context } = createContext({
+      soul: deps.soul,
+      window: deps.window,
+      recall: deps.recall,
+      memories,
+      versions,
+      embedder,
+      tracer,
+      clock,
+      inputMaxChars: deps.inputMaxChars,
+    });
+    const sessions = new SessionManager(
+      new SqliteSessionRepository(db),
+      new SqliteMessageRepository(db),
+      ids,
+      clock,
+    );
+    const toolsets = deps.toolsets ? { embedder, versions, config: deps.toolsets } : undefined;
+    const loop = new RunLoopFactory(deps, { audit, events, tracer, clock, ids }).create(toolsets);
+    assertContextFits({ main: deps.window }, deps.soul, loop, policy);
+    const handler = new RunJobHandler({
+      schedules,
+      runs: new SqliteRunRepository(db),
+      sessions,
+      alerter: new AuditSessionAlerter({ audit, sessions, clock }),
+      toolCalls: new SqliteToolCallRepository(db),
+      audit,
+      tracer,
+      loop,
+      policy,
+      context,
+      narrowToCeiling,
+      skillInjections: new SqliteSkillRepository(db),
+      gates: createGates({ audit, events, clock, tracer, inputMaxChars: deps.inputMaxChars }),
+      clock,
+    });
+    const scheduler = new Scheduler({
+      schedules,
+      firer: new SqliteScheduleFirer(db),
+      audit,
+      lock: tickLock,
+      clock,
+      ids,
+    });
+    return { handler, scheduler };
+  }
 }

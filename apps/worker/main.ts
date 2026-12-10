@@ -69,7 +69,7 @@ import { createFeedback, type FeedbackDeps, type InferredFeedback } from "./feed
 import { createLifecycle, createSkillLifecycle, LIFECYCLE_INTERVAL_MS } from "./lifecycle.ts";
 import { createReflection, type Reflection, type ReflectionDeps } from "./reflection.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
-import { createRunLoop, createRuns, type Runs, type RunsDeps } from "./runs.ts";
+import { RunLoopFactory, type Runs, type RunsDeps, RunsFactory } from "./runs.ts";
 import { createSessionSummarizer, type SessionSummaryDeps } from "./session-summary.ts";
 import { registerWorkerShutdown } from "./shutdown.ts";
 import { createSkillHandlers } from "./skill-jobs/index.ts";
@@ -194,7 +194,7 @@ function buildHandlers(
     };
   }
   const runs = deps.runs
-    ? createRuns(deps.runs, {
+    ? new RunsFactory(deps.runs, {
         db: deps.db,
         audit,
         events: bus,
@@ -202,7 +202,7 @@ function buildHandlers(
         clock,
         ids,
         tickLock: { tryAcquire: () => lock.tryAcquire(TICK_LOCK) },
-      })
+      }).create()
     : undefined;
   if (runs) raw[RUN_JOB] = (job, envelope, span) => runs.handler.handle(job, envelope, span);
   const reflection = deps.reflection
@@ -488,7 +488,7 @@ async function pollLoop(
 }
 
 /**
- * What staging needs: the worker's own Unattended Loop (same `createRunLoop` as Runs), its Sandboxes and judge model,
+ * What staging needs: the worker's own Unattended Loop (same `RunLoopFactory` as Runs), its Sandboxes and judge model,
  * the `scheduler` Policy for replay and the `user` Policy's Grant as the creator Grant of the mined Turns.
  */
 function skillStagingFromEnv(
@@ -503,13 +503,13 @@ function skillStagingFromEnv(
   const userPolicy = runs.policies.user;
   if (!unattendedPolicy || !userPolicy)
     throw new Error("Invalid policy: staging needs the scheduler and user policies");
-  const loop = createRunLoop(runs, {
+  const loop = new RunLoopFactory(runs, {
     audit: new SqliteAuditLog(db),
     events: new InProcessEventBus(),
     tracer: new Tracer(exporter, clock),
     clock,
     ids,
-  });
+  }).create();
   return {
     loop,
     sandboxes: runs.sandboxes,
