@@ -16,6 +16,7 @@ test("applies defaults: small Tier uses the main model and no Fallback", () => {
     smallModel: "big-model",
     fallbackModel: undefined,
     timeoutMs: 15_000,
+    rateLimitPerMin: undefined,
   });
 });
 
@@ -62,5 +63,17 @@ test("rejects a non-positive timeout", () => {
 test("names every bad variable at once", () => {
   expect(() => loadLlmConfig({})).toThrow(
     /JUNE_LLM_BASE_URL.*JUNE_LLM_API_KEY.*JUNE_LLM_MODEL_MAIN/,
+  );
+});
+
+test("reads JUNE_LLM_RATE_LIMIT_PER_MIN, treats blank as unset and rejects a non-positive value", () => {
+  expect(loadLlmConfig({ ...required, JUNE_LLM_RATE_LIMIT_PER_MIN: "35" }).rateLimitPerMin).toBe(
+    35,
+  );
+  expect(
+    loadLlmConfig({ ...required, JUNE_LLM_RATE_LIMIT_PER_MIN: "" }).rateLimitPerMin,
+  ).toBeUndefined();
+  expect(() => loadLlmConfig({ ...required, JUNE_LLM_RATE_LIMIT_PER_MIN: "0" })).toThrow(
+    /JUNE_LLM_RATE_LIMIT_PER_MIN/,
   );
 });
