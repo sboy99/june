@@ -1,4 +1,11 @@
-import { createToolCallRecorder, isoAt, safeErrorText, sha256Hex, SKILL_TOOLS } from "@june/core";
+import {
+  createToolCallRecorder,
+  isoAt,
+  mergeRedactions,
+  safeErrorText,
+  sha256Hex,
+  SKILL_TOOLS,
+} from "@june/core";
 import type {
   Channel,
   Envelope,
@@ -406,10 +413,3 @@ export class RunJobHandler {
 
 const errorName = (error: unknown): string =>
   error instanceof Error ? error.name : "UnknownError";
-
-/** Sums redaction counts per kind across batches. */
-function mergeRedactions(batches: readonly (readonly Redaction[])[]): readonly Redaction[] {
-  const counts = new Map<string, number>();
-  for (const { kind, count } of batches.flat()) counts.set(kind, (counts.get(kind) ?? 0) + count);
-  return [...counts].map(([kind, count]) => ({ kind, count }));
-}
