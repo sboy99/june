@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { estimateTokens } from "@june/core";
 import type { Affect } from "@june/core";
-import { toneHintFor } from "./tone-hint.ts";
+import { MAX_TONE_HINT_TOKENS, toneHintFor } from "./tone-hint.ts";
 
 const affect = (over: Partial<Affect>): Affect => ({
   userId: "me",
@@ -32,6 +33,13 @@ test("a hint is one short line with no digits, for any state", () => {
 test("a low mood asks for a gentler tone and a high mood for a warmer one", () => {
   expect(toneHintFor(affect({ mood: -0.8 }))).toContain("gentle");
   expect(toneHintFor(affect({ mood: 0.8 }))).toContain("warm");
+});
+
+test("no hint, for any state, is longer than MAX_TONE_HINT_TOKENS", () => {
+  const levels = [-1, -0.5, 0, 0.29, 0.3, 0.5, 0.7, 1];
+  const hints = levels.flatMap((mood) => levels.flatMap((trust) => levels.map((rapport) => toneHintFor(affect({ mood, trust, rapport })) ?? "")));
+
+  expect(Math.max(...hints.map(estimateTokens))).toBe(MAX_TONE_HINT_TOKENS);
 });
 
 test("the hint says it changes tone only", () => {

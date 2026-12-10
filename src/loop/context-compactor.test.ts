@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { ModelMessage } from "@june/core";
 import { ContextCompactor } from "./context-compactor.ts";
+import { estimateMessagesTokens } from "./estimate-messages.ts";
 
 const tool = (callId: string, size: number): ModelMessage => ({ role: "tool", callId, content: "x".repeat(size) });
 const user = (content: string): ModelMessage => ({ role: "user", content });
@@ -41,9 +42,47 @@ test("tool results before the current Loop are never touched", () => {
   expect(out[2]!.content).toBe("[result elided, 1200 chars]");
 });
 
-test("the newest tool result is kept even when it alone is over the threshold", () => {
-  const messages = [user("q"), tool("a", 5000)];
-  expect(compactor.compact(messages, 0)).toEqual(messages);
+const wrapped = (callId: string, size: number): ModelMessage => ({
+  role: "tool",
+  callId,
+  content: `<tool_result tool="files.read" untrusted="true">${"x".repeat(size)}</tool_result>`,
+});
+
+test("an oversized newest tool result is truncated so the input stays within window − reserve", () => {
+  const messages = [user("q"), wrapped("a", 1200), wrapped("b", 5000)];
+
+  const out = compactor.compact(messages, 0);
+
+  expect(estimateMessagesTokens(out)).toBeLessThanOrEqual(500);
+  expect(out[1]!.content).toStartWith("[result elided, ");
+  expect(out[2]!.content).toStartWith('<tool_result tool="files.read" untrusted="true">xxx');
+  expect(out[2]!.content).toContain("[result truncated, ");
+  expect(out[2]!.content).toEndWith("</tool_result>");
+});
+
+test("the newest result is truncated only after the older ones are elided, keeping all the budget allows", () => {
+  const messages = [user("q"), wrapped("a", 400), wrapped("b", 1700)];
+
+  const out = compactor.compact(messages, 0, 100);
+
+  expect(estimateMessagesTokens(out)).toBeLessThanOrEqual(400);
+  expect(estimateMessagesTokens(out)).toBeGreaterThan(390);
+  expect(out[1]!.content).toStartWith("[result elided, ");
+});
+
+test("a newest result too large to keep any of becomes a stub", () => {
+  const messages = [user("x".repeat(1990)), tool("a", 400)];
+
+  const out = compactor.compact(messages, 0);
+
+  expect(out[1]!.content).toBe("[result elided, 400 chars]");
+});
+
+test("estimate after compaction reports what is still over when nothing more can be cut", () => {
+  const messages = [user("x".repeat(2400)), tool("a", 400)];
+
+  expect(compactor.overBy(compactor.compact(messages, 0), 0)).toBeGreaterThan(0);
+  expect(compactor.overBy([user("q")], 0)).toBe(0);
 });
 
 test("compaction is deterministic and does not mutate its input", () => {

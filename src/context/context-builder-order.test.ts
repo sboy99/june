@@ -88,14 +88,7 @@ test.each(combos)(
   "orders Soul, tone, summary, history, Skill, Memories, then the user message (%o)",
   async ({ withTone, withSummary, withSkill, withMemories }) => {
     const soul = await SoulProvider.load("p.md", async () => "SOUL");
-    const builder = new ContextBuilder(
-      soul,
-      { windowTokens: 1000, reserveTokens: 0 },
-      withMemories ? { reader: memories, tokens: 800 } : undefined,
-      withTone ? tone : undefined,
-      withSkill ? new SkillMatcher(skills) : undefined,
-      withSummary ? summaries : undefined,
-    );
+    const builder = new ContextBuilder({ soul, window: { windowTokens: 1000, reserveTokens: 0 }, memory: withMemories ? { reader: memories, tokens: 800 } : undefined, tone: withTone ? tone : undefined, skillMatcher: withSkill ? new SkillMatcher(skills) : undefined, summaries: withSummary ? summaries : undefined });
 
     const { messages } = await builder.build(history, "next", { envelope });
 

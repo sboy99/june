@@ -19,14 +19,14 @@ const message = (role: Message["role"], content: string): Message => ({
 test("leaves out empty messages, such as a reply that failed before any text", async () => {
   const soul = await SoulProvider.load("p.md", async () => "Be direct.");
 
-  const { messages } = await new ContextBuilder(soul, { windowTokens: 1000, reserveTokens: 0 }).build([message("assistant", "")], "next");
+  const { messages } = await new ContextBuilder({ soul, window: { windowTokens: 1000, reserveTokens: 0 } }).build([message("assistant", "")], "next");
 
   expect(messages.map((m) => m.role)).toEqual(["system", "user"]);
 });
 
 test("orders soul, whole history, then the new user message", async () => {
   const soul = await SoulProvider.load("p.md", async () => "Be direct.");
-  const builder = new ContextBuilder(soul, { windowTokens: 1000, reserveTokens: 0 });
+  const builder = new ContextBuilder({ soul, window: { windowTokens: 1000, reserveTokens: 0 } });
 
   const { messages } = await builder.build([message("user", "hi"), message("assistant", "hello")], "next");
 
@@ -41,7 +41,7 @@ test("orders soul, whole history, then the new user message", async () => {
 // The Soul ("Be direct.", 3 tokens) and the new message ("next", 1 token) come out of the window first.
 test("sends the newest whole Turns that fit the history budget and drops older ones", async () => {
   const soul = await SoulProvider.load("p.md", async () => "Be direct.");
-  const builder = new ContextBuilder(soul, { windowTokens: 8, reserveTokens: 0 });
+  const builder = new ContextBuilder({ soul, window: { windowTokens: 8, reserveTokens: 0 } });
   const history = [
     message("user", "aaaaaaaa"),
     message("assistant", "bbbbbbbb"),
@@ -56,7 +56,7 @@ test("sends the newest whole Turns that fit the history budget and drops older o
 
 test("always includes the new user message, even when the budget is zero", async () => {
   const soul = await SoulProvider.load("p.md", async () => "Be direct.");
-  const builder = new ContextBuilder(soul, { windowTokens: 0, reserveTokens: 0 });
+  const builder = new ContextBuilder({ soul, window: { windowTokens: 0, reserveTokens: 0 } });
 
   const { messages } = await builder.build([message("user", "hi"), message("assistant", "hello")], "x".repeat(400));
 
@@ -66,7 +66,7 @@ test("always includes the new user message, even when the budget is zero", async
 
 test("drops a single Turn larger than the budget instead of truncating it", async () => {
   const soul = await SoulProvider.load("p.md", async () => "Be direct.");
-  const builder = new ContextBuilder(soul, { windowTokens: 9, reserveTokens: 0 });
+  const builder = new ContextBuilder({ soul, window: { windowTokens: 9, reserveTokens: 0 } });
   const history = [message("user", "q".repeat(40)), message("assistant", "a")];
 
   expect((await builder.build(history, "next")).messages.map((m) => m.content)).toEqual(["Be direct.", "next"]);
@@ -74,7 +74,7 @@ test("drops a single Turn larger than the budget instead of truncating it", asyn
 
 test("a reply-less trailing user message is its own Turn and is kept when it fits", async () => {
   const soul = await SoulProvider.load("p.md", async () => "Be direct.");
-  const builder = new ContextBuilder(soul, { windowTokens: 6, reserveTokens: 0 });
+  const builder = new ContextBuilder({ soul, window: { windowTokens: 6, reserveTokens: 0 } });
   const history = [message("user", "old old old"), message("assistant", "reply"), message("user", "orphan")];
 
   expect((await builder.build(history, "next")).messages.map((m) => m.content)).toEqual(["Be direct.", "orphan", "next"]);
@@ -85,7 +85,7 @@ test("the history budget is window − reserve − Soul − tools − new messag
   const history = [message("user", "aaaaaaaa"), message("assistant", "bbbbbbbb")];
   const turn = { envelope: { userId: "u", sessionId: "s", traceId: "t", principal: "user" as const } };
   const contents = async (window: { windowTokens: number; reserveTokens: number }, toolTokens = 0) =>
-    (await new ContextBuilder(soul, window).build(history, "next", { ...turn, toolTokens: () => toolTokens })).messages.map((m) => m.content);
+    (await new ContextBuilder({ soul, window }).build(history, "next", { ...turn, toolTokens: () => toolTokens })).messages.map((m) => m.content);
 
   expect(await contents({ windowTokens: 8, reserveTokens: 0 })).toContain("aaaaaaaa");
   expect(await contents({ windowTokens: 8, reserveTokens: 1 })).not.toContain("aaaaaaaa");
@@ -97,5 +97,5 @@ test("the built context reports the window it was cut for", async () => {
   const soul = await SoulProvider.load("p.md", async () => "Be direct.");
   const window = { windowTokens: 1000, reserveTokens: 200 };
 
-  expect((await new ContextBuilder(soul, window).build([], "next")).window).toEqual(window);
+  expect((await new ContextBuilder({ soul, window }).build([], "next")).window).toEqual(window);
 });

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { ALL_TOOLS } from "@june/core";
 import type { ITool, Policy, ToolRule } from "@june/core";
-import { heldBackToolsets, loadToolset, MAX_TOOL_LOADS, TOOLS_LOAD, toolsLoadSpec } from "./tools-load.ts";
+import { heldBackToolsets, isLoadGranted, loadToolset, MAX_TOOL_LOADS, TOOLS_LOAD, toolsLoadSpec, withLoadRule } from "./tools-load.ts";
 
 const tool = (name: string, toolset: string, description = name): ITool => ({
   name,
@@ -33,6 +33,14 @@ test("held back: granted toolsets outside the selection, sorted; never one outsi
 
   expect(heldBackToolsets(granted, TOOLS, filesOnly)).toEqual(["exec", "weather"]);
   expect(heldBackToolsets(granted, TOOLS, ALL_TOOLS)).toEqual([]);
+});
+
+test("the implicit tools.load rule comes last, so a Policy's own tools.load rule decides first", () => {
+  const own: ToolRule = { tool: TOOLS_LOAD, verdict: "deny" };
+
+  expect(withLoadRule([own])).toEqual([own, { tool: TOOLS_LOAD, verdict: "allow" }]);
+  expect(isLoadGranted(policy(allow("files.read")))).toBe(true);
+  expect(isLoadGranted(policy([own, ...allow("files.read")]))).toBe(false);
 });
 
 test("the tools.load spec lists each held-back toolset on one line, MCP servers described by their tools", () => {

@@ -121,6 +121,8 @@ export interface EvalAppOptions {
   readonly skillFiles?: Pick<ISkillStore, "read">;
   /** Turns on Session summaries with this cap (`JUNE_SUMMARY_TOKENS`): the block is read from the db and replies queue `session.summarize`. */
   readonly summaryTokens?: number;
+  /** Gate 1 size cap (`JUNE_INPUT_MAX_CHARS`); the context budgets the next Turn for a message this long. */
+  readonly inputMaxChars?: number;
   /** Mounts `POST /user/export` and `DELETE /user` over the production sources, with this Skill directory. */
   readonly userData?: { readonly skillsDir: string; readonly workspaceRoot: string };
 }
@@ -182,6 +184,7 @@ export async function createEvalApp({
   ids = new UlidGenerator(clock),
   skillFiles = { read: async () => null },
   summaryTokens,
+  inputMaxChars = INPUT_MAX_CHARS,
   userData: userDataOptions,
 }: EvalAppOptions): Promise<EvalApp> {
   const exporter = new InMemorySpanExporter();
@@ -218,12 +221,13 @@ export async function createEvalApp({
     embedder: queryEmbedder,
     tracer,
     clock,
+    inputMaxChars,
     versionTtlMs: memory.versionTtlMs ?? 0,
   });
   const gates =
     guards === "none"
       ? passThroughGates
-      : createGates({ audit, events: new InProcessEventBus(), clock, tracer, inputMaxChars: INPUT_MAX_CHARS, ...(metrics ? { metrics } : {}) });
+      : createGates({ audit, events: new InProcessEventBus(), clock, tracer, inputMaxChars, ...(metrics ? { metrics } : {}) });
   const schedules = new SqliteScheduleRepository(db);
   const runs = new SqliteRunRepository(db);
   const testLoop = createTestLoop({

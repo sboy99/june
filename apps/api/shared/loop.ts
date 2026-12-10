@@ -104,6 +104,7 @@ function createSelector(deps: LoopDeps): ToolsetSelector | undefined {
     maxMatched: config.maxMatched,
     budgetTokens: toolBudgetTokens(config, deps.window.windowTokens),
     descriptions: TOOLSET_DESCRIPTIONS,
+    warn: deps.warn,
   });
 }
 
