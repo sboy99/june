@@ -1,3 +1,4 @@
+import { mergeRedactions } from "@june/core";
 import type { LoopEvent, ModelUsage, Redaction, StopReason } from "@june/core";
 
 import type { TurnFailure } from "./errors.ts";
@@ -63,10 +64,7 @@ export class ReplyDraft {
 
   /** Sums redaction counts per kind across batches. */
   public mergedRedactions(): readonly Redaction[] {
-    const counts = new Map<string, number>();
-    for (const { kind, count } of this.redactionBatches.flat())
-      counts.set(kind, (counts.get(kind) ?? 0) + count);
-    return [...counts].map(([kind, count]) => ({ kind, count }));
+    return mergeRedactions(this.redactionBatches);
   }
 
   /** The `done` payload for the client. */
