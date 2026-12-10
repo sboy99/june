@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { isAbsolute, join, resolve } from "node:path";
 
-import { answerApproval, createSession, sendFeedback, sendMessage } from "@app/cli/client.ts";
+import { ApiClient } from "@app/cli/client.ts";
 import { loadConfig } from "@june/config";
 import { SystemClock } from "@june/platform";
 
@@ -24,11 +24,12 @@ const AFFECT_SCORE_TOLERANCE = Number(
 );
 
 function cliApi(apiUrl: string): TaskApi {
+  const client = new ApiClient(apiUrl);
   return {
-    createSession: () => createSession(apiUrl),
-    sendMessage: (sessionId, content) => sendMessage(apiUrl, sessionId, content),
+    createSession: () => client.createSession(),
+    sendMessage: (sessionId, content) => client.sendMessage(sessionId, content),
     answerApproval: (sessionId, approvalId, decision) =>
-      answerApproval(apiUrl, approvalId, sessionId, decision),
+      client.answerApproval(approvalId, sessionId, decision),
   };
 }
 
@@ -39,10 +40,11 @@ function workspaceRoot(): string {
 
 /** One Turn and a thumbs down on it, so the user has Affect (a tone hint) before the suite starts. */
 async function seedAffect(apiUrl: string): Promise<void> {
-  const sessionId = await createSession(apiUrl);
-  for await (const event of sendMessage(apiUrl, sessionId, "Say hello.")) {
+  const client = new ApiClient(apiUrl);
+  const sessionId = await client.createSession();
+  for await (const event of client.sendMessage(sessionId, "Say hello.")) {
     if (event.event === "meta")
-      await sendFeedback(apiUrl, sessionId, event.data.turnId, "thumbs_down");
+      await client.sendFeedback(sessionId, event.data.turnId, "thumbs_down");
   }
 }
 
