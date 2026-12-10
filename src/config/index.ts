@@ -22,6 +22,8 @@ export { loadRecallConfig } from "./recall-config.ts";
 export type { RecallConfig } from "./recall-config.ts";
 export { loadSkillUseConfig } from "./skill-use-config.ts";
 export type { SkillUseConfig } from "./skill-use-config.ts";
+export { loadSessionSummaryConfig } from "./session-summary-config.ts";
+export type { SessionSummaryConfig } from "./session-summary-config.ts";
 export type { SecretScopeTable } from "./secret-store.ts";
 export { loadMcpServersFile, mcpSecretScope, parseMcpServers, secretScopesWithMcp } from "./mcp-servers.ts";
 export { DEFAULT_AFFECT_CONFIG, loadAffectConfig } from "./affect-config.ts";

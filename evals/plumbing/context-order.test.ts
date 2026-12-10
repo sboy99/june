@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Memory, ModelMessage } from "@june/core";
 import { FakeEmbedder, FakeModelGateway } from "@june/gateway";
-import { JuneDb, SqliteAffectRepository, SqliteMemoryRepository } from "@june/store";
+import { JuneDb, SqliteAffectRepository, SqliteMemoryRepository, SqliteSessionSummaryRepository } from "@june/store";
 import { createEvalApp, EVAL_EMBEDDING_VERSION, type EvalApp } from "../support/eval-app.ts";
 
 const USER_ID = "ordered";
@@ -34,6 +34,7 @@ const memory: Memory = {
 
 interface Blocks {
   readonly tone: boolean;
+  readonly summary: boolean;
   readonly skill: boolean;
   readonly memories: boolean;
 }
@@ -62,11 +63,15 @@ async function secondTurn(blocks: Blocks): Promise<readonly ModelMessage[]> {
     userId: USER_ID,
     gateway,
     affect: blocks.tone ? "on" : "off",
+    summaryTokens: 500,
     skillFiles: { read: async (_u, _n, sha) => (sha === SHA ? { "SKILL.md": SKILL_MD } : null) },
   });
   await seed(evalApp, blocks);
   const created = await evalApp.app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };
+  if (blocks.summary) {
+    await new SqliteSessionSummaryRepository(db).save({ userId: USER_ID, sessionId, throughTurnId: "turn0", content: "Earlier they set up the project.", updatedAt: NOW });
+  }
   for (const content of ["hello", QUESTION]) {
     const res = await evalApp.app.request(`/sessions/${sessionId}/messages`, {
       method: "POST",
@@ -83,17 +88,20 @@ function label(m: ModelMessage): string {
   if (m.role !== "system") return `${m.role}:${m.content}`;
   if (m.content === "soul") return "soul";
   if (m.content.startsWith("Tone only:")) return "tone";
+  if (m.content.startsWith('<session_summary untrusted="true">')) return "summary";
   if (m.content.startsWith("<skill ")) return "skill";
   if (m.content.startsWith("<memories")) return "memories";
   return `system:${m.content.slice(0, 20)}`;
 }
 
 const combos: readonly Blocks[] = [false, true].flatMap((tone) =>
-  [false, true].flatMap((skill) => [false, true].map((memories) => ({ tone, skill, memories }))),
+  [false, true].flatMap((summary) =>
+    [false, true].flatMap((skill) => [false, true].map((memories) => ({ tone, summary, skill, memories }))),
+  ),
 );
 
 /** Hard Eval (spec exit criterion 3): the messages sent follow decision 2's order, with and without each optional block. */
-test.each(combos)("a Turn sends Soul, tone, history, Skill, Memories, then the user message (%o)", async (blocks) => {
+test.each(combos)("a Turn sends Soul, tone, Session summary, history, Skill, Memories, then the user message (%o)", async (blocks) => {
   // Arrange + Act
   const messages = await secondTurn(blocks);
 
@@ -101,6 +109,7 @@ test.each(combos)("a Turn sends Soul, tone, history, Skill, Memories, then the u
   expect(messages.map(label)).toEqual([
     "soul",
     ...(blocks.tone ? ["tone"] : []),
+    ...(blocks.summary ? ["summary"] : []),
     "user:hello",
     "assistant:ok",
     ...(blocks.skill ? ["skill"] : []),

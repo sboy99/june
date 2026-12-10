@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Message } from "./session.ts";
-import { selectHistoryWindow } from "./history-window.ts";
+import { selectHistoryWindow, turnsBetween, turnsToSummarize } from "./history-window.ts";
 
 const msg = (role: Message["role"], content: string, partial = false): Message => ({
   id: crypto.randomUUID(),
@@ -70,4 +70,49 @@ test("empty messages are ignored and cost nothing", () => {
 
 test("a zero budget keeps nothing", () => {
   expect(selectHistoryWindow(history, 0)).toEqual([]);
+});
+
+test("the Turns that fell out of the window are the ones to summarize, oldest first", () => {
+  const dropped = turnsToSummarize(history, 4, null);
+
+  expect(dropped.map((turn) => texts(turn))).toEqual([
+    ["aaaaaaaa", "bbbbbbbb"],
+    ["cccccccc", "dddddddd"],
+  ]);
+});
+
+test("nothing is to summarize while every Turn fits the window", () => {
+  expect(turnsToSummarize(history, 12, null)).toEqual([]);
+});
+
+test("Turns up to and including the summary's last Turn are not summarized again", () => {
+  const firstTurnId = history[0]!.id;
+
+  expect(turnsToSummarize(history, 4, firstTurnId).map((turn) => texts(turn))).toEqual([["cccccccc", "dddddddd"]]);
+  expect(turnsToSummarize(history, 4, history[2]!.id)).toEqual([]);
+});
+
+test("a summary that already reaches past the window start leaves nothing to summarize", () => {
+  expect(turnsToSummarize(history, 4, history[4]!.id)).toEqual([]);
+});
+
+test("the Turns after one Turn and through another, oldest first", () => {
+  const [u1, , u2, , u3] = history;
+
+  expect(turnsBetween(history, null, u2!.id).map((turn) => texts(turn))).toEqual([
+    ["aaaaaaaa", "bbbbbbbb"],
+    ["cccccccc", "dddddddd"],
+  ]);
+  expect(turnsBetween(history, u1!.id, u3!.id).map((turn) => texts(turn))).toEqual([
+    ["cccccccc", "dddddddd"],
+    ["eeeeeeee", "ffffffff"],
+  ]);
+});
+
+test("nothing lies between a Turn and an earlier or unknown one", () => {
+  const [u1, , u2] = history;
+
+  expect(turnsBetween(history, u2!.id, u1!.id)).toEqual([]);
+  expect(turnsBetween(history, u2!.id, u2!.id)).toEqual([]);
+  expect(turnsBetween(history, null, "gone")).toEqual([]);
 });

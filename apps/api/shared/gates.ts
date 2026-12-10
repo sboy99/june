@@ -97,6 +97,14 @@ export function createGate3({ audit, events, clock, maxChars }: Gate3Deps): IGua
   );
 }
 
+/**
+ * Gate 3 for Session summaries: secrets and PII are redacted before the summary is stored. The
+ * summarizer caps the length itself, and a summary has no Provenance to check.
+ */
+export function createSummaryGate3({ audit, events, clock }: Pick<Gate3Deps, "audit" | "events" | "clock">): IGuard {
+  return new GuardPipeline(3, [new SecretPatternCheck(), new PiiPatternCheck(), new EmptyMemoryCheck()], audit, events, clock);
+}
+
 /** Gate 3 size cap per Skill file (`SKILL.md` or one test). */
 export const SKILL_FILE_MAX_CHARS = 8_000;
 

@@ -36,6 +36,10 @@ _Avoid_: Conversation, Thread, Chat
 One user message and the assistant reply to it. Identified by the id of the user message.
 _Avoid_: Exchange, round
 
+**Session summary**:
+One rolling, redacted text per Session that stands in for the Turns that fell out of the history window. A Job refreshes it only when a reply pushes Turns out; the Context Builder sends it, marked untrusted, between the tone hint and the history.
+_Avoid_: Conversation summary, compaction (that elides tool results inside one Loop), memory
+
 **Soul**:
 The fixed instructions that give june its voice and tone, prepended to every model request.
 _Avoid_: Persona, System prompt (the Soul is one part of it), character

@@ -17,7 +17,8 @@ Legend: white boxes were in the original diagram and are extended, yellow boxes 
 - **Interfaces**: CLI, API and chat apps.
 - **Session Manager**: attaches `user_id` and `session_id` to every request.
 - **Gate 1 (input guard)**: checks the input for PII and secrets.
-- **Context Builder**: assembles working memory plus soul state, and pulls in memory and skills (see sections 3 and 6). The order is `Soul → tone → <session_summary> → history → <skill> → <memories> → user message`: stable content first, so the prefix can be cached, and the query-specific blocks last, next to the question, where the model attends most ([ADR-0012](./adr/0012-query-specific-context-goes-last.md)). Each optional block is its own system message and is left out when empty; the session summary slot is not filled yet.
+- **Context Builder**: assembles working memory plus soul state, and pulls in memory and skills (see sections 3 and 6). The order is `Soul → tone → <session_summary> → history → <skill> → <memories> → user message`: stable content first, so the prefix can be cached, and the query-specific blocks last, next to the question, where the model attends most ([ADR-0012](./adr/0012-query-specific-context-goes-last.md)). Each optional block is its own system message and is left out when empty.
+- **Session summary**: Turns that fall out of the history window are not lost. When a reply pushes Turns out that the summary does not cover yet, a `session.summarize` job commits with the reply (ADR-0005); the worker folds the previous summary and those Turns into a new one with the `small` Tier (capped by `JUNE_SUMMARY_TOKENS`, default 500), passes it through Gate 3 (secrets, PII) and stores one row per Session. The Context Builder sends it as `<session_summary untrusted="true">` (closing tags escaped) between the tone hint and the history: in the middle of the window, in time order before the Turns it precedes, and refreshed only when Turns drop out, so the cached prefix holds. It is a backup for continuity; anything critical also reaches Memory. No model call is made on the reply path.
 - **LLM Q&A Agent**: the model, reached through the **Model Gateway** (router with fallback).
 - **Gate 4 (end-loop guard)**: checks the output for secrets, runs a judge, and applies tone policy.
 - **Reply**: goes back to the interface that sent the prompt, and also feeds the Memory Extractor on every turn.
@@ -28,6 +29,7 @@ Legend: white boxes were in the original diagram and are extended, yellow boxes 
 - Approved calls reach the **Tool Runtime**: terminal, browser, `delegate_task`, `cronjob`, `skill_manage`, MCPs and files. Execution runs in a **sandbox container/VM**, and `delegate_task` spawns **isolated, capped sub-agents**.
 - Results return to the agent as **untrusted** data.
 - **Loop control** enforces step, token and cost budgets, retries, context compaction, and approval pauses.
+- **Context the Loop starts from**: the history it sees is the window of newest whole Turns plus the Session summary of older ones (section 1); context compaction only elides tool results of the current Loop.
 
 ### 3. Memory (read side)
 

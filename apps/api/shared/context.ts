@@ -1,7 +1,8 @@
 import type { RecallConfig, SkillUseConfig } from "@june/config";
 import { ContextBuilder, SkillMatcher, type SoulProvider } from "@june/context";
-import type { ContextWindow, IClock, IEmbedder, IMemoryRepository, ISkillRepository, ISkillStore, IToneSource, ITracer } from "@june/core";
+import type { ContextWindow, IClock, IEmbedder, IMemoryRepository, ISessionSummaryReader, ISkillRepository, ISkillStore, IToneSource, ITracer } from "@june/core";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
+import { SessionSummaryTrigger } from "@june/session";
 
 export interface ContextDeps {
   readonly soul: SoulProvider;
@@ -20,6 +21,12 @@ export interface ContextDeps {
     readonly files: Pick<ISkillStore, "read">;
     readonly config: SkillUseConfig;
   };
+  /** Session summaries (decision 4): the block before the history, and the trigger that queues a refresh. Omit for none. */
+  readonly summary?: {
+    readonly summaries: ISessionSummaryReader;
+    /** `JUNE_SUMMARY_TOKENS`. */
+    readonly tokens: number;
+  };
   readonly clock: IClock;
   /** Overrides the active-version cache TTL (tests). */
   readonly versionTtlMs?: number;
@@ -30,6 +37,8 @@ export interface MemoryContextParts {
   readonly reader: MemoryRecall;
   /** The API's cache of the active Embedding version; `invalidate()` forces the next Turn to re-read `kv`. */
   readonly versions: ActiveVersionCache;
+  /** Present with `summary`: the Turn's seam that queues `session.summarize` with the reply. */
+  readonly summaryTrigger?: SessionSummaryTrigger;
 }
 
 /** ContextBuilder v3 (Soul, tone, active Skill, Memories) over `MemoryRecall`. Shared by `main.ts` and the evals so both use production wiring. */
@@ -42,6 +51,7 @@ export function createContext({
   tracer,
   tone,
   skills,
+  summary,
   clock,
   versionTtlMs,
 }: ContextDeps): MemoryContextParts {
@@ -55,6 +65,7 @@ export function createContext({
     tokens: skills.config.tokens,
     threshold: skills.config.threshold,
   });
-  const context = new ContextBuilder(soul, window, { reader, tokens: recall.memoryTokens }, tone, skillMatcher);
-  return { context, reader, versions };
+  const context = new ContextBuilder(soul, window, { reader, tokens: recall.memoryTokens }, tone, skillMatcher, summary?.summaries);
+  const summaryTrigger = summary && new SessionSummaryTrigger({ summaries: summary.summaries, summaryTokens: summary.tokens, clock });
+  return { context, reader, versions, ...(summaryTrigger ? { summaryTrigger } : {}) };
 }
