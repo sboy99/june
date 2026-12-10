@@ -1,9 +1,9 @@
 import type { Envelope } from "./envelope.ts";
-import type { ITraceSpan } from "./trace.ts";
 import type { ModelMessage, ModelUsage } from "./model.ts";
 import type { Policy, ToolVerdict } from "./policy.ts";
 import type { ToolArgs, ToolCall, ToolResult, ToolSpec } from "./tool.ts";
 import type { ToolSelection } from "./toolset.ts";
+import type { ITraceSpan } from "./trace.ts";
 
 /** Why a Loop ended. Hitting a budget is never a silent cut. */
 export type StopReason = "end" | "budget_steps" | "budget_tokens" | "budget_cost" | "budget_time";
@@ -111,5 +111,9 @@ export interface ApprovalScope {
 /** Awaits a human decision in-process. A timeout is a denial, and a restart is a denial. */
 export interface IApprovalPause {
   open(envelope: Envelope, call: ToolCall, options: OpenApprovalOptions): Promise<PendingApproval>;
-  answer(scope: ApprovalScope, approvalId: string, decision: ApprovalDecision): Promise<AnswerOutcome>;
+  answer(
+    scope: ApprovalScope,
+    approvalId: string,
+    decision: ApprovalDecision,
+  ): Promise<AnswerOutcome>;
 }

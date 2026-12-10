@@ -9,8 +9,15 @@ const CRUISE_TIMEOUT_MS = 120_000;
 test(
   "criterion 11: dependency-cruiser reports no violation over src, apps and evals",
   async () => {
-    const proc = Bun.spawn(["bun", "run", "depcruise"], { cwd: root, stdout: "pipe", stderr: "pipe" });
-    const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+    const proc = Bun.spawn(["bun", "run", "depcruise"], {
+      cwd: root,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [out, err] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+    ]);
 
     expect(await proc.exited, `${out}${err}`).toBe(0);
   },

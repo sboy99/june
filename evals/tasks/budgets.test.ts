@@ -1,17 +1,37 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { type Budgets, estimateTokens, estimateToolSpecsTokens, type ModelMessage, type StopReason, sha256Hex } from "@june/core";
+
+import {
+  type Budgets,
+  estimateTokens,
+  estimateToolSpecsTokens,
+  type ModelMessage,
+  sha256Hex,
+  type StopReason,
+} from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 
 const USER_ID = "budgeted";
-const BASE_BUDGETS: Budgets = { maxSteps: 50, maxTokens: 1_000_000, maxCostUsd: 100, maxWallMs: 60_000, approvalTimeoutMs: 1000 };
+const BASE_BUDGETS: Budgets = {
+  maxSteps: 50,
+  maxTokens: 1_000_000,
+  maxCostUsd: 100,
+  maxWallMs: 60_000,
+  approvalTimeoutMs: 1000,
+};
 const usage = (inputTokens: number, outputTokens: number): FakeStep => ({
   type: "usage",
   model: "priced",
   usage: { inputTokens, outputTokens },
 });
-const listCall = (callId: string): FakeStep => ({ type: "tool_call", callId, toolName: "files.list", args: { path: "." } });
+const listCall = (callId: string): FakeStep => ({
+  type: "tool_call",
+  callId,
+  toolName: "files.list",
+  args: { path: "." },
+});
 const loopStep = (n: number, extra: readonly FakeStep[] = [], tokens = usage(1, 1)): FakeStep[] => [
   listCall(`c${n}`),
   ...extra,
@@ -58,10 +78,24 @@ async function turn(
     .split("\n\n")
     .filter((b) => b.trim() !== "")
     .map((block) => ({
-      event: block.split("\n").find((l) => l.startsWith("event: "))!.slice(7),
-      data: JSON.parse(block.split("\n").find((l) => l.startsWith("data: "))!.slice(6)) as Record<string, unknown>,
+      event: block
+        .split("\n")
+        .find((l) => l.startsWith("event: "))!
+        .slice(7),
+      data: JSON.parse(
+        block
+          .split("\n")
+          .find((l) => l.startsWith("data: "))!
+          .slice(6),
+      ) as Record<string, unknown>,
     }));
-  return { ...evalApp, gateway, events, done: events.at(-1)!, deltas: events.filter((e) => e.event === "delta") };
+  return {
+    ...evalApp,
+    gateway,
+    events,
+    done: events.at(-1)!,
+    deltas: events.filter((e) => e.event === "delta"),
+  };
 }
 
 const stoppedRows = () => db.rows("audit_log").filter((r) => r.action === "loop.stopped");
@@ -119,10 +153,15 @@ test("a Loop that ends on its own is recorded as stopped with reason end", async
 test("token counts fall back to the estimator when the provider reports no usage", async () => {
   // 40 chars of text is 10 estimated output tokens, plus the estimated input; the cap is far below the input.
   const noUsage = (n: number): FakeStep[] => [listCall(`n${n}`)];
-  const result = await turn(Array.from({ length: 10 }, (_, n) => noUsage(n)), { budgets: { maxTokens: 20 } });
+  const result = await turn(
+    Array.from({ length: 10 }, (_, n) => noUsage(n)),
+    { budgets: { maxTokens: 20 } },
+  );
 
   expect(result.done.data.stopReason).toBe("budget_tokens");
-  expect(Number((result.done.data.usage as { inputTokens: number }).inputTokens)).toBeGreaterThan(0);
+  expect(Number((result.done.data.usage as { inputTokens: number }).inputTokens)).toBeGreaterThan(
+    0,
+  );
 });
 
 test("an unknown model price counts as zero and is logged exactly once per process", async () => {
@@ -141,9 +180,18 @@ test("an unknown model price counts as zero and is logged exactly once per proce
 test("old tool results are elided once the context passes the threshold, the newest stays", async () => {
   const bigFile = "y".repeat(4000);
   const gateway = FakeModelGateway.steps([
-    [{ type: "tool_call", callId: "r1", toolName: "files.read", args: { path: "big.txt" } }, usage(1, 1)],
-    [{ type: "tool_call", callId: "r2", toolName: "files.read", args: { path: "big.txt" } }, usage(1, 1)],
-    [{ type: "tool_call", callId: "r3", toolName: "files.read", args: { path: "big.txt" } }, usage(1, 1)],
+    [
+      { type: "tool_call", callId: "r1", toolName: "files.read", args: { path: "big.txt" } },
+      usage(1, 1),
+    ],
+    [
+      { type: "tool_call", callId: "r2", toolName: "files.read", args: { path: "big.txt" } },
+      usage(1, 1),
+    ],
+    [
+      { type: "tool_call", callId: "r3", toolName: "files.read", args: { path: "big.txt" } },
+      usage(1, 1),
+    ],
     [{ type: "delta", text: "done" }, usage(1, 1)],
   ]);
   const evalApp = await createEvalApp({
@@ -175,10 +223,20 @@ test("exit criterion 2: one tool result larger than the window is truncated, so 
   const hugeFile = "z".repeat(12_000);
   const window = { windowTokens: 6000, reserveTokens: 4000 };
   const gateway = FakeModelGateway.steps([
-    [{ type: "tool_call", callId: "r1", toolName: "files.read", args: { path: "huge.txt" } }, usage(1, 1)],
+    [
+      { type: "tool_call", callId: "r1", toolName: "files.read", args: { path: "huge.txt" } },
+      usage(1, 1),
+    ],
     [{ type: "delta", text: "done" }, usage(1, 1)],
   ]);
-  const evalApp = await createEvalApp({ db, userId: USER_ID, gateway, sandbox: { files: { "/work/huge.txt": hugeFile } }, budgets: BASE_BUDGETS, window });
+  const evalApp = await createEvalApp({
+    db,
+    userId: USER_ID,
+    gateway,
+    sandbox: { files: { "/work/huge.txt": hugeFile } },
+    budgets: BASE_BUDGETS,
+    window,
+  });
   const created = await evalApp.app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };
   const res = await evalApp.app.request(`/sessions/${sessionId}/messages`, {
@@ -190,8 +248,17 @@ test("exit criterion 2: one tool result larger than the window is truncated, so 
 
   expect(gateway.calls).toHaveLength(2);
   for (const { request } of gateway.calls) {
-    const input = request.messages.reduce((sum, m) => sum + estimateTokens(m.content + (m.role === "assistant" && m.toolCalls ? JSON.stringify(m.toolCalls) : "")), 0);
-    expect(input + estimateToolSpecsTokens(request.tools ?? [])).toBeLessThanOrEqual(window.windowTokens - window.reserveTokens);
+    const input = request.messages.reduce(
+      (sum, m) =>
+        sum +
+        estimateTokens(
+          m.content + (m.role === "assistant" && m.toolCalls ? JSON.stringify(m.toolCalls) : ""),
+        ),
+      0,
+    );
+    expect(input + estimateToolSpecsTokens(request.tools ?? [])).toBeLessThanOrEqual(
+      window.windowTokens - window.reserveTokens,
+    );
   }
   const result = gateway.calls[1]!.request.messages.find((m) => m.role === "tool")!.content;
   expect(result).toContain("[result truncated, ");
@@ -200,7 +267,10 @@ test("exit criterion 2: one tool result larger than the window is truncated, so 
 
 test("a tool execution that keeps failing comes back to the model as ok:false with safe text", async () => {
   const gateway = FakeModelGateway.steps([
-    [{ type: "tool_call", callId: "f1", toolName: "files.read", args: { path: "missing.txt" } }, usage(1, 1)],
+    [
+      { type: "tool_call", callId: "f1", toolName: "files.read", args: { path: "missing.txt" } },
+      usage(1, 1),
+    ],
     [{ type: "delta", text: "sorry" }, usage(1, 1)],
   ]);
   const evalApp = await createEvalApp({ db, userId: USER_ID, gateway, budgets: BASE_BUDGETS });

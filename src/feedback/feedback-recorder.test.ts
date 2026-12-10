@@ -1,13 +1,31 @@
-import { fakeClock, fakeIds } from "@june/core";
-
 import { expect, test } from "bun:test";
-import type { Feedback, IFeedbackRepository, IMessageRepository, ISessionRepository, Message, Session } from "@june/core";
+
+import { fakeClock, fakeIds } from "@june/core";
+import type {
+  Feedback,
+  IFeedbackRepository,
+  IMessageRepository,
+  ISessionRepository,
+  Message,
+  Session,
+} from "@june/core";
+
 import { FeedbackRecorder } from "./feedback-recorder.ts";
 
 const NOW = Date.parse("2026-01-02T03:04:05.000Z");
 
-const session = (id: string, userId: string): Session => ({ id, userId, channel: "api", createdAt: "2026-01-01T00:00:00.000Z" });
-const message = (id: string, userId: string, sessionId: string, role: Message["role"]): Message => ({
+const session = (id: string, userId: string): Session => ({
+  id,
+  userId,
+  channel: "api",
+  createdAt: "2026-01-01T00:00:00.000Z",
+});
+const message = (
+  id: string,
+  userId: string,
+  sessionId: string,
+  role: Message["role"],
+): Message => ({
   id,
   sessionId,
   userId,
@@ -25,11 +43,13 @@ function setup(sessions: readonly Session[], messages: readonly Message[]) {
   const applied: string[] = [];
   const sessionRepo: ISessionRepository = {
     insert: async () => {},
-    findById: async (userId, id) => sessions.find((s) => s.userId === userId && s.id === id) ?? null,
+    findById: async (userId, id) =>
+      sessions.find((s) => s.userId === userId && s.id === id) ?? null,
   };
   const messageRepo: IMessageRepository = {
     insert: async () => {},
-    listBySession: async (userId, sessionId) => messages.filter((m) => m.userId === userId && m.sessionId === sessionId),
+    listBySession: async (userId, sessionId) =>
+      messages.filter((m) => m.userId === userId && m.sessionId === sessionId),
   };
   const feedback: IFeedbackRepository = {
     insert: async (f) => void stored.push(f),
@@ -43,7 +63,10 @@ function setup(sessions: readonly Session[], messages: readonly Message[]) {
     feedback,
     clock: fakeClock(NOW),
     ids: fakeIds(() => "fb1"),
-    affect: { applyFeedback: async (userId, kind, turnId) => void applied.push(`${userId}:${kind}:${turnId}`) },
+    affect: {
+      applyFeedback: async (userId, kind, turnId) =>
+        void applied.push(`${userId}:${kind}:${turnId}`),
+    },
   });
   return { recorder, stored, applied };
 }
@@ -62,7 +85,13 @@ test("stores thumbs against a Turn of the caller's own Session", async () => {
 
   expect(result).toEqual({ ok: true, feedbackId: "fb1" });
   expect(stored).toEqual([
-    { id: "fb1", userId: "me", turnId: "turn1", kind: "thumbs_up", createdAt: "2026-01-02T03:04:05.000Z" },
+    {
+      id: "fb1",
+      userId: "me",
+      turnId: "turn1",
+      kind: "thumbs_up",
+      createdAt: "2026-01-02T03:04:05.000Z",
+    },
   ]);
 });
 

@@ -21,7 +21,10 @@ interface Collaborators {
 }
 
 /** Builds the `session.summarize` handler over the real store and the summary's Gate 3; the worker and the evals share it. */
-export function createSessionSummarizer(deps: SessionSummaryDeps, { db, audit, events, clock }: Collaborators): SessionSummarizer {
+export function createSessionSummarizer(
+  deps: SessionSummaryDeps,
+  { db, audit, events, clock }: Collaborators,
+): SessionSummarizer {
   return new SessionSummarizer({
     gateway: deps.gateway,
     prompts: deps.prompts,

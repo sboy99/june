@@ -1,4 +1,5 @@
 import type { Budgets, ChildSpend, IClock, ModelUsage, StopReason } from "@june/core";
+
 import type { PriceTable } from "./price-table.ts";
 
 /** A reason the Loop must stop, or `end` is never returned: a tracker only reports budgets. */

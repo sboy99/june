@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { JuneDb } from "./june-db.ts";
 import {
   affectRecord,
@@ -43,12 +44,31 @@ describeLearningRepositories("sqlite", async () => {
 test("the learning migration creates feedback, affect and reflection_runs with a required user_id, and memories.last_recalled_at", () => {
   const db = openDb();
 
-  expect(db.columns("feedback")).toEqual(expect.arrayContaining(["id", "user_id", "turn_id", "kind", "created_at"]));
+  expect(db.columns("feedback")).toEqual(
+    expect.arrayContaining(["id", "user_id", "turn_id", "kind", "created_at"]),
+  );
   expect(db.columns("affect")).toEqual(
-    expect.arrayContaining(["user_id", "rapport", "trust", "mood", "mood_at", "cause_turn_ids", "updated_at"]),
+    expect.arrayContaining([
+      "user_id",
+      "rapport",
+      "trust",
+      "mood",
+      "mood_at",
+      "cause_turn_ids",
+      "updated_at",
+    ]),
   );
   expect(db.columns("reflection_runs")).toEqual(
-    expect.arrayContaining(["id", "user_id", "key", "status", "diff", "error", "started_at", "finished_at"]),
+    expect.arrayContaining([
+      "id",
+      "user_id",
+      "key",
+      "status",
+      "diff",
+      "error",
+      "started_at",
+      "finished_at",
+    ]),
   );
   expect(db.columns("memories")).toContain("last_recalled_at");
 });

@@ -41,6 +41,7 @@ export function resolveScheduleId(
   const matches = schedules.filter((s) => s.id.startsWith(typed));
   const [only] = matches;
   if (only && matches.length === 1) return only.id;
-  if (matches.length > 1) return { error: `More than one schedule starts with ${typed}. Use more characters.` };
+  if (matches.length > 1)
+    return { error: `More than one schedule starts with ${typed}. Use more characters.` };
   return { error: `No schedule with id ${typed}.` };
 }

@@ -1,5 +1,4 @@
 import {
-  selectHistoryWindow,
   type Channel,
   type IClock,
   type IIdGenerator,
@@ -9,6 +8,7 @@ import {
   type MessageKind,
   type NewJob,
   type Redaction,
+  selectHistoryWindow,
   type Session,
 } from "@june/core";
 
@@ -56,7 +56,11 @@ export class SessionManager {
   }
 
   /** The conversation oldest first; with a token budget, only the newest whole Turns that fit. */
-  async history(userId: string, sessionId: string, budgetTokens?: number): Promise<readonly Message[]> {
+  async history(
+    userId: string,
+    sessionId: string,
+    budgetTokens?: number,
+  ): Promise<readonly Message[]> {
     await this.get(userId, sessionId);
     const all = await this.messages.listBySession(userId, sessionId);
     return budgetTokens === undefined ? all : selectHistoryWindow(all, budgetTokens);
@@ -67,7 +71,12 @@ export class SessionManager {
   }
 
   /** With `job`, the reply and the job commit in one transaction (ADR-0005). */
-  appendAssistant(userId: string, sessionId: string, message: NewMessage, job?: NewJob | readonly NewJob[]): Promise<Message> {
+  appendAssistant(
+    userId: string,
+    sessionId: string,
+    message: NewMessage,
+    job?: NewJob | readonly NewJob[],
+  ): Promise<Message> {
     return this.append(userId, sessionId, "assistant", message, job);
   }
 

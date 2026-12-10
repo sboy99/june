@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+
 import { JuneDb } from "./june-db.ts";
 import {
   conversationDataSource,
@@ -21,24 +22,59 @@ function seededDb(): JuneDb {
   dbs.push(db);
   for (const u of ["me", "you"]) {
     db.run("INSERT INTO users(id, created_at) VALUES (?, ?)", u, AT);
-    db.run("INSERT INTO sessions(id, user_id, channel, created_at) VALUES (?, ?, 'api', ?)", `s-${u}`, u, AT);
+    db.run(
+      "INSERT INTO sessions(id, user_id, channel, created_at) VALUES (?, ?, 'api', ?)",
+      `s-${u}`,
+      u,
+      AT,
+    );
     db.run(
       "INSERT INTO messages(id, session_id, user_id, role, content, redactions, trace_id, created_at) VALUES (?, ?, ?, 'user', ?, '[]', 't', ?)",
-      `m-${u}`, `s-${u}`, u, `hello from ${u}`, AT,
+      `m-${u}`,
+      `s-${u}`,
+      u,
+      `hello from ${u}`,
+      AT,
     );
     db.run(
       "INSERT INTO tool_calls(id, user_id, session_id, message_id, call_id, tool, args, verdict, trace_id, created_at) VALUES (?, ?, ?, 'm', 'c', 'bash', '{}', 'allow', 't', ?)",
-      `tc-${u}`, u, `s-${u}`, AT,
+      `tc-${u}`,
+      u,
+      `s-${u}`,
+      AT,
     );
-    db.run("INSERT INTO approvals(id, user_id, session_id, tool_call_id, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)", `a-${u}`, u, `s-${u}`, `tc-${u}`, AT);
-    db.run("INSERT INTO jobs(id, kind, payload, run_at, created_at, updated_at) VALUES (?, 'memory.extract', ?, 0, 0, 0)", `j-${u}`, JSON.stringify({ userId: u }));
+    db.run(
+      "INSERT INTO approvals(id, user_id, session_id, tool_call_id, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
+      `a-${u}`,
+      u,
+      `s-${u}`,
+      `tc-${u}`,
+      AT,
+    );
+    db.run(
+      "INSERT INTO jobs(id, kind, payload, run_at, created_at, updated_at) VALUES (?, 'memory.extract', ?, 0, 0, 0)",
+      `j-${u}`,
+      JSON.stringify({ userId: u }),
+    );
     db.run(
       "INSERT INTO session_summaries(session_id, user_id, through_turn_id, content, updated_at) VALUES (?, ?, ?, ?, ?)",
-      `s-${u}`, u, `m-${u}`, `summary of ${u}`, AT,
+      `s-${u}`,
+      u,
+      `m-${u}`,
+      `summary of ${u}`,
+      AT,
     );
-    db.run("INSERT INTO api_tokens(id, user_id, token_hash, created_at) VALUES (?, ?, ?, ?)", `tok-${u}`, u, `hash-${u}`, AT);
+    db.run(
+      "INSERT INTO api_tokens(id, user_id, token_hash, created_at) VALUES (?, ?, ?, ?)",
+      `tok-${u}`,
+      u,
+      `hash-${u}`,
+      AT,
+    );
   }
-  db.run("INSERT INTO jobs(id, kind, payload, run_at, created_at, updated_at) VALUES ('reindex', 'memory.reindex', '{\"version\":\"v\"}', 0, 0, 0)");
+  db.run(
+    "INSERT INTO jobs(id, kind, payload, run_at, created_at, updated_at) VALUES ('reindex', 'memory.reindex', '{\"version\":\"v\"}', 0, 0, 0)",
+  );
   return db;
 }
 
@@ -46,7 +82,10 @@ test("a source exports only the user's rows and deletes only them, in foreign-ke
   const db = seededDb();
   const toolCalls = toolCallDataSource(db);
 
-  expect(await toolCalls.export("me")).toMatchObject({ approvals: [{ id: "a-me" }], tool_calls: [{ id: "tc-me" }] });
+  expect(await toolCalls.export("me")).toMatchObject({
+    approvals: [{ id: "a-me" }],
+    tool_calls: [{ id: "tc-me" }],
+  });
   expect(await toolCalls.delete("me")).toBe(2);
 
   expect(db.rows("tool_calls").map((r) => r.id)).toEqual(["tc-you"]);
@@ -70,7 +109,9 @@ test("the conversation source exports the user's Session summary and not another
 
   const exported = await conversationDataSource(db).export("me");
 
-  expect(exported).toMatchObject({ session_summaries: [{ sessionId: "s-me", content: "summary of me" }] });
+  expect(exported).toMatchObject({
+    session_summaries: [{ sessionId: "s-me", content: "summary of me" }],
+  });
   expect(JSON.stringify(exported)).not.toContain("summary of you");
 });
 
@@ -101,5 +142,10 @@ test("every source claims the tables it touches by name", () => {
   expect(learningDataSource(db).tables).toEqual(["feedback", "affect", "reflection_runs"]);
   expect(skillDataSource(db).tables).toEqual(["skill_injections", "skill_versions", "skills"]);
   expect(inboundDataSource(db).tables).toEqual(["idempotency_keys", "api_tokens"]);
-  expect(conversationDataSource(db).tables).toEqual(["messages", "session_summaries", "sessions", "users"]);
+  expect(conversationDataSource(db).tables).toEqual([
+    "messages",
+    "session_summaries",
+    "sessions",
+    "users",
+  ]);
 });

@@ -19,7 +19,10 @@ export interface EchoInput {
 }
 
 /** Audits the request (hash only) under one span and returns the body unchanged. */
-export async function echo({ audit, tracer, clock, onEcho, logger }: EchoDeps, { body, userId, sessionId }: EchoInput): Promise<string> {
+export async function echo(
+  { audit, tracer, clock, onEcho, logger }: EchoDeps,
+  { body, userId, sessionId }: EchoInput,
+): Promise<string> {
   const span = tracer.startSpan("api.echo");
   try {
     const envelope: Envelope = { userId, sessionId, traceId: span.traceId, principal: "user" };

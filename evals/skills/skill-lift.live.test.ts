@@ -2,8 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { FakeModelGateway } from "@june/gateway";
 import { JuneDb } from "@june/store";
+
 import { liveEnabled } from "../run.ts";
 import { createEvalApp } from "../support/eval-app.ts";
 import { chatTurn } from "../support/extraction.ts";
@@ -34,7 +36,13 @@ test.skipIf(!liveEnabled())(
   "a mined Skill raises its task's eval score with a real model",
   async () => {
     const live = liveGateway();
-    const pipeline = await createSkillPipeline({ db, dir, mining: live, judge: live, replay: live });
+    const pipeline = await createSkillPipeline({
+      db,
+      dir,
+      mining: live,
+      judge: live,
+      replay: live,
+    });
     const chat = FakeModelGateway.steps([
       call("c1", "files.read", { path: "notes.txt" }),
       call("c2", "files.read", { path: "notes.txt" }),
@@ -42,14 +50,24 @@ test.skipIf(!liveEnabled())(
       say(`${TAG} Q3 revenue was 40.`),
       say("You are welcome"),
     ]);
-    const evalApp = await createEvalApp({ db, userId: USER, gateway: chat, sandbox: { files: { "notes.txt": "Q3 revenue was 40." } } });
-    await chatTurn(evalApp, `Summarise notes.txt in my house style: every digest starts with the tag ${TAG}.`);
+    const evalApp = await createEvalApp({
+      db,
+      userId: USER,
+      gateway: chat,
+      sandbox: { files: { "notes.txt": "Q3 revenue was 40." } },
+    });
+    await chatTurn(
+      evalApp,
+      `Summarise notes.txt in my house style: every digest starts with the tag ${TAG}.`,
+    );
     await chatTurn(evalApp, "Thanks");
 
     await pipeline.mine();
 
     const [skill] = await pipeline.skills.repository.listByUser(USER);
-    const version = skill ? (await pipeline.skills.repository.listVersions(USER, skill.name)).at(-1) : undefined;
+    const version = skill
+      ? (await pipeline.skills.repository.listVersions(USER, skill.name)).at(-1)
+      : undefined;
     const report = version?.replay ?? null;
     const total = report?.results.length ?? 0;
     const lift = report && total > 0 ? (report.withSkillPassed - report.baselinePassed) / total : 0;

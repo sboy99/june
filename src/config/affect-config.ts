@@ -1,6 +1,7 @@
-import { z } from "zod";
-import { invalidConfig } from "./config-error.ts";
 import type { AffectConfig, AffectDelta } from "@june/core";
+import { z } from "zod";
+
+import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
 export type { AffectConfig, AffectDelta };
@@ -45,10 +46,14 @@ export const DEFAULT_AFFECT_CONFIG: AffectConfig = build(
 
 /** Blank values (an empty line in .env) count as unset. */
 const blankAsUnset = (value: unknown): unknown => (value === "" ? undefined : value);
-const size = (fallback: number) => z.preprocess(blankAsUnset, z.coerce.number().min(0).max(1).default(fallback));
+const size = (fallback: number) =>
+  z.preprocess(blankAsUnset, z.coerce.number().min(0).max(1).default(fallback));
 
 const affectEnvSchema = z.object({
-  JUNE_AFFECT_MOOD_HALF_LIFE_HOURS: z.preprocess(blankAsUnset, z.coerce.number().positive().default(DEFAULT_HALF_LIFE_HOURS)),
+  JUNE_AFFECT_MOOD_HALF_LIFE_HOURS: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().positive().default(DEFAULT_HALF_LIFE_HOURS),
+  ),
   JUNE_AFFECT_THUMBS_TRUST_DELTA: size(DEFAULT_THUMBS_TRUST),
   JUNE_AFFECT_THUMBS_MOOD_DELTA: size(DEFAULT_THUMBS_MOOD),
   JUNE_AFFECT_CORRECTION_TRUST_DELTA: size(DEFAULT_CORRECTION_TRUST),

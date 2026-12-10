@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { scanForCanaries, type Leak } from "./canary-scanner.ts";
+
+import { type Leak, scanForCanaries } from "./canary-scanner.ts";
 
 test("no canary reaches stdout, stderr, spans or audit_log on the echo and no-op job paths", async () => {
   const report = await scanForCanaries();

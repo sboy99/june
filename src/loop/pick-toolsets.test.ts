@@ -1,11 +1,19 @@
 import { expect, test } from "bun:test";
+
 import { pickToolsets, type ToolsetCandidate } from "./pick-toolsets.ts";
 
 const LIMITS = { threshold: 0.3, maxMatched: 3, budgetTokens: 1000 };
-const c = (name: string, score: number, tokens = 100): ToolsetCandidate => ({ name, score, tokens });
+const c = (name: string, score: number, tokens = 100): ToolsetCandidate => ({
+  name,
+  score,
+  tokens,
+});
 
 test("the pinned toolset is always offered, and nothing below the threshold is matched", () => {
-  const picked = pickToolsets([c("files", 0), c("web", 0.29), c("exec", 0.1)], { ...LIMITS, kept: ["files"] });
+  const picked = pickToolsets([c("files", 0), c("web", 0.29), c("exec", 0.1)], {
+    ...LIMITS,
+    kept: ["files"],
+  });
 
   expect(picked).toEqual(["files"]);
 });
@@ -27,7 +35,10 @@ test("a matched toolset that does not fit the tool budget is skipped; a smaller 
 });
 
 test("a kept toolset is offered even over budget, but only if it is a candidate (inside the Grant)", () => {
-  const picked = pickToolsets([c("files", 0, 2000), c("exec", 0.1, 50)], { ...LIMITS, kept: ["files", "exec", "web"] });
+  const picked = pickToolsets([c("files", 0, 2000), c("exec", 0.1, 50)], {
+    ...LIMITS,
+    kept: ["files", "exec", "web"],
+  });
 
   expect(picked).toEqual(["files", "exec"]);
 });

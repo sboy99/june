@@ -1,4 +1,5 @@
 import { stat } from "node:fs/promises";
+
 import type { TokenAuth } from "@june/inbound";
 
 const GROUP_AND_OTHER_BITS = 0o077;
@@ -7,7 +8,10 @@ const GROUP_AND_OTHER_BITS = 0o077;
  * The API token the CLI sends: `JUNE_API_TOKEN`, else the first line of `tokenFile`, which must be mode 600.
  * Undefined when neither exists (the API is open on loopback until a token is created).
  */
-export async function readApiToken(env: Readonly<Record<string, string | undefined>>, tokenFile: string): Promise<string | undefined> {
+export async function readApiToken(
+  env: Readonly<Record<string, string | undefined>>,
+  tokenFile: string,
+): Promise<string | undefined> {
   if (env.JUNE_API_TOKEN) return env.JUNE_API_TOKEN;
   const info = await stat(tokenFile).catch(() => undefined);
   if (!info) return undefined;
@@ -28,7 +32,10 @@ export interface TokenCommandDeps {
 const USAGE = "Usage: june token create | june token revoke <id>\n";
 
 /** `june token create` and `june token revoke <id>`. Returns the process exit code. */
-export async function runTokenCommand(args: readonly string[], { auth, userId, print }: TokenCommandDeps): Promise<number> {
+export async function runTokenCommand(
+  args: readonly string[],
+  { auth, userId, print }: TokenCommandDeps,
+): Promise<number> {
   const [subcommand, id] = args;
   if (subcommand === "create") {
     const created = await auth.create(userId);

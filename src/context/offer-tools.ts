@@ -1,5 +1,13 @@
 import { estimateToolSpecsTokens } from "@june/core";
-import type { IToolOffer, NarrowToCeiling, Policy, SkillMatch, ToolSelection, ToolSpec } from "@june/core";
+import type {
+  IToolOffer,
+  NarrowToCeiling,
+  Policy,
+  SkillMatch,
+  ToolSelection,
+  ToolSpec,
+} from "@june/core";
+
 import { resolveTools } from "./resolve-tools.ts";
 
 /** What the Loop runs with: the Policy (narrowed to a Skill's Tool ceiling), the selection and the specs of its first Step. */
@@ -28,14 +36,28 @@ type Offer = Pick<IToolOffer, "offeredSpecs">;
  */
 function maxOfferTokens(offer: Offer, policy: Policy): number {
   const nothingSelected: ToolSelection = { mode: "matched", toolsets: [] };
-  return estimateToolSpecsTokens(offer.offeredSpecs(policy)) + estimateToolSpecsTokens(offer.offeredSpecs(policy, nothingSelected));
+  return (
+    estimateToolSpecsTokens(offer.offeredSpecs(policy)) +
+    estimateToolSpecsTokens(offer.offeredSpecs(policy, nothingSelected))
+  );
 }
 
 /** Combines the matched selection with the Skill ("Skill wins") and prices what the Loop will offer. */
-export function offerTools(offer: Offer, narrow: NarrowToCeiling, policy: Policy, selection: ToolSelection, skill: SkillMatch | undefined): OfferedTools {
+export function offerTools(
+  offer: Offer,
+  narrow: NarrowToCeiling,
+  policy: Policy,
+  selection: ToolSelection,
+  skill: SkillMatch | undefined,
+): OfferedTools {
   const resolved = resolveTools(policy, selection, skill, narrow);
   const specs = offer.offeredSpecs(resolved.policy, resolved.selection);
   const tokens = estimateToolSpecsTokens(specs);
   const granted = estimateToolSpecsTokens(offer.offeredSpecs(resolved.policy));
-  return { built: { ...resolved, specs }, tokens, savedTokens: granted - tokens, maxTokens: maxOfferTokens(offer, policy) };
+  return {
+    built: { ...resolved, specs },
+    tokens,
+    savedTokens: granted - tokens,
+    maxTokens: maxOfferTokens(offer, policy),
+  };
 }

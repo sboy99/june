@@ -1,11 +1,22 @@
 import { embeddingVersionKey, REINDEX_JOB, reindexJobId } from "@june/core";
-import type { EmbeddingVersion, Envelope, IClock, IMemoryRepository, JobRecord, ReindexPayload } from "@june/core";
+import type {
+  EmbeddingVersion,
+  Envelope,
+  IClock,
+  IMemoryRepository,
+  JobRecord,
+  ReindexPayload,
+} from "@june/core";
+
 import type { Reindexer } from "./reindexer.ts";
 
 /** The part of `JobQueue` that scheduling needs (memory does not import `@june/jobs`). */
 export interface ReindexQueue {
   get(id: string): Promise<JobRecord | null>;
-  enqueue(kind: string, options: { readonly id: string; readonly payload: unknown }): Promise<unknown>;
+  enqueue(
+    kind: string,
+    options: { readonly id: string; readonly payload: unknown },
+  ): Promise<unknown>;
 }
 
 export interface ScheduleReindexDeps {
@@ -37,8 +48,12 @@ export async function scheduleReindex(
   const key = embeddingVersionKey(wanted);
   const baseId = reindexJobId(key);
   const existing = await deps.queue.get(baseId);
-  if (existing && (existing.status === "pending" || existing.status === "running")) return "enqueued";
+  if (existing && (existing.status === "pending" || existing.status === "running"))
+    return "enqueued";
   const payload: ReindexPayload = { version: key };
-  await deps.queue.enqueue(REINDEX_JOB, { payload, id: existing ? `${baseId}:${deps.clock.now().getTime()}` : baseId });
+  await deps.queue.enqueue(REINDEX_JOB, {
+    payload,
+    id: existing ? `${baseId}:${deps.clock.now().getTime()}` : baseId,
+  });
   return "enqueued";
 }

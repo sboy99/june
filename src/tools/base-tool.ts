@@ -1,5 +1,14 @@
+import type {
+  Envelope,
+  ITool,
+  JsonSchema,
+  ToolArgs,
+  ToolContext,
+  ToolResult,
+  ToolRisk,
+} from "@june/core";
 import { z } from "zod";
-import type { Envelope, ITool, JsonSchema, ToolArgs, ToolContext, ToolResult, ToolRisk } from "@june/core";
+
 import { ToolError } from "./tool-error.ts";
 
 const MAX_ISSUES_SHOWN = 3;

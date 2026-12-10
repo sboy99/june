@@ -17,7 +17,10 @@ const REFLECTION_MAX_ATTEMPTS = 5;
 /** The slice of `JobQueue` the trigger uses. */
 export interface ReflectionJobs {
   get(id: string): Promise<JobRecord | null>;
-  enqueue(kind: string, options?: { id?: string; payload?: unknown; maxAttempts?: number }): Promise<unknown>;
+  enqueue(
+    kind: string,
+    options?: { id?: string; payload?: unknown; maxAttempts?: number },
+  ): Promise<unknown>;
 }
 
 export interface ReflectionTriggerDeps {
@@ -68,7 +71,11 @@ export class ReflectionTrigger {
   async check(userId: string): Promise<TriggerOutcome> {
     const { windowTurns, idleMs } = this.deps.config;
     const since = await this.cursor(userId);
-    const raw = await this.deps.messages.listChatSince(userId, since, windowTurns * MESSAGES_PER_TURN);
+    const raw = await this.deps.messages.listChatSince(
+      userId,
+      since,
+      windowTurns * MESSAGES_PER_TURN,
+    );
     const turns = finishedTurns(raw);
     const last = turns.at(-1);
     if (!last) return "waiting";
@@ -79,7 +86,11 @@ export class ReflectionTrigger {
     const turnIds = window.map((t) => t.user.id);
     const id = await reflectionJobId(userId, turnIds);
     if (await this.deps.jobs.get(id)) return "queued";
-    const live = await this.deps.memory.listLive(userId, this.clock.now().toISOString(), "semantic");
+    const live = await this.deps.memory.listLive(
+      userId,
+      this.clock.now().toISOString(),
+      "semantic",
+    );
     const payload: ReflectionPayload = {
       userId,
       turnIds,
@@ -87,7 +98,11 @@ export class ReflectionTrigger {
       windowEnd: window.at(-1)!.user.createdAt,
       inputMemoryIds: live.map((m) => m.id),
     };
-    await this.deps.jobs.enqueue(REFLECTION_JOB, { id, payload, maxAttempts: REFLECTION_MAX_ATTEMPTS });
+    await this.deps.jobs.enqueue(REFLECTION_JOB, {
+      id,
+      payload,
+      maxAttempts: REFLECTION_MAX_ATTEMPTS,
+    });
     return "enqueued";
   }
 

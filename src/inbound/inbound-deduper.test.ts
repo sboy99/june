@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import { fakeClock } from "@june/core";
+
 import { InboundDeduper } from "./inbound-deduper.ts";
 import { FakeIdempotencyStore } from "./test-fakes.ts";
 
@@ -26,7 +28,11 @@ test("once finished with a Turn, the same key replays that Turn", async () => {
   await deduper.begin("u1", "k1", "s1");
   await deduper.finish("u1", "k1", "turn-1");
 
-  expect(await deduper.begin("u1", "k1", "s1")).toEqual({ kind: "replay", sessionId: "s1", turnId: "turn-1" });
+  expect(await deduper.begin("u1", "k1", "s1")).toEqual({
+    kind: "replay",
+    sessionId: "s1",
+    turnId: "turn-1",
+  });
 });
 
 test("finishing with no Turn frees the key for a retry", async () => {

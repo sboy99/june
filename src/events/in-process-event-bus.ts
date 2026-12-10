@@ -21,12 +21,13 @@ export class InProcessEventBus implements IEventBus {
 
   async publish(event: JuneEvent): Promise<void> {
     const targets = [...(this.handlers.get(event.type) ?? [])];
-    const results = await Promise.allSettled(
-      targets.map(async (handler) => handler(event)),
-    );
+    const results = await Promise.allSettled(targets.map(async (handler) => handler(event)));
     const errors = results.flatMap((r) => (r.status === "rejected" ? [r.reason as unknown] : []));
     if (errors.length > 0) {
-      throw new AggregateError(errors, `${errors.length} event handler(s) failed for ${event.type}`);
+      throw new AggregateError(
+        errors,
+        `${errors.length} event handler(s) failed for ${event.type}`,
+      );
     }
   }
 }

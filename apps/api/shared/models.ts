@@ -1,15 +1,30 @@
 import {
+  type Config,
+  type Env,
   loadEmbedConfig,
   loadGatewayResilienceConfig,
   loadLlmConfig,
   MODEL_SCOPE,
   readEmbedApiKey,
-  type Config,
-  type Env,
   type SecretStore,
 } from "@june/config";
-import type { EmbeddingVersion, IAuditLog, IClock, IEmbedder, ILogger, IMetrics, IModelGateway, ITracer } from "@june/core";
-import { FakeEmbedder, FakeModelGateway, ModelGateway, OpenAiCompatEmbedder, OpenAiCompatProvider } from "@june/gateway";
+import type {
+  EmbeddingVersion,
+  IAuditLog,
+  IClock,
+  IEmbedder,
+  ILogger,
+  IMetrics,
+  IModelGateway,
+  ITracer,
+} from "@june/core";
+import {
+  FakeEmbedder,
+  FakeModelGateway,
+  ModelGateway,
+  OpenAiCompatEmbedder,
+  OpenAiCompatProvider,
+} from "@june/gateway";
 
 /** What the fake gateway says to every request. */
 export const FAKE_MODEL_REPLY = "Offline mode: this is a canned reply from the fake model.";
@@ -41,7 +56,16 @@ export interface Models {
  * The model gateway and embedder both composition roots share. With `JUNE_FAKE_MODEL=1` they are
  * the scripted fakes, so the whole app runs offline; otherwise they are built from the environment.
  */
-export function createModels({ config, env, secrets, tracer, clock, audit, logger, metrics }: ModelsDeps): Models {
+export function createModels({
+  config,
+  env,
+  secrets,
+  tracer,
+  clock,
+  audit,
+  logger,
+  metrics,
+}: ModelsDeps): Models {
   if (config.fakeModel) {
     return {
       gateway: new FakeModelGateway([
@@ -55,7 +79,10 @@ export function createModels({ config, env, secrets, tracer, clock, audit, logge
   const llm = loadLlmConfig(env);
   const embed = loadEmbedConfig(env);
   const gateway = new ModelGateway(
-    new OpenAiCompatProvider({ baseUrl: llm.baseUrl, apiKey: secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE) }),
+    new OpenAiCompatProvider({
+      baseUrl: llm.baseUrl,
+      apiKey: secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE),
+    }),
     { main: llm.mainModel, small: llm.smallModel },
     tracer,
     clock,

@@ -92,9 +92,14 @@ const runIdFor = (payload: RunPayload): string => `run:${payload.scheduleId}:${p
 
 function parsePayload(text: string): RunPayload {
   const value: unknown = JSON.parse(text);
-  const record = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  const record =
+    typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
   const { userId, scheduleId, fireTime } = record;
-  if (typeof userId !== "string" || typeof scheduleId !== "string" || typeof fireTime !== "string") {
+  if (
+    typeof userId !== "string" ||
+    typeof scheduleId !== "string" ||
+    typeof fireTime !== "string"
+  ) {
     throw new Error("invalid run payload");
   }
   return { userId, scheduleId, fireTime };
@@ -123,7 +128,11 @@ const describeDenied = (denied: ReadonlyMap<string, number>): string =>
 
 /** One sentence for the user: what failed and which Tool calls were denied. Never args or output. */
 function alertSummary(failure: string | null, denied: ReadonlyMap<string, number>): string {
-  const parts = [failure ? `Scheduled run failed: ${failure}.` : "Scheduled run finished, but some tool calls were denied."];
+  const parts = [
+    failure
+      ? `Scheduled run failed: ${failure}.`
+      : "Scheduled run finished, but some tool calls were denied.",
+  ];
   if (denied.size > 0) parts.push(`Denied tool calls: ${describeDenied(denied)}.`);
   return parts.join(" ");
 }
@@ -139,10 +148,20 @@ function conclusionOf(outcome: Outcome, traceId: string): Conclusion {
     return { status: "failed", error: `run stopped: ${outcome.stopReason}`, reply: null, alert };
   }
   if (outcome.content.trim() === "") {
-    return { status: "failed", error: "run produced no result", reply: null, alert: alertSummary("no result", denied) };
+    return {
+      status: "failed",
+      error: "run produced no result",
+      reply: null,
+      alert: alertSummary("no result", denied),
+    };
   }
   const reply = { content: outcome.content, redactions: outcome.redactions, traceId };
-  return { status: "succeeded", error: null, reply, alert: denied.size > 0 ? alertSummary(null, denied) : null };
+  return {
+    status: "succeeded",
+    error: null,
+    reply,
+    alert: denied.size > 0 ? alertSummary(null, denied) : null,
+  };
 }
 
 /**
@@ -182,13 +201,23 @@ export class RunJobHandler {
       if (job.attempts >= job.maxAttempts) {
         await this.finish(run, "failed", safeErrorText(error));
         // Error class name only: the message may hold args or output.
-        await this.alert(schedule, run, runEnvelope, alertSummary(`${errorName(error)} after ${job.attempts} attempts`, denied));
+        await this.alert(
+          schedule,
+          run,
+          runEnvelope,
+          alertSummary(`${errorName(error)} after ${job.attempts} attempts`, denied),
+        );
       }
       throw error;
     }
   }
 
-  private async alert(schedule: Schedule, run: Run, envelope: Envelope, summary: string): Promise<void> {
+  private async alert(
+    schedule: Schedule,
+    run: Run,
+    envelope: Envelope,
+    summary: string,
+  ): Promise<void> {
     await this.deps.alerter.alert({
       userId: schedule.userId,
       scheduleId: schedule.id,
@@ -227,7 +256,8 @@ export class RunJobHandler {
     denied: Map<string, number>,
   ): Promise<Outcome> {
     const verdict = await this.deps.gates.input(schedule.prompt, envelope);
-    if (verdict.action === "deny") return { content: "", redactions: [], stopReason: "no_result", deniedCountsByTool: denied };
+    if (verdict.action === "deny")
+      return { content: "", redactions: [], stopReason: "no_result", deniedCountsByTool: denied };
     const { messages } = await this.deps.context.build([], verdict.text, { envelope, parent });
     const turn = await this.deps.sessions.appendUser(envelope.userId, envelope.sessionId, {
       content: verdict.text,
@@ -236,7 +266,13 @@ export class RunJobHandler {
     });
     const batches: (readonly Redaction[])[] = [];
     const events = this.deps.gates.reply(
-      this.deps.loop.run(envelope, messages, this.deps.policy, this.deps.signal ?? new AbortController().signal, parent),
+      this.deps.loop.run(
+        envelope,
+        messages,
+        this.deps.policy,
+        this.deps.signal ?? new AbortController().signal,
+        parent,
+      ),
       envelope,
       { parent, onRedactions: (redactions) => batches.push(redactions) },
     );
@@ -251,11 +287,17 @@ export class RunJobHandler {
       if (event.type === "delta") content += event.text;
       else if (event.type === "done") stopReason = event.stopReason;
       else {
-        if (event.type === "tool_call" && event.verdict === "deny") denied.set(event.call.toolName, (denied.get(event.call.toolName) ?? 0) + 1);
+        if (event.type === "tool_call" && event.verdict === "deny")
+          denied.set(event.call.toolName, (denied.get(event.call.toolName) ?? 0) + 1);
         await recorder.record(event);
       }
     }
-    return { content, redactions: mergeRedactions(batches), stopReason, deniedCountsByTool: denied };
+    return {
+      content,
+      redactions: mergeRedactions(batches),
+      stopReason,
+      deniedCountsByTool: denied,
+    };
   }
 
   /**
@@ -263,14 +305,24 @@ export class RunJobHandler {
    * Run open so the retry redoes it: delivery skips what is already stored, and an alert is never
    * lost to a finished Run. The one repeat a retry can cause is an alert after a failed finish.
    */
-  private async conclude(schedule: Schedule, run: Run, envelope: Envelope, conclusion: Conclusion): Promise<void> {
+  private async conclude(
+    schedule: Schedule,
+    run: Run,
+    envelope: Envelope,
+    conclusion: Conclusion,
+  ): Promise<void> {
     if (conclusion.reply) await this.deliver(schedule, run, envelope, conclusion.reply);
     if (conclusion.alert) await this.alert(schedule, run, envelope, conclusion.alert);
     await this.finish(run, conclusion.status, conclusion.error);
   }
 
   /** Appends the reply to the Run's Session and the origin Session, skipping what an earlier attempt stored. */
-  private async deliver(schedule: Schedule, run: Run, envelope: Envelope, reply: Reply): Promise<void> {
+  private async deliver(
+    schedule: Schedule,
+    run: Run,
+    envelope: Envelope,
+    reply: Reply,
+  ): Promise<void> {
     // No Extraction Job rides on these messages: a Run's Turn is never learned from.
     const inRun = await this.deps.sessions.history(envelope.userId, envelope.sessionId);
     if (!inRun.some((m) => m.role === "assistant")) {
@@ -278,18 +330,36 @@ export class RunJobHandler {
     }
     const inOrigin = await this.deps.sessions.history(schedule.userId, schedule.originSessionId);
     const delivered = inOrigin.some(
-      (m) => m.kind === "scheduled_result" && m.content === reply.content && m.createdAt >= run.startedAt,
+      (m) =>
+        m.kind === "scheduled_result" &&
+        m.content === reply.content &&
+        m.createdAt >= run.startedAt,
     );
     if (!delivered) {
-      await this.deps.sessions.appendAssistant(schedule.userId, schedule.originSessionId, { ...reply, kind: "scheduled_result" });
+      await this.deps.sessions.appendAssistant(schedule.userId, schedule.originSessionId, {
+        ...reply,
+        kind: "scheduled_result",
+      });
     }
   }
 
-  private async finish(run: Run, status: "succeeded" | "failed", error: string | null): Promise<void> {
-    await this.deps.runs.finish(run.userId, run.id, { status, error, finishedAt: this.clock.now().toISOString() });
+  private async finish(
+    run: Run,
+    status: "succeeded" | "failed",
+    error: string | null,
+  ): Promise<void> {
+    await this.deps.runs.finish(run.userId, run.id, {
+      status,
+      error,
+      finishedAt: this.clock.now().toISOString(),
+    });
   }
 
-  private async auditSkipped(payload: RunPayload, envelope: Envelope, reason: "deleted" | "paused"): Promise<void> {
+  private async auditSkipped(
+    payload: RunPayload,
+    envelope: Envelope,
+    reason: "deleted" | "paused",
+  ): Promise<void> {
     await this.deps.audit.append({
       envelope: { ...envelope, userId: payload.userId },
       action: "run.skipped",
@@ -299,7 +369,8 @@ export class RunJobHandler {
   }
 }
 
-const errorName = (error: unknown): string => (error instanceof Error ? error.name : "UnknownError");
+const errorName = (error: unknown): string =>
+  error instanceof Error ? error.name : "UnknownError";
 
 /** Sums redaction counts per kind across batches. */
 function mergeRedactions(batches: readonly (readonly Redaction[])[]): readonly Redaction[] {

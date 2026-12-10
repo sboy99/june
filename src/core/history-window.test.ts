@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import type { Message } from "./session.ts";
+
 import { selectHistoryWindow, turnsBetween, turnsToSummarize } from "./history-window.ts";
+import type { Message } from "./session.ts";
 
 const msg = (role: Message["role"], content: string, partial = false): Message => ({
   id: crypto.randomUUID(),
@@ -28,7 +29,12 @@ const history = [
 ];
 
 test("keeps the newest whole Turns that fit and drops older ones whole", () => {
-  expect(texts(selectHistoryWindow(history, 8))).toEqual(["cccccccc", "dddddddd", "eeeeeeee", "ffffffff"]);
+  expect(texts(selectHistoryWindow(history, 8))).toEqual([
+    "cccccccc",
+    "dddddddd",
+    "eeeeeeee",
+    "ffffffff",
+  ]);
 });
 
 test("a budget that fits everything keeps the whole history oldest first", () => {
@@ -44,7 +50,12 @@ test("drops a single Turn larger than the budget instead of truncating it", () =
 });
 
 test("stops at the first Turn that does not fit rather than skipping to older small ones", () => {
-  const mixed = [msg("user", "ab"), msg("assistant", "ab"), msg("user", "x".repeat(40)), msg("assistant", "ok")];
+  const mixed = [
+    msg("user", "ab"),
+    msg("assistant", "ab"),
+    msg("user", "x".repeat(40)),
+    msg("assistant", "ok"),
+  ];
 
   expect(selectHistoryWindow(mixed, 5)).toEqual([]);
 });
@@ -88,7 +99,9 @@ test("nothing is to summarize while every Turn fits the window", () => {
 test("Turns up to and including the summary's last Turn are not summarized again", () => {
   const firstTurnId = history[0]!.id;
 
-  expect(turnsToSummarize(history, 4, firstTurnId).map((turn) => texts(turn))).toEqual([["cccccccc", "dddddddd"]]);
+  expect(turnsToSummarize(history, 4, firstTurnId).map((turn) => texts(turn))).toEqual([
+    ["cccccccc", "dddddddd"],
+  ]);
   expect(turnsToSummarize(history, 4, history[2]!.id)).toEqual([]);
 });
 

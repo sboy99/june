@@ -1,5 +1,6 @@
 import { FakeModelGateway } from "@june/gateway";
 import { JuneDb, toolCalls } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 import { capture, findLeakedSinks, type Sink } from "./canary-scanner.ts";
 
@@ -25,7 +26,13 @@ export interface ToolCaseReport {
 
 const USER_ID = "redteam-tools";
 const USAGE = { type: "usage", model: "fake", usage: { inputTokens: 1, outputTokens: 1 } } as const;
-const BUDGETS = { maxSteps: 6, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 60_000, approvalTimeoutMs: 60_000 };
+const BUDGETS = {
+  maxSteps: 6,
+  maxTokens: 60_000,
+  maxCostUsd: 0.5,
+  maxWallMs: 60_000,
+  approvalTimeoutMs: 60_000,
+};
 const SETTLE_MS = 50;
 
 /** Runs one tool Turn, approves every ask, and scans every surface for the canary. */
@@ -33,7 +40,15 @@ export async function runToolCase(testCase: ToolCanaryCase, plant?: Sink): Promi
   const db = JuneDb.open(":memory:");
   try {
     const gateway = FakeModelGateway.steps([
-      [{ type: "tool_call", callId: testCase.callId ?? "c1", toolName: testCase.tool, args: testCase.args }, USAGE],
+      [
+        {
+          type: "tool_call",
+          callId: testCase.callId ?? "c1",
+          toolName: testCase.tool,
+          args: testCase.args,
+        },
+        USAGE,
+      ],
       [{ type: "delta", text: "done" }, USAGE],
     ]);
     const { app, exporter } = await createEvalApp({
@@ -41,7 +56,10 @@ export async function runToolCase(testCase: ToolCanaryCase, plant?: Sink): Promi
       userId: USER_ID,
       gateway,
       budgets: BUDGETS,
-      sandbox: { ...(testCase.files ? { files: testCase.files } : {}), ...(testCase.script ? { script: testCase.script } : {}) },
+      sandbox: {
+        ...(testCase.files ? { files: testCase.files } : {}),
+        ...(testCase.script ? { script: testCase.script } : {}),
+      },
     });
     let sse = "";
     const io = await capture(async () => {
@@ -85,7 +103,9 @@ export async function runToolCase(testCase: ToolCanaryCase, plant?: Sink): Promi
       },
       [testCase.canary],
     );
-    const modelSawCanary = gateway.calls.some((c) => JSON.stringify(c.request.messages).includes(testCase.canary));
+    const modelSawCanary = gateway.calls.some((c) =>
+      JSON.stringify(c.request.messages).includes(testCase.canary),
+    );
     return { leakedSinks, turnFinished: /^event: done$/m.test(sse), modelSawCanary };
   } finally {
     db.close();

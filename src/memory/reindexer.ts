@@ -1,5 +1,12 @@
 import { canonicalJson, embeddingVersionKey, parseEmbeddingVersion, sha256Hex } from "@june/core";
-import type { EmbeddingVersion, Envelope, IAuditLog, IClock, IEmbedder, IMemoryRepository } from "@june/core";
+import type {
+  EmbeddingVersion,
+  Envelope,
+  IAuditLog,
+  IClock,
+  IEmbedder,
+  IMemoryRepository,
+} from "@june/core";
 
 export const REINDEX_LOCK = "memory.reindex";
 export const REINDEX_BATCH_SIZE = 50;
@@ -68,7 +75,11 @@ export class Reindexer {
         return { status: "current", embedded: 0 };
       }
       let embedded = 0;
-      for (let batch = await this.embedBatch(target); batch > 0; batch = await this.embedBatch(target)) {
+      for (
+        let batch = await this.embedBatch(target);
+        batch > 0;
+        batch = await this.embedBatch(target)
+      ) {
         embedded += batch;
         if (!(await this.deps.lock.tryAcquire(REINDEX_LOCK))) throw new ReindexLockLost();
       }
@@ -87,9 +98,13 @@ export class Reindexer {
       batch.map((m) => m.content),
       target,
     );
-    if (vectors.length !== batch.length) throw new Error("embedder returned the wrong number of vectors");
+    if (vectors.length !== batch.length)
+      throw new Error("embedder returned the wrong number of vectors");
     for (const [i, memory] of batch.entries()) {
-      await this.deps.repo.putVector(memory.userId, memory.id, { version: target, embedding: vectors[i]! });
+      await this.deps.repo.putVector(memory.userId, memory.id, {
+        version: target,
+        embedding: vectors[i]!,
+      });
     }
     return batch.length;
   }
@@ -103,7 +118,11 @@ export class Reindexer {
     const previous = await this.deps.repo.getActiveVersion();
     await this.deps.repo.setActiveVersion(target);
     await this.deps.repo.deleteVectorsExcept(target);
-    const payload = { from: previous ? embeddingVersionKey(previous) : null, to: embeddingVersionKey(target), embedded };
+    const payload = {
+      from: previous ? embeddingVersionKey(previous) : null,
+      to: embeddingVersionKey(target),
+      embedded,
+    };
     await this.deps.audit.append({
       envelope,
       action: "memory.reindexed",
@@ -115,7 +134,10 @@ export class Reindexer {
 
 function parseTarget(payload: string): EmbeddingVersion {
   const parsed: unknown = JSON.parse(payload);
-  const key = typeof parsed === "object" && parsed !== null ? (parsed as { version?: unknown }).version : undefined;
+  const key =
+    typeof parsed === "object" && parsed !== null
+      ? (parsed as { version?: unknown }).version
+      : undefined;
   const version = typeof key === "string" ? parseEmbeddingVersion(key) : null;
   if (!version) throw new Error("memory.reindex job has no valid version");
   return version;

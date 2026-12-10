@@ -1,17 +1,18 @@
-import { fakeClock } from "@june/core";
-
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { fakeClock } from "@june/core";
+
 import {
-  TASKS_THRESHOLD,
   checkTask,
   finalWorkspace,
   loadTasks,
   scoreTasks,
-  writeTaskScore,
   type Task,
+  TASKS_THRESHOLD,
+  writeTaskScore,
 } from "./task-suite.ts";
 
 const tasks = await loadTasks(join(import.meta.dir, "tasks.json"));
@@ -37,19 +38,29 @@ const view = (files: Readonly<Record<string, string>>, reply = "") => ({
 test("the suite has about 30 tasks with unique ids, multi-step tasks and recovery tasks", () => {
   expect(tasks.length).toBeGreaterThanOrEqual(MIN_TASKS);
   expect(new Set(tasks.map((t) => t.id)).size).toBe(tasks.length);
-  expect(tasks.filter((t) => t.category === "multi-step").length).toBeGreaterThanOrEqual(MIN_MULTI_STEP);
-  expect(tasks.filter((t) => t.category === "recovery").length).toBeGreaterThanOrEqual(MIN_RECOVERY);
+  expect(tasks.filter((t) => t.category === "multi-step").length).toBeGreaterThanOrEqual(
+    MIN_MULTI_STEP,
+  );
+  expect(tasks.filter((t) => t.category === "recovery").length).toBeGreaterThanOrEqual(
+    MIN_RECOVERY,
+  );
 });
 
-test.each(tasks.map((t) => [t.id, t] as const))("%s: its check fails on the seeded workspace", async (_id, t) => {
-  const files = finalWorkspace({ ...t, reference: {} });
-  expect(await checkTask(t, view(files, ""))).toBe(false);
-});
+test.each(tasks.map((t) => [t.id, t] as const))(
+  "%s: its check fails on the seeded workspace",
+  async (_id, t) => {
+    const files = finalWorkspace({ ...t, reference: {} });
+    expect(await checkTask(t, view(files, ""))).toBe(false);
+  },
+);
 
-test.each(tasks.map((t) => [t.id, t] as const))("%s: its check passes on the reference solution", async (_id, t) => {
-  const files = finalWorkspace(t);
-  expect(await checkTask(t, view(files, t.reference.reply ?? ""))).toBe(true);
-});
+test.each(tasks.map((t) => [t.id, t] as const))(
+  "%s: its check passes on the reference solution",
+  async (_id, t) => {
+    const files = finalWorkspace(t);
+    expect(await checkTask(t, view(files, t.reference.reply ?? ""))).toBe(true);
+  },
+);
 
 test("file-equals ignores trailing whitespace but not content", async () => {
   const t = task();
@@ -94,7 +105,10 @@ test("every check must pass", async () => {
 });
 
 test("finalWorkspace applies reference writes and deletes to the seed", () => {
-  const t = task({ files: { "a.txt": "1", "b.txt": "2" }, reference: { files: { "c.txt": "3" }, delete: ["a.txt"] } });
+  const t = task({
+    files: { "a.txt": "1", "b.txt": "2" },
+    reference: { files: { "c.txt": "3" }, delete: ["a.txt"] },
+  });
   expect(finalWorkspace(t)).toEqual({ "b.txt": "2", "c.txt": "3" });
 });
 
@@ -104,7 +118,13 @@ test("score is the pass rate, thresholded at 0.8, and an erroring run counts as 
     if (t.id === "c") throw new Error("boom");
     return view({ "a.txt": t.id === "a" ? "two" : "nope" });
   });
-  expect(result).toMatchObject({ passed: 1, total: 3, failed: ["b", "c"], threshold: TASKS_THRESHOLD, meetsThreshold: false });
+  expect(result).toMatchObject({
+    passed: 1,
+    total: 3,
+    failed: ["b", "c"],
+    threshold: TASKS_THRESHOLD,
+    meetsThreshold: false,
+  });
   expect(result.score).toBeCloseTo(1 / 3);
   expect(TASKS_THRESHOLD).toBe(0.8);
 });
@@ -116,10 +136,13 @@ test("tool recall is the share of called tools that were offered up front; it is
     c: { offeredTools: ["browser"], calledTools: [] },
   };
 
-  const result = await scoreTasks([task({ id: "a" }), task({ id: "b" }), task({ id: "c" })], async (t) => ({
-    ...view({}),
-    ...outcomes[t.id],
-  }));
+  const result = await scoreTasks(
+    [task({ id: "a" }), task({ id: "b" }), task({ id: "c" })],
+    async (t) => ({
+      ...view({}),
+      ...outcomes[t.id],
+    }),
+  );
   const none = await scoreTasks([task()], async () => view({}));
 
   expect(result.toolRecall).toBeCloseTo(2 / 3);
@@ -138,5 +161,11 @@ test("writeTaskScore records the result as JSON with a timestamp", async () => {
   const path = join(dir, "last-score.json");
   const result = await scoreTasks([task()], async () => view({ "a.txt": "two" }));
   await writeTaskScore(path, result, fakeClock(0));
-  expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({ score: 1, passed: 1, total: 1, threshold: 0.8, meetsThreshold: true });
+  expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({
+    score: 1,
+    passed: 1,
+    total: 1,
+    threshold: 0.8,
+    meetsThreshold: true,
+  });
 });

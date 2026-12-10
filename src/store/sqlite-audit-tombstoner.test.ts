@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+
 import { JuneDb } from "./june-db.ts";
 import { SqliteAuditLog } from "./sqlite-audit-log.ts";
 import { SqliteAuditTombstoner } from "./sqlite-audit-tombstoner.ts";
@@ -12,7 +13,11 @@ async function seeded(): Promise<JuneDb> {
   const db = JuneDb.open(":memory:");
   dbs.push(db);
   const audit = new SqliteAuditLog(db);
-  for (const [userId, action] of [["me", "gate.denied"], ["me", "tool.allowed"], ["other", "gate.denied"]] as const) {
+  for (const [userId, action] of [
+    ["me", "gate.denied"],
+    ["me", "tool.allowed"],
+    ["other", "gate.denied"],
+  ] as const) {
     await audit.append({
       envelope: { userId, sessionId: `s-${userId}`, traceId: `t-${action}`, principal: "user" },
       action,
@@ -53,10 +58,20 @@ test("the same user always gets the same tombstone, and the user id cannot be re
 test("the database refuses any audit update that is not a tombstone of the user column", async () => {
   const db = await seeded();
 
-  expect(() => db.exec("UPDATE audit_log SET action = 'x' WHERE user_id = 'me'")).toThrow(/append-only/);
-  expect(() => db.exec("UPDATE audit_log SET user_id = 'someone-else' WHERE user_id = 'me'")).toThrow(/append-only/);
-  expect(() => db.exec("UPDATE audit_log SET user_id = 'tombstone:ab', payload_hash = 'x' WHERE user_id = 'me'")).toThrow(/append-only/);
+  expect(() => db.exec("UPDATE audit_log SET action = 'x' WHERE user_id = 'me'")).toThrow(
+    /append-only/,
+  );
+  expect(() =>
+    db.exec("UPDATE audit_log SET user_id = 'someone-else' WHERE user_id = 'me'"),
+  ).toThrow(/append-only/);
+  expect(() =>
+    db.exec(
+      "UPDATE audit_log SET user_id = 'tombstone:ab', payload_hash = 'x' WHERE user_id = 'me'",
+    ),
+  ).toThrow(/append-only/);
   expect(() => db.exec("DELETE FROM audit_log")).toThrow(/append-only/);
   await new SqliteAuditTombstoner(db).tombstoneUser("me");
-  expect(() => db.exec("UPDATE audit_log SET user_id = 'tombstone:cd' WHERE user_id LIKE 'tombstone:%'")).toThrow(/append-only/);
+  expect(() =>
+    db.exec("UPDATE audit_log SET user_id = 'tombstone:cd' WHERE user_id LIKE 'tombstone:%'"),
+  ).toThrow(/append-only/);
 });

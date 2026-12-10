@@ -7,7 +7,10 @@ const SKILL_MINE_MAX_ATTEMPTS = 3;
 /** The slice of `JobQueue` the trigger uses. */
 export interface SkillMineJobs {
   get(id: string): Promise<JobRecord | null>;
-  enqueue(kind: string, options?: { id?: string; payload?: unknown; maxAttempts?: number }): Promise<unknown>;
+  enqueue(
+    kind: string,
+    options?: { id?: string; payload?: unknown; maxAttempts?: number },
+  ): Promise<unknown>;
 }
 
 /** `enqueued`: a new job. `queued`: that Reflection already has one. */
@@ -18,11 +21,18 @@ export type SkillMineTriggerOutcome = "enqueued" | "queued";
  * Reflection read. The id derives from the Reflection job's id, so a retried or repeated
  * Reflection never queues a second miner. Reflection's own output is not passed on.
  */
-export async function enqueueSkillMine(jobs: SkillMineJobs, reflectionJob: JobRecord): Promise<SkillMineTriggerOutcome> {
+export async function enqueueSkillMine(
+  jobs: SkillMineJobs,
+  reflectionJob: JobRecord,
+): Promise<SkillMineTriggerOutcome> {
   const id = skillMineJobId(reflectionJob.id);
   if (await jobs.get(id)) return "queued";
   const window = JSON.parse(reflectionJob.payload) as ReflectionPayload;
-  const payload: SkillMinePayload = { userId: window.userId, turnIds: window.turnIds, since: window.since };
+  const payload: SkillMinePayload = {
+    userId: window.userId,
+    turnIds: window.turnIds,
+    since: window.since,
+  };
   await jobs.enqueue(SKILL_MINE_JOB, { id, payload, maxAttempts: SKILL_MINE_MAX_ATTEMPTS });
   return "enqueued";
 }

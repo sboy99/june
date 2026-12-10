@@ -1,6 +1,7 @@
+import { expect, test } from "bun:test";
+
 import { fakeClock } from "@june/core";
 
-import { expect, test } from "bun:test";
 import { every } from "./every.ts";
 
 test("runs at once, then at most once per interval", async () => {

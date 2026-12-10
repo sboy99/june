@@ -1,8 +1,18 @@
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
 import type { MemoryWriteConfig, ReflectionConfig } from "@june/config";
-import type { EmbeddingVersion, IAuditLog, IClock, IEmbedder, IEventBus, IIdGenerator, IModelGateway, IPromptRegistry, ITracer } from "@june/core";
+import type {
+  EmbeddingVersion,
+  IAuditLog,
+  IClock,
+  IEmbedder,
+  IEventBus,
+  IIdGenerator,
+  IModelGateway,
+  IPromptRegistry,
+  ITracer,
+} from "@june/core";
 import type { JobQueue, LeaseLock } from "@june/jobs";
-import { ReflectionAgent, Reflector, ReflectionTrigger } from "@june/reflection";
+import { ReflectionAgent, ReflectionTrigger, Reflector } from "@june/reflection";
 import {
   JuneDb,
   SqliteAffectRepository,
@@ -45,7 +55,10 @@ export interface Reflection {
 }
 
 /** Builds the `Reflector` and its trigger over the real store; the worker and the evals share it. */
-export function createReflection(deps: ReflectionDeps, { db, audit, events, tracer, queue, lock, clock, ids }: Collaborators): Reflection {
+export function createReflection(
+  deps: ReflectionDeps,
+  { db, audit, events, tracer, queue, lock, clock, ids }: Collaborators,
+): Reflection {
   const repo = new SqliteMemoryRepository(db);
   const messages = new SqliteMessageRepository(db);
   const runs = new SqliteReflectionRunRepository(db);
@@ -72,6 +85,13 @@ export function createReflection(deps: ReflectionDeps, { db, audit, events, trac
     clock,
     ids,
   });
-  const trigger = new ReflectionTrigger({ messages, memory: repo, runs, jobs: queue, config: deps.config, clock });
+  const trigger = new ReflectionTrigger({
+    messages,
+    memory: repo,
+    runs,
+    jobs: queue,
+    config: deps.config,
+    clock,
+  });
   return { reflector, trigger };
 }

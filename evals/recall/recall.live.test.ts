@@ -1,10 +1,17 @@
-import { SystemClock } from "@june/platform";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+
+import { SystemClock } from "@june/platform";
+
 import { liveEnabled } from "../run.ts";
 import { liveEmbedder } from "../support/live-models.ts";
 import { createSeededRecall } from "./recall-harness.ts";
-import { RECALL_THRESHOLD, loadRecallSuite, scoreRecall, writeRecallScore } from "./recall-suite.ts";
+import {
+  loadRecallSuite,
+  RECALL_THRESHOLD,
+  scoreRecall,
+  writeRecallScore,
+} from "./recall-suite.ts";
 
 const TIMEOUT_MS = 600_000;
 
@@ -19,7 +26,8 @@ test.skipIf(!liveEnabled())(
     try {
       const result = await scoreRecall(suite, harness.recall);
       await writeRecallScore(join(import.meta.dir, "last-score.json"), result, new SystemClock());
-      if (result.failed.length > 0) process.stderr.write(`recall missed queries: ${result.failed.join(", ")}\n`);
+      if (result.failed.length > 0)
+        process.stderr.write(`recall missed queries: ${result.failed.join(", ")}\n`);
       expect(result.score).toBeGreaterThanOrEqual(RECALL_THRESHOLD);
     } finally {
       harness.close();

@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
+
 import { fakeClock } from "@june/core";
 import type { Envelope, ISessionSummaryReader, Message, SessionSummary } from "@june/core";
-import { SUMMARY_BLOCK_OVERHEAD_TOKENS, SessionSummaryTrigger } from "./session-summary-trigger.ts";
+
+import { SessionSummaryTrigger, SUMMARY_BLOCK_OVERHEAD_TOKENS } from "./session-summary-trigger.ts";
 
 const envelope: Envelope = { userId: "me", sessionId: "s1", traceId: "trace", principal: "user" };
 const NOW = Date.parse("2026-01-02T00:00:00.000Z");
@@ -34,11 +36,17 @@ const SESSION = [
 
 const reader = (throughTurnId: string | null): ISessionSummaryReader => ({
   find: async (userId, sessionId): Promise<SessionSummary | null> =>
-    throughTurnId === null ? null : { userId, sessionId, throughTurnId, content: "s", updatedAt: "old" },
+    throughTurnId === null
+      ? null
+      : { userId, sessionId, throughTurnId, content: "s", updatedAt: "old" },
 });
 
 const trigger = (throughTurnId: string | null = null) =>
-  new SessionSummaryTrigger({ summaries: reader(throughTurnId), summaryTokens: SUMMARY_TOKENS, clock: fakeClock(NOW) });
+  new SessionSummaryTrigger({
+    summaries: reader(throughTurnId),
+    summaryTokens: SUMMARY_TOKENS,
+    clock: fakeClock(NOW),
+  });
 
 test("a reply that pushes Turns out of the window queues one summarize job through the newest dropped Turn", async () => {
   const job = await trigger().job(envelope, "u3", SESSION, RESERVE + 4);
@@ -46,7 +54,14 @@ test("a reply that pushes Turns out of the window queues one summarize job throu
   expect(job).toEqual({
     id: "session.summarize:s1:u3",
     kind: "session.summarize",
-    payload: JSON.stringify({ principal: "user", userId: "me", sessionId: "s1", turnId: "u3", throughTurnId: "u2", traceId: "trace" }),
+    payload: JSON.stringify({
+      principal: "user",
+      userId: "me",
+      sessionId: "s1",
+      turnId: "u3",
+      throughTurnId: "u2",
+      traceId: "trace",
+    }),
     maxAttempts: 3,
     runAt: NOW,
     now: NOW,

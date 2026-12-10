@@ -1,6 +1,7 @@
 import { Hono } from "hono";
+
 import { parseFeedback } from "./parser.ts";
-import { giveThumbs, type FeedbackDeps } from "./service.ts";
+import { type FeedbackDeps, giveThumbs } from "./service.ts";
 
 /** Routes mounted at `/feedback`. */
 export function feedbackRoutes(deps: FeedbackDeps): Hono {

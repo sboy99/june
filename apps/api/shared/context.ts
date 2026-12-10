@@ -1,3 +1,4 @@
+import { MAX_TONE_HINT_TOKENS } from "@june/affect";
 import type { RecallConfig, SkillUseConfig } from "@june/config";
 import { ContextBuilder, SkillMatcher, type SoulProvider } from "@june/context";
 import { charsToTokens } from "@june/core";
@@ -14,7 +15,6 @@ import type {
   IToolOffer,
   ITracer,
 } from "@june/core";
-import { MAX_TONE_HINT_TOKENS } from "@june/affect";
 import { narrowToCeiling } from "@june/guard";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 import { SessionSummaryTrigger } from "@june/session";
@@ -64,7 +64,11 @@ export interface MemoryContextParts {
  * The cache of the active Embedding version; `invalidate()` forces the next Turn to re-read `kv`.
  * Built before the Loop and the context, which both read it. `ttlMs` overrides the TTL (tests).
  */
-export function createVersionCache(memories: IMemoryRepository, clock: IClock, ttlMs?: number): ActiveVersionCache {
+export function createVersionCache(
+  memories: IMemoryRepository,
+  clock: IClock,
+  ttlMs?: number,
+): ActiveVersionCache {
   return new ActiveVersionCache(memories, { clock, ...(ttlMs === undefined ? {} : { ttlMs }) });
 }
 
@@ -85,15 +89,24 @@ export function createContext({
   warn,
   tools,
 }: ContextDeps): MemoryContextParts {
-  const reader = new MemoryRecall({ repo: memories, embedder, versions, ranking: recall.ranking, tracer, clock });
-  const skillMatcher = skills && new SkillMatcher({
-    skills: skills.repository,
-    files: skills.files,
+  const reader = new MemoryRecall({
+    repo: memories,
     embedder,
     versions,
-    tokens: skills.config.tokens,
-    threshold: skills.config.threshold,
+    ranking: recall.ranking,
+    tracer,
+    clock,
   });
+  const skillMatcher =
+    skills &&
+    new SkillMatcher({
+      skills: skills.repository,
+      files: skills.files,
+      embedder,
+      versions,
+      tokens: skills.config.tokens,
+      threshold: skills.config.threshold,
+    });
   const context = new ContextBuilder({
     soul,
     window,
@@ -112,6 +125,12 @@ export function createContext({
     },
     warn,
   });
-  const summaryTrigger = summary && new SessionSummaryTrigger({ summaries: summary.summaries, summaryTokens: summary.tokens, clock });
+  const summaryTrigger =
+    summary &&
+    new SessionSummaryTrigger({
+      summaries: summary.summaries,
+      summaryTokens: summary.tokens,
+      clock,
+    });
   return { context, reader, ...(summaryTrigger ? { summaryTrigger } : {}) };
 }

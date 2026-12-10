@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { PriceTable } from "./price-table.ts";
 
 test("cost is input and output tokens at their per-million prices", () => {
@@ -10,7 +11,9 @@ test("an unknown model costs zero and is logged exactly once", () => {
   const logged: string[] = [];
   const table = new PriceTable({}, (message) => logged.push(message));
 
-  const costs = [1, 2, 3].map(() => table.costUsd("mystery", { inputTokens: 1000, outputTokens: 1000 }));
+  const costs = [1, 2, 3].map(() =>
+    table.costUsd("mystery", { inputTokens: 1000, outputTokens: 1000 }),
+  );
 
   expect(costs).toEqual([0, 0, 0]);
   expect(logged).toHaveLength(1);

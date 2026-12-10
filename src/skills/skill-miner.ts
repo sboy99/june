@@ -15,6 +15,7 @@ import type {
   SkillMinePayload,
   ToolCallRecord,
 } from "@june/core";
+
 import { draftFiles, MIN_SKILL_TESTS, SkillDraftInvalid } from "./skill-draft.ts";
 import type { SkillDraft } from "./skill-draft.ts";
 import type { CandidateLoop, SkillDrafter } from "./skill-drafter.ts";
@@ -40,10 +41,19 @@ export interface SkillMinerDeps {
 
 /** What the miner did with one candidate Loop. */
 export type MineOutcome =
-  | { readonly turnId: string; readonly status: "written"; readonly name: string; readonly version: number }
+  | {
+      readonly turnId: string;
+      readonly status: "written";
+      readonly name: string;
+      readonly version: number;
+    }
   | { readonly turnId: string; readonly status: "none" }
   | { readonly turnId: string; readonly status: "duplicate"; readonly name: string }
-  | { readonly turnId: string; readonly status: "aborted" | "rejected" | "invalid"; readonly reason: string };
+  | {
+      readonly turnId: string;
+      readonly status: "aborted" | "rejected" | "invalid";
+      readonly reason: string;
+    };
 
 /**
  * Handles a `skills.mine` job (spec decision 6). It re-reads the Window the Reflection read, keeps
@@ -73,8 +83,14 @@ export class SkillMiner {
   /** The Window's Loops that qualify: the user's own, multi-step, with no negative Feedback. */
   private async candidates(payload: SkillMinePayload): Promise<readonly CandidateLoop[]> {
     const { userId } = payload;
-    const raw = await this.deps.messages.listChatSince(userId, payload.since, payload.turnIds.length * MESSAGES_PER_TURN);
-    const turns = finishedTurns(raw.filter((m) => m.userId === userId)).filter((t) => payload.turnIds.includes(t.user.id));
+    const raw = await this.deps.messages.listChatSince(
+      userId,
+      payload.since,
+      payload.turnIds.length * MESSAGES_PER_TURN,
+    );
+    const turns = finishedTurns(raw.filter((m) => m.userId === userId)).filter((t) =>
+      payload.turnIds.includes(t.user.id),
+    );
     const feedback = await this.deps.feedback.listSince(userId, payload.since ?? EPOCH);
     const blocked = new Set(feedback.filter((f) => DISQUALIFYING.has(f.kind)).map((f) => f.turnId));
     const calls = await this.loadCalls(userId, [...new Set(turns.map((t) => t.user.sessionId))]);
@@ -85,9 +101,16 @@ export class SkillMiner {
   }
 
   /** Top-level calls only: a sub-agent's calls are its own Loop. */
-  private async loadCalls(userId: string, sessionIds: readonly string[]): Promise<readonly ToolCallRecord[]> {
-    const perSession = await Promise.all(sessionIds.map((id) => this.deps.toolCalls.listBySession(userId, id)));
-    return perSession.flat().filter((c) => c.userId === userId && c.parentToolCallId === null && c.verdict === "allow");
+  private async loadCalls(
+    userId: string,
+    sessionIds: readonly string[],
+  ): Promise<readonly ToolCallRecord[]> {
+    const perSession = await Promise.all(
+      sessionIds.map((id) => this.deps.toolCalls.listBySession(userId, id)),
+    );
+    return perSession
+      .flat()
+      .filter((c) => c.userId === userId && c.parentToolCallId === null && c.verdict === "allow");
   }
 
   private async mine(loop: CandidateLoop, envelope: Envelope): Promise<MineOutcome> {
@@ -96,15 +119,23 @@ export class SkillMiner {
     try {
       draft = await this.deps.drafter.draft(loop, envelope);
     } catch (error) {
-      if (error instanceof SkillDraftInvalid) return { turnId, status: "invalid", reason: error.reason };
+      if (error instanceof SkillDraftInvalid)
+        return { turnId, status: "invalid", reason: error.reason };
       throw error;
     }
     if (!draft) return { turnId, status: "none" };
-    if (draft.tests.length < MIN_SKILL_TESTS) return { turnId, status: "aborted", reason: `fewer than ${MIN_SKILL_TESTS} tests` };
+    if (draft.tests.length < MIN_SKILL_TESTS)
+      return { turnId, status: "aborted", reason: `fewer than ${MIN_SKILL_TESTS} tests` };
     const unused = draft.toolCeiling.filter((tool) => !loop.calls.some((c) => c.tool === tool));
-    if (unused.length > 0) return { turnId, status: "invalid", reason: "Tool ceiling names a tool the Loop did not use" };
+    if (unused.length > 0)
+      return {
+        turnId,
+        status: "invalid",
+        reason: "Tool ceiling names a tool the Loop did not use",
+      };
     const files = draftFiles(draft);
-    if (!(await this.passesGate3(files, envelope))) return { turnId, status: "rejected", reason: "Gate 3 did not allow the draft" };
+    if (!(await this.passesGate3(files, envelope)))
+      return { turnId, status: "rejected", reason: "Gate 3 did not allow the draft" };
     return this.write(turnId, draft, files, envelope.userId);
   }
 
@@ -116,12 +147,18 @@ export class SkillMiner {
   }
 
   /** Commits the files, then indexes the Version; the Skill keeps its status when it already exists. */
-  private async write(turnId: string, draft: SkillDraft, files: SkillFiles, userId: string): Promise<MineOutcome> {
+  private async write(
+    turnId: string,
+    draft: SkillDraft,
+    files: SkillFiles,
+    userId: string,
+  ): Promise<MineOutcome> {
     const { skills, store } = this.deps;
     const existing = await skills.find(userId, draft.name);
     const versions = await skills.listVersions(userId, draft.name);
     const latest = existing ? await store.read(userId, draft.name) : null;
-    if (latest && canonicalJson(latest) === canonicalJson(files)) return { turnId, status: "duplicate", name: draft.name };
+    if (latest && canonicalJson(latest) === canonicalJson(files))
+      return { turnId, status: "duplicate", name: draft.name };
 
     const version = Math.max(0, ...versions.map((v) => v.version)) + 1;
     const gitSha = await store.commitVersion(userId, draft.name, files);
@@ -129,9 +166,25 @@ export class SkillMiner {
     await skills.save(
       existing
         ? { ...existing, updatedAt: now }
-        : { userId, name: draft.name, status: "draft", activeVersion: null, createdAt: now, updatedAt: now },
+        : {
+            userId,
+            name: draft.name,
+            status: "draft",
+            activeVersion: null,
+            createdAt: now,
+            updatedAt: now,
+          },
     );
-    await skills.addVersion({ userId, skillName: draft.name, version, gitSha, toolCeiling: draft.toolCeiling, evalScore: null, replay: null, createdAt: now });
+    await skills.addVersion({
+      userId,
+      skillName: draft.name,
+      version,
+      gitSha,
+      toolCeiling: draft.toolCeiling,
+      evalScore: null,
+      replay: null,
+      createdAt: now,
+    });
     return { turnId, status: "written", name: draft.name, version };
   }
 }

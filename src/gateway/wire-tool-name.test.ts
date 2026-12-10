@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { fromWireToolName, toWireToolName } from "./wire-tool-name.ts";
 
 test("encodes dotted tool names into the characters providers accept", () => {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
@@ -29,13 +30,29 @@ const weightsSchema = z
   .transform((parts) => parts.map(Number))
   .pipe(z.array(z.number().finite().min(0).max(1)))
   .refine((weights) => Math.abs(weights.reduce((sum, w) => sum + w, 0) - 1) <= WEIGHT_SUM_TOLERANCE)
-  .transform(([relevance = 0, recency = 0, importance = 0]) => ({ relevance, recency, importance }));
+  .transform(([relevance = 0, recency = 0, importance = 0]) => ({
+    relevance,
+    recency,
+    importance,
+  }));
 
 const recallEnvSchema = z.object({
-  JUNE_MEMORY_TOKENS: z.preprocess(blankAsUnset, z.coerce.number().int().positive().default(DEFAULT_MEMORY_TOKENS)),
-  JUNE_MEMORY_MIN_RELEVANCE: z.preprocess(blankAsUnset, z.coerce.number().min(0).max(1).default(DEFAULT_MIN_RELEVANCE)),
-  JUNE_RECALL_WEIGHTS: z.preprocess(blankAsUnset, weightsSchema.default(weightsSchema.parse(DEFAULT_RECALL_WEIGHTS))),
-  JUNE_RECALL_HALF_LIFE_DAYS: z.preprocess(blankAsUnset, z.coerce.number().positive().default(DEFAULT_HALF_LIFE_DAYS)),
+  JUNE_MEMORY_TOKENS: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().int().positive().default(DEFAULT_MEMORY_TOKENS),
+  ),
+  JUNE_MEMORY_MIN_RELEVANCE: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().min(0).max(1).default(DEFAULT_MIN_RELEVANCE),
+  ),
+  JUNE_RECALL_WEIGHTS: z.preprocess(
+    blankAsUnset,
+    weightsSchema.default(weightsSchema.parse(DEFAULT_RECALL_WEIGHTS)),
+  ),
+  JUNE_RECALL_HALF_LIFE_DAYS: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().positive().default(DEFAULT_HALF_LIFE_DAYS),
+  ),
 });
 
 /** Recall and the `<memories>` block. Same shape as `RecallRanking` in `@june/memory`. */
@@ -45,7 +62,11 @@ export interface RecallConfig {
   /** A recalled Memory whose fused relevance is below this is not sent (0 to 1). */
   readonly minRelevance: number;
   readonly ranking: {
-    readonly weights: { readonly relevance: number; readonly recency: number; readonly importance: number };
+    readonly weights: {
+      readonly relevance: number;
+      readonly recency: number;
+      readonly importance: number;
+    };
     readonly halfLifeDays: number;
   };
 }

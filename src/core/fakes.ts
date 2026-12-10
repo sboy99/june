@@ -39,7 +39,11 @@ export function fakeIds(source?: string | (() => string)): IIdGenerator {
   let counter = 0;
   let traceCounter = 0;
   const next =
-    typeof source === "function" ? source : source === undefined ? () => `id-${++sharedCounter}` : () => `${source}-${++counter}`;
+    typeof source === "function"
+      ? source
+      : source === undefined
+        ? () => `id-${++sharedCounter}`
+        : () => `${source}-${++counter}`;
   return {
     next,
     nextTraceId: () => (++traceCounter).toString(16).padStart(TRACE_ID_HEX_LENGTH, "0"),

@@ -1,28 +1,32 @@
 import { ModelError } from "@june/errors";
+
 import {
   BREAKER_STATE_VALUE,
-  DEFAULT_BREAKER_COOLDOWN_MS,
-  METRIC,
-  safeErrorText,
-  sha256Hex,
   type Chunk,
+  DEFAULT_BREAKER_COOLDOWN_MS,
   type IAuditLog,
   type IClock,
   type ILogger,
   type IMetrics,
   type IModelGateway,
-  type ITraceSpan,
   type ITracer,
-  type ModelUsage,
+  type ITraceSpan,
+  METRIC,
   type ModelRequest,
+  type ModelUsage,
+  safeErrorText,
+  sha256Hex,
   type Tier,
 } from "../core/index.ts";
 import { CallDeadline, DEADLINE_HIT } from "./call-deadline.ts";
-import { CircuitBreaker, type BreakerOptions, type BreakerState } from "./circuit-breaker.ts";
+import { type BreakerOptions, type BreakerState, CircuitBreaker } from "./circuit-breaker.ts";
 import { ModelProviderError } from "./model-provider-error.ts";
-import { RetryPolicy, type RetryOptions } from "./retry-policy.ts";
+import { type RetryOptions, RetryPolicy } from "./retry-policy.ts";
 
-const DEFAULT_BREAKER: BreakerOptions = { failureThreshold: 3, cooldownMs: DEFAULT_BREAKER_COOLDOWN_MS };
+const DEFAULT_BREAKER: BreakerOptions = {
+  failureThreshold: 3,
+  cooldownMs: DEFAULT_BREAKER_COOLDOWN_MS,
+};
 const NO_RETRIES: RetryOptions = { maxRetries: 0, baseDelayMs: 0, maxDelayMs: 0 };
 
 export interface ModelStreamProvider {
@@ -87,7 +91,11 @@ export class ModelGateway implements IModelGateway {
     } catch (error) {
       if (!(error instanceof BeforeFirstChunk)) throw error;
       const { fallbackModel } = this.options;
-      if (fallbackModel === undefined || fallbackModel === primaryModel || request.signal?.aborted) {
+      if (
+        fallbackModel === undefined ||
+        fallbackModel === primaryModel ||
+        request.signal?.aborted
+      ) {
         throw error.cause;
       }
       await this.recordFallback(request, primaryModel, fallbackModel);
@@ -100,12 +108,18 @@ export class ModelGateway implements IModelGateway {
   }
 
   /** One model through its breaker, with same-model retries for failures before the first chunk. */
-  private async *runModel(request: ModelRequest, deadline: CallDeadline, model: string): AsyncGenerator<Chunk> {
+  private async *runModel(
+    request: ModelRequest,
+    deadline: CallDeadline,
+    model: string,
+  ): AsyncGenerator<Chunk> {
     const breaker = this.breakerFor(model);
     let lastError: unknown;
     for (let attemptNo = 0; ; attemptNo++) {
       if (!breaker.tryAcquire()) {
-        throw new BeforeFirstChunk(lastError ?? new ModelError(`Circuit open for ${model}`, { retryable: true }));
+        throw new BeforeFirstChunk(
+          lastError ?? new ModelError(`Circuit open for ${model}`, { retryable: true }),
+        );
       }
       try {
         yield* this.attempt(request, deadline, model, breaker);
@@ -113,7 +127,8 @@ export class ModelGateway implements IModelGateway {
       } catch (error) {
         if (!(error instanceof BeforeFirstChunk)) throw error;
         lastError = error.cause;
-        if (!this.retryPolicy.shouldRetry(attemptNo, error.cause) || deadline.signal.aborted) throw error;
+        if (!this.retryPolicy.shouldRetry(attemptNo, error.cause) || deadline.signal.aborted)
+          throw error;
         await sleepUnless(this.retryPolicy.delayMs(attemptNo), deadline.signal);
         if (deadline.hasExpired) throw deadline.error();
         if (deadline.signal.aborted) throw error;
@@ -124,8 +139,10 @@ export class ModelGateway implements IModelGateway {
   private breakerFor(model: string): CircuitBreaker {
     const existing = this.breakers.get(model);
     if (existing) return existing;
-    const breaker = new CircuitBreaker(this.options.breaker ?? DEFAULT_BREAKER, this.clock, (from, to) =>
-      this.reportTransition(model, from, to),
+    const breaker = new CircuitBreaker(
+      this.options.breaker ?? DEFAULT_BREAKER,
+      this.clock,
+      (from, to) => this.reportTransition(model, from, to),
     );
     this.breakers.set(model, breaker);
     return breaker;
@@ -159,7 +176,10 @@ export class ModelGateway implements IModelGateway {
     try {
       while (true) {
         const pending = Promise.race([iterator.next(), deadline.expired]);
-        const step = alive || timeoutMs === undefined ? await pending : await withTimeout(pending, timeoutMs, controller);
+        const step =
+          alive || timeoutMs === undefined
+            ? await pending
+            : await withTimeout(pending, timeoutMs, controller);
         if (step === DEADLINE_HIT) throw deadline.error();
         if (step.done) {
           judged = true;
@@ -201,7 +221,9 @@ export class ModelGateway implements IModelGateway {
       attributes: {
         "gen_ai.operation.name": "chat",
         "gen_ai.request.model": model,
-        ...(request.promptVersionId === undefined ? {} : { "prompt.version_id": request.promptVersionId }),
+        ...(request.promptVersionId === undefined
+          ? {}
+          : { "prompt.version_id": request.promptVersionId }),
       },
     });
   }
@@ -209,8 +231,16 @@ export class ModelGateway implements IModelGateway {
   private recordUsage(span: ITraceSpan, model: string, usage: ModelUsage): void {
     span.setAttribute("gen_ai.usage.input_tokens", usage.inputTokens);
     span.setAttribute("gen_ai.usage.output_tokens", usage.outputTokens);
-    this.options.metrics?.counter(METRIC.modelTokens, { model, direction: "input" }, usage.inputTokens);
-    this.options.metrics?.counter(METRIC.modelTokens, { model, direction: "output" }, usage.outputTokens);
+    this.options.metrics?.counter(
+      METRIC.modelTokens,
+      { model, direction: "input" },
+      usage.inputTokens,
+    );
+    this.options.metrics?.counter(
+      METRIC.modelTokens,
+      { model, direction: "output" },
+      usage.outputTokens,
+    );
   }
 
   private async recordFallback(request: ModelRequest, from: string, to: string): Promise<void> {
@@ -230,7 +260,11 @@ class BeforeFirstChunk extends Error {
   }
 }
 
-async function withTimeout<T>(pending: Promise<T>, timeoutMs: number, controller: AbortController): Promise<T> {
+async function withTimeout<T>(
+  pending: Promise<T>,
+  timeoutMs: number,
+  controller: AbortController,
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {

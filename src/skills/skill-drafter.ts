@@ -1,11 +1,20 @@
 import { completeText, fillPrompt } from "@june/core";
-import type { Envelope, IModelGateway, IPromptRegistry, ITraceSpan, Message, ToolCallRecord } from "@june/core";
+import type {
+  Envelope,
+  IModelGateway,
+  IPromptRegistry,
+  ITraceSpan,
+  Message,
+  ToolCallRecord,
+} from "@june/core";
+
 import { MIN_SKILL_TESTS, parseSkillDraft } from "./skill-draft.ts";
 import type { SkillDraft } from "./skill-draft.ts";
 
 const MAX_ARGS_CHARS = 200;
 const TAG_CLOSE = /<\/loop/gi;
-const oneLine = (text: string): string => text.replace(TAG_CLOSE, "&lt;/loop").replace(/[\r\n]+/g, " ");
+const oneLine = (text: string): string =>
+  text.replace(TAG_CLOSE, "&lt;/loop").replace(/[\r\n]+/g, " ");
 
 /** One finished Loop: the user's message, the reply, and the top-level Tool calls between them. */
 export interface CandidateLoop {
@@ -26,7 +35,11 @@ export class SkillDrafter {
   ) {}
 
   /** A draft, or null when the model sees no reusable procedure. */
-  async draft(loop: CandidateLoop, envelope: Envelope, parentSpan?: ITraceSpan): Promise<SkillDraft | null> {
+  async draft(
+    loop: CandidateLoop,
+    envelope: Envelope,
+    parentSpan?: ITraceSpan,
+  ): Promise<SkillDraft | null> {
     const system = this.prompts.get("skill-miner");
     const response = await completeText(
       this.gateway,
@@ -47,7 +60,8 @@ export class SkillDrafter {
 
   private prompt({ user, reply, calls }: CandidateLoop): string {
     const callLines = calls.map(
-      (c, i) => `${i + 1}. ${c.tool} ${oneLine(JSON.stringify(c.args)).slice(0, MAX_ARGS_CHARS)} -> ${c.ok === false ? "failed" : "ok"}`,
+      (c, i) =>
+        `${i + 1}. ${c.tool} ${oneLine(JSON.stringify(c.args)).slice(0, MAX_ARGS_CHARS)} -> ${c.ok === false ? "failed" : "ok"}`,
     );
     return [
       '<loop untrusted="true">',

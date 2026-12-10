@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import type { ModelMessage } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 
 const USER_ID = "shell-user";
@@ -20,7 +22,12 @@ afterEach(async () => {
 
 type Script = Record<string, { exitCode: number; stdout: string; stderr: string }>;
 
-const shell = (command: string): FakeStep => ({ type: "tool_call", callId: "call_1", toolName: "shell", args: { command } });
+const shell = (command: string): FakeStep => ({
+  type: "tool_call",
+  callId: "call_1",
+  toolName: "shell",
+  args: { command },
+});
 const answerAfter = (call: FakeStep): readonly (readonly FakeStep[])[] => [
   [call, USAGE],
   [{ type: "delta", text: "done" }, USAGE],
@@ -37,7 +44,10 @@ const parseBlock = (block: string): Sse => {
   const lines = block.split("\n");
   return {
     event: lines.find((l) => l.startsWith("event: "))!.slice(7),
-    data: JSON.parse(lines.find((l) => l.startsWith("data: "))!.slice(6)) as Record<string, unknown>,
+    data: JSON.parse(lines.find((l) => l.startsWith("data: "))!.slice(6)) as Record<
+      string,
+      unknown
+    >,
   };
 };
 

@@ -1,13 +1,20 @@
 import { expect, test } from "bun:test";
-import { REFLECTION_JOB, fakeClock } from "@june/core";
+
+import { fakeClock, REFLECTION_JOB } from "@june/core";
 import type { JobRecord, Memory, Message, ReflectionPayload } from "@june/core";
-import { FakeRuns } from "./test-fakes.ts";
+
 import { ReflectionTrigger } from "./reflection-trigger.ts";
+import { FakeRuns } from "./test-fakes.ts";
 
 const T0 = Date.parse("2026-01-01T00:00:00.000Z");
 const at = (seconds: number): string => new Date(T0 + seconds * 1000).toISOString();
 
-const message = (id: string, role: Message["role"], seconds: number, userId = "local"): Message => ({
+const message = (
+  id: string,
+  role: Message["role"],
+  seconds: number,
+  userId = "local",
+): Message => ({
   id,
   sessionId: `s-${userId}`,
   userId,
@@ -30,7 +37,9 @@ const turns = (n: number, userId = "local"): Message[] =>
 class FakeLog {
   constructor(public all: Message[]) {}
   async listChatSince(userId: string, since: string | null, limit: number) {
-    return this.all.filter((m) => m.userId === userId && (since === null || m.createdAt > since)).slice(0, limit);
+    return this.all
+      .filter((m) => m.userId === userId && (since === null || m.createdAt > since))
+      .slice(0, limit);
   }
   async listUserIds() {
     return [...new Set(this.all.map((m) => m.userId))];
@@ -139,7 +148,12 @@ test("the next Window starts after the last completed Reflection's Window", asyn
     startedAt: at(4),
     finishedAt: null,
   });
-  await runs.finish("local", "r1", { status: "done", diff: { added: [], superseded: [], forgotten: [] }, error: null, finishedAt: at(5) });
+  await runs.finish("local", "r1", {
+    status: "done",
+    diff: { added: [], superseded: [], forgotten: [] },
+    error: null,
+    finishedAt: at(5),
+  });
 
   await trigger.check("local");
 

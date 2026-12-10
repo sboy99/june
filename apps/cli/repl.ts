@@ -49,7 +49,8 @@ const THUMBS_COMMANDS = { "/up": "thumbs_up", "/down": "thumbs_down" } as const;
 const SCHEDULES_USAGE = "Usage: /schedules [pause|resume|delete <id>]\n";
 const SKILLS_COMMAND = "/skills";
 const SKILL_ACTIONS: readonly string[] = ["show", "promote", "reject", "rollback"];
-const SKILLS_USAGE = "Usage: /skills [show <name> [version] | promote <name> | reject <name> | rollback <name> [version]]\n";
+const SKILLS_USAGE =
+  "Usage: /skills [show <name> [version] | promote <name> | reject <name> | rollback <name> [version]]\n";
 const NOT_FOUND = 404;
 
 async function readSessionId(path: string): Promise<string | undefined> {
@@ -60,7 +61,8 @@ async function readSessionId(path: string): Promise<string | undefined> {
 }
 
 function describe(error: unknown): string {
-  if (error instanceof ApiUnreachable) return `Cannot reach the June API at ${error.url}. Is it running?`;
+  if (error instanceof ApiUnreachable)
+    return `Cannot reach the June API at ${error.url}. Is it running?`;
   if (error instanceof ApiError) return error.message;
   return "Something went wrong.";
 }
@@ -82,7 +84,13 @@ function argsSummary(args: Record<string, unknown>): string {
 }
 
 /** Reads lines, streams each reply to `print`, and keeps the current session id on disk. */
-export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOptions): Promise<void> {
+export async function runRepl({
+  apiUrl,
+  sessionFile,
+  lines,
+  print,
+  ask,
+}: ReplOptions): Promise<void> {
   let sessionId = await readSessionId(sessionFile);
   /** The latest Turn this process saw, the one `/up` and `/down` rate. */
   let lastTurn: { readonly sessionId: string; readonly turnId: string } | undefined;
@@ -124,7 +132,9 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
           print(`\n[tool] ${event.data.tool} ${argsSummary(event.data.args)}\n`);
           break;
         case "tool_result":
-          print(`[tool] ${event.data.ok ? "ok" : `failed: ${failureSummary(event.data.output)}`}\n`);
+          print(
+            `[tool] ${event.data.ok ? "ok" : `failed: ${failureSummary(event.data.output)}`}\n`,
+          );
           break;
         case "error":
           print(`\n[error] ${event.data.message}`);
@@ -147,7 +157,9 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
     }
   };
 
-  const rate = async (kind: (typeof THUMBS_COMMANDS)[keyof typeof THUMBS_COMMANDS]): Promise<void> => {
+  const rate = async (
+    kind: (typeof THUMBS_COMMANDS)[keyof typeof THUMBS_COMMANDS],
+  ): Promise<void> => {
     if (!lastTurn) {
       print("No reply to rate yet.\n");
       return;
@@ -181,7 +193,11 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
       return;
     }
     const [action, typedId, ...extra] = args.split(/\s+/);
-    if (!typedId || extra.length > 0 || (action !== "pause" && action !== "resume" && action !== "delete")) {
+    if (
+      !typedId ||
+      extra.length > 0 ||
+      (action !== "pause" && action !== "resume" && action !== "delete")
+    ) {
       print(SCHEDULES_USAGE);
       return;
     }
@@ -206,7 +222,11 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
     }
     const [action, typedName, typedVersion, ...extra] = args.split(/\s+/);
     const version = typedVersion === undefined ? undefined : Number(typedVersion);
-    const valid = SKILL_ACTIONS.includes(action as string) && typedName && extra.length === 0 && (version === undefined || Number.isInteger(version));
+    const valid =
+      SKILL_ACTIONS.includes(action as string) &&
+      typedName &&
+      extra.length === 0 &&
+      (version === undefined || Number.isInteger(version));
     if (!valid) {
       print(SKILLS_USAGE);
       return;
@@ -231,7 +251,9 @@ export async function runRepl({ apiUrl, sessionFile, lines, print, ask }: ReplOp
     }
     // A deleted Schedule's Runs stay listed, so an id that matches no live Schedule is passed through.
     const scheduleId = resolveScheduleId(await listSchedules(apiUrl), typedId);
-    print(formatRuns(await listRuns(apiUrl, typeof scheduleId === "string" ? scheduleId : typedId)));
+    print(
+      formatRuns(await listRuns(apiUrl, typeof scheduleId === "string" ? scheduleId : typedId)),
+    );
   };
 
   for await (const raw of lines) {

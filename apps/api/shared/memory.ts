@@ -1,6 +1,15 @@
-import type { EmbeddingVersion, IAuditLog, IClock, IEmbedder, IEventBus, IIdGenerator, IMemoryRepository } from "@june/core";
 import type { MemoryWriteConfig } from "@june/config";
+import type {
+  EmbeddingVersion,
+  IAuditLog,
+  IClock,
+  IEmbedder,
+  IEventBus,
+  IIdGenerator,
+  IMemoryRepository,
+} from "@june/core";
 import { MemoryAdmin, MemoryWriter, TtlPolicy } from "@june/memory";
+
 import { createGate3 } from "./gates.ts";
 
 export interface MemoryWriteDeps {

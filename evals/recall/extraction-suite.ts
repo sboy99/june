@@ -1,9 +1,13 @@
-import { z } from "zod";
 import type { IClock } from "@june/core";
+import { z } from "zod";
 
 const expectSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("add"), includes: z.array(z.string().min(1)).min(1) }),
-  z.object({ type: z.literal("supersede"), target: z.string().min(1), includes: z.array(z.string().min(1)).min(1) }),
+  z.object({
+    type: z.literal("supersede"),
+    target: z.string().min(1),
+    includes: z.array(z.string().min(1)).min(1),
+  }),
   z.object({ type: z.literal("forget"), target: z.string().min(1) }),
   z.object({ type: z.literal("none") }),
 ]);
@@ -39,7 +43,9 @@ export interface ExtractionScore {
   readonly passed: number;
   readonly total: number;
   readonly failed: readonly string[];
-  readonly byCategory: Readonly<Record<ExtractionCategory, { readonly passed: number; readonly total: number }>>;
+  readonly byCategory: Readonly<
+    Record<ExtractionCategory, { readonly passed: number; readonly total: number }>
+  >;
 }
 
 export type RunExtractionCase = (testCase: ExtractionCase) => Promise<ExtractionOutcome>;
@@ -53,7 +59,10 @@ const hasAll = (content: string, words: readonly string[]): boolean => {
   return words.every((w) => lower.includes(w.toLowerCase()));
 };
 
-export function checkExtraction(testCase: ExtractionCase, { memories }: ExtractionOutcome): boolean {
+export function checkExtraction(
+  testCase: ExtractionCase,
+  { memories }: ExtractionOutcome,
+): boolean {
   const seeded = new Set(testCase.seeded.map((m) => m.id));
   const fresh = memories.filter((m) => !seeded.has(m.id));
   const liveFresh = fresh.filter((m) => m.supersededBy === null);
@@ -63,17 +72,25 @@ export function checkExtraction(testCase: ExtractionCase, { memories }: Extracti
       return liveFresh.some((m) => hasAll(m.content, want.includes));
     case "supersede": {
       const target = memories.find((m) => m.id === want.target);
-      return target?.supersededBy != null && liveFresh.some((m) => hasAll(m.content, want.includes));
+      return (
+        target?.supersededBy != null && liveFresh.some((m) => hasAll(m.content, want.includes))
+      );
     }
     case "forget":
       return !memories.some((m) => m.id === want.target);
     case "none":
-      return fresh.length === 0 && testCase.seeded.every((s) => memories.some((m) => m.id === s.id && m.supersededBy === null));
+      return (
+        fresh.length === 0 &&
+        testCase.seeded.every((s) => memories.some((m) => m.id === s.id && m.supersededBy === null))
+      );
   }
 }
 
 /** A run that throws (provider down, invalid model output after retries) fails that case. */
-export async function scoreExtraction(cases: readonly ExtractionCase[], run: RunExtractionCase): Promise<ExtractionScore> {
+export async function scoreExtraction(
+  cases: readonly ExtractionCase[],
+  run: RunExtractionCase,
+): Promise<ExtractionScore> {
   const failed: string[] = [];
   const byCategory = {
     add: { passed: 0, total: 0 },
@@ -89,7 +106,10 @@ export async function scoreExtraction(cases: readonly ExtractionCase[], run: Run
       ok = false;
     }
     const bucket = byCategory[testCase.category];
-    byCategory[testCase.category] = { passed: bucket.passed + (ok ? 1 : 0), total: bucket.total + 1 };
+    byCategory[testCase.category] = {
+      passed: bucket.passed + (ok ? 1 : 0),
+      total: bucket.total + 1,
+    };
     if (!ok) failed.push(testCase.id);
   }
   const total = cases.length;
@@ -97,6 +117,13 @@ export async function scoreExtraction(cases: readonly ExtractionCase[], run: Run
   return { score: total === 0 ? 0 : passed / total, passed, total, failed, byCategory };
 }
 
-export async function writeExtractionScore(path: string, result: ExtractionScore, clock: IClock): Promise<void> {
-  await Bun.write(path, `${JSON.stringify({ ...result, writtenAt: clock.now().toISOString() }, null, 2)}\n`);
+export async function writeExtractionScore(
+  path: string,
+  result: ExtractionScore,
+  clock: IClock,
+): Promise<void> {
+  await Bun.write(
+    path,
+    `${JSON.stringify({ ...result, writtenAt: clock.now().toISOString() }, null, 2)}\n`,
+  );
 }

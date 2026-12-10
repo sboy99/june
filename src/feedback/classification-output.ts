@@ -15,7 +15,6 @@ const verdictSchema = z.object({
 
 export type FeedbackVerdict = z.infer<typeof verdictSchema>;
 
-
 const FENCE = /^```(?:json)?\s*([\s\S]*?)\s*```$/;
 
 /** Parses and validates the model's reply; throws `FeedbackClassificationInvalid` for anything else. */
@@ -29,7 +28,9 @@ export function parseVerdict(text: string): FeedbackVerdict {
   }
   const result = verdictSchema.safeParse(json);
   if (!result.success) {
-    const where = [...new Set(result.error.issues.map((i) => i.path.join(".") || "root"))].join(", ");
+    const where = [...new Set(result.error.issues.map((i) => i.path.join(".") || "root"))].join(
+      ", ",
+    );
     throw new FeedbackClassificationInvalid(`schema mismatch at ${where}`);
   }
   return result.data;

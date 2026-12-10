@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { IRunRepository, IScheduleRepository, Run, Schedule } from "@june/core";
 
 export interface ScheduleRepositories {
@@ -35,7 +36,10 @@ export const runRecord = (overrides: Partial<Run> = {}): Run => ({
 });
 
 /** Behaviour every Schedule and Run repository must have. */
-export function describeScheduleRepositories(name: string, create: () => Promise<ScheduleRepositories>): void {
+export function describeScheduleRepositories(
+  name: string,
+  create: () => Promise<ScheduleRepositories>,
+): void {
   const setup = async (): Promise<ScheduleRepositories> => {
     const repos = await create();
     for (const [userId, sessionId] of [
@@ -114,9 +118,16 @@ export function describeScheduleRepositories(name: string, create: () => Promise
     const { schedules } = await setup();
     await schedules.insert(scheduleRecord({ id: "due", nextRunAt: "2026-01-02T09:00:00.000Z" }));
     await schedules.insert(scheduleRecord({ id: "later", nextRunAt: "2026-01-02T09:00:01.000Z" }));
-    await schedules.insert(scheduleRecord({ id: "paused", status: "paused", nextRunAt: "2026-01-01T00:00:00.000Z" }));
     await schedules.insert(
-      scheduleRecord({ id: "theirs", userId: "other", originSessionId: "os1", nextRunAt: "2026-01-01T00:00:00.000Z" }),
+      scheduleRecord({ id: "paused", status: "paused", nextRunAt: "2026-01-01T00:00:00.000Z" }),
+    );
+    await schedules.insert(
+      scheduleRecord({
+        id: "theirs",
+        userId: "other",
+        originSessionId: "os1",
+        nextRunAt: "2026-01-01T00:00:00.000Z",
+      }),
     );
 
     const due = await schedules.listDue("2026-01-02T09:00:00.000Z");
@@ -128,7 +139,9 @@ export function describeScheduleRepositories(name: string, create: () => Promise
     const { schedules } = await setup();
     await schedules.insert(scheduleRecord({ status: "paused" }));
 
-    expect(await schedules.setStatus("local", "sch1", "active", "2026-01-03T09:00:00.000Z")).toBe(true);
+    expect(await schedules.setStatus("local", "sch1", "active", "2026-01-03T09:00:00.000Z")).toBe(
+      true,
+    );
 
     expect(await schedules.findById("local", "sch1")).toMatchObject({
       status: "active",
@@ -147,11 +160,17 @@ export function describeScheduleRepositories(name: string, create: () => Promise
   test(`${name}: finishing a Run records status, error and time once`, async () => {
     const { runs } = await setup();
     await runs.insert(runRecord());
-    const outcome = { status: "failed", error: "budget", finishedAt: "2026-01-02T09:00:05.000Z" } as const;
+    const outcome = {
+      status: "failed",
+      error: "budget",
+      finishedAt: "2026-01-02T09:00:05.000Z",
+    } as const;
 
     expect(await runs.finish("other", "run1", outcome)).toBe(false);
     expect(await runs.finish("local", "run1", outcome)).toBe(true);
-    expect(await runs.finish("local", "run1", { ...outcome, status: "succeeded", error: null })).toBe(false);
+    expect(
+      await runs.finish("local", "run1", { ...outcome, status: "succeeded", error: null }),
+    ).toBe(false);
 
     expect(await runs.findById("local", "run1")).toEqual(runRecord({ ...outcome }));
   });
@@ -159,8 +178,12 @@ export function describeScheduleRepositories(name: string, create: () => Promise
   test(`${name}: Runs list newest first for the owner, optionally for one Schedule`, async () => {
     const { runs } = await setup();
     await runs.insert(runRecord({ id: "r1", startedAt: "2026-01-02T09:00:01.000Z" }));
-    await runs.insert(runRecord({ id: "r2", sessionId: "rs2", startedAt: "2026-01-03T09:00:01.000Z" }));
-    await runs.insert(runRecord({ id: "r3", scheduleId: "sch2", startedAt: "2026-01-04T09:00:01.000Z" }));
+    await runs.insert(
+      runRecord({ id: "r2", sessionId: "rs2", startedAt: "2026-01-03T09:00:01.000Z" }),
+    );
+    await runs.insert(
+      runRecord({ id: "r3", scheduleId: "sch2", startedAt: "2026-01-04T09:00:01.000Z" }),
+    );
     await runs.insert(runRecord({ id: "r4", userId: "other", sessionId: "os1" }));
 
     expect((await runs.listByUser("local")).map((r) => r.id)).toEqual(["r3", "r2", "r1"]);

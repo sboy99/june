@@ -11,7 +11,15 @@ export interface ResolvedTools {
  * "Skill wins": with a Skill injected, the Grant narrows to its Tool ceiling (never widens) and the
  * ceiling decides the toolsets, so the matched selection is set aside. Without one, both pass through.
  */
-export function resolveTools(policy: Policy, selection: ToolSelection, skill: SkillMatch | undefined, narrow: NarrowToCeiling): ResolvedTools {
+export function resolveTools(
+  policy: Policy,
+  selection: ToolSelection,
+  skill: SkillMatch | undefined,
+  narrow: NarrowToCeiling,
+): ResolvedTools {
   if (!skill) return { policy, selection };
-  return { policy: { ...policy, grant: narrow(policy.grant, skill.toolCeiling) }, selection: SKILL_TOOLS };
+  return {
+    policy: { ...policy, grant: narrow(policy.grant, skill.toolCeiling) },
+    selection: SKILL_TOOLS,
+  };
 }

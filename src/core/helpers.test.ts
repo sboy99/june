@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { MAX_ERROR_TEXT_LENGTH, safeErrorText, sha256Hex } from "@june/core";
 
 test("sha256Hex hashes text to the known SHA-256 digest", async () => {

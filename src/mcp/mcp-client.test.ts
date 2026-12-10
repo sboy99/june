@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { startFakeMcpServer } from "./fake-mcp-server.ts";
 import { connectMcpClient } from "./mcp-client.ts";
 
@@ -17,7 +18,10 @@ test("calls a tool and returns its text", async () => {
   const { clientTransport } = await startFakeMcpServer();
   const client = await connectMcpClient(clientTransport);
 
-  expect(await client.callTool("echo", { text: "hi" })).toEqual({ isError: false, text: "echo:hi" });
+  expect(await client.callTool("echo", { text: "hi" })).toEqual({
+    isError: false,
+    text: "echo:hi",
+  });
   await client.close();
 });
 

@@ -1,4 +1,13 @@
-import type { Envelope, IClock, IMemoryAdmin, IMemoryRepository, IMemoryWriter, Memory, MemoryKind } from "@june/core";
+import type {
+  Envelope,
+  IClock,
+  IMemoryAdmin,
+  IMemoryRepository,
+  IMemoryWriter,
+  Memory,
+  MemoryKind,
+} from "@june/core";
+
 import { MEMORY_NOT_FOUND } from "./memory-writer.ts";
 
 /** The Memory is unknown or belongs to another user; the API answers 404 for both. */
@@ -31,7 +40,10 @@ export class MemoryAdmin implements IMemoryAdmin {
   async forgetAll(envelope: Envelope): Promise<number> {
     const now = this.clock.now().toISOString();
     const { userId } = envelope;
-    const [live, expired] = await Promise.all([this.deps.repo.listLive(userId, now), this.deps.repo.listExpired(userId, now)]);
+    const [live, expired] = await Promise.all([
+      this.deps.repo.listLive(userId, now),
+      this.deps.repo.listExpired(userId, now),
+    ]);
     const heads = [...live, ...expired];
     for (const { id } of heads) await this.forget(id, envelope);
     return heads.length;
@@ -39,9 +51,13 @@ export class MemoryAdmin implements IMemoryAdmin {
 
   async forget(memoryId: string, envelope: Envelope): Promise<void> {
     const provenance = { source: "user", turnId: null, traceId: envelope.traceId } as const;
-    const [result] = await this.deps.writer.apply([{ op: "forget", targetId: memoryId, provenance }], envelope);
+    const [result] = await this.deps.writer.apply(
+      [{ op: "forget", targetId: memoryId, provenance }],
+      envelope,
+    );
     if (result?.status === "forgotten") return;
-    if (result?.status === "denied" && result.reason !== MEMORY_NOT_FOUND) throw new Error(result.reason);
+    if (result?.status === "denied" && result.reason !== MEMORY_NOT_FOUND)
+      throw new Error(result.reason);
     throw new MemoryNotFound(memoryId);
   }
 }

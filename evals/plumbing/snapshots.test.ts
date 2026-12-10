@@ -1,7 +1,17 @@
 import { afterEach, expect, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { JuneDb, latestSnapshot, restoreSnapshot, SqliteUserRepository } from "@june/store";
 
 const REAL_MIGRATIONS = join(import.meta.dir, "../../src/store/migrations");
@@ -62,6 +72,8 @@ test("restore refuses to overwrite an existing file", () => {
   mkdirSync(join(root, "snapshots"));
   writeFileSync(join(root, "snapshots", "june-before-0001_x.db"), "x");
 
-  expect(() => restoreSnapshot(join(root, "snapshots", "june-before-0001_x.db"), target)).toThrow(/exists/);
+  expect(() => restoreSnapshot(join(root, "snapshots", "june-before-0001_x.db"), target)).toThrow(
+    /exists/,
+  );
   expect(existsSync(target)).toBe(true);
 });

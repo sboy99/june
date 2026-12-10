@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
@@ -10,9 +11,16 @@ const blankAsUnset = (value: unknown): unknown => (value === "" ? undefined : va
 const skillLifecycleEnvSchema = z.object({
   JUNE_SKILL_DEPRECATE_MIN_INJECTIONS: z.preprocess(
     blankAsUnset,
-    z.string().regex(/^[1-9]\d*$/).transform(Number).default(DEFAULT_MIN_INJECTIONS),
+    z
+      .string()
+      .regex(/^[1-9]\d*$/)
+      .transform(Number)
+      .default(DEFAULT_MIN_INJECTIONS),
   ),
-  JUNE_SKILL_DEPRECATE_BAD_RATE: z.preprocess(blankAsUnset, z.coerce.number().min(0).max(1).default(DEFAULT_MAX_BAD_RATE)),
+  JUNE_SKILL_DEPRECATE_BAD_RATE: z.preprocess(
+    blankAsUnset,
+    z.coerce.number().min(0).max(1).default(DEFAULT_MAX_BAD_RATE),
+  ),
 });
 
 /** When the Lifecycle sweep deprecates a weak Skill (spec decision 10). */
@@ -29,5 +37,8 @@ export function loadSkillLifecycleConfig(env: Env = process.env): SkillLifecycle
   if (!result.success) {
     throw invalidConfig(result.error.issues);
   }
-  return { minInjections: result.data.JUNE_SKILL_DEPRECATE_MIN_INJECTIONS, maxBadRate: result.data.JUNE_SKILL_DEPRECATE_BAD_RATE };
+  return {
+    minInjections: result.data.JUNE_SKILL_DEPRECATE_MIN_INJECTIONS,
+    maxBadRate: result.data.JUNE_SKILL_DEPRECATE_BAD_RATE,
+  };
 }

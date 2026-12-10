@@ -67,7 +67,13 @@ export interface ISkillRepository {
   /** Records that a person made the Version active. Unknown Version is an error. */
   markPromoted(userId: string, name: string, version: number, promotedAt: string): Promise<void>;
   /** Stores the eval score and replay results of an existing Version. Unknown Version is an error. */
-  recordReplay(userId: string, name: string, version: number, evalScore: number, replay: SkillReplayReport): Promise<void>;
+  recordReplay(
+    userId: string,
+    name: string,
+    version: number,
+    evalScore: number,
+    replay: SkillReplayReport,
+  ): Promise<void>;
   /** Oldest first. */
   listVersions(userId: string, name: string): Promise<readonly SkillVersion[]>;
   /** Full forget: removes every Skill and Version row of the user. Returns how many Skills. */

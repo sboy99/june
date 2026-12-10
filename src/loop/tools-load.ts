@@ -1,4 +1,13 @@
-import type { ITool, Policy, ToolArgs, ToolResult, ToolRule, ToolSelection, ToolSpec } from "@june/core";
+import type {
+  ITool,
+  Policy,
+  ToolArgs,
+  ToolResult,
+  ToolRule,
+  ToolSelection,
+  ToolSpec,
+} from "@june/core";
+
 import { describeToolset, grantedToolsets, isGranted } from "./offered-tools.ts";
 
 /** The meta tool the Loop offers while a granted toolset is held back. The Loop runs it itself. */
@@ -23,15 +32,24 @@ export function isLoadGranted(policy: Pick<Policy, "grant">): boolean {
 }
 
 /** Granted toolsets the selection leaves out, sorted by name. A toolset outside the Grant never appears. */
-export function heldBackToolsets(policy: Policy, tools: readonly ITool[], selection: ToolSelection): readonly string[] {
+export function heldBackToolsets(
+  policy: Policy,
+  tools: readonly ITool[],
+  selection: ToolSelection,
+): readonly string[] {
   const { toolsets } = selection;
   if (toolsets === null) return [];
-  return grantedToolsets(policy, tools).filter((name) => !toolsets.includes(name)).toSorted();
+  return grantedToolsets(policy, tools)
+    .filter((name) => !toolsets.includes(name))
+    .toSorted();
 }
 
 /** One line for a toolset in the `tools.load` description. */
-const describeLine = (name: string, tools: readonly ITool[], descriptions: Readonly<Record<string, string>>): string =>
-  describeToolset(name, tools, descriptions).replace(/\s+/g, " ").trim();
+const describeLine = (
+  name: string,
+  tools: readonly ITool[],
+  descriptions: Readonly<Record<string, string>>,
+): string => describeToolset(name, tools, descriptions).replace(/\s+/g, " ").trim();
 
 /** The `tools.load` spec: its description lists each held-back toolset on one line. */
 export function toolsLoadSpec(
@@ -49,7 +67,9 @@ export function toolsLoadSpec(
     ].join("\n"),
     parameters: {
       type: "object",
-      properties: { toolset: { type: "string", enum: [...heldBack], description: "The toolset to load." } },
+      properties: {
+        toolset: { type: "string", enum: [...heldBack], description: "The toolset to load." },
+      },
       required: ["toolset"],
       additionalProperties: false,
     },
@@ -69,9 +89,15 @@ export interface LoadOutcome {
  * Runs one `tools.load` call. Only a held-back toolset can be loaded, so a load never widens the
  * Grant; a load past `MAX_TOOL_LOADS` is refused. `loads` counts the loads already made this Loop.
  */
-export function loadToolset(args: ToolArgs, heldBack: readonly string[], selection: ToolSelection, loads: number): LoadOutcome {
+export function loadToolset(
+  args: ToolArgs,
+  heldBack: readonly string[],
+  selection: ToolSelection,
+  loads: number,
+): LoadOutcome {
   const refuse = (output: string): LoadOutcome => ({ selection, result: { ok: false, output } });
-  if (loads >= MAX_TOOL_LOADS) return refuse(`Refused: the limit of ${MAX_TOOL_LOADS} loads per turn is reached.`);
+  if (loads >= MAX_TOOL_LOADS)
+    return refuse(`Refused: the limit of ${MAX_TOOL_LOADS} loads per turn is reached.`);
   const { toolset } = args;
   if (typeof toolset !== "string" || !heldBack.includes(toolset)) {
     const loadable = heldBack.length > 0 ? heldBack.join(", ") : "none";
@@ -80,6 +106,9 @@ export function loadToolset(args: ToolArgs, heldBack: readonly string[], selecti
   return {
     loaded: toolset,
     selection: { ...selection, toolsets: [...(selection.toolsets ?? []), toolset] },
-    result: { ok: true, output: `Loaded toolset ${toolset}. Its tools are offered from the next step.` },
+    result: {
+      ok: true,
+      output: `Loaded toolset ${toolset}. Its tools are offered from the next step.`,
+    },
   };
 }

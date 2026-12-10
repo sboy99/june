@@ -1,36 +1,68 @@
-// Worker composition root: the only place the worker's collaborators are built and wired.
-import { FEEDBACK_CLASSIFY_JOB, REFLECTION_JOB, REINDEX_JOB, RUN_JOB, safeErrorText, SESSION_SUMMARIZE_JOB, TURN_EXTRACT_JOB } from "@june/core";
-import type { EmbeddingVersion, Envelope, IClock, IEventBus, IIdGenerator, IMetrics, IPromptRegistry, ISandboxFactory, ITraceSpan, JobRecord } from "@june/core";
-import { SystemClock, UlidGenerator } from "@june/platform";
 import { createInboundDeduper } from "@app/api/shared/idempotency.ts";
-import { validateStartupWithDefaults } from "@app/api/shared/startup.ts";
 import { createModels, type Models as ModelServices } from "@app/api/shared/models.ts";
-import { resolveWindows } from "@app/api/shared/windows.ts";
 import { createDockerSandboxes } from "@app/api/shared/sandboxes.ts";
+import { validateStartupWithDefaults } from "@app/api/shared/startup.ts";
+import { resolveWindows } from "@app/api/shared/windows.ts";
 import {
+  type Config,
   loadAffectConfig,
   loadConfig,
   loadFeedbackConfig,
-  loadPolicies,
-  type Config,
-  loadMemoryWriteConfig,
-  loadRecallConfig,
-  loadToolsetConfig,
-  loadReflectionConfig,
   loadInboundConfig,
+  loadMemoryWriteConfig,
+  loadPolicies,
+  loadRecallConfig,
+  loadReflectionConfig,
+  loadSessionSummaryConfig,
   loadSkillLifecycleConfig,
   loadSkillMinerConfig,
-  loadSessionSummaryConfig,
+  loadToolsetConfig,
 } from "@june/config";
 import { SoulProvider } from "@june/context";
-import { PromptRegistry } from "@june/prompts";
-import { Lifecycle } from "@june/lifecycle";
+// Worker composition root: the only place the worker's collaborators are built and wired.
+import {
+  FEEDBACK_CLASSIFY_JOB,
+  REFLECTION_JOB,
+  REINDEX_JOB,
+  RUN_JOB,
+  safeErrorText,
+  SESSION_SUMMARIZE_JOB,
+  TURN_EXTRACT_JOB,
+} from "@june/core";
+import type {
+  EmbeddingVersion,
+  Envelope,
+  IClock,
+  IEventBus,
+  IIdGenerator,
+  IMetrics,
+  IPromptRegistry,
+  ISandboxFactory,
+  ITraceSpan,
+  JobRecord,
+} from "@june/core";
 import { InProcessEventBus } from "@june/events";
-import { JobQueue, JobRunner, LeaseLock, type JobHandler } from "@june/jobs";
+import { type JobHandler, JobQueue, JobRunner, LeaseLock } from "@june/jobs";
+import { Lifecycle } from "@june/lifecycle";
+import {
+  FileSpanExporter,
+  InMemoryMetrics,
+  type ISpanExporter,
+  MetricsFlusher,
+  Tracer,
+} from "@june/obs";
+import { SystemClock, UlidGenerator } from "@june/platform";
+import { PromptRegistry } from "@june/prompts";
+import { type Scheduler, TICK_INTERVAL_MS, TICK_LOCK } from "@june/scheduler";
 import { enqueueSkillMine } from "@june/skills";
-import { FileSpanExporter, InMemoryMetrics, MetricsFlusher, Tracer, type ISpanExporter } from "@june/obs";
-import { TICK_INTERVAL_MS, TICK_LOCK, type Scheduler } from "@june/scheduler";
-import { JuneDb, SqliteAuditLog, SqliteJobStore, SqliteLockStore, SqliteWorkerHeartbeat } from "@june/store";
+import {
+  JuneDb,
+  SqliteAuditLog,
+  SqliteJobStore,
+  SqliteLockStore,
+  SqliteWorkerHeartbeat,
+} from "@june/store";
+
 import { every } from "./every.ts";
 import { createExtractor, type ExtractionDeps } from "./extraction.ts";
 import { createFeedback, type FeedbackDeps, type InferredFeedback } from "./feedback.ts";
@@ -41,7 +73,7 @@ import { createRunLoop, createRuns, type Runs, type RunsDeps } from "./runs.ts";
 import { createSessionSummarizer, type SessionSummaryDeps } from "./session-summary.ts";
 import { registerWorkerShutdown } from "./shutdown.ts";
 import { createSkillHandlers } from "./skill-jobs.ts";
-import type { Skills, SkillMiningDeps, SkillStagingWiring } from "./skills.ts";
+import type { SkillMiningDeps, Skills, SkillStagingWiring } from "./skills.ts";
 import { createSkills } from "./skills.ts";
 
 const RUNNER_LOCK = "job-runner";
@@ -93,7 +125,11 @@ export interface Worker {
 }
 
 /** A job handler that also gets the `job.<kind>` span, to nest its own spans under. */
-export type SpannedJobHandler = (job: JobRecord, envelope: Envelope, span: ITraceSpan) => Promise<void>;
+export type SpannedJobHandler = (
+  job: JobRecord,
+  envelope: Envelope,
+  span: ITraceSpan,
+) => Promise<void>;
 
 const noop: JobHandler = async () => {};
 
@@ -138,9 +174,18 @@ function buildHandlers(
 } {
   const { tracer, bus, audit, queue, lock, clock, ids } = parts;
   const raw: Record<string, SpannedJobHandler> = { noop, ...deps.extraHandlers };
-  const reindex = deps.extraction ? createReindex(deps.extraction, { db: deps.db, audit, queue, lock, clock }) : undefined;
+  const reindex = deps.extraction
+    ? createReindex(deps.extraction, { db: deps.db, audit, queue, lock, clock })
+    : undefined;
   if (deps.extraction) {
-    const extractor = createExtractor(deps.extraction, { db: deps.db, audit, events: bus, tracer, clock, ids });
+    const extractor = createExtractor(deps.extraction, {
+      db: deps.db,
+      audit,
+      events: bus,
+      tracer,
+      clock,
+      ids,
+    });
     raw[TURN_EXTRACT_JOB] = (job, envelope, span) => extractor.handle(job, envelope, span);
   }
   if (reindex) {
@@ -149,11 +194,28 @@ function buildHandlers(
     };
   }
   const runs = deps.runs
-    ? createRuns(deps.runs, { db: deps.db, audit, events: bus, tracer, clock, ids, tickLock: { tryAcquire: () => lock.tryAcquire(TICK_LOCK) } })
+    ? createRuns(deps.runs, {
+        db: deps.db,
+        audit,
+        events: bus,
+        tracer,
+        clock,
+        ids,
+        tickLock: { tryAcquire: () => lock.tryAcquire(TICK_LOCK) },
+      })
     : undefined;
   if (runs) raw[RUN_JOB] = (job, envelope, span) => runs.handler.handle(job, envelope, span);
   const reflection = deps.reflection
-    ? createReflection(deps.reflection, { db: deps.db, audit, events: bus, tracer, queue, lock, clock, ids })
+    ? createReflection(deps.reflection, {
+        db: deps.db,
+        audit,
+        events: bus,
+        tracer,
+        queue,
+        lock,
+        clock,
+        ids,
+      })
     : undefined;
   const mining = deps.skillMining && deps.skills && reflection;
   if (reflection) {
@@ -164,18 +226,33 @@ function buildHandlers(
   }
   if (deps.skills) {
     const skillHandlers = createSkillHandlers(
-      { skills: deps.skills, ...(deps.skillMining ? { mining: deps.skillMining } : {}), ...(deps.skillStaging ? { staging: deps.skillStaging } : {}) },
+      {
+        skills: deps.skills,
+        ...(deps.skillMining ? { mining: deps.skillMining } : {}),
+        ...(deps.skillStaging ? { staging: deps.skillStaging } : {}),
+      },
       { db: deps.db, audit, events: bus, queue, clock, ids },
     );
     Object.assign(raw, skillHandlers);
   }
-  const feedback = deps.feedback ? createFeedback(deps.feedback, { db: deps.db, clock, ids }) : undefined;
-  if (feedback) raw[FEEDBACK_CLASSIFY_JOB] = (job, envelope, span) => feedback.classifier.handle(job, envelope, span);
+  const feedback = deps.feedback
+    ? createFeedback(deps.feedback, { db: deps.db, clock, ids })
+    : undefined;
+  if (feedback)
+    raw[FEEDBACK_CLASSIFY_JOB] = (job, envelope, span) =>
+      feedback.classifier.handle(job, envelope, span);
   if (deps.sessionSummary) {
-    const summarizer = createSessionSummarizer(deps.sessionSummary, { db: deps.db, audit, events: bus, clock });
+    const summarizer = createSessionSummarizer(deps.sessionSummary, {
+      db: deps.db,
+      audit,
+      events: bus,
+      clock,
+    });
     raw[SESSION_SUMMARIZE_JOB] = (job, envelope, span) => summarizer.handle(job, envelope, span);
   }
-  const handlers = Object.fromEntries(Object.entries(raw).map(([kind, handler]) => [kind, traced(tracer, kind, handler)]));
+  const handlers = Object.fromEntries(
+    Object.entries(raw).map(([kind, handler]) => [kind, traced(tracer, kind, handler)]),
+  );
   return {
     handlers,
     ...(reindex ? { reindex } : {}),
@@ -191,8 +268,19 @@ export function createWorker(deps: WorkerDeps): Worker {
   const bus = new InProcessEventBus();
   const audit = new SqliteAuditLog(deps.db);
   const queue = new JobQueue(new SqliteJobStore(deps.db), { clock, ids, leaseMs: deps.jobLeaseMs });
-  const lock = new LeaseLock(new SqliteLockStore(deps.db), ids.next(), { clock, leaseMs: deps.lockLeaseMs });
-  const { handlers, reindex, runs, reflection, feedback } = buildHandlers(deps, { tracer, bus, audit, queue, lock, clock, ids });
+  const lock = new LeaseLock(new SqliteLockStore(deps.db), ids.next(), {
+    clock,
+    leaseMs: deps.lockLeaseMs,
+  });
+  const { handlers, reindex, runs, reflection, feedback } = buildHandlers(deps, {
+    tracer,
+    bus,
+    audit,
+    queue,
+    lock,
+    clock,
+    ids,
+  });
   const runner = new JobRunner({
     queue,
     handlers,
@@ -203,7 +291,17 @@ export function createWorker(deps: WorkerDeps): Worker {
     ...(deps.metrics ? { metrics: deps.metrics } : {}),
     ...(deps.onError ? { onError: deps.onError } : {}),
   });
-  return { queue, runner, bus, lock, ...(deps.skills ? { skills: deps.skills } : {}), ...(reindex ? { reindex } : {}), ...(runs ? { scheduler: runs.scheduler } : {}), ...(reflection ? { reflection } : {}), ...(feedback ? { feedback } : {}) };
+  return {
+    queue,
+    runner,
+    bus,
+    lock,
+    ...(deps.skills ? { skills: deps.skills } : {}),
+    ...(reindex ? { reindex } : {}),
+    ...(runs ? { scheduler: runs.scheduler } : {}),
+    ...(reflection ? { reflection } : {}),
+    ...(feedback ? { feedback } : {}),
+  };
 }
 
 const log = (line: string): void => void process.stderr.write(`${line}\n`);
@@ -257,7 +355,11 @@ function extractionFromEnv({ gateway, prompts, embedder, embedVersion }: Models)
  * same config the API reads: the checked-in Policies, Docker Sandboxes and the shared gateway.
  * MCP tools are not loaded: the scheduler Policy denies every tool it does not list.
  */
-async function runsFromEnv(config: Config, { gateway, embedder, metrics }: Models, sandboxes: ISandboxFactory): Promise<RunsDeps> {
+async function runsFromEnv(
+  config: Config,
+  { gateway, embedder, metrics }: Models,
+  sandboxes: ISandboxFactory,
+): Promise<RunsDeps> {
   return {
     gateway,
     metrics,
@@ -290,44 +392,91 @@ const logCount = (label: string, count: number): void => {
 };
 
 /** The periodic sweeps this worker runs, each at most once per its interval; features that are off have none. */
-function buildSweeps(worker: Pick<Worker, "scheduler" | "reflection" | "feedback" | "skills">, db: JuneDb, lock: LeaseLock, clock: IClock, ids: IIdGenerator): readonly Sweep[] {
+function buildSweeps(
+  worker: Pick<Worker, "scheduler" | "reflection" | "feedback" | "skills">,
+  db: JuneDb,
+  lock: LeaseLock,
+  clock: IClock,
+  ids: IIdGenerator,
+): readonly Sweep[] {
   const { scheduler, reflection, feedback, skills } = worker;
   const lifecycle = createLifecycle({ db, lock, clock, ids });
   const sweeps: Sweep[] = [
     every(
       LIFECYCLE_INTERVAL_MS,
-      async () => log(`lifecycle swept ${(await lifecycle.sweepAll({ dryRun: false })).length} user(s)`),
+      async () =>
+        log(`lifecycle swept ${(await lifecycle.sweepAll({ dryRun: false })).length} user(s)`),
       { clock, firstAfterMs: LIFECYCLE_INTERVAL_MS },
     ),
   ];
   // Idempotency keys past their TTL are already ignored when claimed; this daily sweep only deletes them.
   const dedupe = createInboundDeduper(db, clock, loadInboundConfig().idempotencyTtlMs);
-  sweeps.push(every(LIFECYCLE_INTERVAL_MS, async () => logCount("idempotency keys pruned:", await dedupe.prune()), { clock, firstAfterMs: LIFECYCLE_INTERVAL_MS }));
+  sweeps.push(
+    every(
+      LIFECYCLE_INTERVAL_MS,
+      async () => logCount("idempotency keys pruned:", await dedupe.prune()),
+      { clock, firstAfterMs: LIFECYCLE_INTERVAL_MS },
+    ),
+  );
   if (skills) {
-    const skillLifecycle = createSkillLifecycle({ db, lock, clock, ids, skills, config: loadSkillLifecycleConfig() });
+    const skillLifecycle = createSkillLifecycle({
+      db,
+      lock,
+      clock,
+      ids,
+      skills,
+      config: loadSkillLifecycleConfig(),
+    });
     sweeps.push(
       every(
         LIFECYCLE_INTERVAL_MS,
         async () => {
           const reports = await skillLifecycle.sweepAll({ dryRun: false });
-          logCount("skill lifecycle deprecated:", reports.reduce((sum, r) => sum + r.deprecated.length, 0));
+          logCount(
+            "skill lifecycle deprecated:",
+            reports.reduce((sum, r) => sum + r.deprecated.length, 0),
+          );
         },
         { clock, firstAfterMs: LIFECYCLE_INTERVAL_MS },
       ),
     );
   }
-  if (scheduler) sweeps.push(every(TICK_INTERVAL_MS, async () => logCount("scheduler queued runs:", await scheduler.tick()), { clock }));
+  if (scheduler)
+    sweeps.push(
+      every(
+        TICK_INTERVAL_MS,
+        async () => logCount("scheduler queued runs:", await scheduler.tick()),
+        { clock },
+      ),
+    );
   if (reflection) {
-    sweeps.push(every(TICK_INTERVAL_MS, async () => logCount("reflection queued runs:", await reflection.trigger.sweep()), { clock }));
+    sweeps.push(
+      every(
+        TICK_INTERVAL_MS,
+        async () => logCount("reflection queued runs:", await reflection.trigger.sweep()),
+        { clock },
+      ),
+    );
   }
   if (feedback) {
-    sweeps.push(every(TICK_INTERVAL_MS, async () => logCount("feedback recorded abandons:", await feedback.abandon.sweep()), { clock }));
+    sweeps.push(
+      every(
+        TICK_INTERVAL_MS,
+        async () => logCount("feedback recorded abandons:", await feedback.abandon.sweep()),
+        { clock },
+      ),
+    );
   }
   return sweeps;
 }
 
 /** Polls until `isStopping`: beats, runs the due sweeps, drains the job queue and renews the runner lock. */
-async function pollLoop(worker: Worker, sweeps: readonly Sweep[], isStopping: () => boolean, beat: () => Promise<void>): Promise<void> {
+async function pollLoop(
+  worker: Worker,
+  sweeps: readonly Sweep[],
+  isStopping: () => boolean,
+  beat: () => Promise<void>,
+): Promise<void> {
   const { runner, lock } = worker;
   while (!isStopping()) {
     await beat();
@@ -342,15 +491,44 @@ async function pollLoop(worker: Worker, sweeps: readonly Sweep[], isStopping: ()
  * What staging needs: the worker's own Unattended Loop (same `createRunLoop` as Runs), its Sandboxes and judge model,
  * the `scheduler` Policy for replay and the `user` Policy's Grant as the creator Grant of the mined Turns.
  */
-function skillStagingFromEnv(db: JuneDb, exporter: FileSpanExporter, { gateway, prompts }: Models, runs: RunsDeps, clock: IClock, ids: IIdGenerator): SkillStagingWiring {
+function skillStagingFromEnv(
+  db: JuneDb,
+  exporter: FileSpanExporter,
+  { gateway, prompts }: Models,
+  runs: RunsDeps,
+  clock: IClock,
+  ids: IIdGenerator,
+): SkillStagingWiring {
   const unattendedPolicy = runs.policies.scheduler;
   const userPolicy = runs.policies.user;
-  if (!unattendedPolicy || !userPolicy) throw new Error("Invalid policy: staging needs the scheduler and user policies");
-  const loop = createRunLoop(runs, { audit: new SqliteAuditLog(db), events: new InProcessEventBus(), tracer: new Tracer(exporter, clock), clock, ids });
-  return { loop, sandboxes: runs.sandboxes, gateway, prompts, unattendedPolicy, creatorGrant: userPolicy.grant };
+  if (!unattendedPolicy || !userPolicy)
+    throw new Error("Invalid policy: staging needs the scheduler and user policies");
+  const loop = createRunLoop(runs, {
+    audit: new SqliteAuditLog(db),
+    events: new InProcessEventBus(),
+    tracer: new Tracer(exporter, clock),
+    clock,
+    ids,
+  });
+  return {
+    loop,
+    sandboxes: runs.sandboxes,
+    gateway,
+    prompts,
+    unattendedPolicy,
+    creatorGrant: userPolicy.grant,
+  };
 }
 
-function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExporter, models: Models, runs: RunsDeps, clock: IClock, ids: IIdGenerator): Worker {
+function createWorkerFromEnv(
+  config: Config,
+  db: JuneDb,
+  exporter: FileSpanExporter,
+  models: Models,
+  runs: RunsDeps,
+  clock: IClock,
+  ids: IIdGenerator,
+): Worker {
   return createWorker({
     db,
     exporter,
@@ -362,7 +540,11 @@ function createWorkerFromEnv(config: Config, db: JuneDb, exporter: FileSpanExpor
     extraction: extractionFromEnv(models),
     runs,
     skills: createSkills(db, config.skillsDir),
-    skillMining: { gateway: models.gateway, prompts: models.prompts, config: loadSkillMinerConfig() },
+    skillMining: {
+      gateway: models.gateway,
+      prompts: models.prompts,
+      config: loadSkillMinerConfig(),
+    },
     skillStaging: skillStagingFromEnv(db, exporter, models, runs, clock, ids),
     reflection: reflectionFromEnv(models),
     feedback: feedbackFromEnv(models),
@@ -390,16 +572,38 @@ async function main(): Promise<void> {
     const exporter = new FileSpanExporter(config.workerTraceFile);
     const metrics = new InMemoryMetrics();
     new MetricsFlusher(metrics, config.workerMetricsFile, clock).start(METRICS_FLUSH_MS);
-    const services = createModels({ config, env, secrets, tracer: new Tracer(exporter, clock), clock, audit: new SqliteAuditLog(db), metrics });
+    const services = createModels({
+      config,
+      env,
+      secrets,
+      tracer: new Tracer(exporter, clock),
+      clock,
+      audit: new SqliteAuditLog(db),
+      metrics,
+    });
     const models: Models = { ...services, prompts: new PromptRegistry(config.promptsDir), metrics };
     const sandboxes = createDockerSandboxes(config, log);
-    const worker = createWorkerFromEnv(config, db, exporter, models, await runsFromEnv(config, models, sandboxes), clock, ids);
+    const worker = createWorkerFromEnv(
+      config,
+      db,
+      exporter,
+      models,
+      await runsFromEnv(config, models, sandboxes),
+      clock,
+      ids,
+    );
     const { queue, bus, lock, reindex } = worker;
     const heartbeat = new SqliteWorkerHeartbeat(db);
     const workerId = ids.next();
     let polling: Promise<void> = Promise.resolve();
     // The running job finishes, the loop stops, then leases and the runner lock are handed back.
-    registerWorkerShutdown(lifecycle, { polling: () => polling, queue, releaseLocks: () => lock.releaseAll(), sandboxes, db });
+    registerWorkerShutdown(lifecycle, {
+      polling: () => polling,
+      queue,
+      releaseLocks: () => lock.releaseAll(),
+      sandboxes,
+      db,
+    });
     lifecycle.listen(process);
     if (!(await lock.tryAcquire(RUNNER_LOCK))) {
       log("another worker holds the job-runner lock; exiting");

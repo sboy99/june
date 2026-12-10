@@ -2,10 +2,16 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { JuneDb } from "./june-db.ts";
+import {
+  describeMemoryRepository,
+  memoryOpRecord,
+  memoryRecord,
+  V3,
+} from "./memory-repository.contract.ts";
 import { SqliteMemoryRepository } from "./sqlite-memory-repository.ts";
 import { SqliteSessionRepository } from "./sqlite-session-repositories.ts";
-import { describeMemoryRepository, memoryOpRecord, memoryRecord, V3 } from "./memory-repository.contract.ts";
 
 const dirs: string[] = [];
 const dbs: JuneDb[] = [];
@@ -33,10 +39,30 @@ test("migration 0004 creates memories, memory_fts, memory_ops and kv", () => {
   const db = openDb();
 
   expect(db.columns("memories")).toEqual([
-    "id", "user_id", "kind", "content", "importance", "confidence", "provenance", "superseded_by", "expires_at", "created_at", "last_recalled_at",
+    "id",
+    "user_id",
+    "kind",
+    "content",
+    "importance",
+    "confidence",
+    "provenance",
+    "superseded_by",
+    "expires_at",
+    "created_at",
+    "last_recalled_at",
   ]);
   expect(db.columns("memory_ops")).toEqual([
-    "id", "user_id", "memory_id", "op", "verdict", "reason", "source", "content_hash", "trace_id", "created_at", "op_key",
+    "id",
+    "user_id",
+    "memory_id",
+    "op",
+    "verdict",
+    "reason",
+    "source",
+    "content_hash",
+    "trace_id",
+    "created_at",
+    "op_key",
   ]);
   expect(db.columns("memory_ops")).not.toContain("content");
   expect(db.columns("kv")).toEqual(["key", "value"]);
@@ -54,8 +80,12 @@ test("memory_ops rows cannot be updated or deleted", async () => {
 test("a memory or memory op without a user is rejected", async () => {
   const repo = new SqliteMemoryRepository(openDb());
 
-  const noUser = { ...memoryRecord(), userId: undefined } as unknown as Parameters<typeof repo.insertWithVectors>[0];
-  const opNoUser = { ...memoryOpRecord(), userId: undefined } as unknown as Parameters<typeof repo.appendOp>[0];
+  const noUser = { ...memoryRecord(), userId: undefined } as unknown as Parameters<
+    typeof repo.insertWithVectors
+  >[0];
+  const opNoUser = { ...memoryOpRecord(), userId: undefined } as unknown as Parameters<
+    typeof repo.appendOp
+  >[0];
 
   await expect(repo.insertWithVectors(noUser, [])).rejects.toThrow();
   await expect(repo.appendOp(opNoUser)).rejects.toThrow();
@@ -66,7 +96,12 @@ test("a failed write leaves no row, vector or keyword entry behind", async () =>
   const repo = new SqliteMemoryRepository(db);
   const wrongDim = { version: V3, embedding: new Float32Array([1, 0]) };
 
-  await expect(repo.insertWithVectors(memoryRecord(), [{ version: V3, embedding: new Float32Array([1, 0, 0]) }, wrongDim])).rejects.toThrow();
+  await expect(
+    repo.insertWithVectors(memoryRecord(), [
+      { version: V3, embedding: new Float32Array([1, 0, 0]) },
+      wrongDim,
+    ]),
+  ).rejects.toThrow();
 
   expect(db.rows("memories")).toEqual([]);
   expect(db.rows("memory_fts")).toEqual([]);
@@ -80,7 +115,9 @@ test("a hard delete removes the row, its vectors in every dimension and its keyw
     { version: V3, embedding: new Float32Array([1, 0, 0]) },
     { version: { model: "wide", dim: 4 }, embedding: new Float32Array([1, 0, 0, 0]) },
   ]);
-  await repo.insertWithVectors(memoryRecord({ id: "m2", content: "keep me" }), [{ version: V3, embedding: new Float32Array([0, 1, 0]) }]);
+  await repo.insertWithVectors(memoryRecord({ id: "m2", content: "keep me" }), [
+    { version: V3, embedding: new Float32Array([0, 1, 0]) },
+  ]);
 
   await repo.hardDelete("local", "m1");
 
@@ -93,11 +130,36 @@ test("a hard delete removes the row, its vectors in every dimension and its keyw
 test("the migration applies on an existing june.db that already holds Stage 2 data", async () => {
   const path = join(tempDir(), "june.db");
   const first = JuneDb.open(path);
-  await new SqliteSessionRepository(first).insert({ id: "s1", userId: "local", channel: "api", createdAt: "now" });
-  first.exec("DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 14)");
+  await new SqliteSessionRepository(first).insert({
+    id: "s1",
+    userId: "local",
+    channel: "api",
+    createdAt: "now",
+  });
+  first.exec(
+    "DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 14)",
+  );
   first.exec("ALTER TABLE messages DROP COLUMN kind");
   first.exec("ALTER TABLE tool_calls DROP COLUMN parent_tool_call_id");
-  for (const table of ["session_summaries", "idempotency_keys", "api_tokens", "worker_heartbeat", "skill_injections", "skills", "skill_versions", "feedback", "affect", "reflection_runs", "schedules", "runs", "memory_fts", "memory_ops", "kv", "memories"]) first.exec(`DROP TABLE ${table}`);
+  for (const table of [
+    "session_summaries",
+    "idempotency_keys",
+    "api_tokens",
+    "worker_heartbeat",
+    "skill_injections",
+    "skills",
+    "skill_versions",
+    "feedback",
+    "affect",
+    "reflection_runs",
+    "schedules",
+    "runs",
+    "memory_fts",
+    "memory_ops",
+    "kv",
+    "memories",
+  ])
+    first.exec(`DROP TABLE ${table}`);
   first.close();
 
   const reopened = openDb(path);
@@ -110,12 +172,22 @@ test("memories and the active version survive a reopen", async () => {
   const path = join(tempDir(), "june.db");
   const first = JuneDb.open(path);
   const repo = new SqliteMemoryRepository(first);
-  await repo.insertWithVectors(memoryRecord(), [{ version: V3, embedding: new Float32Array([1, 0, 0]) }]);
+  await repo.insertWithVectors(memoryRecord(), [
+    { version: V3, embedding: new Float32Array([1, 0, 0]) },
+  ]);
   await repo.setActiveVersion(V3);
   first.close();
 
   const reopened = new SqliteMemoryRepository(openDb(path));
 
   expect(await reopened.getActiveVersion()).toEqual(V3);
-  expect(await reopened.vectorSearch("local", new Float32Array([1, 0, 0]), V3, 5, "2026-06-01T00:00:00.000Z")).toEqual([memoryRecord()]);
+  expect(
+    await reopened.vectorSearch(
+      "local",
+      new Float32Array([1, 0, 0]),
+      V3,
+      5,
+      "2026-06-01T00:00:00.000Z",
+    ),
+  ).toEqual([memoryRecord()]);
 });

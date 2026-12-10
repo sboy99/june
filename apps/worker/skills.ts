@@ -1,11 +1,37 @@
 // Worker-only wiring of Skills: the one place a writable Skill store is built (the api never imports `@june/skills`).
 import { createSkillGate3 } from "@app/api/shared/gates.ts";
 import type { SkillMinerConfig } from "@june/config";
-import type { IAuditLog, IClock, IEventBus, IIdGenerator, ILoopRunner, IModelGateway, IPromptRegistry, ISandboxFactory, ISkillRepository, ISkillStore, Policy, ToolRule } from "@june/core";
+import type {
+  IAuditLog,
+  IClock,
+  IEventBus,
+  IIdGenerator,
+  ILoopRunner,
+  IModelGateway,
+  IPromptRegistry,
+  ISandboxFactory,
+  ISkillRepository,
+  ISkillStore,
+  Policy,
+  ToolRule,
+} from "@june/core";
 import { intersectGrants } from "@june/guard";
-import { forgetSkills, GitSkillStore, SkillDrafter, SkillJudge, SkillMiner, SkillReviewer, SkillStager } from "@june/skills";
+import {
+  forgetSkills,
+  GitSkillStore,
+  SkillDrafter,
+  SkillJudge,
+  SkillMiner,
+  SkillReviewer,
+  SkillStager,
+} from "@june/skills";
 import type { JuneDb } from "@june/store";
-import { SqliteFeedbackRepository, SqliteMessageRepository, SqliteSkillRepository, SqliteToolCallRepository } from "@june/store";
+import {
+  SqliteFeedbackRepository,
+  SqliteMessageRepository,
+  SqliteSkillRepository,
+  SqliteToolCallRepository,
+} from "@june/store";
 
 export interface SkillsDeps {
   readonly repository: ISkillRepository;
@@ -19,12 +45,18 @@ export interface Skills extends SkillsDeps {
 
 /** Builds the Skill index over `june.db` and the git-backed store at `skillsDir`. */
 export function createSkills(db: JuneDb, skillsDir: string): Skills {
-  return withForget({ repository: new SqliteSkillRepository(db), store: new GitSkillStore(skillsDir) });
+  return withForget({
+    repository: new SqliteSkillRepository(db),
+    store: new GitSkillStore(skillsDir),
+  });
 }
 
 /** Adds the forget operation to given collaborators; tests pass fakes. */
 export function withForget(deps: SkillsDeps): Skills {
-  return { ...deps, forget: (userId) => forgetSkills({ skills: deps.repository, store: deps.store }, userId) };
+  return {
+    ...deps,
+    forget: (userId) => forgetSkills({ skills: deps.repository, store: deps.store }, userId),
+  };
 }
 
 /** What the worker needs to mine Skills. Optional: without it no miner Job is enqueued or run. */
@@ -43,7 +75,11 @@ interface MinerCollaborators {
 }
 
 /** Builds the `SkillMiner` over the real store, with Gate 3 for Skill content; the worker and the evals share it. */
-export function createSkillMiner(deps: SkillMiningDeps, skills: SkillsDeps, { db, audit, events, clock }: MinerCollaborators): SkillMiner {
+export function createSkillMiner(
+  deps: SkillMiningDeps,
+  skills: SkillsDeps,
+  { db, audit, events, clock }: MinerCollaborators,
+): SkillMiner {
   return new SkillMiner({
     drafter: new SkillDrafter(deps.gateway, deps.prompts),
     messages: new SqliteMessageRepository(db),
@@ -79,7 +115,12 @@ export function createSkillReviewer(skills: SkillsDeps, clock: IClock): SkillRev
 }
 
 /** Builds the `SkillStager` over the real store; the worker and the evals share it. */
-export function createSkillStager(deps: SkillStagingDeps, skills: SkillsDeps, clock: IClock, ids: IIdGenerator): SkillStager {
+export function createSkillStager(
+  deps: SkillStagingDeps,
+  skills: SkillsDeps,
+  clock: IClock,
+  ids: IIdGenerator,
+): SkillStager {
   return new SkillStager({
     skills: skills.repository,
     store: skills.store,

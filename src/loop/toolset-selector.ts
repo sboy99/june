@@ -1,5 +1,23 @@
-import { cosineSimilarity, embeddingCacheKey, estimateToolSpecsTokens, PINNED_TOOLSETS, safeErrorText, withSpan } from "@june/core";
-import type { EmbeddingVersion, EmbedRole, IEmbedder, ITool, ITracer, Policy, ToolMatchScope, ToolQuery, ToolSelection } from "@june/core";
+import {
+  cosineSimilarity,
+  embeddingCacheKey,
+  estimateToolSpecsTokens,
+  PINNED_TOOLSETS,
+  safeErrorText,
+  withSpan,
+} from "@june/core";
+import type {
+  EmbeddingVersion,
+  EmbedRole,
+  IEmbedder,
+  ITool,
+  ITracer,
+  Policy,
+  ToolMatchScope,
+  ToolQuery,
+  ToolSelection,
+} from "@june/core";
+
 import { describeToolset, grantedToolsets, offeredTools } from "./offered-tools.ts";
 import { pickToolsets, type ToolsetCandidate } from "./pick-toolsets.ts";
 
@@ -39,7 +57,12 @@ function sumVectors(vectors: readonly Float32Array[]): Float32Array {
 }
 
 /** One vector per text, or a throw: a short answer would misalign texts and vectors. */
-async function embedEach(embedder: IEmbedder, texts: readonly string[], version: EmbeddingVersion, role?: EmbedRole): Promise<readonly Float32Array[]> {
+async function embedEach(
+  embedder: IEmbedder,
+  texts: readonly string[],
+  version: EmbeddingVersion,
+  role?: EmbedRole,
+): Promise<readonly Float32Array[]> {
   const vectors = await embedder.embed(texts, version, role);
   if (vectors.length !== texts.length) throw new Error("embedder returned no vector");
   return vectors;
@@ -58,8 +81,16 @@ export class ToolsetSelector {
 
   constructor(private readonly deps: ToolsetSelectorDeps) {}
 
-  select(policy: Policy, tools: readonly ITool[], query: ToolQuery, scope: SelectScope): Promise<ToolSelection> {
-    const options = { ...(scope.traceId ? { traceId: scope.traceId } : {}), ...(scope.parent ? { parent: scope.parent } : {}) };
+  select(
+    policy: Policy,
+    tools: readonly ITool[],
+    query: ToolQuery,
+    scope: SelectScope,
+  ): Promise<ToolSelection> {
+    const options = {
+      ...(scope.traceId ? { traceId: scope.traceId } : {}),
+      ...(scope.parent ? { parent: scope.parent } : {}),
+    };
     return withSpan(this.deps.tracer, "tools.select", options, async (span) => {
       const selection = await this.match(policy, tools, query).catch((error: unknown) => {
         const reason = safeErrorText(error);
@@ -73,7 +104,11 @@ export class ToolsetSelector {
     });
   }
 
-  private async match(policy: Policy, tools: readonly ITool[], query: ToolQuery): Promise<ToolSelection> {
+  private async match(
+    policy: Policy,
+    tools: readonly ITool[],
+    query: ToolQuery,
+  ): Promise<ToolSelection> {
     const version = await this.deps.versions.get();
     if (!version) return FALLBACK;
     const toolsets = this.grantedToolsets(policy, tools);
@@ -87,14 +122,19 @@ export class ToolsetSelector {
     const called = tools.filter((t) => query.calledTools?.includes(t.name)).map((t) => t.toolset);
     const kept = [...PINNED_TOOLSETS, ...called];
     const { threshold, maxMatched, budgetTokens } = this.deps;
-    return { mode: "matched", toolsets: pickToolsets(candidates, { kept, threshold, maxMatched, budgetTokens }) };
+    return {
+      mode: "matched",
+      toolsets: pickToolsets(candidates, { kept, threshold, maxMatched, budgetTokens }),
+    };
   }
 
   /** Each toolset with at least one granted tool, in registry order, with the size of its offered specs. */
   private grantedToolsets(policy: Policy, tools: readonly ITool[]): readonly Toolset[] {
     return grantedToolsets(policy, tools).map((name) => {
       const description = describeToolset(name, tools, this.deps.descriptions);
-      const tokens = estimateToolSpecsTokens(offeredTools(policy, tools, { mode: "matched", toolsets: [name] }));
+      const tokens = estimateToolSpecsTokens(
+        offeredTools(policy, tools, { mode: "matched", toolsets: [name] }),
+      );
       return { name, description, tokens };
     });
   }
@@ -105,11 +145,18 @@ export class ToolsetSelector {
   }
 
   /** One embed call for every description not cached for this version yet. */
-  private async descriptionVectors(toolsets: readonly Toolset[], version: EmbeddingVersion): Promise<readonly Float32Array[]> {
+  private async descriptionVectors(
+    toolsets: readonly Toolset[],
+    version: EmbeddingVersion,
+  ): Promise<readonly Float32Array[]> {
     const keyOf = (t: Toolset): string => embeddingCacheKey(version, t.description);
     const missing = toolsets.filter((t) => !this.vectors.has(keyOf(t)));
     if (missing.length > 0) {
-      const vectors = await embedEach(this.deps.embedder, missing.map((t) => t.description), version);
+      const vectors = await embedEach(
+        this.deps.embedder,
+        missing.map((t) => t.description),
+        version,
+      );
       missing.forEach((t, i) => this.vectors.set(keyOf(t), vectors[i]!));
     }
     return toolsets.map((t) => this.vectors.get(keyOf(t))!);

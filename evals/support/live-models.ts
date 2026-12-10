@@ -14,7 +14,10 @@ import { SystemClock } from "@june/platform";
 const clock = new SystemClock();
 
 /** The real embedder and its Embedding version from `JUNE_EMBED_*`, for live Evals. */
-export function liveEmbedder(env: NodeJS.ProcessEnv = process.env): { embedder: IEmbedder; version: EmbeddingVersion } {
+export function liveEmbedder(env: NodeJS.ProcessEnv = process.env): {
+  embedder: IEmbedder;
+  version: EmbeddingVersion;
+} {
   const embed = loadEmbedConfig(env);
   const secrets = new SecretStore(env, { ...DEFAULT_SECRET_SCOPES });
   const embedder = new OpenAiCompatEmbedder({
@@ -32,7 +35,10 @@ export function liveGateway(env: NodeJS.ProcessEnv = process.env): IModelGateway
   const llm = loadLlmConfig(env);
   const secrets = new SecretStore(env, { ...DEFAULT_SECRET_SCOPES });
   return new ModelGateway(
-    new OpenAiCompatProvider({ baseUrl: llm.baseUrl, apiKey: secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE) }),
+    new OpenAiCompatProvider({
+      baseUrl: llm.baseUrl,
+      apiKey: secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE),
+    }),
     { main: llm.mainModel, small: llm.smallModel },
     new Tracer(new InMemorySpanExporter(), clock),
     clock,

@@ -1,7 +1,8 @@
-import { fakeClock } from "@june/core";
-
 import { expect, test } from "bun:test";
+
+import { fakeClock } from "@june/core";
 import type { AuditEntry, Chunk, Envelope, IAuditLog, IEventBus, JuneEvent } from "@june/core";
+
 import { GuardPipeline, SecretPatternCheck, StreamBlockedError, StreamGuard } from "./index.ts";
 import { HOLDBACK_CHARS } from "./stream-guard.ts";
 
@@ -15,8 +16,13 @@ function setup() {
   const entries: AuditEntry[] = [];
   const events: JuneEvent[] = [];
   const audit: IAuditLog = { append: async (entry) => void entries.push(entry) };
-  const bus: IEventBus = { publish: async (event) => void events.push(event), subscribe: () => () => {} };
-  const guard = new StreamGuard(new GuardPipeline(4, [new SecretPatternCheck()], audit, bus, fakeClock()));
+  const bus: IEventBus = {
+    publish: async (event) => void events.push(event),
+    subscribe: () => () => {},
+  };
+  const guard = new StreamGuard(
+    new GuardPipeline(4, [new SecretPatternCheck()], audit, bus, fakeClock()),
+  );
   return { guard, entries, events };
 }
 
@@ -65,7 +71,14 @@ test("a canary split across many deltas is never emitted whole, at any padding a
   const { guard } = setup();
   const tail = " and then some trailing prose to push it through";
   // Paddings straddle the holdback boundary on both sides.
-  for (const padding of [0, 1, HOLDBACK_CHARS - 1, HOLDBACK_CHARS, HOLDBACK_CHARS + 1, 2 * HOLDBACK_CHARS + 7]) {
+  for (const padding of [
+    0,
+    1,
+    HOLDBACK_CHARS - 1,
+    HOLDBACK_CHARS,
+    HOLDBACK_CHARS + 1,
+    2 * HOLDBACK_CHARS + 7,
+  ]) {
     for (const size of [1, 2, 5, 17, 36]) {
       const lead = " ".repeat(padding);
       const { text, error } = await run(guard, split(`${lead}${CANARY_KEY}${tail}`, size));
@@ -119,7 +132,9 @@ test("redactions in the reply are reported by kind and count", async () => {
   const reported: { kind: string; count: number }[] = [];
 
   const text: string[] = [];
-  for await (const chunk of guard.guard(source(split(`a ${CANARY_KEY} b`, 4)), envelope, (r) => reported.push(...r))) {
+  for await (const chunk of guard.guard(source(split(`a ${CANARY_KEY} b`, 4)), envelope, (r) =>
+    reported.push(...r),
+  )) {
     if (chunk.type === "delta") text.push(chunk.text);
   }
 

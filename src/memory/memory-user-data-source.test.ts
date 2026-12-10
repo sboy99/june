@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import type { Memory, MemoryOpRecord } from "@june/core";
+
 import { MemoryUserDataSource } from "./memory-user-data-source.ts";
 
 const memory = (id: string): Memory => ({
@@ -16,7 +18,19 @@ const memory = (id: string): Memory => ({
   lastRecalledAt: null,
 });
 
-const op = { id: "op1", userId: "me", memoryId: "m1", op: "add", verdict: "written", reason: null, source: "user", contentHash: "h", traceId: "t", opKey: null, createdAt: "2026-01-01T00:00:00.000Z" } as const satisfies MemoryOpRecord;
+const op = {
+  id: "op1",
+  userId: "me",
+  memoryId: "m1",
+  op: "add",
+  verdict: "written",
+  reason: null,
+  source: "user",
+  contentHash: "h",
+  traceId: "t",
+  opKey: null,
+  createdAt: "2026-01-01T00:00:00.000Z",
+} as const satisfies MemoryOpRecord;
 
 function setup(remainingAfterForget: readonly Memory[] = []) {
   const calls: string[] = [];
@@ -38,7 +52,12 @@ function setup(remainingAfterForget: readonly Memory[] = []) {
         return 1;
       },
     },
-    envelope: (userId) => ({ userId, sessionId: "user-delete", traceId: "t".repeat(32), principal: "user" }),
+    envelope: (userId) => ({
+      userId,
+      sessionId: "user-delete",
+      traceId: "t".repeat(32),
+      principal: "user",
+    }),
   });
   return { source, calls };
 }

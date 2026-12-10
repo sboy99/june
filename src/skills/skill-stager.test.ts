@@ -1,14 +1,14 @@
-import { fakeClock, fakeIds, fakePrompts } from "@june/core";
-
 import { expect, test } from "bun:test";
+
+import { fakeClock, fakeIds, fakePrompts } from "@june/core";
 import type {
   Envelope,
+  ILoopRunner,
   ISandbox,
   ISandboxFactory,
   ISkillRepository,
   ISkillStore,
   LoopEvent,
-  ILoopRunner,
   ModelMessage,
   Policy,
   Skill,
@@ -18,18 +18,41 @@ import type {
   SkillVersion,
   ToolRule,
 } from "@june/core";
+
 import { SkillStager } from "./skill-stager.ts";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 const SKILL_MARK = "Use the report template.";
 
-const test1 = { name: "one", prompt: "Build report A", workspace: { "notes/a.txt": "alpha" }, assertions: [{ kind: "file_contains", path: "out.txt", text: "alpha" }] };
-const test2 = { name: "two", prompt: "Build report B", workspace: { "notes/b.txt": "beta" }, assertions: [{ kind: "output_contains", text: "beta" }] };
+const test1 = {
+  name: "one",
+  prompt: "Build report A",
+  workspace: { "notes/a.txt": "alpha" },
+  assertions: [{ kind: "file_contains", path: "out.txt", text: "alpha" }],
+};
+const test2 = {
+  name: "two",
+  prompt: "Build report B",
+  workspace: { "notes/b.txt": "beta" },
+  assertions: [{ kind: "output_contains", text: "beta" }],
+};
 
 const skillMd = (ceiling: string[]): string =>
-  ["---", "name: weekly-report", "description: Build the weekly report.", `tool_ceiling: ${JSON.stringify(ceiling)}`, "---", "", `1. ${SKILL_MARK}`, ""].join("\n");
+  [
+    "---",
+    "name: weekly-report",
+    "description: Build the weekly report.",
+    `tool_ceiling: ${JSON.stringify(ceiling)}`,
+    "---",
+    "",
+    `1. ${SKILL_MARK}`,
+    "",
+  ].join("\n");
 
-const filesFor = (tests: readonly unknown[] = [test1, test2], ceiling: string[] = ["files.read"]): SkillFiles => ({
+const filesFor = (
+  tests: readonly unknown[] = [test1, test2],
+  ceiling: string[] = ["files.read"],
+): SkillFiles => ({
   "SKILL.md": skillMd(ceiling),
   ...Object.fromEntries(tests.map((t, i) => [`tests/${i + 1}.json`, JSON.stringify(t)])),
 });
@@ -59,8 +82,18 @@ class FakeSkills implements ISkillRepository {
   async markPromoted() {
     throw new Error("unused");
   }
-  async recordReplay(userId: string, name: string, version: number, evalScore: number, replay: SkillReplayReport) {
-    this.versions = this.versions.map((v) => (v.userId === userId && v.skillName === name && v.version === version ? { ...v, evalScore, replay } : v));
+  async recordReplay(
+    userId: string,
+    name: string,
+    version: number,
+    evalScore: number,
+    replay: SkillReplayReport,
+  ) {
+    this.versions = this.versions.map((v) =>
+      v.userId === userId && v.skillName === name && v.version === version
+        ? { ...v, evalScore, replay }
+        : v,
+    );
   }
   async listVersions(userId: string, name: string) {
     return this.versions.filter((v) => v.userId === userId && v.skillName === name);
@@ -132,21 +165,43 @@ class ScriptedLoop implements ILoopRunner {
     private readonly sandboxes: MemorySandboxes,
     private readonly behaviour: (run: LoopRun, withSkill: boolean) => Promise<string>,
   ) {}
-  async *run(envelope: Envelope, context: readonly ModelMessage[], policy: Policy): AsyncGenerator<LoopEvent> {
-    const sandbox = this.sandboxes.made.findLast((m) => m.envelope.sessionId === envelope.sessionId)!.sandbox;
+  async *run(
+    envelope: Envelope,
+    context: readonly ModelMessage[],
+    policy: Policy,
+  ): AsyncGenerator<LoopEvent> {
+    const sandbox = this.sandboxes.made.findLast(
+      (m) => m.envelope.sessionId === envelope.sessionId,
+    )!.sandbox;
     const run = { envelope, context, policy, sandbox };
     this.runs.push(run);
     const withSkill = context.some((m) => m.content.includes(SKILL_MARK));
     yield { type: "delta", text: await this.behaviour(run, withSkill) };
-    yield { type: "done", stopReason: "end", steps: 1, model: "fake", usage: { inputTokens: 0, outputTokens: 0 }, costUsd: 0 };
+    yield {
+      type: "done",
+      stopReason: "end",
+      steps: 1,
+      model: "fake",
+      usage: { inputTokens: 0, outputTokens: 0 },
+      costUsd: 0,
+    };
   }
 }
 
 const PASS: SkillJudgement = { passed: true, reason: "clean" };
 const UNATTENDED: Policy = {
   principal: "scheduler",
-  grant: [{ tool: "files.read", verdict: "allow" }, { tool: "shell", verdict: "deny" }],
-  budgets: { maxSteps: 5, maxTokens: 1000, maxCostUsd: 1, maxWallMs: 1000, approvalTimeoutMs: 1000 },
+  grant: [
+    { tool: "files.read", verdict: "allow" },
+    { tool: "shell", verdict: "deny" },
+  ],
+  budgets: {
+    maxSteps: 5,
+    maxTokens: 1000,
+    maxCostUsd: 1,
+    maxWallMs: 1000,
+    approvalTimeoutMs: 1000,
+  },
 };
 /** Keeps a tool only when both sides have a whole-tool rule for it; deny wins. Enough for these tests. */
 const intersect = (a: readonly ToolRule[], b: readonly ToolRule[]): readonly ToolRule[] =>
@@ -173,12 +228,30 @@ async function setup(options: SetupOptions = {}) {
   const ceiling = options.ceiling ?? ["files.read"];
   const files = options.files ?? filesFor([test1, test2], ceiling);
   const skills = new FakeSkills();
-  await skills.save({ userId: "local", name: "weekly-report", status: "draft", activeVersion: null, createdAt: NOW, updatedAt: NOW });
-  await skills.addVersion({ userId: "local", skillName: "weekly-report", version: 1, gitSha: "a".repeat(40), toolCeiling: ceiling, evalScore: null, replay: null, createdAt: NOW });
+  await skills.save({
+    userId: "local",
+    name: "weekly-report",
+    status: "draft",
+    activeVersion: null,
+    createdAt: NOW,
+    updatedAt: NOW,
+  });
+  await skills.addVersion({
+    userId: "local",
+    skillName: "weekly-report",
+    version: 1,
+    gitSha: "a".repeat(40),
+    toolCeiling: ceiling,
+    evalScore: null,
+    replay: null,
+    createdAt: NOW,
+  });
   const sandboxes = new MemorySandboxes();
   const loop = new ScriptedLoop(sandboxes, options.behaviour ?? skillHelps);
   const judged: string[] = [];
-  const stager = new SkillStager({ ids: fakeIds(), prompts: fakePrompts(),
+  const stager = new SkillStager({
+    ids: fakeIds(),
+    prompts: fakePrompts(),
     skills,
     store: new FakeStore({ local: files }),
     loop,
@@ -223,7 +296,12 @@ test("replay runs every test twice as an Unattended run in its own Sandbox, narr
   await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT });
 
   expect(loop.runs).toHaveLength(4);
-  expect(loop.runs.map((r) => r.context.some((m) => m.content.includes(SKILL_MARK)))).toEqual([false, true, false, true]);
+  expect(loop.runs.map((r) => r.context.some((m) => m.content.includes(SKILL_MARK)))).toEqual([
+    false,
+    true,
+    false,
+    true,
+  ]);
   for (const run of loop.runs) {
     expect(run.envelope.principal).toBe("scheduler");
     expect(run.envelope.userId).toBe("local");
@@ -276,14 +354,24 @@ test("a Skill that regresses any test is not staged even when it wins elsewhere"
 
   expect(outcome).toMatchObject({ status: "not_staged" });
   expect((await skills.find("local", "weekly-report"))?.status).toBe("draft");
-  expect((await skills.listVersions("local", "weekly-report"))[0]?.replay).toMatchObject({ withSkillPassed: 1, baselinePassed: 1, regressions: 1 });
+  expect((await skills.listVersions("local", "weekly-report"))[0]?.replay).toMatchObject({
+    withSkillPassed: 1,
+    baselinePassed: 1,
+    regressions: 1,
+  });
 });
 
 test("a Skill whose ceiling is not within its creator's Grant is rejected before any replay", async () => {
   const { skills, loop, stager } = await setup({ ceiling: ["files.read", "shell"] });
-  const readOnly: readonly ToolRule[] = [{ tool: "files.read", verdict: "allow" }, { tool: "shell", verdict: "deny" }];
+  const readOnly: readonly ToolRule[] = [
+    { tool: "files.read", verdict: "allow" },
+    { tool: "shell", verdict: "deny" },
+  ];
 
-  const outcome = await stager.stage("local", "weekly-report", { version: 1, creatorGrant: readOnly });
+  const outcome = await stager.stage("local", "weekly-report", {
+    version: 1,
+    creatorGrant: readOnly,
+  });
 
   expect(outcome).toMatchObject({ status: "rejected", reason: expect.stringContaining("shell") });
   expect(loop.runs).toEqual([]);
@@ -307,22 +395,34 @@ test("a ceiling tool the Grant only asks about is within the Grant", async () =>
 });
 
 test("the judge reads the body, and a rejected body is not staged but its replay is kept", async () => {
-  const { skills, stager, judged } = await setup({ judge: { passed: false, reason: "asks for shell" } });
+  const { skills, stager, judged } = await setup({
+    judge: { passed: false, reason: "asks for shell" },
+  });
 
   const outcome = await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT });
 
-  expect(outcome).toMatchObject({ status: "rejected", reason: expect.stringContaining("asks for shell") });
+  expect(outcome).toMatchObject({
+    status: "rejected",
+    reason: expect.stringContaining("asks for shell"),
+  });
   expect(judged).toHaveLength(1);
   expect(judged[0]).toContain(SKILL_MARK);
   expect((await skills.find("local", "weekly-report"))?.status).toBe("draft");
-  expect((await skills.listVersions("local", "weekly-report"))[0]?.replay?.judge).toEqual({ passed: false, reason: "asks for shell" });
+  expect((await skills.listVersions("local", "weekly-report"))[0]?.replay?.judge).toEqual({
+    passed: false,
+    reason: "asks for shell",
+  });
 });
 
 test("a missing Skill or another user's Skill is not found", async () => {
   const { stager } = await setup();
 
-  expect((await stager.stage("local", "missing", { version: 1, creatorGrant: GRANT })).status).toBe("not_found");
-  expect((await stager.stage("other", "weekly-report", { version: 1, creatorGrant: GRANT })).status).toBe("not_found");
+  expect((await stager.stage("local", "missing", { version: 1, creatorGrant: GRANT })).status).toBe(
+    "not_found",
+  );
+  expect(
+    (await stager.stage("other", "weekly-report", { version: 1, creatorGrant: GRANT })).status,
+  ).toBe("not_found");
 });
 
 test("a test seeding a path outside /work is refused before anything runs", async () => {
@@ -337,7 +437,16 @@ test("a test seeding a path outside /work is refused before anything runs", asyn
 
 test("it stages the Version the request names, not the newest one", async () => {
   const { skills, stager } = await setup();
-  await skills.addVersion({ userId: "local", skillName: "weekly-report", version: 2, gitSha: "a".repeat(40), toolCeiling: ["files.read"], evalScore: null, replay: null, createdAt: NOW });
+  await skills.addVersion({
+    userId: "local",
+    skillName: "weekly-report",
+    version: 2,
+    gitSha: "a".repeat(40),
+    toolCeiling: ["files.read"],
+    evalScore: null,
+    replay: null,
+    createdAt: NOW,
+  });
 
   const outcome = await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT });
 
@@ -350,11 +459,15 @@ test("it stages the Version the request names, not the newest one", async () => 
 test("a Version the Skill does not have is not found", async () => {
   const { stager } = await setup();
 
-  expect((await stager.stage("local", "weekly-report", { version: 9, creatorGrant: GRANT })).status).toBe("not_found");
+  expect(
+    (await stager.stage("local", "weekly-report", { version: 9, creatorGrant: GRANT })).status,
+  ).toBe("not_found");
 });
 
 test("a Version with fewer than 2 readable tests is rejected", async () => {
   const { stager } = await setup({ files: filesFor([test1]) });
 
-  expect((await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT })).status).toBe("rejected");
+  expect(
+    (await stager.stage("local", "weekly-report", { version: 1, creatorGrant: GRANT })).status,
+  ).toBe("rejected");
 });

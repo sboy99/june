@@ -2,9 +2,16 @@
 // IUserDataSource (or be tombstoned, ADR-0010). A later stage that adds a user table and forgets to
 // register it fails here.
 import { afterEach, expect, test } from "bun:test";
+
 import { createUserDataSources } from "@app/api/shared/user-data.ts";
 import { fakeClock, fakeIds, type IUserDataSource } from "@june/core";
-import { JuneDb, SqliteAuditLog, SqliteMemoryRepository, SqliteSkillRepository, TOMBSTONED_TABLES } from "@june/store";
+import {
+  JuneDb,
+  SqliteAuditLog,
+  SqliteMemoryRepository,
+  SqliteSkillRepository,
+  TOMBSTONED_TABLES,
+} from "@june/store";
 
 const dbs: JuneDb[] = [];
 afterEach(() => {
@@ -38,7 +45,9 @@ function productionSources(db: JuneDb): readonly IUserDataSource[] {
 /** Every real table whose columns include `user_id`, found by reading the live schema. */
 function tablesWithUserId(db: JuneDb): string[] {
   return db
-    .all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+    .all<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    )
     .map((row) => row.name)
     .filter((name) => db.columns(name).includes("user_id"));
 }
@@ -78,8 +87,14 @@ test("every source name is unique and every claimed table exists or is a known f
   const db = open();
   const sources = productionSources(db);
   const names = sources.map((source) => source.name);
-  const realTables = new Set(db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").map((row) => row.name));
+  const realTables = new Set(
+    db
+      .all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .map((row) => row.name),
+  );
 
   expect(new Set(names).size).toBe(names.length);
-  expect(sources.flatMap((source) => source.tables).filter((table) => !realTables.has(table))).toEqual([]);
+  expect(
+    sources.flatMap((source) => source.tables).filter((table) => !realTables.has(table)),
+  ).toEqual([]);
 });

@@ -1,10 +1,12 @@
+import { join } from "node:path";
 // CLI entry point: a thin SSE client with no collaborators, so no composition root.
 import { createInterface } from "node:readline";
-import { join } from "node:path";
+
 import { loadConfig } from "@june/config";
 import { TokenAuth } from "@june/inbound";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { JuneDb, SqliteApiTokenRepository } from "@june/store";
+
 import { deleteUserData, exportUserData, useApiToken } from "./client.ts";
 import { runRepl } from "./repl.ts";
 import { readApiToken, runTokenCommand } from "./token.ts";
@@ -20,7 +22,11 @@ if (process.argv[2] === "token") {
   const db = JuneDb.open(dbPath);
   const clock = new SystemClock();
   const auth = new TokenAuth(new SqliteApiTokenRepository(db), new UlidGenerator(clock), clock);
-  const code = await runTokenCommand(process.argv.slice(3), { auth, userId, print: (text) => process.stdout.write(text) });
+  const code = await runTokenCommand(process.argv.slice(3), {
+    auth,
+    userId,
+    print: (text) => process.stdout.write(text),
+  });
   db.close();
   process.exit(code);
 }
@@ -28,7 +34,9 @@ if (process.argv[2] === "token") {
 try {
   useApiToken(await readApiToken(process.env, join(home, TOKEN_FILE_NAME)));
 } catch (error) {
-  process.stderr.write(`${error instanceof Error ? error.message : "Cannot read the API token."}\n`);
+  process.stderr.write(
+    `${error instanceof Error ? error.message : "Cannot read the API token."}\n`,
+  );
   process.exit(1);
 }
 const apiUrl = process.env.JUNE_API_URL ?? DEFAULT_API_URL;
@@ -58,7 +66,9 @@ async function* promptLines(): AsyncGenerator<string> {
 
 // With no terminal nobody can answer, so every Approval is denied at once.
 const ask = (question: string): Promise<string | undefined> =>
-  process.stdin.isTTY ? new Promise((resolve) => rl.question(question, resolve)) : Promise.resolve(undefined);
+  process.stdin.isTTY
+    ? new Promise((resolve) => rl.question(question, resolve))
+    : Promise.resolve(undefined);
 
 await runRepl({
   apiUrl,

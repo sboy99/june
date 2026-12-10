@@ -1,5 +1,6 @@
-import { fakeClock } from "@june/core";
 import { expect, test } from "bun:test";
+
+import { fakeClock } from "@june/core";
 
 import { SystemClock } from "./system-clock.ts";
 import { UlidGenerator } from "./ulid-generator.ts";

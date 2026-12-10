@@ -1,6 +1,7 @@
 import { estimateTokens, inputBudgetTokens, truncateToTokens } from "@june/core";
 import type { ContextWindow, ModelMessage } from "@june/core";
-import { estimateMessageTokens, estimateMessagesTokens } from "./estimate-messages.ts";
+
+import { estimateMessagesTokens, estimateMessageTokens } from "./estimate-messages.ts";
 
 const ELIDED_PREFIX = "[result elided, ";
 /** A wrapped tool result: the opening tag, the body, the closing tag (see `wrapToolResult`). */
@@ -22,7 +23,11 @@ function truncated(message: Extract<ModelMessage, { role: "tool" }>, tokens: num
   const room = tokens - estimateTokens(open + note + close) - 1;
   const stub = elided(message);
   if (room <= 0 || estimateMessageTokens(stub) >= tokens) return stub;
-  return { role: "tool", callId: message.callId, content: `${open}${truncateToTokens(body, room)}${note}${close}` };
+  return {
+    role: "tool",
+    callId: message.callId,
+    content: `${open}${truncateToTokens(body, room)}${note}${close}`,
+  };
 }
 
 /**
@@ -42,10 +47,16 @@ export class ContextCompactor {
    * `loopStart` is the index of the first message of the current Loop; earlier messages are untouched.
    * `toolTokens` is the estimate of the tool definitions sent with the messages.
    */
-  compact(messages: readonly ModelMessage[], loopStart: number, toolTokens = 0): readonly ModelMessage[] {
+  compact(
+    messages: readonly ModelMessage[],
+    loopStart: number,
+    toolTokens = 0,
+  ): readonly ModelMessage[] {
     const limitTokens = this.inputTokens - toolTokens;
     if (estimateMessagesTokens(messages) <= limitTokens) return messages;
-    const toolIndexes = messages.flatMap((m, i) => (m.role === "tool" && i >= loopStart ? [i] : []));
+    const toolIndexes = messages.flatMap((m, i) =>
+      m.role === "tool" && i >= loopStart ? [i] : [],
+    );
     const newest = toolIndexes.at(-1);
     const older = this.elideOldest(messages, toolIndexes.slice(0, -1), limitTokens);
     return newest === undefined ? older : this.truncateNewest(older, newest, limitTokens);
@@ -56,22 +67,43 @@ export class ContextCompactor {
     return Math.max(0, estimateMessagesTokens(messages) + toolTokens - this.inputTokens);
   }
 
-  private elideOldest(messages: readonly ModelMessage[], indexes: readonly number[], limitTokens: number): readonly ModelMessage[] {
+  private elideOldest(
+    messages: readonly ModelMessage[],
+    indexes: readonly number[],
+    limitTokens: number,
+  ): readonly ModelMessage[] {
     return indexes.reduce<{ out: readonly ModelMessage[]; total: number }>(
       ({ out, total }, index) => {
         const message = out[index];
-        if (total <= limitTokens || message?.role !== "tool" || message.content.startsWith(ELIDED_PREFIX)) return { out, total };
+        if (
+          total <= limitTokens ||
+          message?.role !== "tool" ||
+          message.content.startsWith(ELIDED_PREFIX)
+        )
+          return { out, total };
         const stub = elided(message);
-        return { out: out.with(index, stub), total: total + estimateMessageTokens(stub) - estimateMessageTokens(message) };
+        return {
+          out: out.with(index, stub),
+          total: total + estimateMessageTokens(stub) - estimateMessageTokens(message),
+        };
       },
       { out: messages, total: estimateMessagesTokens(messages) },
     ).out;
   }
 
-  private truncateNewest(messages: readonly ModelMessage[], index: number, limitTokens: number): readonly ModelMessage[] {
+  private truncateNewest(
+    messages: readonly ModelMessage[],
+    index: number,
+    limitTokens: number,
+  ): readonly ModelMessage[] {
     const total = estimateMessagesTokens(messages);
     const message = messages[index];
-    if (total <= limitTokens || message?.role !== "tool" || message.content.startsWith(ELIDED_PREFIX)) return messages;
+    if (
+      total <= limitTokens ||
+      message?.role !== "tool" ||
+      message.content.startsWith(ELIDED_PREFIX)
+    )
+      return messages;
     const room = estimateMessageTokens(message) - (total - limitTokens);
     return messages.with(index, truncated(message, room));
   }

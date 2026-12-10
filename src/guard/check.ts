@@ -2,7 +2,11 @@ import type { GuardInput, Redaction } from "@june/core";
 
 export type CheckResult =
   | { readonly action: "pass" }
-  | { readonly action: "redact"; readonly content: string; readonly redactions: readonly Redaction[] }
+  | {
+      readonly action: "redact";
+      readonly content: string;
+      readonly redactions: readonly Redaction[];
+    }
   /** Gate 2 only: the call may proceed after an Approval. */
   | { readonly action: "ask"; readonly reason: string }
   | { readonly action: "deny"; readonly reason: string };

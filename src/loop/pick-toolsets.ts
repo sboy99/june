@@ -20,14 +20,26 @@ export interface PickLimits {
  * The toolsets to offer: every kept candidate, then matched candidates best first while the cap
  * and the tool budget allow. Only candidates can be picked, so the Grant bounds the result.
  */
-export function pickToolsets(candidates: readonly ToolsetCandidate[], limits: PickLimits): readonly string[] {
+export function pickToolsets(
+  candidates: readonly ToolsetCandidate[],
+  limits: PickLimits,
+): readonly string[] {
   const kept = candidates.filter((c) => limits.kept.includes(c.name));
   const matched = candidates
     .filter((c) => !limits.kept.includes(c.name) && c.score >= limits.threshold)
     .toSorted((a, b) => b.score - a.score);
-  const start = { picked: kept.map((c) => c.name), spent: kept.reduce((sum, c) => sum + c.tokens, 0), added: 0 };
+  const start = {
+    picked: kept.map((c) => c.name),
+    spent: kept.reduce((sum, c) => sum + c.tokens, 0),
+    added: 0,
+  };
   return matched.reduce((acc, candidate) => {
-    if (acc.added >= limits.maxMatched || acc.spent + candidate.tokens > limits.budgetTokens) return acc;
-    return { picked: [...acc.picked, candidate.name], spent: acc.spent + candidate.tokens, added: acc.added + 1 };
+    if (acc.added >= limits.maxMatched || acc.spent + candidate.tokens > limits.budgetTokens)
+      return acc;
+    return {
+      picked: [...acc.picked, candidate.name],
+      spent: acc.spent + candidate.tokens,
+      added: acc.added + 1,
+    };
   }, start).picked;
 }

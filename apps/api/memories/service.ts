@@ -1,6 +1,18 @@
-import { forgetLearningState, type ForgetLearningDeps, type ForgetLearningResult } from "@june/affect";
+import {
+  type ForgetLearningDeps,
+  type ForgetLearningResult,
+  forgetLearningState,
+} from "@june/affect";
 import { SKILL_FORGET_JOB, skillForgetJobId } from "@june/core";
-import type { Envelope, IClock, IIdGenerator, IJobStore, IMemoryAdmin, MemoryKind, SkillForgetPayload } from "@june/core";
+import type {
+  Envelope,
+  IClock,
+  IIdGenerator,
+  IJobStore,
+  IMemoryAdmin,
+  MemoryKind,
+  SkillForgetPayload,
+} from "@june/core";
 import { MemoryNotFound } from "@june/memory";
 
 export interface MemoriesDeps {
@@ -29,11 +41,19 @@ const VIEWER_SESSION = "memories";
 
 /** The viewer is not part of a Session, so each request gets its own trace id. */
 function viewerEnvelope(deps: MemoriesDeps): Envelope {
-  return { userId: deps.userId, sessionId: VIEWER_SESSION, traceId: deps.ids.nextTraceId(), principal: "user" };
+  return {
+    userId: deps.userId,
+    sessionId: VIEWER_SESSION,
+    traceId: deps.ids.nextTraceId(),
+    principal: "user",
+  };
 }
 
 /** Live Memories of the configured user, optionally of one kind. */
-export async function listMemories(deps: MemoriesDeps, kind?: MemoryKind): Promise<readonly MemoryView[]> {
+export async function listMemories(
+  deps: MemoriesDeps,
+  kind?: MemoryKind,
+): Promise<readonly MemoryView[]> {
   const memories = await deps.admin.list(viewerEnvelope(deps), kind);
   return memories.map(({ id, kind, content, importance, createdAt, expiresAt }) => ({
     id,
@@ -46,7 +66,10 @@ export async function listMemories(deps: MemoriesDeps, kind?: MemoryKind): Promi
 }
 
 /** Forgets one Memory; an unknown id and another user's id are the same domain result. */
-export async function forgetMemory(deps: MemoriesDeps, memoryId: string): Promise<"forgotten" | "not_found"> {
+export async function forgetMemory(
+  deps: MemoriesDeps,
+  memoryId: string,
+): Promise<"forgotten" | "not_found"> {
   try {
     await deps.admin.forget(memoryId, viewerEnvelope(deps));
     return "forgotten";

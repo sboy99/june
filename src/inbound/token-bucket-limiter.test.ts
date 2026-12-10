@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import { fakeClock } from "@june/core";
+
 import { TokenBucketLimiter } from "./token-bucket-limiter.ts";
 
 const limits = { perMinute: 30, burst: 10 };

@@ -1,1 +1,2 @@
-import { Database } from "bun:sqlite"; export const db = Database;
+import { Database } from "bun:sqlite";
+export const db = Database;

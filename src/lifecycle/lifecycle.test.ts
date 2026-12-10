@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { InFlight } from "./in-flight.ts";
 import { Lifecycle, type SignalSource } from "./lifecycle.ts";
 
@@ -116,9 +117,11 @@ describe("InFlight", () => {
 
   test("a rejecting task does not break drain", async () => {
     const inFlight = new InFlight();
-    void inFlight.track(new AbortController(), async () => {
-      throw new Error("failed");
-    }).catch(() => {});
+    void inFlight
+      .track(new AbortController(), async () => {
+        throw new Error("failed");
+      })
+      .catch(() => {});
     await inFlight.drain(1_000);
   });
 });

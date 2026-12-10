@@ -21,7 +21,11 @@ const memoryFields = {
   expiresInDays: z.number().int().positive().optional(),
 };
 
-const addOp = z.object({ op: z.literal("add"), kind: z.enum(["semantic", "episodic"]), ...memoryFields });
+const addOp = z.object({
+  op: z.literal("add"),
+  kind: z.enum(["semantic", "episodic"]),
+  ...memoryFields,
+});
 /** Episodic memories are only added, so a Supersede is always Semantic. */
 const supersedeOp = z.object({
   op: z.literal("supersede"),
@@ -32,10 +36,18 @@ const supersedeOp = z.object({
 const forgetOp = z.object({ op: z.literal("forget"), ref: z.string() });
 
 const outputSchema = z
-  .object({ operations: z.array(z.discriminatedUnion("op", [addOp, supersedeOp, forgetOp])).max(MAX_EXTRACT_OPERATIONS) })
-  .refine(({ operations }) => operations.filter((o) => o.op === "add" && o.kind === "episodic").length <= 1, {
-    message: "at most one episodic memory per Turn",
-  });
+  .object({
+    operations: z
+      .array(z.discriminatedUnion("op", [addOp, supersedeOp, forgetOp]))
+      .max(MAX_EXTRACT_OPERATIONS),
+  })
+  .refine(
+    ({ operations }) =>
+      operations.filter((o) => o.op === "add" && o.kind === "episodic").length <= 1,
+    {
+      message: "at most one episodic memory per Turn",
+    },
+  );
 
 export type ExtractedOperation = z.infer<typeof outputSchema>["operations"][number];
 
@@ -52,9 +64,10 @@ export function parseExtraction(text: string): readonly ExtractedOperation[] {
   }
   const result = outputSchema.safeParse(json);
   if (!result.success) {
-    const where = [...new Set(result.error.issues.map((i) => i.path.join(".") || "root"))].join(", ");
+    const where = [...new Set(result.error.issues.map((i) => i.path.join(".") || "root"))].join(
+      ", ",
+    );
     throw new ExtractionOutputInvalid(`schema mismatch at ${where}`);
   }
   return result.data.operations;
 }
-

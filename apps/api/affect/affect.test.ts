@@ -1,9 +1,10 @@
-import { fakeClock } from "@june/core";
-
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import { DEFAULT_AFFECT_CONFIG } from "@june/config";
+import { fakeClock } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb, toolCalls } from "@june/store";
+
 import { createEvalApp, type EvalApp } from "../../../evals/support/eval-app.ts";
 
 const USER_ID = "me";
@@ -25,7 +26,11 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-async function turn(evalApp: EvalApp, sessionId: string, content: string): Promise<{ turnId: string; text: string }> {
+async function turn(
+  evalApp: EvalApp,
+  sessionId: string,
+  content: string,
+): Promise<{ turnId: string; text: string }> {
   const res = await evalApp.app.request(`/sessions/${sessionId}/messages`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -35,7 +40,11 @@ async function turn(evalApp: EvalApp, sessionId: string, content: string): Promi
   return { turnId: /"turnId":"([^"]+)"/.exec(text)?.[1] ?? "", text };
 }
 
-async function start(options: Partial<Parameters<typeof createEvalApp>[0]> & { script?: readonly (readonly FakeStep[])[] } = {}) {
+async function start(
+  options: Partial<Parameters<typeof createEvalApp>[0]> & {
+    script?: readonly (readonly FakeStep[])[];
+  } = {},
+) {
   const gateway = FakeModelGateway.steps(options.script ?? [REPLY, REPLY]);
   const clock = fakeClock(START);
   const evalApp = await createEvalApp({ db, userId: USER_ID, gateway, clock, ...options });
@@ -51,7 +60,8 @@ async function start(options: Partial<Parameters<typeof createEvalApp>[0]> & { s
 }
 
 const viewAffect = async (app: EvalApp["app"]) =>
-  ((await (await app.request("/affect")).json()) as { affect: Record<string, unknown> | null }).affect;
+  ((await (await app.request("/affect")).json()) as { affect: Record<string, unknown> | null })
+    .affect;
 
 test("GET /affect is null until Feedback arrives, then shows levels and the cause Turn", async () => {
   const t = await start();
@@ -74,7 +84,9 @@ test("GET /affect shows mood as of now, halved after one half-life", async () =>
 
   t.advance(DEFAULT_AFFECT_CONFIG.moodHalfLifeHours * HOUR_MS);
 
-  expect((await viewAffect(t.app))?.mood).toBeCloseTo(DEFAULT_AFFECT_CONFIG.deltas.thumbs_up.mood / 2);
+  expect((await viewAffect(t.app))?.mood).toBeCloseTo(
+    DEFAULT_AFFECT_CONFIG.deltas.thumbs_up.mood / 2,
+  );
 });
 
 test("DELETE /affect resets it and the next Turn has no tone hint", async () => {
@@ -135,7 +147,9 @@ test("Gate 2 and the Policy get identical input with Affect on or off", async ()
     const second = await turn(t, t.sessionId, "write a file");
     const rows = db.orm.select().from(toolCalls).all();
     return {
-      sse: second.text.replace(/[0-9A-HJKMNP-TV-Z]{26}/g, "ID").replace(/"traceId":"[0-9a-f]+"/, '"traceId":"T"'),
+      sse: second.text
+        .replace(/[0-9A-HJKMNP-TV-Z]{26}/g, "ID")
+        .replace(/"traceId":"[0-9a-f]+"/, '"traceId":"T"'),
       calls: rows.map((r) => ({ tool: r.tool, args: r.args, verdict: r.verdict, ok: r.ok })),
     };
   };

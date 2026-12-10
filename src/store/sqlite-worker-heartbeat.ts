@@ -1,5 +1,6 @@
 import type { IWorkerHeartbeat } from "@june/core";
 import { max } from "drizzle-orm";
+
 import type { JuneDb } from "./june-db.ts";
 import { workerHeartbeat } from "./schema.ts";
 
@@ -16,7 +17,10 @@ export class SqliteWorkerHeartbeat implements IWorkerHeartbeat {
   }
 
   async latest(): Promise<number | null> {
-    const row = this.db.orm.select({ at: max(workerHeartbeat.beatAt) }).from(workerHeartbeat).get();
+    const row = this.db.orm
+      .select({ at: max(workerHeartbeat.beatAt) })
+      .from(workerHeartbeat)
+      .get();
     return row?.at ?? null;
   }
 }

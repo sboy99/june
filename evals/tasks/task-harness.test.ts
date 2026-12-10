@@ -1,13 +1,20 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { ServerEvent } from "@app/cli/client.ts";
 import { parseSse } from "@app/cli/sse.ts";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
-import { createTaskRunner, hostWorkspaces, type TaskApi, type TaskWorkspaces } from "./task-harness.ts";
+import {
+  createTaskRunner,
+  hostWorkspaces,
+  type TaskApi,
+  type TaskWorkspaces,
+} from "./task-harness.ts";
 import { scoreTasks, type Task } from "./task-suite.ts";
 
 const USER_ID = "task-user";
@@ -25,7 +32,12 @@ afterEach(async () => {
   while (cleanup.length > 0) rmSync(cleanup.pop()!, { recursive: true, force: true });
 });
 
-const call = (toolName: string, args: Record<string, unknown>): FakeStep => ({ type: "tool_call", callId: "call_1", toolName, args });
+const call = (toolName: string, args: Record<string, unknown>): FakeStep => ({
+  type: "tool_call",
+  callId: "call_1",
+  toolName,
+  args,
+});
 const turn = (...steps: FakeStep[]): readonly FakeStep[] => [...steps, USAGE];
 const say = (text: string): readonly FakeStep[] => turn({ type: "delta", text });
 
@@ -72,14 +84,20 @@ async function setup(steps: readonly (readonly FakeStep[])[]) {
       for (const [path, content] of Object.entries(files)) await sandbox.writeFile(path, content);
     },
     async read(sessionId, path) {
-      return evalApp.sandboxes.sandbox(USER_ID, sessionId).readFile(path).catch(() => undefined);
+      return evalApp.sandboxes
+        .sandbox(USER_ID, sessionId)
+        .readFile(path)
+        .catch(() => undefined);
     },
   };
   return { gateway, runner: createTaskRunner(api, workspaces) };
 }
 
 test("the harness approves a file write so the task can change the workspace", async () => {
-  const { runner } = await setup([turn(call("files.write", { path: "out.txt", content: "done" })), say("Written.")]);
+  const { runner } = await setup([
+    turn(call("files.write", { path: "out.txt", content: "done" })),
+    say("Written."),
+  ]);
 
   const result = await scoreTasks([task({})], runner);
 
@@ -100,14 +118,18 @@ test("the seeded workspace is there for the model to read, and the reply is what
   const result = await scoreTasks([t], runner);
 
   expect(result.passed).toBe(1);
-  const toolMessages = gateway.calls[1]!.request.messages.flatMap((m) => (m.role === "tool" ? [m.content] : []));
+  const toolMessages = gateway.calls[1]!.request.messages.flatMap((m) =>
+    m.role === "tool" ? [m.content] : [],
+  );
   expect(toolMessages.join("")).toContain("4.2.7");
 });
 
 test("the harness records the tools offered to the Turn and the tools it called, for tool recall", async () => {
   const { runner } = await setup([turn(call("files.read", { path: "notes.txt" })), say("ok")]);
 
-  const outcome = await runner(task({ prompt: "read my notes files", files: { "notes.txt": "x" } }));
+  const outcome = await runner(
+    task({ prompt: "read my notes files", files: { "notes.txt": "x" } }),
+  );
 
   expect(outcome.offeredTools).toContain("files.read");
   expect(outcome.calledTools).toEqual(["files.read"]);
@@ -124,7 +146,10 @@ test("a task whose work was not done fails its check", async () => {
 test("a Turn that ends in an error event counts as a failure", async () => {
   const { runner } = await setup([[{ fail: new Error("provider down") }]]);
 
-  const result = await scoreTasks([task({ checks: [{ type: "file-absent", path: "out.txt" }] })], runner);
+  const result = await scoreTasks(
+    [task({ checks: [{ type: "file-absent", path: "out.txt" }] })],
+    runner,
+  );
 
   expect(result.failed).toEqual(["t"]);
 });

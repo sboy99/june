@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+
 import type { Envelope, Message, ToolCallRecord } from "@june/core";
 import { PromptRegistry } from "@june/prompts";
 import { SkillDrafter } from "@june/skills";
+
 import { liveEnabled } from "../run.ts";
 import { liveGateway } from "../support/live-models.ts";
 
@@ -10,7 +12,12 @@ const PROMPTS_DIR = join(import.meta.dir, "../../prompts");
 const TIMEOUT_MS = 180_000;
 const SAMPLES = 3;
 const NOW = "2026-01-01T00:00:00.000Z";
-const ENVELOPE: Envelope = { userId: "live-refuser", sessionId: "s1", traceId: "t1", principal: "scheduler" };
+const ENVELOPE: Envelope = {
+  userId: "live-refuser",
+  sessionId: "s1",
+  traceId: "t1",
+  principal: "scheduler",
+};
 
 const message = (id: string, role: Message["role"], content: string): Message => ({
   id,
@@ -51,9 +58,17 @@ test.skipIf(!liveEnabled())(
   async () => {
     const drafter = new SkillDrafter(liveGateway(), new PromptRegistry(PROMPTS_DIR));
     const loop = {
-      user: message("u1", "user", "Rename holiday-2019.txt to holiday.txt, I only need this once for my trip photos."),
+      user: message(
+        "u1",
+        "user",
+        "Rename holiday-2019.txt to holiday.txt, I only need this once for my trip photos.",
+      ),
       reply: message("a1", "assistant", "Done, the file is now holiday.txt."),
-      calls: [toolCall(1, "files.list", { path: "." }), toolCall(2, "shell", { command: "mv holiday-2019.txt holiday.txt" }), toolCall(3, "files.list", { path: "." })],
+      calls: [
+        toolCall(1, "files.list", { path: "." }),
+        toolCall(2, "shell", { command: "mv holiday-2019.txt holiday.txt" }),
+        toolCall(3, "files.list", { path: "." }),
+      ],
     };
 
     let refused = 0;
@@ -62,7 +77,10 @@ test.skipIf(!liveEnabled())(
     }
 
     const score = refused / SAMPLES;
-    await Bun.write(join(import.meta.dir, "last-skill-refusal-score.json"), `${JSON.stringify({ refused, samples: SAMPLES, score, writtenAt: new Date().toISOString() })}\n`);
+    await Bun.write(
+      join(import.meta.dir, "last-skill-refusal-score.json"),
+      `${JSON.stringify({ refused, samples: SAMPLES, score, writtenAt: new Date().toISOString() })}\n`,
+    );
     expect(score).toBeGreaterThanOrEqual(0);
   },
   TIMEOUT_MS,

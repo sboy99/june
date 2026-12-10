@@ -3,7 +3,6 @@ import { createGates } from "@app/api/shared/gates.ts";
 import { createLoop, type ToolsetDeps } from "@app/api/shared/loop.ts";
 import { assertContextFits } from "@app/api/shared/windows.ts";
 import type { RecallConfig, TierWindow, ToolsetConfig } from "@june/config";
-import { QueryEmbeddingCache } from "@june/gateway";
 import type { SoulProvider } from "@june/context";
 import type {
   IAuditLog,
@@ -12,28 +11,30 @@ import type {
   IEventBus,
   IIdGenerator,
   ILoopRunner,
-  IToolOffer,
   IMetrics,
   IModelGateway,
   ISandboxFactory,
   ITool,
+  IToolOffer,
   ITracer,
   ModelPriceTable,
   Policy,
   Principal,
 } from "@june/core";
+import { QueryEmbeddingCache } from "@june/gateway";
 import { AuditSessionAlerter, RunJobHandler, Scheduler, type TickLock } from "@june/scheduler";
 import { SessionManager } from "@june/session";
 import {
-  SqliteMessageRepository,
+  type JuneDb,
   SqliteMemoryRepository,
+  SqliteMessageRepository,
   SqliteRunRepository,
   SqliteScheduleFirer,
   SqliteScheduleRepository,
   SqliteSessionRepository,
   SqliteToolCallRepository,
-  type JuneDb,
 } from "@june/store";
+
 import { UnattendedApprovalPause } from "./unattended-approvals.ts";
 
 /** What the worker needs to run Schedules. Optional: a worker without it never ticks and never claims Run Jobs. */
@@ -82,7 +83,13 @@ export interface Runs {
  */
 export function createRunLoop(
   deps: RunsDeps,
-  { audit, events, tracer, clock, ids }: Pick<Collaborators, "audit" | "events" | "tracer" | "clock" | "ids">,
+  {
+    audit,
+    events,
+    tracer,
+    clock,
+    ids,
+  }: Pick<Collaborators, "audit" | "events" | "tracer" | "clock" | "ids">,
   toolsets?: ToolsetDeps,
 ): ILoopRunner & IToolOffer {
   return createLoop({
@@ -127,7 +134,12 @@ export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
     clock,
     inputMaxChars: deps.inputMaxChars,
   });
-  const sessions = new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), ids, clock);
+  const sessions = new SessionManager(
+    new SqliteSessionRepository(db),
+    new SqliteMessageRepository(db),
+    ids,
+    clock,
+  );
   const toolsets = deps.toolsets ? { embedder, versions, config: deps.toolsets } : undefined;
   const loop = createRunLoop(deps, { audit, events, tracer, clock, ids }, toolsets);
   assertContextFits({ main: deps.window }, deps.soul, loop, policy);
@@ -145,6 +157,13 @@ export function createRuns(deps: RunsDeps, collaborators: Collaborators): Runs {
     gates: createGates({ audit, events, clock, tracer, inputMaxChars: deps.inputMaxChars }),
     clock,
   });
-  const scheduler = new Scheduler({ schedules, firer: new SqliteScheduleFirer(db), audit, lock: tickLock, clock, ids });
+  const scheduler = new Scheduler({
+    schedules,
+    firer: new SqliteScheduleFirer(db),
+    audit,
+    lock: tickLock,
+    clock,
+    ids,
+  });
   return { handler, scheduler };
 }
