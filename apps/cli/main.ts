@@ -7,7 +7,7 @@ import { TokenAuth } from "@june/inbound";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { JuneDb, SqliteApiTokenRepository } from "@june/store";
 
-import { deleteUserData, exportUserData, useApiToken } from "./client.ts";
+import { ApiClient } from "./client.ts";
 import { runRepl } from "./repl.ts";
 import { readApiToken, runTokenCommand } from "./token.ts";
 import { runUserDataCommand } from "./user-data.ts";
@@ -31,8 +31,9 @@ if (process.argv[2] === "token") {
   process.exit(code);
 }
 
+let apiToken: string | undefined;
 try {
-  useApiToken(await readApiToken(process.env, join(home, TOKEN_FILE_NAME)));
+  apiToken = await readApiToken(process.env, join(home, TOKEN_FILE_NAME));
 } catch (error) {
   process.stderr.write(
     `${error instanceof Error ? error.message : "Cannot read the API token."}\n`,
@@ -40,6 +41,7 @@ try {
   process.exit(1);
 }
 const apiUrl = process.env.JUNE_API_URL ?? DEFAULT_API_URL;
+const client = new ApiClient(apiUrl, apiToken);
 
 // `june export` and `june delete --yes` are one-shot commands over the API, not the REPL.
 const [command, ...commandArgs] = process.argv.slice(2);
@@ -49,8 +51,8 @@ if (command === "export" || command === "delete") {
       userId,
       print: (text) => process.stdout.write(text),
       writeFile: (path, text) => Bun.write(path, text).then(() => undefined),
-      exportData: () => exportUserData(apiUrl),
-      deleteData: (id) => deleteUserData(apiUrl, id),
+      exportData: () => client.exportUserData(),
+      deleteData: (id) => client.deleteUserData(id),
     }),
   );
 }
@@ -71,7 +73,7 @@ const ask = (question: string): Promise<string | undefined> =>
     : Promise.resolve(undefined);
 
 await runRepl({
-  apiUrl,
+  client,
   sessionFile: cliSessionFile,
   lines: promptLines(),
   print: (text) => process.stdout.write(text),

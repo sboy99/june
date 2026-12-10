@@ -1,10 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 
-import { createSession, listMemories, useApiToken } from "./client.ts";
+import { ApiClient } from "./client.ts";
 
 const servers: { stop(force?: boolean): void }[] = [];
 afterEach(() => {
-  useApiToken(undefined);
   for (const server of servers.splice(0)) server.stop(true);
 });
 
@@ -23,10 +22,10 @@ function serve(seen: (string | null)[]): string {
 test("with a token set, every request carries it as a bearer token", async () => {
   const seen: (string | null)[] = [];
   const url = serve(seen);
-  useApiToken("june_abc");
+  const client = new ApiClient(url, "june_abc");
 
-  await createSession(url);
-  await listMemories(url);
+  await client.createSession();
+  await client.listMemories();
 
   expect(seen).toEqual(["Bearer june_abc", "Bearer june_abc"]);
 });
@@ -35,7 +34,7 @@ test("with no token set, no Authorization header is sent", async () => {
   const seen: (string | null)[] = [];
   const url = serve(seen);
 
-  await createSession(url);
+  await new ApiClient(url).createSession();
 
   expect(seen).toEqual([null]);
 });

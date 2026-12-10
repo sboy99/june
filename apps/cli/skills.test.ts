@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { ApiClient } from "./client.ts";
 import { runRepl } from "./repl.ts";
 
 interface Recorded {
@@ -56,7 +57,7 @@ let output: string;
 
 const run = (...input: string[]) =>
   runRepl({
-    apiUrl: `http://127.0.0.1:${server.port}`,
+    client: new ApiClient(`http://127.0.0.1:${server.port}`),
     sessionFile: join(dir, "cli-session"),
     lines: (async function* () {
       yield* input;

@@ -1,27 +1,11 @@
-import {
-  answerApproval,
-  ApiError,
-  ApiUnreachable,
-  createSession,
-  deleteAllMemories,
-  deleteMemory,
-  deleteSchedule,
-  listMemories,
-  listRuns,
-  listSchedules,
-  listSkills,
-  reviewSkill,
-  sendFeedback,
-  sendMessage,
-  setScheduleStatus,
-  showSkill,
-} from "./client.ts";
+import type { ApiClient } from "./client.ts";
+import { ApiError, ApiUnreachable } from "./errors.ts";
 import { formatMemories, resolveMemoryId } from "./memories.ts";
 import { formatRuns, formatSchedules, resolveScheduleId } from "./schedules.ts";
 import { formatSkillDetail, formatSkills, resolveSkillName } from "./skills.ts";
 
 export interface ReplOptions {
-  readonly apiUrl: string;
+  readonly client: ApiClient;
   /** File holding the current session id. */
   readonly sessionFile: string;
   readonly lines: AsyncIterable<string>;
@@ -85,7 +69,7 @@ function argsSummary(args: Record<string, unknown>): string {
 
 /** Reads lines, streams each reply to `print`, and keeps the current session id on disk. */
 export async function runRepl({
-  apiUrl,
+  client,
   sessionFile,
   lines,
   print,
@@ -96,7 +80,7 @@ export async function runRepl({
   let lastTurn: { readonly sessionId: string; readonly turnId: string } | undefined;
 
   const startSession = async (): Promise<string> => {
-    const id = await createSession(apiUrl);
+    const id = await client.createSession();
     await Bun.write(sessionFile, id);
     return id;
   };
@@ -110,11 +94,11 @@ export async function runRepl({
     const answer = ask ? await ask(ALLOW_PROMPT) : undefined;
     if (answer === undefined) print("[approval] not a terminal, denied\n");
     const allowed = answer?.trim().toLowerCase() === ALLOW_ANSWER;
-    await answerApproval(apiUrl, approvalId, sessionId, allowed ? "approve" : "deny");
+    await client.answerApproval(approvalId, sessionId, allowed ? "approve" : "deny");
   };
 
   const stream = async (content: string, id: string): Promise<void> => {
-    for await (const event of sendMessage(apiUrl, id, content)) {
+    for await (const event of client.sendMessage(id, content)) {
       switch (event.event) {
         case "meta":
           lastTurn = { sessionId: id, turnId: event.data.turnId };
@@ -164,7 +148,7 @@ export async function runRepl({
       print("No reply to rate yet.\n");
       return;
     }
-    await sendFeedback(apiUrl, lastTurn.sessionId, lastTurn.turnId, kind);
+    await client.sendFeedback(lastTurn.sessionId, lastTurn.turnId, kind);
     print("Thanks for the feedback.\n");
   };
 
@@ -174,22 +158,22 @@ export async function runRepl({
       return;
     }
     if (typedId === FORGET_ALL_ARGUMENT) {
-      await deleteAllMemories(apiUrl);
+      await client.deleteAllMemories();
       print("Forgot every memory, and the feedback and mood tracked with them.\n");
       return;
     }
-    const memoryId = resolveMemoryId(await listMemories(apiUrl), typedId);
+    const memoryId = resolveMemoryId(await client.listMemories(), typedId);
     if (typeof memoryId !== "string") {
       print(`${memoryId.error}\n`);
       return;
     }
-    await deleteMemory(apiUrl, memoryId);
+    await client.deleteMemory(memoryId);
     print(`Forgot ${typedId}.\n`);
   };
 
   const manageSchedule = async (args: string): Promise<void> => {
     if (!args) {
-      print(formatSchedules(await listSchedules(apiUrl)));
+      print(formatSchedules(await client.listSchedules()));
       return;
     }
     const [action, typedId, ...extra] = args.split(/\s+/);
@@ -201,23 +185,23 @@ export async function runRepl({
       print(SCHEDULES_USAGE);
       return;
     }
-    const scheduleId = resolveScheduleId(await listSchedules(apiUrl), typedId);
+    const scheduleId = resolveScheduleId(await client.listSchedules(), typedId);
     if (typeof scheduleId !== "string") {
       print(`${scheduleId.error}\n`);
       return;
     }
     if (action === "delete") {
-      await deleteSchedule(apiUrl, scheduleId);
+      await client.deleteSchedule(scheduleId);
       print(`Deleted ${typedId}.\n`);
       return;
     }
-    await setScheduleStatus(apiUrl, scheduleId, action === "pause" ? "paused" : "active");
+    await client.setScheduleStatus(scheduleId, action === "pause" ? "paused" : "active");
     print(`${action === "pause" ? "Paused" : "Resumed"} ${typedId}.\n`);
   };
 
   const manageSkills = async (args: string): Promise<void> => {
     if (!args) {
-      print(formatSkills(await listSkills(apiUrl)));
+      print(formatSkills(await client.listSkills()));
       return;
     }
     const [action, typedName, typedVersion, ...extra] = args.split(/\s+/);
@@ -231,29 +215,27 @@ export async function runRepl({
       print(SKILLS_USAGE);
       return;
     }
-    const name = resolveSkillName(await listSkills(apiUrl), typedName);
+    const name = resolveSkillName(await client.listSkills(), typedName);
     if (typeof name !== "string") {
       print(`${name.error}\n`);
       return;
     }
     if (action === "show") {
-      print(formatSkillDetail(await showSkill(apiUrl, name, version)));
+      print(formatSkillDetail(await client.showSkill(name, version)));
       return;
     }
-    await reviewSkill(apiUrl, name, action as "promote" | "reject" | "rollback", version);
+    await client.reviewSkill(name, action as "promote" | "reject" | "rollback", version);
     print(`Asked the worker to ${action} ${name}. Run /skills to see the result.\n`);
   };
 
   const showRuns = async (typedId: string): Promise<void> => {
     if (!typedId) {
-      print(formatRuns(await listRuns(apiUrl)));
+      print(formatRuns(await client.listRuns()));
       return;
     }
     // A deleted Schedule's Runs stay listed, so an id that matches no live Schedule is passed through.
-    const scheduleId = resolveScheduleId(await listSchedules(apiUrl), typedId);
-    print(
-      formatRuns(await listRuns(apiUrl, typeof scheduleId === "string" ? scheduleId : typedId)),
-    );
+    const scheduleId = resolveScheduleId(await client.listSchedules(), typedId);
+    print(formatRuns(await client.listRuns(typeof scheduleId === "string" ? scheduleId : typedId)));
   };
 
   for await (const raw of lines) {
@@ -267,7 +249,7 @@ export async function runRepl({
       } else if (line in THUMBS_COMMANDS) {
         await rate(THUMBS_COMMANDS[line as keyof typeof THUMBS_COMMANDS]);
       } else if (line === MEMORIES_COMMAND) {
-        print(formatMemories(await listMemories(apiUrl)));
+        print(formatMemories(await client.listMemories()));
       } else if (line === FORGET_COMMAND || line.startsWith(`${FORGET_COMMAND} `)) {
         await forget(line.slice(FORGET_COMMAND.length).trim());
       } else if (line === SCHEDULES_COMMAND || line.startsWith(`${SCHEDULES_COMMAND} `)) {
