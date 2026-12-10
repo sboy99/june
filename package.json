@@ -5,6 +5,7 @@
   "author": "shadowboy191@gmail.com",
   "type": "module",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
     "build": "bun build",
@@ -18,6 +19,7 @@
     "typecheck": "bun check",
     "evals": "bun evals/run.ts",
     "restore": "bun run scripts/restore-snapshot.ts",
+    "changelog": "bunx git-cliff --output CHANGELOG.md",
     "depcruise": "depcruise src apps evals drizzle.config.ts --config .dependency-cruiser.cjs"
   },
   "devDependencies": {
