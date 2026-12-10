@@ -11,8 +11,8 @@ import type {
   ToolSelection,
 } from "@june/core";
 
-import { ContextBuilder } from "./context-builder.ts";
-import { SoulProvider } from "./soul-provider.ts";
+import { SoulProvider } from "../soul-provider.ts";
+import { ContextBuilder } from "./index.ts";
 
 const envelope: Envelope = { userId: "u1", sessionId: "s1", traceId: "t", principal: "user" };
 const HINT = "Tone only: be gentle.";

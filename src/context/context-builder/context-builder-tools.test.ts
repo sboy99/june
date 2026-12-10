@@ -13,8 +13,8 @@ import type {
   ToolSpec,
 } from "@june/core";
 
-import { ContextBuilder, type ContextBuilderDeps } from "./context-builder.ts";
-import { SoulProvider } from "./soul-provider.ts";
+import { SoulProvider } from "../soul-provider.ts";
+import { ContextBuilder, type ContextBuilderDeps } from "./index.ts";
 
 const envelope: Envelope = { userId: "u1", sessionId: "s1", traceId: "t", principal: "user" };
 const policy: Policy = {
