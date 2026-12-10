@@ -85,7 +85,7 @@ export interface RunJobHandlerDeps {
   /** `narrowToCeiling` from `src/guard`; a Run with a matched Skill runs under its Tool ceiling. */
   readonly narrowToCeiling: NarrowToCeiling;
   /** Stores each Skill injection against the Run's Turn. */
-  readonly skillInjections?: ISkillInjectionRepository;
+  readonly skillInjections: ISkillInjectionRepository;
   readonly gates: RunGates;
   readonly clock: IClock;
   /** Aborts an in-flight Run when the worker stops. */
@@ -269,7 +269,7 @@ export class RunJobHandler {
   }
 
   private async recordInjection(envelope: Envelope, turnId: string, skill: SkillMatch): Promise<void> {
-    await this.deps.skillInjections?.record({
+    await this.deps.skillInjections.record({
       userId: envelope.userId,
       turnId,
       traceId: envelope.traceId,
