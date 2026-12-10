@@ -62,7 +62,7 @@ test("criterion 7: tools.load of a held-back toolset offers it from the next Ste
 
   const first = gateway.calls[0]?.request;
   expect(offered(first)).toEqual([...FILES, "tools.load"]);
-  expect(loadSpec(first)?.description).toContain("- exec: Shell:");
+  expect(loadSpec(first)?.description).toContain("- exec: Shell commands and terminal:");
   // Sorted by toolset then name, so `exec` comes before `files`; `tools.load` stays last.
   expect(offered(gateway.calls[1]?.request)).toEqual(["shell", ...FILES, "tools.load"]);
   expect(loadSpec(gateway.calls[1]?.request)?.description).not.toContain("- exec:");

@@ -21,7 +21,7 @@ const BUDGETS = {
   approvalTimeoutMs: 300_000,
 };
 const FILES_QUERY = "read my notes files";
-const WEB_QUERY = "browse websites online";
+const WEB_QUERY = "search the internet for the latest news";
 const SKILL_DESCRIPTION = "summarise the project notes into a weekly report";
 /**
  * `FakeEmbedder` is a hashed bag of words: at 32 dimensions unrelated words collide often enough to
@@ -129,7 +129,7 @@ test("criterion 6: a query about the web offers files and web", async () => {
 test("criterion 6: an MCP server's tools are offered together or not at all", async () => {
   const options = { extraTools: weatherTools, policy: weatherPolicy() };
 
-  const asked = await chat([REPLY], ["weather forecast: rain or storm alerts?"], options);
+  const asked = await chat([REPLY], ["storm alerts city"], options);
   const notAsked = await chat([REPLY], [FILES_QUERY], options);
 
   expect(offered(asked.gateway.calls[0]?.request)).toEqual([
@@ -149,7 +149,7 @@ test("criterion 6: a toolset the previous Turn called stays offered", async () =
 
   const { gateway } = await chat(
     [forecast, REPLY, REPLY],
-    [FILES_QUERY, "thanks, and the second item?"],
+    [FILES_QUERY, "thanks, second item please"],
     {
       extraTools: weatherTools,
       policy: weatherPolicy(),
