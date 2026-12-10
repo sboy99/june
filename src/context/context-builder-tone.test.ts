@@ -20,7 +20,7 @@ test("the tone hint is one system message right after the Soul", async () => {
   const asked: string[] = [];
   const builder = new ContextBuilder(await soul(), 1000, { reader: emptyReader, tokens: 800 }, toneFor(HINT, asked));
 
-  const messages = await builder.build([], "hi", { envelope, parent });
+  const { messages } = await builder.build([], "hi", { envelope, parent });
 
   expect(messages.map((m) => m.role)).toEqual(["system", "system", "user"]);
   expect(messages[1]?.content).toBe(HINT);
@@ -31,17 +31,17 @@ test("a user with no Affect gets the same messages as no tone source at all", as
   const withNone = new ContextBuilder(await soul(), 1000, { reader: emptyReader, tokens: 800 }, toneFor(null));
   const without = new ContextBuilder(await soul(), 1000, { reader: emptyReader, tokens: 800 });
 
-  expect(await withNone.build([], "hi", { envelope, parent })).toEqual(await without.build([], "hi", { envelope, parent }));
+  expect((await withNone.build([], "hi", { envelope, parent })).messages).toEqual((await without.build([], "hi", { envelope, parent })).messages);
 });
 
 test("with Affect on, the only difference is the hint message", async () => {
   const on = new ContextBuilder(await soul(), 1000, { reader: emptyReader, tokens: 800 }, toneFor(HINT));
   const off = new ContextBuilder(await soul(), 1000, { reader: emptyReader, tokens: 800 });
 
-  const withHint = await on.build([], "hi", { envelope, parent });
-  const withoutHint = await off.build([], "hi", { envelope, parent });
+  const { messages: withHint } = await on.build([], "hi", { envelope, parent });
+  const { messages: withoutHint } = await off.build([], "hi", { envelope, parent });
 
-  expect(withHint.filter((m) => m.content !== HINT)).toEqual(withoutHint);
+  expect(withHint.filter((m) => m.content !== HINT)).toEqual([...withoutHint]);
 });
 
 test("a failing tone source means a Turn without a hint", async () => {
@@ -52,7 +52,7 @@ test("a failing tone source means a Turn without a hint", async () => {
   };
   const builder = new ContextBuilder(await soul(), 1000, { reader: emptyReader, tokens: 800 }, broken);
 
-  const messages = await builder.build([], "hi", { envelope, parent });
+  const { messages } = await builder.build([], "hi", { envelope, parent });
 
   expect(messages.map((m) => m.role)).toEqual(["system", "user"]);
 });
@@ -60,7 +60,7 @@ test("a failing tone source means a Turn without a hint", async () => {
 test("without a Turn there is no user to read, so no hint", async () => {
   const builder = new ContextBuilder(await soul(), 1000, undefined, toneFor(HINT));
 
-  const messages = await builder.build([], "hi");
+  const { messages } = await builder.build([], "hi");
 
   expect(messages.map((m) => m.role)).toEqual(["system", "user"]);
 });

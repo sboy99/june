@@ -20,6 +20,8 @@ export const METRIC = {
   jobLagMs: "job.lag_ms",
   breakerTransition: "model.breaker.transition",
   breakerState: "model.breaker.state",
+  /** Estimated tokens per context component of a Turn, labelled `component`. */
+  contextTokens: "context.tokens",
 } as const;
 
 /** Breaker states as numbers, for the `model.breaker.state` histogram. */

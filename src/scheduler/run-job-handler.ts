@@ -48,7 +48,7 @@ export interface RunContext {
     history: readonly Message[],
     userMessage: string,
     turn: { readonly envelope: Envelope; readonly parent: ITraceSpan },
-  ): Promise<readonly ModelMessage[]>;
+  ): Promise<{ readonly messages: readonly ModelMessage[] }>;
 }
 
 export type RunInputVerdict =
@@ -228,7 +228,7 @@ export class RunJobHandler {
   ): Promise<Outcome> {
     const verdict = await this.deps.gates.input(schedule.prompt, envelope);
     if (verdict.action === "deny") return { content: "", redactions: [], stopReason: "no_result", deniedCountsByTool: denied };
-    const messages = await this.deps.context.build([], verdict.text, { envelope, parent });
+    const { messages } = await this.deps.context.build([], verdict.text, { envelope, parent });
     const turn = await this.deps.sessions.appendUser(envelope.userId, envelope.sessionId, {
       content: verdict.text,
       redactions: verdict.redactions,

@@ -10,6 +10,7 @@ import type {
   ISkillRepository,
   IToolCallRepository,
   ILoopRunner,
+  IToolOffer,
   IMetrics,
   IModelGateway,
   IPromptRegistry,
@@ -68,7 +69,7 @@ export interface LoopDeps extends ToolGateDeps {
  * Factory for the production Loop: Gate 2, the tool registry and the stored-form redactor.
  * `main.ts` and the evals both call it, so an eval cannot run against a different Loop.
  */
-export function createLoop(deps: LoopDeps): ILoopRunner {
+export function createLoop(deps: LoopDeps): ILoopRunner & IToolOffer {
   // The network Grant for the browser tool is its Policy rule: a non-deny rule for `browser`.
   const browserGranted = (principal: Principal): boolean =>
     deps.policies[principal]?.grant.some((rule) => rule.tool === "browser" && rule.verdict !== "deny") ?? false;

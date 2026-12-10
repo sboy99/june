@@ -137,7 +137,7 @@ function build({ events, failLoopAfter = false, failFinishOnce = false, failAler
     tracer: {} as ITracer,
     loop,
     policy: {} as Policy,
-    context: { build: async () => [] },
+    context: { build: async () => ({ messages: [] }) },
     gates: {
       input: async (content) => ({ action: "allow", text: content, redactions: [] }),
       reply: (stream) => stream,

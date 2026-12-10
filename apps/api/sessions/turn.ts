@@ -1,10 +1,17 @@
-import { FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, METRIC, safeErrorText, sha256Hex, TURN_EXTRACT_JOB, turnExtractJobId, withSpan } from "@june/core";
+import {
+  CONTEXT_COMPONENTS,
+  contextBudgetAttributes,
+  estimateToolSpecsTokens,
+  withToolTokens,
+  FEEDBACK_CLASSIFY_JOB, feedbackClassifyJobId, METRIC, safeErrorText, sha256Hex, TURN_EXTRACT_JOB, turnExtractJobId, withSpan } from "@june/core";
 import type {
+  ContextBudget,
   Envelope,
   IAuditLog,
   IClock,
   ILogger,
   ILoopRunner,
+  IToolOffer,
   IMetrics,
   ISkillInjectionRepository,
   IToolCallRepository,
@@ -80,7 +87,7 @@ export type TurnEvent =
 export interface TurnDeps {
   readonly userId: string;
   readonly sessions: SessionManager;
-  readonly loop: ILoopRunner;
+  readonly loop: ILoopRunner & IToolOffer;
   /** The Policy of the user Principal: which tools are offered and the Loop's budgets. */
   readonly policy: Policy;
   readonly toolCalls: IToolCallRepository;
@@ -188,9 +195,16 @@ async function* stream(
   const log = deps.logger?.child({ ...envelope, spanId: root.spanId });
   log?.info("turn.start");
   try {
-    const messages = await traced(deps, root, "context.build", async () =>
-      deps.context.build(prepared.history, prepared.text, { envelope, parent: root, onSkill: (match) => (skill = match) }),
-    );
+    const messages = await traced(deps, root, "context.build", async (span) => {
+      const built = await deps.context.build(prepared.history, prepared.text, {
+        envelope,
+        parent: root,
+        onSkill: (match) => (skill = match),
+      });
+      const tools = estimateToolSpecsTokens(deps.loop.offeredSpecs(policyFor(deps.policy, skill)));
+      recordBudget(span, deps.metrics, withToolTokens(built.budget, tools));
+      return built.messages;
+    });
     const userMessage = await deps.sessions.appendUser(envelope.userId, envelope.sessionId, {
       content: prepared.text,
       redactions: prepared.redactions,
@@ -230,6 +244,14 @@ async function* stream(
         steps: draft.steps,
       },
     };
+  }
+}
+
+/** The Turn's context budget as `context.tokens.<component>` span attributes and one `context.tokens` observation per component. */
+function recordBudget(span: ITraceSpan, metrics: IMetrics | undefined, budget: ContextBudget): void {
+  for (const [key, value] of Object.entries(contextBudgetAttributes(budget))) span.setAttribute(key, value);
+  for (const component of CONTEXT_COMPONENTS) {
+    metrics?.histogram(METRIC.contextTokens, budget.tokens[component], { component });
   }
 }
 
@@ -409,5 +431,5 @@ function toFailure(error: unknown): TurnFailure {
   return new TurnFailure("internal", "internal error");
 }
 
-const traced = <T>(deps: TurnDeps, root: ActiveSpan, name: string, run: () => Promise<T>): Promise<T> =>
+const traced = <T>(deps: TurnDeps, root: ActiveSpan, name: string, run: (span: ITraceSpan) => Promise<T>): Promise<T> =>
   withSpan(deps.tracer, name, { parent: root }, run);

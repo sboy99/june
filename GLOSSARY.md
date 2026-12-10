@@ -40,6 +40,10 @@ _Avoid_: Exchange, round
 The fixed instructions that give june its voice and tone, prepended to every model request.
 _Avoid_: Persona, System prompt (the Soul is one part of it), character
 
+**Context budget**:
+The estimated tokens of each part of one Turn's context (Soul, tone hint, session summary, history, Skill, Memories, offered tool definitions, new user message) and their total, reported on every Turn.
+_Avoid_: Token report, context size
+
 **Tier**:
 A model role, `main` (the agent's own replies) or `small` (guards and background work), mapped to a configured model name.
 _Avoid_: Level, model size

@@ -2,7 +2,7 @@ import type { Envelope } from "./envelope.ts";
 import type { ITraceSpan } from "./trace.ts";
 import type { ModelMessage, ModelUsage } from "./model.ts";
 import type { Policy, ToolVerdict } from "./policy.ts";
-import type { ToolArgs, ToolCall, ToolResult } from "./tool.ts";
+import type { ToolArgs, ToolCall, ToolResult, ToolSpec } from "./tool.ts";
 
 /** Why a Loop ended. Hitting a budget is never a silent cut. */
 export type StopReason = "end" | "budget_steps" | "budget_tokens" | "budget_cost" | "budget_time";
@@ -64,6 +64,11 @@ export interface ILoopRunner {
     /** Parent for the Loop's spans, so they nest under the Turn. */
     parentSpan?: ITraceSpan,
   ): AsyncIterable<LoopEvent>;
+}
+
+/** Which tool definitions a Loop offers the model under a Policy, so a Turn can count them in its context budget. */
+export interface IToolOffer {
+  offeredSpecs(policy: Policy): readonly ToolSpec[];
 }
 
 /** An Approval that is open: its id is known at once, the decision arrives later. */
