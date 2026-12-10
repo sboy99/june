@@ -1,0 +1,42 @@
+import { embeddingVersionKey } from "@june/core";
+import type { EmbeddingVersion, IEmbedder, IMemoryRepository } from "@june/core";
+
+import type { Checked } from "./types.ts";
+
+/** Embeds the content of every allowed add and supersede, one batch per write version. */
+export class OpEmbedder {
+  constructor(
+    private readonly repo: Pick<IMemoryRepository, "getActiveVersion">,
+    private readonly embedder: IEmbedder,
+    private readonly wantedVersion: EmbeddingVersion,
+  ) {}
+
+  public async embed(checked: readonly Checked[]): Promise<readonly Checked[]> {
+    const toEmbed = checked.flatMap((c, i) =>
+      c.denied === undefined && c.op.op !== "forget" ? [i] : [],
+    );
+    if (toEmbed.length === 0) return checked;
+    const texts = toEmbed.map((i) => contentOf(checked[i]!));
+    const versions = await this.writeVersions();
+    const batches = await Promise.all(versions.map((v) => this.embedder.embed(texts, v)));
+    return checked.map((c, i) => {
+      const at = toEmbed.indexOf(i);
+      if (at < 0 || c.denied !== undefined) return c;
+      return {
+        ...c,
+        vectors: versions.map((version, v) => ({ version, embedding: batches[v]![at]! })),
+      };
+    });
+  }
+
+  private async writeVersions(): Promise<readonly EmbeddingVersion[]> {
+    const active = await this.repo.getActiveVersion();
+    const wanted = this.wantedVersion;
+    if (!active || embeddingVersionKey(active) === embeddingVersionKey(wanted)) return [wanted];
+    return [active, wanted];
+  }
+}
+
+function contentOf(item: Checked): string {
+  return item.denied === undefined ? item.content : "";
+}
