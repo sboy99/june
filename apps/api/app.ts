@@ -1,7 +1,7 @@
 import { safeErrorText } from "@june/core";
 import { Hono } from "hono";
 
-import { type AffectDeps, affectRoutes } from "./affect/index.ts";
+import { type AffectDeps, affectRoutes, AffectService } from "./affect/index.ts";
 import { approvalRoutes, type ApprovalsDeps } from "./approvals/index.ts";
 import { echoRoutes } from "./echo/index.ts";
 import type { EchoDeps } from "./echo/index.ts";
@@ -14,7 +14,7 @@ import { sessionRoutes, type SessionsDeps } from "./sessions/index.ts";
 import { toApiError } from "./shared/error-mapper.ts";
 import { type InboundDeps, requireToken } from "./shared/inbound.ts";
 import { skillRoutes, type SkillsDeps, SkillsService } from "./skills/index.ts";
-import { type UserDeps, userRoutes } from "./user/index.ts";
+import { type UserDeps, userRoutes, UserService } from "./user/index.ts";
 
 export type AppDeps = EchoDeps &
   SessionsDeps &
@@ -53,10 +53,13 @@ export function createApp(deps: AppDeps): Hono {
     .route("/schedules", scheduleRoutes(deps))
     .route("/runs", runRoutes(deps))
     .route("/feedback", feedbackRoutes(deps))
-    .route("/affect", affectRoutes(deps));
+    .route("/affect", affectRoutes(new AffectService(deps)));
   // User data export and delete are mounted only when the composition root supplies a `UserDataService`.
   const withUser = deps.userData
-    ? app.route("/user", userRoutes({ userId: deps.userId, userData: deps.userData }))
+    ? app.route(
+        "/user",
+        userRoutes(new UserService({ userId: deps.userId, userData: deps.userData })),
+      )
     : app;
   // Probes are mounted only when the composition root supplies a HealthService.
   return deps.health ? withUser.route("/", healthRoutes({ health: deps.health })) : withUser;
