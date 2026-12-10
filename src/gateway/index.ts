@@ -14,3 +14,5 @@ export { CircuitBreaker } from "./circuit-breaker.ts";
 export type { BreakerOptions, BreakerState } from "./circuit-breaker.ts";
 export { RetryPolicy } from "./retry-policy.ts";
 export type { RetryOptions } from "./retry-policy.ts";
+export { ThrottledFetch } from "./throttled-fetch.ts";
+export type { ThrottledFetchOptions } from "./throttled-fetch.ts";

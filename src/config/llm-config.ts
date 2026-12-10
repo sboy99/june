@@ -18,6 +18,10 @@ const llmEnvSchema = z.object({
   JUNE_LLM_MODEL_SMALL: optionalName,
   JUNE_LLM_MODEL_FALLBACK: optionalName,
   JUNE_LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_LLM_TIMEOUT_MS),
+  JUNE_LLM_RATE_LIMIT_PER_MIN: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.coerce.number().int().positive().optional(),
+  ),
 });
 
 /** Model provider settings. The API key is not here: read it from SecretStore under `model`. */
@@ -27,6 +31,8 @@ export interface LlmConfig {
   readonly smallModel: string;
   readonly fallbackModel: string | undefined;
   readonly timeoutMs: number;
+  /** `JUNE_LLM_RATE_LIMIT_PER_MIN`: most provider requests per minute, chat and embeddings together. Unset: no limit. */
+  readonly rateLimitPerMin: number | undefined;
 }
 
 /** Validates the required model variables; names every bad one, never echoes values. */
@@ -42,5 +48,6 @@ export function loadLlmConfig(env: Env = process.env): LlmConfig {
     smallModel: d.JUNE_LLM_MODEL_SMALL ?? d.JUNE_LLM_MODEL_MAIN,
     fallbackModel: d.JUNE_LLM_MODEL_FALLBACK,
     timeoutMs: d.JUNE_LLM_TIMEOUT_MS,
+    rateLimitPerMin: d.JUNE_LLM_RATE_LIMIT_PER_MIN,
   };
 }

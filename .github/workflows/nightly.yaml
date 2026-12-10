@@ -83,6 +83,7 @@ jobs:
             echo "HOST_GID=$(id -g)"
             echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)"
             echo "JUNE_HOST_DIR=$JUNE_HOST_DIR"
+            echo "JUNE_LLM_RATE_LIMIT_PER_MIN=35"
             for v in JUNE_LLM_BASE_URL JUNE_LLM_API_KEY JUNE_LLM_MODEL_MAIN JUNE_LLM_MODEL_SMALL JUNE_EMBED_MODEL JUNE_EMBED_DIM JUNE_EMBED_TYPE JUNE_EMBED_BASE_URL JUNE_EMBED_API_KEY; do
               [ -z "${!v}" ] || echo "$v=${!v}"
             done

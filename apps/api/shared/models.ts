@@ -24,6 +24,7 @@ import {
   ModelGateway,
   OpenAiCompatEmbedder,
   OpenAiCompatProvider,
+  ThrottledFetch,
 } from "@june/gateway";
 
 /** What the fake gateway says to every request. */
@@ -78,10 +79,15 @@ export function createModels({
   }
   const llm = loadLlmConfig(env);
   const embed = loadEmbedConfig(env);
+  // One limiter for chat and embeddings: they share the provider's requests-per-minute cap.
+  const throttle = llm.rateLimitPerMin
+    ? { fetch: new ThrottledFetch({ perMinute: llm.rateLimitPerMin }).fetch }
+    : {};
   const gateway = new ModelGateway(
     new OpenAiCompatProvider({
       baseUrl: llm.baseUrl,
       apiKey: secrets.get("JUNE_LLM_API_KEY", MODEL_SCOPE),
+      ...throttle,
     }),
     { main: llm.mainModel, small: llm.smallModel },
     tracer,
@@ -101,6 +107,7 @@ export function createModels({
     timeoutMs: embed.timeoutMs,
     type: embed.type,
     tracer,
+    ...throttle,
   });
   return { gateway, embedder, embedVersion: embed.version };
 }
