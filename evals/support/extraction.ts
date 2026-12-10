@@ -1,14 +1,19 @@
-import { fakePrompts } from "@june/core";
 import { createWorker } from "@app/worker/main.ts";
 import { loadMemoryWriteConfig, loadRecallConfig } from "@june/config";
+import { fakePrompts } from "@june/core";
 import type { EmbeddingVersion, IClock, IModelGateway } from "@june/core";
-import { SystemClock, UlidGenerator } from "@june/platform";
 import { FakeEmbedder, type FakeStep } from "@june/gateway";
 import { InMemorySpanExporter } from "@june/obs";
+import { SystemClock, UlidGenerator } from "@june/platform";
 import type { JuneDb } from "@june/store";
+
 import { EVAL_EMBEDDING_VERSION, type EvalApp } from "./eval-app.ts";
 
-export const EXTRACT_USAGE = { type: "usage", model: "small-fake", usage: { inputTokens: 1, outputTokens: 1 } } as const;
+export const EXTRACT_USAGE = {
+  type: "usage",
+  model: "small-fake",
+  usage: { inputTokens: 1, outputTokens: 1 },
+} as const;
 
 /** A scripted extractor reply: the small Tier answers with this JSON text. */
 export const extractorReply = (...operations: readonly unknown[]): readonly FakeStep[] => [
@@ -29,7 +34,12 @@ export interface ExtractionWorkerOptions {
  * The production worker wiring (`createWorker`) over the eval database, with a scripted small
  * model and `FakeEmbedder`. `runner.drain()` runs the `memory.extract` jobs the API queued.
  */
-export function createExtractionWorker({ db, gateway, clock = new SystemClock(), wantedVersion }: ExtractionWorkerOptions) {
+export function createExtractionWorker({
+  db,
+  gateway,
+  clock = new SystemClock(),
+  wantedVersion,
+}: ExtractionWorkerOptions) {
   const exporter = new InMemorySpanExporter();
   const worker = createWorker({
     db,
@@ -52,7 +62,10 @@ export function createExtractionWorker({ db, gateway, clock = new SystemClock(),
 }
 
 /** One Turn through the API app; returns its ids. */
-export async function chatTurn(app: EvalApp, content: string): Promise<{ sessionId: string; turnId: string; traceId: string }> {
+export async function chatTurn(
+  app: EvalApp,
+  content: string,
+): Promise<{ sessionId: string; turnId: string; traceId: string }> {
   const created = await app.app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };
   const res = await app.app.request(`/sessions/${sessionId}/messages`, {

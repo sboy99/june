@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
+
 import type { ToolRule } from "@june/core";
+
 import { narrowToCeiling } from "./narrow-to-ceiling.ts";
 
-const verdictOf = (grant: readonly ToolRule[], tool: string) => grant.find((r) => r.tool === tool && !r.argsPattern)?.verdict;
+const verdictOf = (grant: readonly ToolRule[], tool: string) =>
+  grant.find((r) => r.tool === tool && !r.argsPattern)?.verdict;
 
 const policyGrant: ToolRule[] = [
   { tool: "files_read", verdict: "allow" },
@@ -24,7 +27,14 @@ test("a ceiling never widens the Grant: a tool the Policy lacks stays ungranted 
 });
 
 test("an empty ceiling grants nothing, and hard-deny patterns survive", () => {
-  const withDeny: ToolRule[] = [{ tool: "shell", argsPattern: "rm -rf", verdict: "deny" }, ...policyGrant];
+  const withDeny: ToolRule[] = [
+    { tool: "shell", argsPattern: "rm -rf", verdict: "deny" },
+    ...policyGrant,
+  ];
   expect(narrowToCeiling(policyGrant, [])).toEqual([]);
-  expect(narrowToCeiling(withDeny, ["shell"])[0]).toEqual({ tool: "shell", argsPattern: "rm -rf", verdict: "deny" });
+  expect(narrowToCeiling(withDeny, ["shell"])[0]).toEqual({
+    tool: "shell",
+    argsPattern: "rm -rf",
+    verdict: "deny",
+  });
 });

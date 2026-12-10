@@ -1,6 +1,14 @@
 import { fakeClock } from "@june/core";
+import type {
+  Chunk,
+  Feedback,
+  FeedbackKind,
+  IClock,
+  IFeedbackRepository,
+  IModelGateway,
+  ModelRequest,
+} from "@june/core";
 
-import type { Chunk, Feedback, FeedbackKind, IClock, IFeedbackRepository, IModelGateway, ModelRequest } from "@june/core";
 import { InferredFeedbackRecorder } from "./inferred-feedback-recorder.ts";
 
 /** Minimal in-test Feedback repository (modules may not import `@june/store`). */
@@ -28,7 +36,10 @@ export class ScriptedGateway implements IModelGateway {
   constructor(private readonly replies: readonly string[]) {}
   async *stream(request: ModelRequest): AsyncGenerator<Chunk> {
     this.requests.push(request);
-    yield { type: "delta", text: this.replies[Math.min(this.requests.length, this.replies.length) - 1]! };
+    yield {
+      type: "delta",
+      text: this.replies[Math.min(this.requests.length, this.replies.length) - 1]!,
+    };
   }
 }
 
@@ -38,7 +49,10 @@ export function recorderWith(clock: IClock = fakeClock("2026-01-01T01:00:00.000Z
   let next = 0;
   const recorder = new InferredFeedbackRecorder({
     feedback,
-    affect: { applyFeedback: async (userId: string, kind: FeedbackKind, turnId: string) => void applied.push(`${userId}:${kind}:${turnId}`) },
+    affect: {
+      applyFeedback: async (userId: string, kind: FeedbackKind, turnId: string) =>
+        void applied.push(`${userId}:${kind}:${turnId}`),
+    },
     clock,
     ids: { next: () => `fb${++next}`, nextTraceId: () => "0".repeat(32) },
   });

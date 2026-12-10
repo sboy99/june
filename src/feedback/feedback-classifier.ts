@@ -1,5 +1,15 @@
 import { completeText } from "@june/core";
-import type { Envelope, IMessageRepository, IModelGateway, IPromptRegistry, ITraceSpan, JobRecord, Message, TurnExtractPayload } from "@june/core";
+import type {
+  Envelope,
+  IMessageRepository,
+  IModelGateway,
+  IPromptRegistry,
+  ITraceSpan,
+  JobRecord,
+  Message,
+  TurnExtractPayload,
+} from "@june/core";
+
 import { parseVerdict } from "./classification-output.ts";
 import type { InferredFeedbackRecorder } from "./inferred-feedback-recorder.ts";
 
@@ -35,7 +45,9 @@ export class FeedbackClassifier {
     if (payload.principal !== "user") return;
     const { userId, sessionId, turnId } = payload;
 
-    const chat = (await this.deps.messages.listBySession(userId, sessionId)).filter((m) => m.kind === "chat");
+    const chat = (await this.deps.messages.listBySession(userId, sessionId)).filter(
+      (m) => m.kind === "chat",
+    );
     const at = chat.findIndex((m) => m.id === turnId && m.role === "user");
     if (at < 0) throw new Error("Feedback classification: the Turn's user message was not found.");
     const previous = previousExchange(chat.slice(0, at));
@@ -48,7 +60,12 @@ export class FeedbackClassifier {
     await this.deps.recorder.record(userId, turnId, verdict.label);
   }
 
-  private async ask(previous: Exchange, text: string, envelope: Envelope, span: ITraceSpan | undefined) {
+  private async ask(
+    previous: Exchange,
+    text: string,
+    envelope: Envelope,
+    span: ITraceSpan | undefined,
+  ) {
     const prompt = [
       '<previous untrusted="true">',
       `User: ${escapeTags(previous.user)}`,

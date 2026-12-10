@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import { FakeModelGateway } from "@june/gateway";
 import { JuneDb } from "@june/store";
+
 import { createEvalApp } from "../../../evals/support/eval-app.ts";
 
 const USER_ID = "me";
@@ -16,7 +18,11 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 async function setup() {
-  const evalApp = await createEvalApp({ db, userId: USER_ID, gateway: FakeModelGateway.steps([REPLY]) });
+  const evalApp = await createEvalApp({
+    db,
+    userId: USER_ID,
+    gateway: FakeModelGateway.steps([REPLY]),
+  });
   const created = await evalApp.app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };
   const res = await evalApp.app.request(`/sessions/${sessionId}/messages`, {
@@ -47,9 +53,17 @@ test("POST /feedback stores thumbs against the caller's Turn", async () => {
 test("POST /feedback answers 404 for another user's Turn and unknown ids, storing nothing", async () => {
   const { post, sessionId, turnId, feedback, sessions } = await setup();
   const theirs = await sessions.create("other", "api");
-  const theirTurn = await sessions.appendUser("other", theirs.id, { content: "x", redactions: [], traceId: "t" });
+  const theirTurn = await sessions.appendUser("other", theirs.id, {
+    content: "x",
+    redactions: [],
+    traceId: "t",
+  });
 
-  const foreignSession = await post({ sessionId: theirs.id, turnId: theirTurn.id, kind: "thumbs_up" });
+  const foreignSession = await post({
+    sessionId: theirs.id,
+    turnId: theirTurn.id,
+    kind: "thumbs_up",
+  });
   const foreignTurn = await post({ sessionId, turnId: theirTurn.id, kind: "thumbs_up" });
   const unknown = await post({ sessionId, turnId: "nope", kind: "thumbs_up" });
 

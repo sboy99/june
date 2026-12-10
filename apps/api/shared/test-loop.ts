@@ -1,36 +1,46 @@
-import { fakeClock, fakeIds, fakePrompts } from "@june/core";
 import { ApprovalPause } from "@june/approvals";
-import { defaultUserPolicy, unattendedPolicy, type TierWindow } from "@june/config";
+import { defaultUserPolicy, type TierWindow, unattendedPolicy } from "@june/config";
+import type { ContextBuilderDeps } from "@june/context";
+import { fakeClock, fakeIds, fakePrompts } from "@june/core";
 import type {
   Budgets,
+  ContextWindow,
   IApprovalRepository,
   IAuditLog,
   IClock,
   IIdGenerator,
-  IModelGateway,
-  ITool,
-  ITracer,
-  IScheduleRepository,
-  IToolCallRepository,
   ILoopRunner,
-  IToolOffer,
+  IModelGateway,
+  IScheduleRepository,
+  ITool,
+  IToolCallRepository,
   IToolMatcher,
-  ContextWindow,
+  IToolOffer,
+  ITracer,
   ModelPriceTable,
   Policy,
 } from "@june/core";
-
-import type { ContextBuilderDeps } from "@june/context";
 import { InProcessEventBus } from "@june/events";
 import { narrowToCeiling } from "@june/guard";
 import { FakeSandboxFactory, type FakeSandboxOptions } from "@june/sandbox";
 import { InMemoryApprovalRepository, InMemoryToolCallRepository } from "@june/store";
+
 import { createLoop, type LoopDeps } from "./loop.ts";
 
-const TEST_BUDGETS: Budgets = { maxSteps: 12, maxTokens: 60_000, maxCostUsd: 0.5, maxWallMs: 120_000, approvalTimeoutMs: 300_000 };
+const TEST_BUDGETS: Budgets = {
+  maxSteps: 12,
+  maxTokens: 60_000,
+  maxCostUsd: 0.5,
+  maxWallMs: 120_000,
+  approvalTimeoutMs: 300_000,
+};
 const TEST_OUTPUT_MAX_CHARS = 8192;
 /** The window tests and hard Evals budget against unless they set their own: an unlisted model's default and reserve. */
-export const TEST_WINDOW: TierWindow = { windowTokens: 32_000, reserveTokens: 4000, variable: "JUNE_LLM_WINDOW_TOKENS_MAIN" };
+export const TEST_WINDOW: TierWindow = {
+  windowTokens: 32_000,
+  reserveTokens: 4000,
+  variable: "JUNE_LLM_WINDOW_TOKENS_MAIN",
+};
 
 export interface TestLoopOptions {
   readonly gateway: IModelGateway;
@@ -100,7 +110,13 @@ export function createTestLoop({
   const policy = policyOverride ?? defaultUserPolicy(budgets ?? TEST_BUDGETS);
   const sandboxes = new FakeSandboxFactory(sandbox);
   const events = new InProcessEventBus();
-  const approvals = new ApprovalPause(approvalRepository ?? new InMemoryApprovalRepository(), audit, events, clock, ids);
+  const approvals = new ApprovalPause(
+    approvalRepository ?? new InMemoryApprovalRepository(),
+    audit,
+    events,
+    clock,
+    ids,
+  );
   const rows = toolCalls ?? new InMemoryToolCallRepository();
   const loop = createLoop({
     gateway,
@@ -109,7 +125,10 @@ export function createTestLoop({
     events,
     tracer,
     approvals,
-    policies: { user: policy, subagent: subagentPolicy ?? unattendedPolicy("subagent", policy.budgets) },
+    policies: {
+      user: policy,
+      subagent: subagentPolicy ?? unattendedPolicy("subagent", policy.budgets),
+    },
     delegation: { toolCalls: rows, prompts: fakePrompts() },
     ...(schedules ? { schedules } : {}),
     ...(skillManage ? { skillManage } : {}),
@@ -127,6 +146,8 @@ export function createTestLoop({
 }
 
 /** The builder's tool step over a test Loop, as `createContext` wires it: the Loop matches and prices, Gate 2's narrowing applies a Skill. */
-export function contextTools(loop: IToolMatcher & Pick<IToolOffer, "offeredSpecs">): Pick<ContextBuilderDeps, "toolMatcher" | "toolOffer" | "narrowToCeiling"> {
+export function contextTools(
+  loop: IToolMatcher & Pick<IToolOffer, "offeredSpecs">,
+): Pick<ContextBuilderDeps, "toolMatcher" | "toolOffer" | "narrowToCeiling"> {
   return { toolMatcher: loop, toolOffer: loop, narrowToCeiling };
 }

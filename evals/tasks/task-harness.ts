@@ -1,14 +1,20 @@
 import { mkdirSync, realpathSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
+
 import type { ServerEvent } from "@app/cli/client.ts";
 import { workspacePath } from "@june/sandbox";
+
 import type { RunTask, Task } from "./task-suite.ts";
 
 /** The API calls a task needs. The live run binds them to the CLI client; tests bind them to an in-process app. */
 export interface TaskApi {
   createSession(): Promise<string>;
   sendMessage(sessionId: string, content: string): AsyncIterable<ServerEvent>;
-  answerApproval(sessionId: string, approvalId: string, decision: "approve" | "deny"): Promise<void>;
+  answerApproval(
+    sessionId: string,
+    approvalId: string,
+    decision: "approve" | "deny",
+  ): Promise<void>;
 }
 
 /** Where a Session's workspace files live, seen from the harness. */
@@ -32,7 +38,8 @@ export function createTaskRunner(api: TaskApi, workspaces: TaskWorkspaces): RunT
       if (event.event === "meta") offeredTools = event.data.tools;
       else if (event.event === "tool_call") calledTools.push(event.data.tool);
       else if (event.event === "delta") reply += event.data.text;
-      else if (event.event === "approval_required") await api.answerApproval(sessionId, event.data.approvalId, "approve");
+      else if (event.event === "approval_required")
+        await api.answerApproval(sessionId, event.data.approvalId, "approve");
       else if (event.event === "error") throw new Error(`Turn failed: ${event.data.code}`);
     }
     // Tool recall: whether what the task needed was offered without `tools.load`.
@@ -67,7 +74,13 @@ export function hostWorkspaces(workspaceRoot: string, userId: string): TaskWorks
       try {
         full = target(sessionId, path);
         // A symlink the agent made inside the container must not lead the check outside the workspace.
-        if (!insideDir(realpathSync(workspacePath(workspaceRoot, userId, sessionId)), realpathSync(full))) return undefined;
+        if (
+          !insideDir(
+            realpathSync(workspacePath(workspaceRoot, userId, sessionId)),
+            realpathSync(full),
+          )
+        )
+          return undefined;
       } catch {
         return undefined;
       }

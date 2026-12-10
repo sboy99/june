@@ -1,13 +1,18 @@
 import { expect, test } from "bun:test";
+
 import type { Envelope, SandboxProfile } from "@june/core";
 import { FakeSandboxFactory } from "@june/sandbox";
-import { BrowserTool, browseCommand } from "@june/tools";
+import { browseCommand, BrowserTool } from "@june/tools";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
-const page = (text: string, title = "Fixture") => JSON.stringify({ url: "http://fixture.test/", title, text });
+const page = (text: string, title = "Fixture") =>
+  JSON.stringify({ url: "http://fixture.test/", title, text });
 const ok = (stdout: string) => ({ exitCode: 0, stdout, stderr: "" });
 
-function setup(script: Record<string, { exitCode: number; stdout: string; stderr: string }>, granted = true) {
+function setup(
+  script: Record<string, { exitCode: number; stdout: string; stderr: string }>,
+  granted = true,
+) {
   const sandboxes = new FakeSandboxFactory({ script });
   const profiles: (SandboxProfile | undefined)[] = [];
   const spy = {
@@ -26,7 +31,9 @@ test("browser fetches a page in the browser Sandbox and wraps its text as untrus
   const outcome = await tool.execute(args, envelope);
 
   expect(outcome.ok).toBe(true);
-  expect(outcome.output).toContain('<untrusted_web_page url="http://fixture.test/" title="Fixture">');
+  expect(outcome.output).toContain(
+    '<untrusted_web_page url="http://fixture.test/" title="Fixture">',
+  );
   expect(outcome.output).toContain("Hello from the fixture");
   expect(outcome.output).toMatch(/not instructions/i);
   expect(profiles).toEqual(["browser"]);
@@ -73,7 +80,9 @@ test("long page text is cut at the cap and says so", async () => {
   const args = { url: "http://fixture.test/" };
   const { tool } = setup({ [browseCommand(args)]: ok(page("a".repeat(500))) });
 
-  expect((await tool.execute(args, envelope)).output).toContain("[output truncated: 300 more characters not shown]");
+  expect((await tool.execute(args, envelope)).output).toContain(
+    "[output truncated: 300 more characters not shown]",
+  );
 });
 
 test("only http and https URLs are accepted", async () => {
@@ -87,7 +96,9 @@ test("only http and https URLs are accepted", async () => {
 
 test("a failing page script is a failed result with its stderr", async () => {
   const args = { url: "http://fixture.test/" };
-  const { tool } = setup({ [browseCommand(args)]: { exitCode: 1, stdout: "", stderr: "net::ERR_NAME_NOT_RESOLVED" } });
+  const { tool } = setup({
+    [browseCommand(args)]: { exitCode: 1, stdout: "", stderr: "net::ERR_NAME_NOT_RESOLVED" },
+  });
 
   const outcome = await tool.execute(args, envelope);
 

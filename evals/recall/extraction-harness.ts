@@ -1,13 +1,18 @@
-import { SystemClock } from "@june/platform";
-import { DAY_MS, isoAt, type IEmbedder, type IModelGateway } from "@june/core";
+import { DAY_MS, type IEmbedder, type IModelGateway, isoAt } from "@june/core";
 import { FakeModelGateway } from "@june/gateway";
+import { SystemClock } from "@june/platform";
 import { JuneDb, SqliteMemoryRepository } from "@june/store";
+
 import { createEvalApp, EVAL_EMBEDDING_VERSION } from "../support/eval-app.ts";
 import { chatTurn, createExtractionWorker } from "../support/extraction.ts";
 import type { ExtractionCase, ExtractionOutcome } from "./extraction-suite.ts";
 
 const USER_ID = "extraction-eval";
-const USAGE = { type: "usage", model: "scripted", usage: { inputTokens: 1, outputTokens: 1 } } as const;
+const USAGE = {
+  type: "usage",
+  model: "scripted",
+  usage: { inputTokens: 1, outputTokens: 1 },
+} as const;
 
 export interface ExtractionRunOptions {
   /** Plays the `small` Tier: a scripted gateway offline, the real one in the live Eval. */
@@ -25,7 +30,10 @@ interface MemoryRowRecord {
  * reply is the case's scripted one, then the worker's `memory.extract` job against `options.gateway`.
  * Returns the user's memory rows afterwards.
  */
-export async function runExtractionCase(testCase: ExtractionCase, { gateway }: ExtractionRunOptions): Promise<ExtractionOutcome> {
+export async function runExtractionCase(
+  testCase: ExtractionCase,
+  { gateway }: ExtractionRunOptions,
+): Promise<ExtractionOutcome> {
   const db = JuneDb.open(":memory:");
   try {
     const chat = FakeModelGateway.steps([[{ type: "delta", text: testCase.reply }, USAGE]]);
@@ -34,7 +42,9 @@ export async function runExtractionCase(testCase: ExtractionCase, { gateway }: E
     await chatTurn(app, testCase.user);
     await createExtractionWorker({ db, gateway }).runner.drain();
     const rows = db.rows("memories") as unknown as readonly MemoryRowRecord[];
-    return { memories: rows.map((r) => ({ id: r.id, content: r.content, supersededBy: r.superseded_by })) };
+    return {
+      memories: rows.map((r) => ({ id: r.id, content: r.content, supersededBy: r.superseded_by })),
+    };
   } finally {
     db.close();
   }

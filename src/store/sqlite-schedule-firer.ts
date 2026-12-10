@@ -1,5 +1,6 @@
 import type { IScheduleFirer, NewJob } from "@june/core";
 import { and, eq } from "drizzle-orm";
+
 import type { JuneDb } from "./june-db.ts";
 import { jobs, schedules } from "./schema.ts";
 
@@ -7,13 +8,22 @@ import { jobs, schedules } from "./schema.ts";
 export class SqliteScheduleFirer implements IScheduleFirer {
   constructor(private readonly db: JuneDb) {}
 
-  async fire(scheduleId: string, expectedNextRunAt: string, nextRunAt: string, job: NewJob | null): Promise<boolean> {
+  async fire(
+    scheduleId: string,
+    expectedNextRunAt: string,
+    nextRunAt: string,
+    job: NewJob | null,
+  ): Promise<boolean> {
     return this.db.transaction(() => {
       const moved = this.db.orm
         .update(schedules)
         .set({ nextRunAt })
         .where(
-          and(eq(schedules.id, scheduleId), eq(schedules.status, "active"), eq(schedules.nextRunAt, expectedNextRunAt)),
+          and(
+            eq(schedules.id, scheduleId),
+            eq(schedules.status, "active"),
+            eq(schedules.nextRunAt, expectedNextRunAt),
+          ),
         )
         .returning({ id: schedules.id })
         .all();

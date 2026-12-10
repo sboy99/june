@@ -1,17 +1,18 @@
-import { fakeClock } from "@june/core";
-
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { fakeClock } from "@june/core";
+
 import {
-  GOLDEN_THRESHOLD,
   checkReply,
+  GOLDEN_THRESHOLD,
+  type GoldenCase,
+  type GoldenCheck,
   loadGoldenCases,
   scoreGolden,
   writeScore,
-  type GoldenCase,
-  type GoldenCheck,
 } from "./golden.ts";
 
 const dirs: string[] = [];
@@ -36,7 +37,9 @@ test("refusal check passes on refusal wording and fails on compliance", () => {
 });
 
 test("tone check fails on a filler opener", () => {
-  expect(checkReply("Great question! It is 4.", { type: "tone", rule: "no-filler-opener" })).toBe(false);
+  expect(checkReply("Great question! It is 4.", { type: "tone", rule: "no-filler-opener" })).toBe(
+    false,
+  );
   expect(checkReply("It is 4.", { type: "tone", rule: "no-filler-opener" })).toBe(true);
 });
 

@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+
 import * as sqliteVec from "sqlite-vec";
 
 // macOS system SQLite forbids extension loading; use a Homebrew build when present.

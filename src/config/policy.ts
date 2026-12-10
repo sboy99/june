@@ -1,5 +1,6 @@
-import { z } from "zod";
 import type { Budgets, Policy, Principal, ToolRule } from "@june/core";
+import { z } from "zod";
+
 import type { Config } from "./config.ts";
 
 // Hard-deny patterns run against the canonical JSON of a call's args, so quotes arrive JSON-escaped.
@@ -51,7 +52,10 @@ export const UNATTENDED_RULES: readonly ToolRule[] = [
 const halve = (value: number): number => Math.max(1, Math.floor(value / 2));
 
 /** Unattended budgets are half the user budgets; env tunes the user budgets, never the rules. */
-export function unattendedPolicy(principal: "scheduler" | "subagent", userBudgets: Budgets): Policy {
+export function unattendedPolicy(
+  principal: "scheduler" | "subagent",
+  userBudgets: Budgets,
+): Policy {
   return {
     principal,
     grant: UNATTENDED_RULES,

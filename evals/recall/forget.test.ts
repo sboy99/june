@@ -1,11 +1,18 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import { DAY_MS } from "@june/core";
 import type { Memory } from "@june/core";
 import { FakeEmbedder, FakeModelGateway } from "@june/gateway";
 import { JuneDb } from "@june/store";
+
 import { createEvalApp, EVAL_EMBEDDING_VERSION } from "../support/eval-app.ts";
 import { chatTurn, createExtractionWorker, extractorReply } from "../support/extraction.ts";
-import { MEMORY_TEXT_TABLES, rowsWithoutUserId, surfacesContaining, tableText } from "../support/memory-scan.ts";
+import {
+  MEMORY_TEXT_TABLES,
+  rowsWithoutUserId,
+  surfacesContaining,
+  tableText,
+} from "../support/memory-scan.ts";
 
 const USER_ID = "forgetter";
 const OTHER_ID = "bystander";
@@ -21,13 +28,18 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 const vectorTables = (): string[] =>
-  db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE name LIKE 'memory_vec_%'").map((r) => r.name).filter((n) => /^memory_vec_\d+$/.test(n));
+  db
+    .all<{ name: string }>("SELECT name FROM sqlite_master WHERE name LIKE 'memory_vec_%'")
+    .map((r) => r.name)
+    .filter((n) => /^memory_vec_\d+$/.test(n));
 
 /** Everything in the memory tables that could still carry a trace of `memoryId` or its text. */
 function memoryTraces(memoryId: string): string[] {
   const hits = surfacesContaining(tableText(db, MEMORY_TEXT_TABLES), [FACT, "Quillon", memoryId]);
   const vectors = vectorTables().filter((t) => db.rows(t).some((r) => r.memory_id === memoryId));
-  const fts = db.all<{ rowid: number }>("SELECT rowid FROM memory_fts WHERE memory_fts MATCH 'quillon'");
+  const fts = db.all<{ rowid: number }>(
+    "SELECT rowid FROM memory_fts WHERE memory_fts MATCH 'quillon'",
+  );
   return [...hits, ...vectors, ...(fts.length > 0 ? ["memory_fts index"] : [])];
 }
 
@@ -37,14 +49,19 @@ async function rememberedFact() {
   const evalApp = await createEvalApp({ db, userId: USER_ID, gateway: chat });
   await evalApp.memories.setActiveVersion(EVAL_EMBEDDING_VERSION);
   await chatTurn(evalApp, "My pet axolotl is called Quillon.");
-  const extractor = FakeModelGateway.steps([extractorReply({ op: "add", kind: "semantic", content: FACT, importance: 0.8 })]);
+  const extractor = FakeModelGateway.steps([
+    extractorReply({ op: "add", kind: "semantic", content: FACT, importance: 0.8 }),
+  ]);
   await createExtractionWorker({ db, gateway: extractor }).runner.drain();
   const listed = (await (await evalApp.app.request("/memories")).json()) as Array<{ id: string }>;
   return { evalApp, chat, memoryId: listed[0]!.id };
 }
 
 /** The model context of a fresh Session's Turn, as the model saw it. */
-async function contextOfNextTurn(evalApp: Awaited<ReturnType<typeof rememberedFact>>["evalApp"], chat: FakeModelGateway): Promise<string> {
+async function contextOfNextTurn(
+  evalApp: Awaited<ReturnType<typeof rememberedFact>>["evalApp"],
+  chat: FakeModelGateway,
+): Promise<string> {
   await chatTurn(evalApp, QUERY);
   return JSON.stringify(chat.calls.at(-1)!.request.messages);
 }
@@ -79,14 +96,22 @@ test("forgetting a Memory that superseded another leaves no text, keyword entry 
     expiresAt: null,
     lastRecalledAt: null,
   };
-  await evalApp.memories.insertWithVectors(predecessor, [{ version: EVAL_EMBEDDING_VERSION, embedding: embedding! }]);
+  await evalApp.memories.insertWithVectors(predecessor, [
+    { version: EVAL_EMBEDDING_VERSION, embedding: embedding! },
+  ]);
   await evalApp.memories.markSuperseded(USER_ID, "predecessor", memoryId);
-  expect(surfacesContaining(tableText(db, MEMORY_TEXT_TABLES), ["Zebulon"]).length).toBeGreaterThan(0);
+  expect(surfacesContaining(tableText(db, MEMORY_TEXT_TABLES), ["Zebulon"]).length).toBeGreaterThan(
+    0,
+  );
 
   const res = await evalApp.app.request(`/memories/${memoryId}`, { method: "DELETE" });
 
   expect(res.status).toBe(204);
-  expect(surfacesContaining(tableText(db, MEMORY_TEXT_TABLES), ["Zebulon", "predecessor"]).filter((t) => t !== "memory_ops")).toEqual([]);
+  expect(
+    surfacesContaining(tableText(db, MEMORY_TEXT_TABLES), ["Zebulon", "predecessor"]).filter(
+      (t) => t !== "memory_ops",
+    ),
+  ).toEqual([]);
   expect(db.rows("memory_vec_32")).toEqual([]);
   expect(db.all("SELECT rowid FROM memory_fts WHERE memory_fts MATCH 'zebulon'")).toEqual([]);
   expect(await evalApp.memories.findById(USER_ID, "predecessor")).toBeNull();
@@ -98,10 +123,17 @@ test("a Forget keeps an audit trail of ids and hashes, never of the content", as
   await evalApp.app.request(`/memories/${memoryId}`, { method: "DELETE" });
 
   const forgot = db.rows("memory_ops").find((o) => o.op === "forget")!;
-  expect(forgot).toMatchObject({ verdict: "forgotten", user_id: USER_ID, memory_id: memoryId, source: "user" });
+  expect(forgot).toMatchObject({
+    verdict: "forgotten",
+    user_id: USER_ID,
+    memory_id: memoryId,
+    source: "user",
+  });
   expect(forgot.content_hash).toMatch(/^[0-9a-f]{64}$/);
   expect(db.rows("audit_log").map((r) => r.action)).toContain("memory.forgotten");
-  expect(surfacesContaining(tableText(db, ["memory_ops", "audit_log"]), [FACT, "Quillon"])).toEqual([]);
+  expect(surfacesContaining(tableText(db, ["memory_ops", "audit_log"]), [FACT, "Quillon"])).toEqual(
+    [],
+  );
   expect(rowsWithoutUserId(db)).toEqual([]);
 });
 
@@ -121,7 +153,9 @@ test("Rule 1: another user's Memory is never recalled, listed or forgotten", asy
     lastRecalledAt: null,
   };
   const [embedding] = await new FakeEmbedder().embed([theirs.content], EVAL_EMBEDDING_VERSION);
-  await evalApp.memories.insertWithVectors(theirs, [{ version: EVAL_EMBEDDING_VERSION, embedding: embedding! }]);
+  await evalApp.memories.insertWithVectors(theirs, [
+    { version: EVAL_EMBEDDING_VERSION, embedding: embedding! },
+  ]);
 
   const context = await contextOfNextTurn(evalApp, chat);
   const listed = JSON.stringify(await (await evalApp.app.request("/memories")).json());

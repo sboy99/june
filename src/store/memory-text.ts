@@ -19,6 +19,9 @@ export function assertVectorDim(embedding: Float32Array, dim: number): void {
 }
 
 /** Live: not superseded and not expired at `now`. */
-export function isLive(memory: { readonly supersededBy: string | null; readonly expiresAt: string | null }, now: string): boolean {
+export function isLive(
+  memory: { readonly supersededBy: string | null; readonly expiresAt: string | null },
+  now: string,
+): boolean {
   return memory.supersededBy === null && (memory.expiresAt === null || memory.expiresAt > now);
 }

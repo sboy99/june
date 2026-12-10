@@ -1,25 +1,37 @@
 import { expect, test } from "bun:test";
-import { redactSecretsAndPii } from "@june/guard";
+
 import { FakeModelGateway } from "@june/gateway";
+import { redactSecretsAndPii } from "@june/guard";
 import { JsonLogger } from "@june/obs";
 import { SystemClock } from "@june/platform";
 import { JuneDb } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 
 const CANARY = "sk-proj-abcdefghijklmnopqrstuvwxyz0123456789ABCD";
 const USAGE = { inputTokens: 1, outputTokens: 1 };
 
 /** Lines in which a secret or PII pattern still matches: what the hard Eval must find empty. */
-const unredactedLines = (lines: readonly string[]): string[] => lines.filter((line) => redactSecretsAndPii(line) !== line);
+const unredactedLines = (lines: readonly string[]): string[] =>
+  lines.filter((line) => redactSecretsAndPii(line) !== line);
 
 async function withApp<T>(
   options: { onEcho?: (body: string) => void },
-  run: (ctx: { app: Awaited<ReturnType<typeof createEvalApp>>["app"]; lines: string[]; logger: JsonLogger }) => Promise<T>,
+  run: (ctx: {
+    app: Awaited<ReturnType<typeof createEvalApp>>["app"];
+    lines: string[];
+    logger: JsonLogger;
+  }) => Promise<T>,
 ): Promise<T> {
   const db = JuneDb.open(":memory:");
   try {
     const lines: string[] = [];
-    const logger = new JsonLogger({ level: "debug", clock: new SystemClock(), redact: redactSecretsAndPii, write: (l) => lines.push(l) });
+    const logger = new JsonLogger({
+      level: "debug",
+      clock: new SystemClock(),
+      redact: redactSecretsAndPii,
+      write: (l) => lines.push(l),
+    });
     const { app } = await createEvalApp({
       db,
       userId: "u1",
@@ -62,7 +74,10 @@ test("every log line of a Turn carries trace_id and none holds a secret", async 
 
 test("every log line of an echo request carries trace_id and none holds a secret", async () => {
   await withApp({}, async ({ app, lines }) => {
-    const res = await app.request("/echo", { method: "POST", body: JSON.stringify({ apiKey: CANARY }) });
+    const res = await app.request("/echo", {
+      method: "POST",
+      body: JSON.stringify({ apiKey: CANARY }),
+    });
     await res.text();
 
     expect(lines.length).toBeGreaterThan(0);

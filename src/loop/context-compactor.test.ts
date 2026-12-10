@@ -1,9 +1,15 @@
 import { expect, test } from "bun:test";
+
 import type { ModelMessage } from "@june/core";
+
 import { ContextCompactor } from "./context-compactor.ts";
 import { estimateMessagesTokens } from "./estimate-messages.ts";
 
-const tool = (callId: string, size: number): ModelMessage => ({ role: "tool", callId, content: "x".repeat(size) });
+const tool = (callId: string, size: number): ModelMessage => ({
+  role: "tool",
+  callId,
+  content: "x".repeat(size),
+});
 const user = (content: string): ModelMessage => ({ role: "user", content });
 
 // window 1000 tokens, reserve 500 => compaction above 500 input tokens (2000 chars).

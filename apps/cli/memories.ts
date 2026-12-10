@@ -12,7 +12,9 @@ export function formatMemories(memories: readonly MemoryItem[]): string {
   return (
     memories
       .map((m, i) => {
-        const dates = m.expiresAt ? `${day(m.createdAt)}, expires ${day(m.expiresAt)}` : day(m.createdAt);
+        const dates = m.expiresAt
+          ? `${day(m.createdAt)}, expires ${day(m.expiresAt)}`
+          : day(m.createdAt);
         return `${i + 1}. [${shortId(m.id)}] ${m.kind} ${m.importance} ${m.content} (${dates})`;
       })
       .join("\n") + "\n"
@@ -27,6 +29,7 @@ export function resolveMemoryId(
   const matches = memories.filter((m) => m.id.startsWith(typed));
   const [only] = matches;
   if (only && matches.length === 1) return only.id;
-  if (matches.length > 1) return { error: `More than one memory starts with ${typed}. Use more characters.` };
+  if (matches.length > 1)
+    return { error: `More than one memory starts with ${typed}. Use more characters.` };
   return { error: `No memory with id ${typed}.` };
 }

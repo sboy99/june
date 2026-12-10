@@ -1,4 +1,11 @@
-import { WORK_DIR, type DirEntry, type ExecOptions, type ExecResult, type ISandbox } from "@june/core";
+import {
+  type DirEntry,
+  type ExecOptions,
+  type ExecResult,
+  type ISandbox,
+  WORK_DIR,
+} from "@june/core";
+
 import { resolveSandboxPath } from "./sandbox-paths.ts";
 
 const TMP_DIR = "/tmp";
@@ -81,7 +88,9 @@ export class FakeSandbox implements ISandbox {
   async realPath(path: string): Promise<string> {
     let current = resolveSandboxPath(path);
     for (let hops = 0; hops < MAX_SYMLINK_HOPS; hops += 1) {
-      const link = [...this.symlinks].find(([from]) => current === from || current.startsWith(`${from}/`));
+      const link = [...this.symlinks].find(
+        ([from]) => current === from || current.startsWith(`${from}/`),
+      );
       if (link === undefined) return current;
       current = `${link[1]}${current.slice(link[0].length)}`;
     }

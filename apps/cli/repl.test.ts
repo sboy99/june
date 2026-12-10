@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { runRepl } from "./repl.ts";
 
 interface Recorded {
@@ -18,7 +19,8 @@ const sse = (events: Array<[string, unknown]>, chunkSize = 7): Response => {
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       // Tiny chunks prove the parser handles frames split across reads.
-      for (let i = 0; i < bytes.length; i += chunkSize) controller.enqueue(bytes.slice(i, i + chunkSize));
+      for (let i = 0; i < bytes.length; i += chunkSize)
+        controller.enqueue(bytes.slice(i, i + chunkSize));
       controller.close();
     },
   });
@@ -47,7 +49,8 @@ describe("cli repl", () => {
     output += text;
   };
   const apiUrl = () => `http://127.0.0.1:${server.port}`;
-  const run = (...input: string[]) => runRepl({ apiUrl: apiUrl(), sessionFile, lines: lines(...input), print });
+  const run = (...input: string[]) =>
+    runRepl({ apiUrl: apiUrl(), sessionFile, lines: lines(...input), print });
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), "june-cli-"));
@@ -85,7 +88,13 @@ describe("cli repl", () => {
   });
 
   test("shows a dim thinking line while the model reasons, before the reply", async () => {
-    handler = () => sse([META, ["thinking", {}], ["delta", { text: "Hello" }], ["done", { model: "m", partial: false, stopReason: "end", steps: 1 }]]);
+    handler = () =>
+      sse([
+        META,
+        ["thinking", {}],
+        ["delta", { text: "Hello" }],
+        ["done", { model: "m", partial: false, stopReason: "end", steps: 1 }],
+      ]);
 
     await run("hi", "/exit");
 
@@ -96,7 +105,12 @@ describe("cli repl", () => {
   test("prints deltas incrementally, one print call per delta", async () => {
     const printed: string[] = [];
 
-    await runRepl({ apiUrl: apiUrl(), sessionFile, lines: lines("hi", "/exit"), print: (t) => printed.push(t) });
+    await runRepl({
+      apiUrl: apiUrl(),
+      sessionFile,
+      lines: lines("hi", "/exit"),
+      print: (t) => printed.push(t),
+    });
 
     expect(printed).toContain("Hello");
     expect(printed).toContain(" there");
@@ -132,7 +146,11 @@ describe("cli repl", () => {
   });
 
   test("prints an error event as a plain message", async () => {
-    handler = () => sse([META, ["error", { code: "model_unavailable", message: "The model is unavailable right now." }]]);
+    handler = () =>
+      sse([
+        META,
+        ["error", { code: "model_unavailable", message: "The model is unavailable right now." }],
+      ]);
 
     await run("hi", "/exit");
 
@@ -178,8 +196,19 @@ describe("cli repl", () => {
     const approvalTurn = (): Response =>
       sse([
         META,
-        ["tool_call", { callId: "c1", tool: "files.write", args: { path: "a.txt", content: "hi" } }],
-        ["approval_required", { approvalId: "ap1", callId: "c1", tool: "files.write", args: { path: "a.txt", content: "hi" } }],
+        [
+          "tool_call",
+          { callId: "c1", tool: "files.write", args: { path: "a.txt", content: "hi" } },
+        ],
+        [
+          "approval_required",
+          {
+            approvalId: "ap1",
+            callId: "c1",
+            tool: "files.write",
+            args: { path: "a.txt", content: "hi" },
+          },
+        ],
         ["tool_result", { callId: "c1", ok: true, output: "Wrote 2 characters to /work/a.txt" }],
         ["done", { model: "m", partial: false, stopReason: "end", steps: 2 }],
       ]);
@@ -259,8 +288,22 @@ describe("cli repl", () => {
   });
 
   const MEMORIES = [
-    { id: "a1b2c3d4-0000", kind: "semantic", content: "likes green tea", importance: 0.8, createdAt: "2026-01-02T10:00:00.000Z", expiresAt: null },
-    { id: "ffee9988-1111", kind: "episodic", content: "had soup", importance: 0.3, createdAt: "2026-01-03T10:00:00.000Z", expiresAt: "2026-07-01T00:00:00.000Z" },
+    {
+      id: "a1b2c3d4-0000",
+      kind: "semantic",
+      content: "likes green tea",
+      importance: 0.8,
+      createdAt: "2026-01-02T10:00:00.000Z",
+      expiresAt: null,
+    },
+    {
+      id: "ffee9988-1111",
+      kind: "episodic",
+      content: "had soup",
+      importance: 0.3,
+      createdAt: "2026-01-03T10:00:00.000Z",
+      expiresAt: "2026-07-01T00:00:00.000Z",
+    },
   ];
 
   test("/memories prints a numbered list with short ids, kind, importance and dates", async () => {
@@ -270,11 +313,14 @@ describe("cli repl", () => {
 
     expect(requests).toEqual([{ method: "GET", path: "/memories", body: undefined }]);
     expect(output).toContain("1. [a1b2c3d4] semantic 0.8 likes green tea (2026-01-02)");
-    expect(output).toContain("2. [ffee9988] episodic 0.3 had soup (2026-01-03, expires 2026-07-01)");
+    expect(output).toContain(
+      "2. [ffee9988] episodic 0.3 had soup (2026-01-03, expires 2026-07-01)",
+    );
   });
 
   test("/up and /down send thumbs for the last Turn of the session", async () => {
-    handler = (path) => (path === "/feedback" ? Response.json({ id: "f" }, { status: 201 }) : sse(replyEvents("Hi")));
+    handler = (path) =>
+      path === "/feedback" ? Response.json({ id: "f" }, { status: 201 }) : sse(replyEvents("Hi"));
 
     await run("hello", "/up", "/down", "/exit");
 
@@ -295,7 +341,9 @@ describe("cli repl", () => {
 
   test("/up shows the API's message when the Turn is rejected", async () => {
     handler = (path) =>
-      path === "/feedback" ? Response.json({ error: "turn not found" }, { status: 404 }) : sse(replyEvents("Hi"));
+      path === "/feedback"
+        ? Response.json({ error: "turn not found" }, { status: 404 })
+        : sse(replyEvents("Hi"));
 
     await run("hello", "/up", "/exit");
 
@@ -311,7 +359,8 @@ describe("cli repl", () => {
   });
 
   test("/forget <short id> deletes the matching Memory and confirms", async () => {
-    handler = (_path, _body, method) => (method === "DELETE" ? new Response(null, { status: 204 }) : Response.json(MEMORIES));
+    handler = (_path, _body, method) =>
+      method === "DELETE" ? new Response(null, { status: 204 }) : Response.json(MEMORIES);
 
     await run("/forget ffee9988", "/exit");
 
@@ -320,7 +369,8 @@ describe("cli repl", () => {
   });
 
   test("/forget all deletes everything through DELETE /memories and confirms", async () => {
-    handler = (_path, _body, method) => (method === "DELETE" ? Response.json({}) : Response.json(MEMORIES));
+    handler = (_path, _body, method) =>
+      method === "DELETE" ? Response.json({}) : Response.json(MEMORIES);
 
     await run("/forget all", "/exit");
 
@@ -340,7 +390,9 @@ describe("cli repl", () => {
 
   test("/forget tells the person when the API says the Memory is gone", async () => {
     handler = (_path, _body, method) =>
-      method === "DELETE" ? Response.json({ error: "memory not found" }, { status: 404 }) : Response.json(MEMORIES);
+      method === "DELETE"
+        ? Response.json({ error: "memory not found" }, { status: 404 })
+        : Response.json(MEMORIES);
 
     await run("/forget a1b2c3d4", "/exit");
 

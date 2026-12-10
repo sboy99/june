@@ -1,4 +1,5 @@
 import type { AuditEntry, IAuditLog } from "@june/core";
+
 import type { JuneDb } from "./june-db.ts";
 import { auditLog } from "./schema.ts";
 

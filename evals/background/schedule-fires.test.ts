@@ -1,9 +1,10 @@
-import { fakeClock } from "@june/core";
-
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
+import { fakeClock } from "@june/core";
 import { FakeModelGateway } from "@june/gateway";
 import { JuneDb, SqliteScheduleRepository } from "@june/store";
-import { FIRE_MS, answer, createRunWorker, seedSchedule } from "../support/runs.ts";
+
+import { answer, createRunWorker, FIRE_MS, seedSchedule } from "../support/runs.ts";
 
 const USER = "scheduled-user";
 const TICK_MS = 15_000;
@@ -16,7 +17,9 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 const delivered = (originSessionId: string) =>
-  db.rows("messages").filter((m) => m.session_id === originSessionId && m.kind === "scheduled_result");
+  db
+    .rows("messages")
+    .filter((m) => m.session_id === originSessionId && m.kind === "scheduled_result");
 
 test("a Schedule fires within one minute of its time across a restart, exactly once", async () => {
   const clock = fakeClock(FIRE_MS - 40_000);
@@ -63,7 +66,12 @@ test("a worker that restarts between the tick and the Run still delivers once", 
 test("a Run's result reaches the origin Session, tagged as a scheduled result, from a fresh scheduler Session", async () => {
   const clock = fakeClock(FIRE_MS + 1_000);
   const schedule = await seedSchedule(db, USER);
-  const env = await createRunWorker({ db, gateway: FakeModelGateway.steps(answer("Inbox: 3 new mails.")), clock, userId: USER });
+  const env = await createRunWorker({
+    db,
+    gateway: FakeModelGateway.steps(answer("Inbox: 3 new mails.")),
+    clock,
+    userId: USER,
+  });
 
   await env.scheduler.tick(clock.ms);
   await env.worker.runner.drain();
@@ -73,7 +81,9 @@ test("a Run's result reaches the origin Session, tagged as a scheduled result, f
   const runSession = db.rows("sessions").find((s) => s.id === run.session_id)!;
   expect(runSession).toMatchObject({ channel: "scheduler" });
   expect(runSession.id).not.toBe(schedule.originSessionId);
-  expect(delivered(schedule.originSessionId).map((m) => [m.role, m.content])).toEqual([["assistant", "Inbox: 3 new mails."]]);
+  expect(delivered(schedule.originSessionId).map((m) => [m.role, m.content])).toEqual([
+    ["assistant", "Inbox: 3 new mails."],
+  ]);
 });
 
 test("a deleted Schedule's queued Job skips itself with no Run and no delivery", async () => {

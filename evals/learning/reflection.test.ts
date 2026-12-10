@@ -1,18 +1,31 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import { REFLECTION_JOB } from "@june/core";
 import type { Feedback } from "@june/core";
 import { FakeModelGateway } from "@june/gateway";
-import { JuneDb } from "@june/store";
 import { reflectionJobId } from "@june/reflection";
+import { JuneDb } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 import { chatTurn } from "../support/extraction.ts";
-import { createLearningWorker, jsonReply, liveContents, proposal, seedSemantic } from "../support/learning.ts";
+import {
+  createLearningWorker,
+  jsonReply,
+  liveContents,
+  proposal,
+  seedSemantic,
+} from "../support/learning.ts";
 import { surfacesContaining, tableText } from "../support/memory-scan.ts";
 
 const USER_ID = "learner";
 const USAGE = { type: "usage", model: "fake", usage: { inputTokens: 1, outputTokens: 1 } } as const;
 const REPLY = [{ type: "delta", text: "ok" }, USAGE] as const;
-const ENVELOPE = { userId: "system", sessionId: "job", traceId: "t", principal: "scheduler" } as const;
+const ENVELOPE = {
+  userId: "system",
+  sessionId: "job",
+  traceId: "t",
+  principal: "scheduler",
+} as const;
 
 let db: JuneDb;
 beforeEach(() => {
@@ -22,7 +35,11 @@ afterEach(() => db.close());
 
 /** Two Turns through the API: a Window the worker's Reflection trigger finds due. */
 async function twoTurns(first = "I live in Pune.", second = "Please keep answers short.") {
-  const evalApp = await createEvalApp({ db, userId: USER_ID, gateway: FakeModelGateway.steps([REPLY, REPLY]) });
+  const evalApp = await createEvalApp({
+    db,
+    userId: USER_ID,
+    gateway: FakeModelGateway.steps([REPLY, REPLY]),
+  });
   const one = await chatTurn(evalApp, first);
   const two = await chatTurn(evalApp, second);
   return { evalApp, turnIds: [one.turnId, two.turnId] as const };
@@ -53,7 +70,11 @@ test("exit 1: Reflection run twice on the same Window gives the same result and 
   const reflectionModel = FakeModelGateway.steps([FIRST, FIRST]);
   const worker = createLearningWorker({ db, reflection: reflectionModel });
   await reflectOnce(worker);
-  const before = { memories: db.rows("memories"), runs: db.rows("reflection_runs"), ops: db.rows("memory_ops") };
+  const before = {
+    memories: db.rows("memories"),
+    runs: db.rows("reflection_runs"),
+    ops: db.rows("memory_ops"),
+  };
   const original = (await worker.queue.get(await reflectionJobId(USER_ID, await windowTurnIds())))!;
 
   // The same Window arrives again under a different job id, as a redelivery or a manual rerun would.
@@ -81,11 +102,20 @@ async function windowTurnIds(): Promise<readonly string[]> {
 test("exit 2: a seeded Correction supersedes the conflicting fact within one cycle", async () => {
   const { evalApp, turnIds } = await twoTurns("I live in Pune.", "Actually I moved to Mumbai.");
   // Newest first is the order the model sees: the city is `m1`.
-  await seedSemantic(evalApp, USER_ID, "pet", "The user keeps a pet axolotl.", { createdAt: "2026-01-01T00:00:00.000Z" });
-  await seedSemantic(evalApp, USER_ID, "city", "The user lives in Pune.", { createdAt: "2026-01-02T00:00:00.000Z" });
+  await seedSemantic(evalApp, USER_ID, "pet", "The user keeps a pet axolotl.", {
+    createdAt: "2026-01-01T00:00:00.000Z",
+  });
+  await seedSemantic(evalApp, USER_ID, "city", "The user lives in Pune.", {
+    createdAt: "2026-01-02T00:00:00.000Z",
+  });
   await evalApp.feedback.insert(correction(turnIds[1]));
   const reflection = FakeModelGateway.steps([
-    jsonReply({ facts: [], lessons: [], userModel: null, corrections: [proposal("The user lives in Mumbai.", ["t2"], { target: "m1" })] }),
+    jsonReply({
+      facts: [],
+      lessons: [],
+      userModel: null,
+      corrections: [proposal("The user lives in Mumbai.", ["t2"], { target: "m1" })],
+    }),
   ]);
   const worker = createLearningWorker({ db, reflection });
 
@@ -103,7 +133,12 @@ test("exit 2: a Correction that matches no Memory writes nothing", async () => {
   await seedSemantic(evalApp, USER_ID, "pet", "The user keeps a pet axolotl.");
   await evalApp.feedback.insert(correction(turnIds[1]));
   const reflection = FakeModelGateway.steps([
-    jsonReply({ facts: [], lessons: [], userModel: null, corrections: [proposal("The user lives in Mumbai.", ["t2"], { target: "m9" })] }),
+    jsonReply({
+      facts: [],
+      lessons: [],
+      userModel: null,
+      corrections: [proposal("The user lives in Mumbai.", ["t2"], { target: "m9" })],
+    }),
   ]);
 
   await reflectOnce(createLearningWorker({ db, reflection }));
@@ -117,7 +152,11 @@ test("exit 5: no secret or raw PII in Reflection output, memory table, op log, a
   const EMAIL = "jane.doe@example.com";
   const reflection = FakeModelGateway.steps([
     jsonReply({
-      facts: [proposal(`Their key is ${SECRET}.`), proposal(`Reach them at ${EMAIL}.`), proposal("Likes hiking.")],
+      facts: [
+        proposal(`Their key is ${SECRET}.`),
+        proposal(`Reach them at ${EMAIL}.`),
+        proposal("Likes hiking."),
+      ],
       lessons: [proposal(`Never echo ${SECRET}.`, ["t1"])],
       userModel: proposal(`Mail ${EMAIL} for anything.`, ["t2"]),
     }),
@@ -125,7 +164,14 @@ test("exit 5: no secret or raw PII in Reflection output, memory table, op log, a
 
   await reflectOnce(createLearningWorker({ db, reflection }));
 
-  const surfaces = tableText(db, ["memories", "memory_fts", "memory_ops", "audit_log", "reflection_runs", "jobs"]);
+  const surfaces = tableText(db, [
+    "memories",
+    "memory_fts",
+    "memory_ops",
+    "audit_log",
+    "reflection_runs",
+    "jobs",
+  ]);
   expect(surfacesContaining(surfaces, [SECRET, EMAIL, "jane.doe"])).toEqual([]);
   expect(liveContents(db)).toContain("Likes hiking.");
 });

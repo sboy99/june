@@ -1,10 +1,16 @@
 import { expect, test } from "bun:test";
+
 import type { Envelope, IMemoryReader, IToneSource, ITraceSpan, Memory, Message } from "@june/core";
+
 import { ContextBuilder } from "./context-builder.ts";
 import { SoulProvider } from "./soul-provider.ts";
 
 const envelope: Envelope = { userId: "u1", sessionId: "s", traceId: "t", principal: "user" };
-const parent: ITraceSpan = { setAttribute: () => undefined, setError: () => undefined, end: () => undefined };
+const parent: ITraceSpan = {
+  setAttribute: () => undefined,
+  setError: () => undefined,
+  end: () => undefined,
+};
 
 const message = (role: Message["role"], content: string): Message => ({
   id: crypto.randomUUID(),
@@ -41,10 +47,19 @@ const tone = (hint: string | null): IToneSource => ({ toneHint: async () => hint
 test("the budget counts each component of the built context with the chars/4 rule", async () => {
   // Arrange: "Be direct." is 10 chars (3 tokens); "gentle" 6 (2); history "hi" + "hello" 1 + 2; "next" 4 (1).
   const soul = await SoulProvider.load("p.md", async () => "Be direct.");
-  const builder = new ContextBuilder({ soul, window: { windowTokens: 1000, reserveTokens: 0 }, memory: { reader: reader([memory]), tokens: 800 }, tone: tone("gentle") });
+  const builder = new ContextBuilder({
+    soul,
+    window: { windowTokens: 1000, reserveTokens: 0 },
+    memory: { reader: reader([memory]), tokens: 800 },
+    tone: tone("gentle"),
+  });
 
   // Act
-  const { budget } = await builder.build([message("user", "hi"), message("assistant", "hello")], "next", { envelope, parent });
+  const { budget } = await builder.build(
+    [message("user", "hi"), message("assistant", "hello")],
+    "next",
+    { envelope, parent },
+  );
 
   // Assert: the block is 3 lines, 27 + 34 + 11 chars plus 2 newlines = 74 chars → 19 tokens.
   expect(budget.tokens).toEqual({
@@ -62,11 +77,27 @@ test("the budget counts each component of the built context with the chars/4 rul
 
 test("history counts only the Turns kept in the window, and absent blocks count 0", async () => {
   const soul = await SoulProvider.load("p.md", async () => "SOUL");
-  const builder = new ContextBuilder({ soul, window: { windowTokens: 4, reserveTokens: 0 }, memory: { reader: reader([]), tokens: 800 }, tone: tone(null) });
-  const history = [message("user", "x".repeat(40)), message("assistant", "y".repeat(40)), message("user", "orphan")];
+  const builder = new ContextBuilder({
+    soul,
+    window: { windowTokens: 4, reserveTokens: 0 },
+    memory: { reader: reader([]), tokens: 800 },
+    tone: tone(null),
+  });
+  const history = [
+    message("user", "x".repeat(40)),
+    message("assistant", "y".repeat(40)),
+    message("user", "orphan"),
+  ];
 
   const { messages, budget } = await builder.build(history, "q", { envelope, parent });
 
   expect(messages.map((m) => m.content)).toEqual(["SOUL", "orphan", "q"]);
-  expect(budget.tokens).toMatchObject({ soul: 1, tone: 0, history: 2, skill: 0, memories: 0, user_message: 1 });
+  expect(budget.tokens).toMatchObject({
+    soul: 1,
+    tone: 0,
+    history: 2,
+    skill: 0,
+    memories: 0,
+    user_message: 1,
+  });
 });

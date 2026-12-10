@@ -19,11 +19,22 @@ export interface SeedResult {
 }
 
 const SAMPLE_CONVERSATION = [
-  { user: "Hi, I'm planning a trip to Lisbon in May.", reply: "Lisbon in May is lovely. Do you want ideas for food, sights or day trips?" },
-  { user: "Mostly food. I'm vegetarian.", reply: "Noted: I'll keep it vegetarian. Try the pastel de nata at Manteigaria and the veggie dishes at Ao 26." },
+  {
+    user: "Hi, I'm planning a trip to Lisbon in May.",
+    reply: "Lisbon in May is lovely. Do you want ideas for food, sights or day trips?",
+  },
+  {
+    user: "Mostly food. I'm vegetarian.",
+    reply:
+      "Noted: I'll keep it vegetarian. Try the pastel de nata at Manteigaria and the veggie dishes at Ao 26.",
+  },
 ];
 
-const SAMPLE_MEMORIES: readonly { kind: "semantic" | "episodic"; content: string; importance: number }[] = [
+const SAMPLE_MEMORIES: readonly {
+  kind: "semantic" | "episodic";
+  content: string;
+  importance: number;
+}[] = [
   { kind: "semantic", content: "The user is vegetarian.", importance: 0.8 },
   { kind: "semantic", content: "The user prefers short, direct answers.", importance: 0.6 },
   { kind: "episodic", content: "The user is planning a trip to Lisbon in May.", importance: 0.5 },
@@ -42,12 +53,29 @@ export async function seedSampleData(deps: SeedDeps): Promise<SeedResult> {
   const traceId = ids.nextTraceId();
   for (const turn of SAMPLE_CONVERSATION) {
     await sessions.appendUser(userId, session.id, { content: turn.user, redactions: [], traceId });
-    await sessions.appendAssistant(userId, session.id, { content: turn.reply, redactions: [], traceId });
+    await sessions.appendAssistant(userId, session.id, {
+      content: turn.reply,
+      redactions: [],
+      traceId,
+    });
   }
   const ops: readonly MemoryOp[] = SAMPLE_MEMORIES.map((memory) => ({
     op: "add",
-    memory: { ...memory, confidence: SEED_CONFIDENCE, provenance: { source: "user", turnId: null, traceId } },
+    memory: {
+      ...memory,
+      confidence: SEED_CONFIDENCE,
+      provenance: { source: "user", turnId: null, traceId },
+    },
   }));
-  const results = await writer.apply(ops, { userId, sessionId: session.id, traceId, principal: "user" });
-  return { seeded: true, memories: results.filter((result) => result.status === "written").length, sessionId: session.id };
+  const results = await writer.apply(ops, {
+    userId,
+    sessionId: session.id,
+    traceId,
+    principal: "user",
+  });
+  return {
+    seeded: true,
+    memories: results.filter((result) => result.status === "written").length,
+    sessionId: session.id,
+  };
 }

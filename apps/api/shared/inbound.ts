@@ -1,5 +1,5 @@
-import type { MiddlewareHandler } from "hono";
 import type { InboundDeduper, TokenAuth, TokenBucketLimiter } from "@june/inbound";
+import type { MiddlewareHandler } from "hono";
 
 /** Inbound protection collaborators. Each is optional: omit one and its protection is off. */
 export interface InboundDeps {
@@ -35,7 +35,10 @@ export type ParsedIdempotencyKey =
 export function parseIdempotencyKey(header: string | undefined): ParsedIdempotencyKey {
   if (header === undefined) return { ok: true, key: undefined };
   if (header.length > MAX_IDEMPOTENCY_KEY_LENGTH || !PRINTABLE_ASCII_NO_SPACE.test(header)) {
-    return { ok: false, error: `Idempotency-Key must be 1 to ${MAX_IDEMPOTENCY_KEY_LENGTH} printable characters without spaces` };
+    return {
+      ok: false,
+      error: `Idempotency-Key must be 1 to ${MAX_IDEMPOTENCY_KEY_LENGTH} printable characters without spaces`,
+    };
   }
   return { ok: true, key: header };
 }

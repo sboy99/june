@@ -1,10 +1,21 @@
-import type { IAuditLog, IClock, ILogger, ILoopRunner, IMetrics, IToolOffer, ISkillInjectionRepository, IToolCallRepository, Policy } from "@june/core";
-import type { InFlight } from "@june/lifecycle";
 import type { ContextBuilder } from "@june/context";
+import type {
+  IAuditLog,
+  IClock,
+  ILogger,
+  ILoopRunner,
+  IMetrics,
+  ISkillInjectionRepository,
+  IToolCallRepository,
+  IToolOffer,
+  Policy,
+} from "@june/core";
+import type { InFlight } from "@june/lifecycle";
 import type { Tracer } from "@june/obs";
 import type { SessionManager, SessionSummaryTrigger } from "@june/session";
+
 import type { InboundDeps } from "../shared/inbound.ts";
-import { startTurn, type StartedTurn, type TurnGates } from "./turn.ts";
+import { type StartedTurn, startTurn, type TurnGates } from "./turn.ts";
 
 export interface SessionsDeps extends Pick<InboundDeps, "limiter" | "deduper"> {
   readonly audit: IAuditLog;

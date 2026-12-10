@@ -10,10 +10,15 @@ export interface UserDataCommandDeps {
 }
 
 const USAGE = "Usage: june export [--out <file>] | june delete --yes\n";
-const DELETE_REFUSAL = "This deletes everything june holds about you. Run `june delete --yes` to go ahead.\n";
+const DELETE_REFUSAL =
+  "This deletes everything june holds about you. Run `june delete --yes` to go ahead.\n";
 
 /** `june export [--out file]` and `june delete --yes`. Returns the process exit code. */
-export async function runUserDataCommand(command: "export" | "delete", args: readonly string[], deps: UserDataCommandDeps): Promise<number> {
+export async function runUserDataCommand(
+  command: "export" | "delete",
+  args: readonly string[],
+  deps: UserDataCommandDeps,
+): Promise<number> {
   try {
     return command === "export" ? await runExport(args, deps) : await runDelete(args, deps);
   } catch (error) {
@@ -22,7 +27,10 @@ export async function runUserDataCommand(command: "export" | "delete", args: rea
   }
 }
 
-async function runExport(args: readonly string[], { print, writeFile, exportData }: UserDataCommandDeps): Promise<number> {
+async function runExport(
+  args: readonly string[],
+  { print, writeFile, exportData }: UserDataCommandDeps,
+): Promise<number> {
   const outIndex = args.indexOf("--out");
   const path = outIndex === -1 ? undefined : args[outIndex + 1];
   if (outIndex !== -1 && !path) {
@@ -39,14 +47,19 @@ async function runExport(args: readonly string[], { print, writeFile, exportData
   return 0;
 }
 
-async function runDelete(args: readonly string[], { userId, print, deleteData }: UserDataCommandDeps): Promise<number> {
+async function runDelete(
+  args: readonly string[],
+  { userId, print, deleteData }: UserDataCommandDeps,
+): Promise<number> {
   if (!args.includes("--yes")) {
     print(DELETE_REFUSAL);
     return 1;
   }
   const { counts, auditRowsTombstoned } = await deleteData(userId);
   const lines = Object.entries(counts).map(([source, removed]) => `  ${source}: ${removed}`);
-  print(`Deleted everything held for ${userId}:\n${lines.join("\n")}\n${auditRowsTombstoned} audit rows were tombstoned and kept without your id.\n`);
+  print(
+    `Deleted everything held for ${userId}:\n${lines.join("\n")}\n${auditRowsTombstoned} audit rows were tombstoned and kept without your id.\n`,
+  );
   print("Log lines outside june.db are not touched; see deploy/ for log retention.\n");
   return 0;
 }

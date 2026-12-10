@@ -56,7 +56,10 @@ function recency(c: RecallCandidate, nowMs: number, halfLifeDays: number): numbe
  * (or created, if never). Only the score changes; the stored Importance is never written.
  */
 function decayedImportance(c: RecallCandidate, nowMs: number, halfLifeDays: number): number {
-  const lastTouchedMs = Math.max(Date.parse(c.createdAt), c.lastRecalledAt ? Date.parse(c.lastRecalledAt) : -Infinity);
+  const lastTouchedMs = Math.max(
+    Date.parse(c.createdAt),
+    c.lastRecalledAt ? Date.parse(c.lastRecalledAt) : -Infinity,
+  );
   const staleDays = Math.max(0, nowMs - lastTouchedMs) / DAY_MS;
   return clamp01(c.importance) * Math.pow(HALF_LIFE_BASE, staleDays / halfLifeDays);
 }

@@ -25,7 +25,9 @@ export function errorForStatus(status: number): ModelProviderError {
   if (status === HTTP_UNAUTHORIZED || status === HTTP_FORBIDDEN) {
     return new ModelProviderError("Model provider rejected credentials", status);
   }
-  if (status === HTTP_RATE_LIMITED) return new ModelProviderError("Model provider rate limit reached", status);
-  if (status >= HTTP_SERVER_ERROR) return new ModelProviderError("Model provider is unavailable", status);
+  if (status === HTTP_RATE_LIMITED)
+    return new ModelProviderError("Model provider rate limit reached", status);
+  if (status >= HTTP_SERVER_ERROR)
+    return new ModelProviderError("Model provider is unavailable", status);
   return new ModelProviderError("Model provider rejected the request", status);
 }

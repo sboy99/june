@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+
 import { DAY_MS } from "@june/core";
 import type { Memory } from "@june/core";
 import { FakeEmbedder, FakeModelGateway } from "@june/gateway";
 import { JuneDb } from "@june/store";
+
 import { createEvalApp, EVAL_EMBEDDING_VERSION } from "../../../evals/support/eval-app.ts";
 
 const USER_ID = "viewer";
@@ -39,7 +41,9 @@ async function setup(memories: readonly Memory[]) {
   const embedder = new FakeEmbedder();
   for (const m of memories) {
     const [embedding] = await embedder.embed([m.content], EVAL_EMBEDDING_VERSION);
-    await evalApp.memories.insertWithVectors(m, [{ version: EVAL_EMBEDDING_VERSION, embedding: embedding! }]);
+    await evalApp.memories.insertWithVectors(m, [
+      { version: EVAL_EMBEDDING_VERSION, embedding: embedding! },
+    ]);
   }
   await evalApp.memories.setActiveVersion(EVAL_EMBEDDING_VERSION);
   return { ...evalApp, gateway };
@@ -57,14 +61,26 @@ test("GET /memories lists live Memories only, with the viewer fields", async () 
 
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual([
-    { id: "m1", kind: "semantic", content: "likes green tea", importance: 0.8, createdAt: expect.any(String), expiresAt: null },
+    {
+      id: "m1",
+      kind: "semantic",
+      content: "likes green tea",
+      importance: 0.8,
+      createdAt: expect.any(String),
+      expiresAt: null,
+    },
   ]);
 });
 
 test("GET /memories?kind= filters by kind and rejects an unknown kind", async () => {
-  const { app } = await setup([memory("m1", "a fact"), memory("m2", "an event", { kind: "episodic" })]);
+  const { app } = await setup([
+    memory("m1", "a fact"),
+    memory("m2", "an event", { kind: "episodic" }),
+  ]);
 
-  const episodic = (await (await app.request("/memories?kind=episodic")).json()) as Array<{ id: string }>;
+  const episodic = (await (await app.request("/memories?kind=episodic")).json()) as Array<{
+    id: string;
+  }>;
   const bad = await app.request("/memories?kind=nonsense");
 
   expect(episodic.map((m) => m.id)).toEqual(["m2"]);
@@ -122,14 +138,33 @@ test("DELETE /memories forgets every Memory, live or expired, with the user's Fe
   ]);
   const at = new Date(NOW).toISOString();
   for (const userId of [USER_ID, "other"]) {
-    await feedback.insert({ id: `f-${userId}`, userId, turnId: "t", kind: "thumbs_up", createdAt: at });
-    await affectRepository.save({ userId, rapport: 0.5, trust: 0.5, mood: 0, moodAt: at, causeTurnIds: ["t"], updatedAt: at });
+    await feedback.insert({
+      id: `f-${userId}`,
+      userId,
+      turnId: "t",
+      kind: "thumbs_up",
+      createdAt: at,
+    });
+    await affectRepository.save({
+      userId,
+      rapport: 0.5,
+      trust: 0.5,
+      mood: 0,
+      moodAt: at,
+      causeTurnIds: ["t"],
+      updatedAt: at,
+    });
   }
 
   const res = await app.request("/memories", { method: "DELETE" });
 
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ memoriesRemoved: 2, feedbackRemoved: 1, affectRemoved: true, skillsForgetQueued: true });
+  expect(await res.json()).toEqual({
+    memoriesRemoved: 2,
+    feedbackRemoved: 1,
+    affectRemoved: true,
+    skillsForgetQueued: true,
+  });
   expect(await memories.findById(USER_ID, "m1")).toBeNull();
   expect(await memories.findById(USER_ID, "m2")).toBeNull();
   expect(await memories.findById("other", "m3")).not.toBeNull();

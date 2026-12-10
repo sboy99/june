@@ -1,4 +1,11 @@
-import { BudgetExceededError, ConfigError, GuardDeniedError, JuneError, ModelError, ToolError } from "@june/errors";
+import {
+  BudgetExceededError,
+  ConfigError,
+  GuardDeniedError,
+  JuneError,
+  ModelError,
+  ToolError,
+} from "@june/errors";
 
 export interface ApiError {
   readonly status: 422 | 429 | 500 | 502 | 503;
@@ -20,7 +27,8 @@ function statusFor(error: JuneError): ApiError["status"] {
 
 /** The status and envelope for a thrown value. Only a JuneError's `userMessage` is ever shown; a raw error is a generic 500. */
 export function toApiError(error: unknown): ApiError {
-  if (error instanceof JuneError) return { status: statusFor(error), body: { error: error.userMessage } };
+  if (error instanceof JuneError)
+    return { status: statusFor(error), body: { error: error.userMessage } };
   return { status: 500, body: { error: GENERIC_API_MESSAGE } };
 }
 

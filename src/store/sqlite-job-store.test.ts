@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
+
 import type { NewJob } from "@june/core";
+
 import { JuneDb } from "./june-db.ts";
 import { SqliteJobStore } from "./sqlite-job-store.ts";
 import { SqliteLockStore } from "./sqlite-lock-store.ts";
@@ -15,7 +17,13 @@ afterEach(() => {
 });
 
 const job = (over: Partial<NewJob> = {}): NewJob => ({
-  id: "j1", kind: "noop", payload: "{}", maxAttempts: 3, runAt: 0, now: 0, ...over,
+  id: "j1",
+  kind: "noop",
+  payload: "{}",
+  maxAttempts: 3,
+  runAt: 0,
+  now: 0,
+  ...over,
 });
 
 test("a claimed job is not claimed twice", async () => {
@@ -68,7 +76,10 @@ test("markDone and markFailed only affect a running job", async () => {
   await jobs.claimNext(10, 1010);
   await jobs.markFailed("j1", 20, "boom", 500);
   expect(await jobs.get("j1")).toMatchObject({
-    status: "pending", runAt: 500, lastError: "boom", leaseUntil: null,
+    status: "pending",
+    runAt: 500,
+    lastError: "boom",
+    leaseUntil: null,
   });
 
   await jobs.claimNext(500, 1500);

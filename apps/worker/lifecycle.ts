@@ -1,13 +1,19 @@
+import type { SkillLifecycleConfig } from "@june/config";
+import type { IClock, IIdGenerator } from "@june/core";
+import type { LeaseLock } from "@june/jobs";
 import type { LifecycleReport } from "@june/memory";
 import { LifecycleBusy, LifecycleSweeper } from "@june/memory";
-import type { SkillLifecycleConfig } from "@june/config";
-import type { LeaseLock } from "@june/jobs";
 import { reflectionLockName } from "@june/reflection";
 import type { SkillLifecycleReport } from "@june/skills";
 import { SkillLifecycleBusy, SkillLifecycleSweeper } from "@june/skills";
-import { SqliteMemoryRepository, SqliteMessageRepository, SqliteSkillOutcomeRepository, type JuneDb } from "@june/store";
+import {
+  type JuneDb,
+  SqliteMemoryRepository,
+  SqliteMessageRepository,
+  SqliteSkillOutcomeRepository,
+} from "@june/store";
+
 import { createSkillReviewer, type SkillsDeps } from "./skills.ts";
-import type { IClock, IIdGenerator } from "@june/core";
 
 /** The nightly sweep runs once a day. */
 export const LIFECYCLE_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -37,7 +43,14 @@ interface SkillLifecycleCollaborators extends Collaborators {
 }
 
 /** Builds the `SkillLifecycleSweeper`: outcomes from the real store, deprecation through the worker's `SkillReviewer`. */
-export function createSkillLifecycle({ db, lock, clock, ids, skills, config }: SkillLifecycleCollaborators): SkillLifecycle {
+export function createSkillLifecycle({
+  db,
+  lock,
+  clock,
+  ids,
+  skills,
+  config,
+}: SkillLifecycleCollaborators): SkillLifecycle {
   const sweeper = new SkillLifecycleSweeper({
     skills: skills.repository,
     outcomes: new SqliteSkillOutcomeRepository(db),

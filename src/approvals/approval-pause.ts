@@ -42,7 +42,11 @@ export class ApprovalPause implements IApprovalPause {
     private readonly ids: IIdGenerator,
   ) {}
 
-  async open(envelope: Envelope, call: ToolCall, options: OpenApprovalOptions): Promise<PendingApproval> {
+  async open(
+    envelope: Envelope,
+    call: ToolCall,
+    options: OpenApprovalOptions,
+  ): Promise<PendingApproval> {
     const approvalId = this.ids.next();
     await this.approvals.insert({
       id: approvalId,
@@ -63,13 +67,22 @@ export class ApprovalPause implements IApprovalPause {
         options.signal.removeEventListener("abort", onAbort);
       };
       options.signal.addEventListener("abort", onAbort, { once: true });
-      this.waiting.set(approvalId, { envelope, toolCallId: options.toolCallId, settle: resolve, stop });
+      this.waiting.set(approvalId, {
+        envelope,
+        toolCallId: options.toolCallId,
+        settle: resolve,
+        stop,
+      });
       if (options.signal.aborted) onAbort();
     });
     return { approvalId, decision };
   }
 
-  async answer(scope: ApprovalScope, approvalId: string, decision: ApprovalDecision): Promise<AnswerOutcome> {
+  async answer(
+    scope: ApprovalScope,
+    approvalId: string,
+    decision: ApprovalDecision,
+  ): Promise<AnswerOutcome> {
     const record = await this.approvals.findById(scope.userId, approvalId);
     if (record === null || record.sessionId !== scope.sessionId) {
       return "not_found";
@@ -87,7 +100,11 @@ export class ApprovalPause implements IApprovalPause {
   }
 
   /** Decides once. False when it was already decided (answer raced a timeout, abort or restart). */
-  private async finish(approvalId: string, status: Decided, decidedBy: string | null = null): Promise<boolean> {
+  private async finish(
+    approvalId: string,
+    status: Decided,
+    decidedBy: string | null = null,
+  ): Promise<boolean> {
     const entry = this.waiting.get(approvalId);
     if (entry === undefined) return false;
     // Claim the entry first so a second caller cannot decide it while the row is being written.
@@ -97,15 +114,25 @@ export class ApprovalPause implements IApprovalPause {
     const decidedAt = this.clock.now().toISOString();
     let result: ApprovalDecision = "denied";
     try {
-      const stored = await this.approvals.decide(envelope.userId, approvalId, { status, decidedBy, decidedAt });
+      const stored = await this.approvals.decide(envelope.userId, approvalId, {
+        status,
+        decidedBy,
+        decidedAt,
+      });
       if (!stored) return false;
       await this.auditDecision(
-        { id: approvalId, userId: envelope.userId, sessionId: envelope.sessionId, toolCallId: entry.toolCallId },
+        {
+          id: approvalId,
+          userId: envelope.userId,
+          sessionId: envelope.sessionId,
+          toolCallId: entry.toolCallId,
+        },
         status,
         decidedAt,
         envelope,
       );
-      if (status === "timed_out") await this.publishTimeout(envelope, approvalId, entry.toolCallId, decidedAt);
+      if (status === "timed_out")
+        await this.publishTimeout(envelope, approvalId, entry.toolCallId, decidedAt);
       if (status === "approved") result = "approved";
       return true;
     } finally {
@@ -134,7 +161,17 @@ export class ApprovalPause implements IApprovalPause {
     });
   }
 
-  private publishTimeout(envelope: Envelope, approvalId: string, toolCallId: string, occurredAt: string): Promise<void> {
-    return this.events.publish({ type: "approval.timed_out", envelope, occurredAt, payload: { approvalId, toolCallId } });
+  private publishTimeout(
+    envelope: Envelope,
+    approvalId: string,
+    toolCallId: string,
+    occurredAt: string,
+  ): Promise<void> {
+    return this.events.publish({
+      type: "approval.timed_out",
+      envelope,
+      occurredAt,
+      payload: { approvalId, toolCallId },
+    });
   }
 }

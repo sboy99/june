@@ -15,6 +15,9 @@ export async function forgetLearningState(
   { feedback, affect }: ForgetLearningDeps,
   userId: string,
 ): Promise<ForgetLearningResult> {
-  const [feedbackRemoved, affectRemoved] = await Promise.all([feedback.deleteByUser(userId), affect.delete(userId)]);
+  const [feedbackRemoved, affectRemoved] = await Promise.all([
+    feedback.deleteByUser(userId),
+    affect.delete(userId),
+  ]);
   return { feedbackRemoved, affectRemoved };
 }

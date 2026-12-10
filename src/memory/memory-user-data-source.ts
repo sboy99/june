@@ -17,7 +17,10 @@ export class MemoryUserDataSource implements IUserDataSource {
 
   /** Every Memory row (live, expired, superseded) and op. Embeddings are never part of it. */
   async export(userId: string): Promise<{ memories: unknown; memory_ops: unknown }> {
-    const [memories, ops] = await Promise.all([this.deps.repo.listAll(userId), this.deps.repo.listOps(userId)]);
+    const [memories, ops] = await Promise.all([
+      this.deps.repo.listAll(userId),
+      this.deps.repo.listOps(userId),
+    ]);
     return { memories, memory_ops: ops };
   }
 

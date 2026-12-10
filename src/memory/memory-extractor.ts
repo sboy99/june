@@ -1,4 +1,12 @@
-import { canonicalJson, completeText, DAY_MS, fillPrompt, isoAt, sha256Hex, withSpan } from "@june/core";
+import {
+  canonicalJson,
+  completeText,
+  DAY_MS,
+  fillPrompt,
+  isoAt,
+  sha256Hex,
+  withSpan,
+} from "@june/core";
 import type {
   Envelope,
   IClock,
@@ -17,7 +25,12 @@ import type {
   Provenance,
   TurnExtractPayload,
 } from "@june/core";
-import { ExtractionOutputInvalid, MAX_EXTRACT_OPERATIONS, parseExtraction } from "./extraction-output.ts";
+
+import {
+  ExtractionOutputInvalid,
+  MAX_EXTRACT_OPERATIONS,
+  parseExtraction,
+} from "./extraction-output.ts";
 import type { ExtractedOperation } from "./extraction-output.ts";
 
 /** How many of the closest live Semantic memories the model is shown. */
@@ -78,26 +91,41 @@ export class MemoryExtractor {
       );
       return hits.map((h) => h.memory).slice(0, EXTRACT_CANDIDATES);
     });
-    const output = await this.span(trace("extract.model"), (span) => this.ask(turn, candidates, envelope, span));
+    const output = await this.span(trace("extract.model"), (span) =>
+      this.ask(turn, candidates, envelope, span),
+    );
     const operations = parseExtraction(output);
     const provenance: Provenance = { source: "extraction", turnId, traceId };
-    const keyed = await Promise.all(operations.map((o) => this.keyed(this.toOp(o, candidates, provenance), traceId)));
+    const keyed = await Promise.all(
+      operations.map((o) => this.keyed(this.toOp(o, candidates, provenance), traceId)),
+    );
     const ops = await this.unapplied(keyed, userId, traceId);
     if (ops.length === 0) return;
     await this.span(trace("extract.apply"), () => this.deps.writer.apply(ops, envelope));
   }
 
   /** Ops without a `memory_ops` row for their key, once each; a retry after a crash completes the remainder. */
-  private async unapplied(ops: readonly KeyedOp[], userId: string, traceId: string): Promise<readonly MemoryOp[]> {
-    const done = new Set((await this.deps.ops.listOpsByTrace(userId, traceId)).map((row) => row.opKey));
-    return [...new Map(ops.map((op) => [op.key, op] as const)).values()].filter((op) => !done.has(op.key));
+  private async unapplied(
+    ops: readonly KeyedOp[],
+    userId: string,
+    traceId: string,
+  ): Promise<readonly MemoryOp[]> {
+    const done = new Set(
+      (await this.deps.ops.listOpsByTrace(userId, traceId)).map((row) => row.opKey),
+    );
+    return [...new Map(ops.map((op) => [op.key, op] as const)).values()].filter(
+      (op) => !done.has(op.key),
+    );
   }
 
   /** The key is the trace plus a hash of the op, so the same op of the same Turn always has the same key. */
   private async keyed(op: MemoryOp, traceId: string): Promise<KeyedOp> {
     const content = op.op === "forget" ? null : op.memory.content;
     const targetId = op.op === "add" ? null : op.targetId;
-    return { ...op, key: `${traceId}:${await sha256Hex(canonicalJson({ op: op.op, targetId, content }))}` };
+    return {
+      ...op,
+      key: `${traceId}:${await sha256Hex(canonicalJson({ op: op.op, targetId, content }))}`,
+    };
   }
 
   private async loadTurn(userId: string, sessionId: string, turnId: string): Promise<TurnText> {
@@ -114,7 +142,9 @@ export class MemoryExtractor {
     envelope: Envelope,
     span: ITraceSpan | undefined,
   ): Promise<string> {
-    const lines = candidates.map((m, i) => `m${i + 1}: ${escapeTags(m.content).replace(/[\r\n]+/g, " ")}`);
+    const lines = candidates.map(
+      (m, i) => `m${i + 1}: ${escapeTags(m.content).replace(/[\r\n]+/g, " ")}`,
+    );
     const prompt = [
       '<memories untrusted="true">',
       ...lines,
@@ -142,7 +172,11 @@ export class MemoryExtractor {
     return response.content;
   }
 
-  private toOp(operation: ExtractedOperation, candidates: readonly Memory[], provenance: Provenance): MemoryOp {
+  private toOp(
+    operation: ExtractedOperation,
+    candidates: readonly Memory[],
+    provenance: Provenance,
+  ): MemoryOp {
     if (operation.op === "add") return { op: "add", memory: this.newMemory(operation, provenance) };
     const targetId = refToId(operation.ref, candidates);
     if (operation.op === "forget") return { op: "forget", targetId, provenance };
@@ -154,7 +188,9 @@ export class MemoryExtractor {
     provenance: Provenance,
   ): NewMemory {
     const expiresAt =
-      o.expiresInDays === undefined ? undefined : isoAt(this.clock.now().getTime() + o.expiresInDays * DAY_MS);
+      o.expiresInDays === undefined
+        ? undefined
+        : isoAt(this.clock.now().getTime() + o.expiresInDays * DAY_MS);
     return {
       kind: o.kind,
       content: o.content,

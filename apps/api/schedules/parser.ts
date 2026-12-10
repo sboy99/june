@@ -1,5 +1,5 @@
-import { z } from "zod";
 import type { ScheduleStatus } from "@june/core";
+import { z } from "zod";
 
 const bodySchema = z.object({ status: z.enum(["active", "paused"]) });
 

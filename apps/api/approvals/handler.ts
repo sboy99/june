@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+
 import { parseAnswer } from "./parser.ts";
 import { answerApproval, type ApprovalsDeps } from "./service.ts";
 
@@ -18,7 +19,8 @@ export function approvalRoutes(deps: ApprovalsDeps): Hono {
 
     const approvalId = c.req.param("id");
     const outcome = await answerApproval(deps, approvalId, input.decision, input.sessionId);
-    if (outcome === "decided") return c.json({ approvalId, decision: input.decision }, OUTCOME_STATUS.decided);
+    if (outcome === "decided")
+      return c.json({ approvalId, decision: input.decision }, OUTCOME_STATUS.decided);
     return c.json({ error: OUTCOME_ERROR[outcome] }, OUTCOME_STATUS[outcome]);
   });
 

@@ -1,8 +1,9 @@
-import { fakeClock, fakeIds, type FakeClock } from "@june/core";
-
 import { afterEach, expect, test } from "bun:test";
+
+import { type FakeClock, fakeClock, fakeIds } from "@june/core";
 import { InMemorySpanExporter } from "@june/obs";
 import { JuneDb } from "@june/store";
+
 import { createWorker } from "./main.ts";
 
 const dbs: JuneDb[] = [];
@@ -10,7 +11,14 @@ function setup(clock: FakeClock) {
   const db = JuneDb.open(":memory:");
   dbs.push(db);
   const exporter = new InMemorySpanExporter();
-  const worker = createWorker({ ids: fakeIds(), db, exporter, jobLeaseMs: 30_000, lockLeaseMs: 30_000, clock, onError: () => {},
+  const worker = createWorker({
+    ids: fakeIds(),
+    db,
+    exporter,
+    jobLeaseMs: 30_000,
+    lockLeaseMs: 30_000,
+    clock,
+    onError: () => {},
     extraHandlers: {
       "always-fails": async () => {
         throw new Error("boom");
@@ -38,7 +46,11 @@ test("runs a no-op job to completion with a span, an audit row and a bus event",
   expect(exporter.spans.map((s) => s.name)).toEqual(["job.noop"]);
   const audit = db.rows("audit_log");
   expect(audit).toHaveLength(1);
-  expect(audit[0]).toMatchObject({ user_id: "system", principal: "scheduler", action: "job.completed" });
+  expect(audit[0]).toMatchObject({
+    user_id: "system",
+    principal: "scheduler",
+    action: "job.completed",
+  });
 });
 
 test("a failing job retries with backoff up to the attempt limit, then fails", async () => {

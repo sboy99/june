@@ -18,6 +18,7 @@ import type {
   MemoryVector,
   NewMemory,
 } from "@june/core";
+
 import type { TtlPolicy } from "./ttl-policy.ts";
 
 /** The reason for a Supersede or Forget whose target is unknown, another user's, or already superseded. */
@@ -45,7 +46,12 @@ export interface MemoryWriterDeps {
 /** An op after Gate 3: denied, or allowed with the (possibly redacted) content to store. */
 type Checked =
   | { readonly op: MemoryOp; readonly denied: string }
-  | { readonly op: MemoryOp; readonly denied?: undefined; readonly content: string; readonly vectors: readonly MemoryVector[] };
+  | {
+      readonly op: MemoryOp;
+      readonly denied?: undefined;
+      readonly content: string;
+      readonly vectors: readonly MemoryVector[];
+    };
 
 interface Outcome {
   readonly result: MemoryOpResult;
@@ -53,7 +59,11 @@ interface Outcome {
   readonly contentHash: string | null;
 }
 
-const AUDIT_ACTION = { written: "memory.written", denied: "memory.denied", forgotten: "memory.forgotten" } as const;
+const AUDIT_ACTION = {
+  written: "memory.written",
+  denied: "memory.denied",
+  forgotten: "memory.forgotten",
+} as const;
 
 /**
  * The only write path into memory. Each op passes Gate 3 alone; every op that may be written is
@@ -88,7 +98,9 @@ export class MemoryWriter implements IMemoryWriter {
 
   /** Embeds the content of every allowed add and supersede, one batch per write version. */
   private async embed(checked: readonly Checked[]): Promise<readonly Checked[]> {
-    const toEmbed = checked.flatMap((c, i) => (c.denied === undefined && c.op.op !== "forget" ? [i] : []));
+    const toEmbed = checked.flatMap((c, i) =>
+      c.denied === undefined && c.op.op !== "forget" ? [i] : [],
+    );
     if (toEmbed.length === 0) return checked;
     const texts = toEmbed.map((i) => contentOf(checked[i]!));
     const versions = await this.writeVersions();
@@ -96,7 +108,10 @@ export class MemoryWriter implements IMemoryWriter {
     return checked.map((c, i) => {
       const at = toEmbed.indexOf(i);
       if (at < 0 || c.denied !== undefined) return c;
-      return { ...c, vectors: versions.map((version, v) => ({ version, embedding: batches[v]![at]! })) };
+      return {
+        ...c,
+        vectors: versions.map((version, v) => ({ version, embedding: batches[v]![at]! })),
+      };
     });
   }
 
@@ -126,11 +141,20 @@ export class MemoryWriter implements IMemoryWriter {
     if (op.op === "supersede") {
       const target = await this.deps.repo.findById(envelope.userId, op.targetId);
       if (!target || target.supersededBy) {
-        return this.deny(op, envelope, now, denied(MEMORY_NOT_FOUND, op.targetId, await sha256Hex(op.memory.content)));
+        return this.deny(
+          op,
+          envelope,
+          now,
+          denied(MEMORY_NOT_FOUND, op.targetId, await sha256Hex(op.memory.content)),
+        );
       }
     }
     const memory = this.newMemory(op.memory, item.content, envelope.userId, now);
-    const outcome: Outcome = { result: { status: "written", memory }, memoryId: memory.id, contentHash: await sha256Hex(memory.content) };
+    const outcome: Outcome = {
+      result: { status: "written", memory },
+      memoryId: memory.id,
+      contentHash: await sha256Hex(memory.content),
+    };
     await this.deps.repo.insertWithVectors(memory, item.vectors, {
       ...(op.op === "supersede" ? { supersedes: op.targetId } : {}),
       op: this.opRecord(op, outcome, envelope, now),
@@ -138,7 +162,11 @@ export class MemoryWriter implements IMemoryWriter {
     return outcome;
   }
 
-  private async forget(op: Extract<MemoryOp, { op: "forget" }>, envelope: Envelope, now: string): Promise<Outcome> {
+  private async forget(
+    op: Extract<MemoryOp, { op: "forget" }>,
+    envelope: Envelope,
+    now: string,
+  ): Promise<Outcome> {
     const { targetId } = op;
     const target = await this.deps.repo.findById(envelope.userId, targetId);
     if (!target) return this.deny(op, envelope, now, denied(MEMORY_NOT_FOUND, targetId, null));
@@ -147,12 +175,23 @@ export class MemoryWriter implements IMemoryWriter {
       memoryId: targetId,
       contentHash: await sha256Hex(target.content),
     };
-    const deleted = await this.deps.repo.hardDelete(envelope.userId, targetId, this.opRecord(op, outcome, envelope, now));
-    return deleted ? outcome : this.deny(op, envelope, now, denied(MEMORY_NOT_FOUND, targetId, null));
+    const deleted = await this.deps.repo.hardDelete(
+      envelope.userId,
+      targetId,
+      this.opRecord(op, outcome, envelope, now),
+    );
+    return deleted
+      ? outcome
+      : this.deny(op, envelope, now, denied(MEMORY_NOT_FOUND, targetId, null));
   }
 
   /** A denied op changes no Memory, so its row is appended alone. */
-  private async deny(op: MemoryOp, envelope: Envelope, now: string, outcome: Outcome): Promise<Outcome> {
+  private async deny(
+    op: MemoryOp,
+    envelope: Envelope,
+    now: string,
+    outcome: Outcome,
+  ): Promise<Outcome> {
     await this.deps.repo.appendOp(this.opRecord(op, outcome, envelope, now));
     return outcome;
   }
@@ -173,7 +212,12 @@ export class MemoryWriter implements IMemoryWriter {
     };
   }
 
-  private opRecord(op: MemoryOp, outcome: Outcome, envelope: Envelope, now: string): MemoryOpRecord {
+  private opRecord(
+    op: MemoryOp,
+    outcome: Outcome,
+    envelope: Envelope,
+    now: string,
+  ): MemoryOpRecord {
     const { result, memoryId, contentHash } = outcome;
     return {
       id: this.ids.next(),
@@ -191,15 +235,34 @@ export class MemoryWriter implements IMemoryWriter {
   }
 
   /** One audit row (hashes only) and the domain event of a written or forgotten Memory. */
-  private async announce(op: MemoryOp, outcome: Outcome, envelope: Envelope, now: string): Promise<void> {
+  private async announce(
+    op: MemoryOp,
+    outcome: Outcome,
+    envelope: Envelope,
+    now: string,
+  ): Promise<void> {
     const { result, memoryId, contentHash } = outcome;
-    const payloadHash = await sha256Hex(canonicalJson({ op: op.op, memoryId, verdict: result.status, contentHash }));
-    await this.deps.audit.append({ envelope, action: AUDIT_ACTION[result.status], payloadHash, occurredAt: now });
-    if (result.status === "written") await this.publish("memory.written", result.memory.id, envelope, now);
-    if (result.status === "forgotten") await this.publish("memory.forgotten", result.memoryId, envelope, now);
+    const payloadHash = await sha256Hex(
+      canonicalJson({ op: op.op, memoryId, verdict: result.status, contentHash }),
+    );
+    await this.deps.audit.append({
+      envelope,
+      action: AUDIT_ACTION[result.status],
+      payloadHash,
+      occurredAt: now,
+    });
+    if (result.status === "written")
+      await this.publish("memory.written", result.memory.id, envelope, now);
+    if (result.status === "forgotten")
+      await this.publish("memory.forgotten", result.memoryId, envelope, now);
   }
 
-  private async publish(type: "memory.written" | "memory.forgotten", memoryId: string, envelope: Envelope, now: string) {
+  private async publish(
+    type: "memory.written" | "memory.forgotten",
+    memoryId: string,
+    envelope: Envelope,
+    now: string,
+  ) {
     await this.deps.events.publish({ type, envelope, occurredAt: now, payload: { memoryId } });
   }
 }

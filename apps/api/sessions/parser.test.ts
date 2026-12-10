@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { parseSendMessage } from "./parser.ts";
 
 test("accepts a non-empty content string", () => {

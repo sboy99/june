@@ -1,12 +1,15 @@
-import { TOOLSET } from "./toolsets.ts";
-import { z } from "zod";
 import type { Envelope, ExecResult, ISandboxFactory, ToolContext, ToolRisk } from "@june/core";
+import { z } from "zod";
+
 import { BaseTool } from "./base-tool.ts";
 import { execTraced } from "./exec-traced.ts";
-import { DEFAULT_SHELL_OUTPUT_MAX_CHARS, capOutput } from "./output-cap.ts";
+import { capOutput, DEFAULT_SHELL_OUTPUT_MAX_CHARS } from "./output-cap.ts";
 import { ToolError } from "./tool-error.ts";
+import { TOOLSET } from "./toolsets.ts";
 
-const schema = z.object({ command: z.string().min(1).describe("Shell command, run with `sh -c` in /work") });
+const schema = z.object({
+  command: z.string().min(1).describe("Shell command, run with `sh -c` in /work"),
+});
 type Args = z.infer<typeof schema>;
 
 function render({ stdout, stderr }: ExecResult): string {

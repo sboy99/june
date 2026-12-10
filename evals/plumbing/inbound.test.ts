@@ -1,11 +1,18 @@
 // S1b inbound protection: a replayed Idempotency key runs the Turn once (hard Eval), a duplicate while running is 409,
 // bearer tokens guard every route but health, and the limiter touches message-creating routes only.
 import { afterEach, expect, test } from "bun:test";
+
 import { fakeClock, fakeIds, type IClock } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
-import { InboundDeduper, TokenAuth, TokenBucketLimiter } from "@june/inbound";
 import { HealthService } from "@june/health";
-import { JuneDb, SqliteApiTokenRepository, SqliteIdempotencyStore, SqliteWorkerHeartbeat } from "@june/store";
+import { InboundDeduper, TokenAuth, TokenBucketLimiter } from "@june/inbound";
+import {
+  JuneDb,
+  SqliteApiTokenRepository,
+  SqliteIdempotencyStore,
+  SqliteWorkerHeartbeat,
+} from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 
 const USAGE = { inputTokens: 1, outputTokens: 1 };
@@ -20,7 +27,13 @@ interface SetupOptions {
   readonly burst?: number;
 }
 
-async function setup({ script = [{ type: "delta", text: "hello" }, { type: "usage", usage: USAGE, model: "fake" }], burst = 10 }: SetupOptions = {}) {
+async function setup({
+  script = [
+    { type: "delta", text: "hello" },
+    { type: "usage", usage: USAGE, model: "fake" },
+  ],
+  burst = 10,
+}: SetupOptions = {}) {
   const db = JuneDb.open(":memory:");
   dbs.push(db);
   const clock = fakeClock(1_000_000);
@@ -28,22 +41,43 @@ async function setup({ script = [{ type: "delta", text: "hello" }, { type: "usag
   const auth = new TokenAuth(new SqliteApiTokenRepository(db), fakeIds("tok"), clock);
   const deduper = new InboundDeduper(new SqliteIdempotencyStore(db), clock, { ttlMs: TTL_MS });
   const limiter = new TokenBucketLimiter({ perMinute: 30, burst }, clock);
-  const health = new HealthService({ clock, ids: fakeIds(), gateway, heartbeat: new SqliteWorkerHeartbeat(db), checkDb: () => db.ping(), checkVec: () => void db.vecVersion() });
-  const { app, sessions } = await createEvalApp({ db, userId: "u1", gateway, clock: clock as IClock, health, inbound: { auth, deduper, limiter } });
+  const health = new HealthService({
+    clock,
+    ids: fakeIds(),
+    gateway,
+    heartbeat: new SqliteWorkerHeartbeat(db),
+    checkDb: () => db.ping(),
+    checkVec: () => void db.vecVersion(),
+  });
+  const { app, sessions } = await createEvalApp({
+    db,
+    userId: "u1",
+    gateway,
+    clock: clock as IClock,
+    health,
+    inbound: { auth, deduper, limiter },
+  });
   const session = await sessions.create("u1", "api");
   return { app, auth, gateway, sessions, sessionId: session.id, clock };
 }
 
 type App = Awaited<ReturnType<typeof setup>>["app"];
 
-const post = async (app: App, sessionId: string, headers: Record<string, string> = {}, content = "hi"): Promise<Response> =>
+const post = async (
+  app: App,
+  sessionId: string,
+  headers: Record<string, string> = {},
+  content = "hi",
+): Promise<Response> =>
   await app.request(`/sessions/${sessionId}/messages`, {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify({ content }),
   });
 
-async function sseEvents(response: Response): Promise<{ event: string; data: Record<string, unknown> }[]> {
+async function sseEvents(
+  response: Response,
+): Promise<{ event: string; data: Record<string, unknown> }[]> {
   const text = await response.text();
   return text
     .split("\n\n")
@@ -56,7 +90,10 @@ async function sseEvents(response: Response): Promise<{ event: string; data: Rec
 }
 
 const replyText = (events: { event: string; data: Record<string, unknown> }[]): string =>
-  events.filter((e) => e.event === "delta").map((e) => String(e.data.text)).join("");
+  events
+    .filter((e) => e.event === "delta")
+    .map((e) => String(e.data.text))
+    .join("");
 
 test("a replayed idempotency key runs the turn once and returns the original result", async () => {
   const { app, gateway, sessions, sessionId } = await setup();
@@ -70,7 +107,9 @@ test("a replayed idempotency key runs the turn once and returns the original res
   expect(gateway.calls.length).toBe(callsAfterFirst);
   expect(replayResponse.status).toBe(200);
   expect(replayResponse.headers.get("idempotent-replay")).toBe("true");
-  expect(replay.find((e) => e.event === "meta")?.data.turnId).toBe(first.find((e) => e.event === "meta")?.data.turnId);
+  expect(replay.find((e) => e.event === "meta")?.data.turnId).toBe(
+    first.find((e) => e.event === "meta")?.data.turnId,
+  );
   expect(replyText(replay)).toBe("hello");
   expect(await sessions.history("u1", sessionId)).toHaveLength(2);
 });
@@ -88,7 +127,11 @@ test("a different key, or no key, runs a new turn", async () => {
 
 test("a duplicate key while the first turn is still streaming gets 409, then replays once it finishes", async () => {
   const { app, gateway, sessionId } = await setup({
-    script: [{ delayMs: 100 }, { type: "delta", text: "slow" }, { type: "usage", usage: USAGE, model: "fake" }],
+    script: [
+      { delayMs: 100 },
+      { type: "delta", text: "slow" },
+      { type: "usage", usage: USAGE, model: "fake" },
+    ],
   });
   const headers = { "idempotency-key": "k" };
 
@@ -134,7 +177,9 @@ test("with no token the API is open; once one exists every route but health need
   const wrong = await post(app, sessionId, { authorization: "Bearer june_wrong" });
   const read = await app.request("/memories");
   const allowed = await post(app, sessionId, { authorization: `Bearer ${token}` });
-  const allowedRead = await app.request("/memories", { headers: { authorization: `Bearer ${token}` } });
+  const allowedRead = await app.request("/memories", {
+    headers: { authorization: `Bearer ${token}` },
+  });
   await allowed.text();
 
   expect(open.status).toBe(200);
@@ -151,7 +196,9 @@ test("a revoked token stops working", async () => {
   const second = await auth.create("u1");
 
   const revoked = await app.request("/memories", { headers: { authorization: `Bearer ${token}` } });
-  const live = await app.request("/memories", { headers: { authorization: `Bearer ${second.token}` } });
+  const live = await app.request("/memories", {
+    headers: { authorization: `Bearer ${second.token}` },
+  });
 
   expect([revoked.status, live.status]).toEqual([401, 200]);
 });
@@ -178,7 +225,12 @@ test("the limiter answers 429 with Retry-After on message routes and leaves read
     if (response.status === 429) limited = response;
     else await response.text();
   }
-  const reads = await Promise.all([app.request("/memories"), app.request("/healthz"), app.request("/readyz"), app.request("/sessions", { method: "POST" })]);
+  const reads = await Promise.all([
+    app.request("/memories"),
+    app.request("/healthz"),
+    app.request("/readyz"),
+    app.request("/sessions", { method: "POST" }),
+  ]);
 
   expect(statuses).toEqual([200, 200, 429]);
   expect(limited?.headers.get("retry-after")).toBe("2");

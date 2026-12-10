@@ -1,8 +1,9 @@
-import { fakeClock } from "@june/core";
-
 import { expect, test } from "bun:test";
+
+import { fakeClock } from "@june/core";
 import type { AuditEntry, IAuditLog, RunAlert } from "@june/core";
-import { AuditSessionAlerter, type AlertSessions } from "./audit-session-alerter.ts";
+
+import { type AlertSessions, AuditSessionAlerter } from "./audit-session-alerter.ts";
 
 const ALERT: RunAlert = {
   userId: "u1",
@@ -19,10 +20,23 @@ function setup() {
   const audit: IAuditLog = { append: async (entry) => void audits.push(entry) };
   const sessions: AlertSessions = {
     appendAssistant: async (userId, sessionId, message) => {
-      messages.push({ userId, sessionId, content: message.content, ...(message.kind ? { kind: message.kind } : {}) });
+      messages.push({
+        userId,
+        sessionId,
+        content: message.content,
+        ...(message.kind ? { kind: message.kind } : {}),
+      });
     },
   };
-  return { audits, messages, alerter: new AuditSessionAlerter({ audit, sessions, clock: fakeClock(Date.parse("2026-03-01T10:00:00Z")) }) };
+  return {
+    audits,
+    messages,
+    alerter: new AuditSessionAlerter({
+      audit,
+      sessions,
+      clock: fakeClock(Date.parse("2026-03-01T10:00:00Z")),
+    }),
+  };
 }
 
 test("an alert is one audit row and one assistant message in the origin Session", async () => {
@@ -30,7 +44,9 @@ test("an alert is one audit row and one assistant message in the origin Session"
 
   await alerter.alert(ALERT);
 
-  expect(messages).toEqual([{ userId: "u1", sessionId: "origin", content: ALERT.summary, kind: "scheduled_result" }]);
+  expect(messages).toEqual([
+    { userId: "u1", sessionId: "origin", content: ALERT.summary, kind: "scheduled_result" },
+  ]);
   expect(audits).toHaveLength(1);
   expect(audits[0]).toMatchObject({
     action: "run.alerted",

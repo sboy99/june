@@ -41,7 +41,11 @@ export class ToolCallAssembler {
 }
 
 function build(index: number, partial: Partial): ToolCallChunk {
-  const base = { type: "tool_call", callId: partial.id ?? `call_${index}`, toolName: partial.name } as const;
+  const base = {
+    type: "tool_call",
+    callId: partial.id ?? `call_${index}`,
+    toolName: partial.name,
+  } as const;
   if (partial.name === "") return { ...base, args: {}, argsError: MISSING_NAME };
   const args = parseArgs(partial.args);
   return args === undefined ? { ...base, args: {}, argsError: INVALID_ARGS } : { ...base, args };

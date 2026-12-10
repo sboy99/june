@@ -1,4 +1,5 @@
 import type { Redaction } from "@june/core";
+
 import type { CheckResult } from "./check.ts";
 
 export interface RedactionRule {
@@ -26,5 +27,7 @@ export function redactWithRules(content: string, rules: readonly RedactionRule[]
     });
     if (count > 0) redactions.push({ kind: rule.kind, count });
   }
-  return redactions.length === 0 ? { action: "pass" } : { action: "redact", content: text, redactions };
+  return redactions.length === 0
+    ? { action: "pass" }
+    : { action: "redact", content: text, redactions };
 }

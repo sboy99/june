@@ -1,9 +1,10 @@
-import { fakeClock } from "@june/core";
-
 import { expect, test } from "bun:test";
-import type { Chunk, ILogger, ITracer, LogFields, ModelRequest } from "../core/index.ts";
+
+import { fakeClock } from "@june/core";
 import { ModelError } from "@june/errors";
-import { ModelGateway, type GatewayOptions, type ModelStreamProvider } from "./model-gateway.ts";
+
+import type { Chunk, ILogger, ITracer, LogFields, ModelRequest } from "../core/index.ts";
+import { type GatewayOptions, ModelGateway, type ModelStreamProvider } from "./model-gateway.ts";
 import { ModelProviderError } from "./model-provider-error.ts";
 
 const request: ModelRequest = {
@@ -12,7 +13,11 @@ const request: ModelRequest = {
 };
 const models = { main: "big", small: "tiny" };
 const hello: Chunk = { type: "delta", text: "hello" };
-const usage = (model: string): Chunk => ({ type: "usage", usage: { inputTokens: 1, outputTokens: 1 }, model });
+const usage = (model: string): Chunk => ({
+  type: "usage",
+  usage: { inputTokens: 1, outputTokens: 1 },
+  model,
+});
 const down = new ModelProviderError("Model provider is unavailable", 503);
 const limited = new ModelProviderError("Model provider rate limit reached", 429);
 
@@ -23,8 +28,16 @@ function harness(scripts: Record<string, Script | (() => Script)>, options: Gate
   const clock = fakeClock();
   const calls: string[] = [];
   const logs: { message: string; fields: LogFields | undefined }[] = [];
-  const counts: { name: string; labels: Readonly<Record<string, string>> | undefined; by?: number | undefined }[] = [];
-  const observed: { name: string; value: number; labels: Readonly<Record<string, string>> | undefined }[] = [];
+  const counts: {
+    name: string;
+    labels: Readonly<Record<string, string>> | undefined;
+    by?: number | undefined;
+  }[] = [];
+  const observed: {
+    name: string;
+    value: number;
+    labels: Readonly<Record<string, string>> | undefined;
+  }[] = [];
   const provider: ModelStreamProvider = {
     async *stream(_req, model) {
       calls.push(model);
@@ -78,7 +91,11 @@ test("a dead primary trips the breaker: the next call skips it and goes straight
   expect(fourth).toEqual(backupOk);
   expect(calls.filter((m) => m === "big")).toHaveLength(3);
   expect(counts.filter((c) => c.name === "model.breaker.transition")).toEqual([
-    { name: "model.breaker.transition", labels: { model: "big", from: "closed", to: "open" }, by: undefined },
+    {
+      name: "model.breaker.transition",
+      labels: { model: "big", from: "closed", to: "open" },
+      by: undefined,
+    },
   ]);
   // The breaker state is observed on each transition: open is 2.
   expect(observed.filter((o) => o.name === "model.breaker.state")).toEqual([
@@ -151,7 +168,11 @@ test("a failed half-open probe reopens the breaker", async () => {
 });
 
 test("breaker state is per model", async () => {
-  const { gateway, calls } = harness({ big: [{ fail: down }], tiny: [hello, usage("tiny")], backup: backupOk });
+  const { gateway, calls } = harness({
+    big: [{ fail: down }],
+    tiny: [hello, usage("tiny")],
+    backup: backupOk,
+  });
   for (let i = 0; i < 3; i++) await collect(gateway.stream(request, "main"));
 
   const chunks = await collect(gateway.stream(request, "small"));
@@ -163,7 +184,10 @@ test("breaker state is per model", async () => {
 test("429 and 5xx are retried on the same model before the first chunk", async () => {
   let attempts = 0;
   const { gateway, calls } = harness(
-    { big: () => (++attempts < 3 ? [{ fail: attempts === 1 ? limited : down }] : [hello, usage("big")]) },
+    {
+      big: () =>
+        ++attempts < 3 ? [{ fail: attempts === 1 ? limited : down }] : [hello, usage("big")],
+    },
     { retry: { maxRetries: 2, baseDelayMs: 1, maxDelayMs: 2 } },
   );
 
@@ -175,7 +199,10 @@ test("429 and 5xx are retried on the same model before the first chunk", async (
 
 test("other errors are not retried", async () => {
   const { gateway, calls } = harness(
-    { big: [{ fail: new ModelProviderError("Model provider rejected credentials", 401) }], backup: backupOk },
+    {
+      big: [{ fail: new ModelProviderError("Model provider rejected credentials", 401) }],
+      backup: backupOk,
+    },
     { retry: { maxRetries: 2, baseDelayMs: 1, maxDelayMs: 2 } },
   );
 
@@ -218,7 +245,10 @@ test("a stalled stream is cut at the deadline with a retryable ModelError and co
 });
 
 test("a deadline hit before the first chunk is a retryable ModelError, not a fallback", async () => {
-  const { gateway, calls } = harness({ big: [{ delayMs: 500 }, hello], backup: backupOk }, { deadlineMs: 30 });
+  const { gateway, calls } = harness(
+    { big: [{ delayMs: 500 }, hello], backup: backupOk },
+    { deadlineMs: 30 },
+  );
 
   const error = await collect(gateway.stream(request, "main")).catch((e: unknown) => e);
 
@@ -233,7 +263,9 @@ test("a client abort neither trips the breaker nor wedges a half-open probe", as
   clock.advance(30_000);
   const controller = new AbortController();
   controller.abort();
-  await collect(gateway.stream({ ...request, signal: controller.signal }, "main")).catch(() => undefined);
+  await collect(gateway.stream({ ...request, signal: controller.signal }, "main")).catch(
+    () => undefined,
+  );
 
   await collect(gateway.stream(request, "main"));
 

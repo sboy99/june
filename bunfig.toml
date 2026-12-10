@@ -1,64 +1,22 @@
-
-# ==========================================
-# Bun Runtime & Package Manager
-# ==========================================
-
-[install]
-# Deterministic CI installs
-frozenLockfile = false
-
-# Install optional dependencies
-optional = true
-
-# Install peer dependencies
-peer = true
-
-# Avoid exact pinning for every dependency
-exact = false
-
-# Default install mode
-production = false
-
 # ==========================================
 # Formatter
 # ==========================================
 
 [fmt]
-# Clean, readable backend code
-printWidth = 100
 tabWidth = 2
 useTabs = false
-semi = false
-singleQuote = true
+printWidth = 100
+
+# Code style
+semi = true
+singleQuote = false
 trailingComma = "all"
 
-# Useful defaults
+# Import organization
 sortImports = true
 
-# Ignore generated files
+# Generated files
 ignorePatterns = ["dist/", "coverage/", "**/*.generated.ts", "**/*.gen.ts"]
-
-# ==========================================
-# Linter
-# ==========================================
-
-[lint]
-# Strict but not overly aggressive
-maxWarnings = 0
-
-ignorePatterns = ["dist/", "coverage/", "**/*.generated.ts", "**/*.gen.ts"]
-
-[lint.categories]
-correctness = "error"
-suspicious = "error"
-perf = "warn"
-
-[lint.rules]
-"no-console" = "warn"
-"no-debugger" = "error"
-"no-unused-vars" = "error"
-"no-duplicate-imports" = "error"
-"eqeqeq" = "error"
 
 # ==========================================
 # Test runner

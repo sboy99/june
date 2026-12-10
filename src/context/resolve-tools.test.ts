@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+
 import { SKILL_TOOLS } from "@june/core";
 import type { Policy, SkillMatch, ToolRule, ToolSelection } from "@june/core";
+
 import { resolveTools } from "./resolve-tools.ts";
 
 const policy: Policy = {
@@ -12,9 +14,15 @@ const policy: Policy = {
   budgets: { maxSteps: 1, maxTokens: 1, maxCostUsd: 1, maxWallMs: 1, approvalTimeoutMs: 1 },
 };
 const matched: ToolSelection = { mode: "matched", toolsets: ["files", "web"] };
-const skill: SkillMatch = { name: "weekly-report", version: 2, toolCeiling: ["files.read"], similarity: 0.9 };
+const skill: SkillMatch = {
+  name: "weekly-report",
+  version: 2,
+  toolCeiling: ["files.read"],
+  similarity: 0.9,
+};
 /** Keeps the rules whose tool the ceiling names: enough to see the ceiling was applied. */
-const narrow = (grant: readonly ToolRule[], ceiling: readonly string[]): readonly ToolRule[] => grant.filter((r) => ceiling.includes(r.tool));
+const narrow = (grant: readonly ToolRule[], ceiling: readonly string[]): readonly ToolRule[] =>
+  grant.filter((r) => ceiling.includes(r.tool));
 
 test("without a Skill the Policy and the matched selection pass through unchanged", () => {
   const resolved = resolveTools(policy, matched, undefined, narrow);

@@ -6,7 +6,10 @@ export interface ForgetSkillsDeps {
 }
 
 /** The Skill part of a full forget: the user's rows and their directory, and only that user's. Returns the Skills removed. */
-export async function forgetSkills({ skills, store }: ForgetSkillsDeps, userId: string): Promise<number> {
+export async function forgetSkills(
+  { skills, store }: ForgetSkillsDeps,
+  userId: string,
+): Promise<number> {
   const removed = await skills.deleteByUser(userId);
   await store.removeUser(userId);
   return removed;

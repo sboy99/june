@@ -1,5 +1,9 @@
 export { FeedbackRecorder } from "./feedback-recorder.ts";
-export type { FeedbackRecorderDeps, RecordFeedbackResult, ThumbsKind } from "./feedback-recorder.ts";
+export type {
+  FeedbackRecorderDeps,
+  RecordFeedbackResult,
+  ThumbsKind,
+} from "./feedback-recorder.ts";
 export { InferredFeedbackRecorder } from "./inferred-feedback-recorder.ts";
 export type { InferredFeedbackRecorderDeps, InferredKind } from "./inferred-feedback-recorder.ts";
 export { FeedbackClassifier } from "./feedback-classifier.ts";

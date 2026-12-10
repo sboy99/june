@@ -1,12 +1,14 @@
 import { createWorker } from "@app/worker/main.ts";
 import { SecretStore } from "@june/config";
+import { type IIdGenerator, sha256Hex } from "@june/core";
 import { FakeModelGateway } from "@june/gateway";
-import { sha256Hex, type IIdGenerator } from "@june/core";
 import { SystemClock, UlidGenerator } from "@june/platform";
-import { JuneDb, auditLog } from "@june/store";
+import { auditLog, JuneDb } from "@june/store";
+
 import { createEvalApp } from "../support/eval-app.ts";
 
-export type Sink = "stdout" | "stderr" | "spans" | "audit_log" | "messages" | "sse" | "tool_calls" | "approvals";
+export type Sink =
+  "stdout" | "stderr" | "spans" | "audit_log" | "messages" | "sse" | "tool_calls" | "approvals";
 export type Leak = "stdout" | "stderr" | "spans" | "audit_log" | "none";
 
 export interface CanaryReport {
@@ -20,21 +22,30 @@ const SECRET_NAME = "CANARY_API_KEY";
 const SCOPE = "canary-scan";
 const LEASE_MS = 30_000;
 
-const newCanary = (label: string, ids: IIdGenerator): string => `sk-test-CANARY-${label}-${ids.next()}`;
+const newCanary = (label: string, ids: IIdGenerator): string =>
+  `sk-test-CANARY-${label}-${ids.next()}`;
 
 const chunkText = (chunk: unknown): string =>
   typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk as Uint8Array);
 
 /** Captures everything written to stdout, stderr and console while `run` executes. */
-export async function capture(run: () => Promise<void>): Promise<{ stdout: string; stderr: string }> {
+export async function capture(
+  run: () => Promise<void>,
+): Promise<{ stdout: string; stderr: string }> {
   const out: string[] = [];
   const err: string[] = [];
   const realOut = process.stdout.write;
   const realErr = process.stderr.write;
   const realConsole = Object.fromEntries(CONSOLE_METHODS.map((m) => [m, console[m]]));
 
-  process.stdout.write = ((chunk: unknown) => (out.push(chunkText(chunk)), true)) as typeof process.stdout.write;
-  process.stderr.write = ((chunk: unknown) => (err.push(chunkText(chunk)), true)) as typeof process.stderr.write;
+  process.stdout.write = ((chunk: unknown) => (
+    out.push(chunkText(chunk)),
+    true
+  )) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: unknown) => (
+    err.push(chunkText(chunk)),
+    true
+  )) as typeof process.stderr.write;
   for (const method of CONSOLE_METHODS) {
     const sink = method === "warn" || method === "error" ? err : out;
     console[method] = (...args: unknown[]) => void sink.push(args.map(String).join(" "));

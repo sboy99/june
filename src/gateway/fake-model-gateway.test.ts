@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { completeText, type ModelRequest } from "../core/index.ts";
 import { FakeModelGateway } from "./fake-model-gateway.ts";
 import { ModelProviderError } from "./model-provider-error.ts";
@@ -17,7 +18,11 @@ test("replays scripted chunks and records the tier", async () => {
 
   const response = await completeText(fake, request, "small");
 
-  expect(response).toEqual({ content: "ab", model: "fake", usage: { inputTokens: 1, outputTokens: 2 } });
+  expect(response).toEqual({
+    content: "ab",
+    model: "fake",
+    usage: { inputTokens: 1, outputTokens: 2 },
+  });
   expect(fake.calls).toEqual([{ request, tier: "small" }]);
 });
 

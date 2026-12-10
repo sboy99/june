@@ -1,4 +1,12 @@
-import { ALL_TOOLS, canonicalToolCall, estimateToolSpecsTokens, METRIC, sha256Hex, withSpan, withSpanStream } from "@june/core";
+import {
+  ALL_TOOLS,
+  canonicalToolCall,
+  estimateToolSpecsTokens,
+  METRIC,
+  sha256Hex,
+  withSpan,
+  withSpanStream,
+} from "@june/core";
 import type {
   ApprovalDecision,
   Envelope,
@@ -8,13 +16,13 @@ import type {
   IClock,
   IGuard,
   IIdGenerator,
-  IMetrics,
   ILoopRunner,
+  IMetrics,
   IModelGateway,
+  IToolMatcher,
+  IToolOffer,
   IToolRuntime,
   ITracer,
-  IToolOffer,
-  IToolMatcher,
   ITraceSpan,
   LoopEvent,
   ModelMessage,
@@ -32,17 +40,26 @@ import type {
   ToolSpec,
   ToolVerdict,
 } from "@june/core";
-import { BudgetTracker, type BudgetStop } from "./budget-tracker.ts";
+
+import { type BudgetStop, BudgetTracker } from "./budget-tracker.ts";
 import type { ContextCompactor } from "./context-compactor.ts";
-import { TIMED_OUT, abandon, raceDeadline } from "./deadline.ts";
+import { abandon, raceDeadline, TIMED_OUT } from "./deadline.ts";
 import { estimateMessagesTokens } from "./estimate-messages.ts";
 import { LoopFailure } from "./loop-failure.ts";
 import { offeredTools } from "./offered-tools.ts";
 import type { PriceTable } from "./price-table.ts";
 import { wrapToolResult } from "./result-wrapper.ts";
 import type { StoredForm } from "./stored-form.ts";
+import {
+  heldBackToolsets,
+  isLoadGranted,
+  loadToolset,
+  MAX_TOOL_LOADS,
+  TOOLS_LOAD,
+  toolsLoadSpec,
+  withLoadRule,
+} from "./tools-load.ts";
 import type { SelectScope, ToolsetSelector } from "./toolset-selector.ts";
-import { heldBackToolsets, isLoadGranted, loadToolset, MAX_TOOL_LOADS, TOOLS_LOAD, toolsLoadSpec, withLoadRule } from "./tools-load.ts";
 
 const DENIED_BY_USER_TEXT = "The user denied this call, or did not answer in time. It was not run.";
 const OUT_OF_TIME_TEXT = "The call was stopped because the turn reached its time limit.";
@@ -220,10 +237,15 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
     given: ToolSelection | undefined,
   ): AsyncGenerator<LoopEvent> {
     const scope = { traceId: base.envelope.traceId, parent: base.span };
-    const selection = given ?? (await this.select(base.policy, { text: lastUserText(context) }, scope));
+    const selection =
+      given ?? (await this.select(base.policy, { text: lastUserText(context) }, scope));
     base.span.setAttribute("tools.selection", selection.mode);
     const budget = new BudgetTracker(base.policy.budgets, this.support.prices, this.support.clock);
-    yield* this.runLoop({ ...base, budget, grant: withLoadRule(base.policy.grant) }, context, selection);
+    yield* this.runLoop(
+      { ...base, budget, grant: withLoadRule(base.policy.grant) },
+      context,
+      selection,
+    );
   }
 
   /**
@@ -236,11 +258,17 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
     const heldBack = heldBackToolsets(policy, tools, selection);
     const selected = offeredTools(policy, tools, selection);
     const canLoad = heldBack.length > 0 && count < MAX_TOOL_LOADS && isLoadGranted(policy);
-    const specs = canLoad ? [...selected, toolsLoadSpec(heldBack, tools, this.support.toolsetDescriptions ?? {})] : selected;
+    const specs = canLoad
+      ? [...selected, toolsLoadSpec(heldBack, tools, this.support.toolsetDescriptions ?? {})]
+      : selected;
     return { specs, tokens: estimateToolSpecsTokens(specs) };
   }
 
-  private async *runLoop(scope: RunScope, context: readonly ModelMessage[], selection: ToolSelection): AsyncGenerator<LoopEvent> {
+  private async *runLoop(
+    scope: RunScope,
+    context: readonly ModelMessage[],
+    selection: ToolSelection,
+  ): AsyncGenerator<LoopEvent> {
     const start: Progress = {
       messages: context,
       usage: { inputTokens: 0, outputTokens: 0 },
@@ -266,7 +294,10 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
     scope: RunScope,
     contextLength: number,
     start: Progress,
-  ): AsyncGenerator<LoopEvent, { readonly stop: StopReason | "aborted"; readonly progress: Progress }> {
+  ): AsyncGenerator<
+    LoopEvent,
+    { readonly stop: StopReason | "aborted"; readonly progress: Progress }
+  > {
     let progress = start;
     for (;;) {
       if (scope.signal.aborted) return { stop: "aborted", progress };
@@ -278,28 +309,55 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
     }
   }
 
-  private async *runStep(scope: RunScope, contextLength: number, before: Progress): AsyncGenerator<LoopEvent, StepResult> {
+  private async *runStep(
+    scope: RunScope,
+    contextLength: number,
+    before: Progress,
+  ): AsyncGenerator<LoopEvent, StepResult> {
     scope.budget.recordStep();
     const offer = this.offer(scope.policy, before.loads);
     const messages = this.support.compactor.compact(before.messages, contextLength, offer.tokens);
     const counted: Progress = { ...before, messages, steps: before.steps + 1 };
     // Nothing left to cut (the context before the Loop, or loaded tool definitions): stop rather than overflow the window.
-    if (this.support.compactor.overBy(messages, offer.tokens) > 0) return { end: "budget_tokens", progress: counted };
+    if (this.support.compactor.overBy(messages, offer.tokens) > 0)
+      return { end: "budget_tokens", progress: counted };
     const step: { outcome?: StepOutcome } = {};
     yield* this.streamStep(scope, messages, offer.specs, step);
     const { outcome } = step;
     if (outcome === undefined) return { end: "aborted", progress: counted };
-    const progress: Progress = { ...counted, usage: addUsage(counted.usage, outcome.usage), model: outcome.model || counted.model };
+    const progress: Progress = {
+      ...counted,
+      usage: addUsage(counted.usage, outcome.usage),
+      model: outcome.model || counted.model,
+    };
     const stepCost = scope.budget.recordUsage(outcome.model, outcome.usage);
-    if (stepCost > 0) this.support.metrics?.counter(METRIC.modelCostUsd, { model: outcome.model }, stepCost);
+    if (stepCost > 0)
+      this.support.metrics?.counter(METRIC.modelCostUsd, { model: outcome.model }, stepCost);
     if (outcome.timedOut) return { end: "budget_time", progress };
     if (outcome.calls.length === 0) return { end: "end", progress };
     const exceeded = scope.budget.exceeded();
     if (exceeded !== undefined && exceeded !== "budget_steps") return { end: exceeded, progress };
-    const calls = yield* this.runCalls(scope, outcome.calls, stepCost / outcome.calls.length, progress.loads);
-    if (calls.end !== "next") return { end: calls.end, progress: { ...progress, loads: calls.loads } };
-    const assistant: ModelMessage = { role: "assistant", content: outcome.text, toolCalls: outcome.calls.map((c) => c.call) };
-    return { end: "next", progress: { ...progress, messages: [...messages, assistant, ...calls.messages], loads: calls.loads } };
+    const calls = yield* this.runCalls(
+      scope,
+      outcome.calls,
+      stepCost / outcome.calls.length,
+      progress.loads,
+    );
+    if (calls.end !== "next")
+      return { end: calls.end, progress: { ...progress, loads: calls.loads } };
+    const assistant: ModelMessage = {
+      role: "assistant",
+      content: outcome.text,
+      toolCalls: outcome.calls.map((c) => c.call),
+    };
+    return {
+      end: "next",
+      progress: {
+        ...progress,
+        messages: [...messages, assistant, ...calls.messages],
+        loads: calls.loads,
+      },
+    };
   }
 
   /** Runs a Step's tool calls in order; a `tools.load` changes the loads the calls after it see. */
@@ -325,16 +383,27 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
    * toolset the selection held back can be loaded, at most `MAX_TOOL_LOADS` times. Gate 2 judged it
    * like any call; every call of a loaded tool still goes through Gate 2.
    */
-  private async runLoad(scope: RunScope, call: ToolCall, before: Loads): Promise<{ readonly result: ToolResult; readonly loads: Loads }> {
+  private async runLoad(
+    scope: RunScope,
+    call: ToolCall,
+    before: Loads,
+  ): Promise<{ readonly result: ToolResult; readonly loads: Loads }> {
     const heldBack = heldBackToolsets(scope.policy, this.tools.list(), before.selection);
     const outcome = loadToolset(call.args, heldBack, before.selection, before.count);
-    const loads = outcome.loaded === undefined ? before : { selection: outcome.selection, count: before.count + 1 };
+    const loads =
+      outcome.loaded === undefined
+        ? before
+        : { selection: outcome.selection, count: before.count + 1 };
     await this.traceLoad(scope, outcome.loaded, loads.count);
     return { result: outcome.result, loads };
   }
 
   /** A span per load. The toolset is named only when it was loaded, so the model's text never reaches a span. */
-  private async traceLoad(scope: RunScope, loaded: string | undefined, loads: number): Promise<void> {
+  private async traceLoad(
+    scope: RunScope,
+    loaded: string | undefined,
+    loads: number,
+  ): Promise<void> {
     const options = { traceId: scope.envelope.traceId, parent: scope.span };
     await withSpan(this.tracer, TOOLS_LOAD, options, async (span) => {
       span.setAttribute("tools.load.outcome", loaded === undefined ? "refused" : "loaded");
@@ -345,7 +414,12 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
   }
 
   /** `handleCall`, with any failure of the Loop's own machinery turned into a `LoopFailure`. */
-  private async *guardedCall(scope: RunScope, pending: PendingCall, costUsd: number, loads: Loads): AsyncGenerator<LoopEvent, CallEnd> {
+  private async *guardedCall(
+    scope: RunScope,
+    pending: PendingCall,
+    costUsd: number,
+    loads: Loads,
+  ): AsyncGenerator<LoopEvent, CallEnd> {
     try {
       return yield* this.handleCall(scope, pending, costUsd, loads);
     } catch (error) {
@@ -361,7 +435,9 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
     into: { outcome?: StepOutcome },
   ): AsyncGenerator<LoopEvent> {
     const options = { traceId: scope.envelope.traceId, parent: scope.span };
-    return withSpanStream(this.tracer, "step", options, (stepSpan) => this.consumeModel(scope, messages, specs, stepSpan, into));
+    return withSpanStream(this.tracer, "step", options, (stepSpan) =>
+      this.consumeModel(scope, messages, specs, stepSpan, into),
+    );
   }
 
   private async *consumeModel(
@@ -414,11 +490,22 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
       if (timedOut || scope.signal.aborted) abandon(Promise.resolve(iterator.return?.(undefined)));
     }
     if (scope.signal.aborted) return;
-    into.outcome = { text, calls, model, usage: usage ?? estimateUsage(messages, text, calls), timedOut };
+    into.outcome = {
+      text,
+      calls,
+      model,
+      usage: usage ?? estimateUsage(messages, text, calls),
+      timedOut,
+    };
   }
 
   /** Yields the call's events as they happen. Returns the tool message, or why the Loop must stop. */
-  private async *handleCall(scope: RunScope, pending: PendingCall, costUsd: number, loads: Loads): AsyncGenerator<LoopEvent, CallEnd> {
+  private async *handleCall(
+    scope: RunScope,
+    pending: PendingCall,
+    costUsd: number,
+    loads: Loads,
+  ): AsyncGenerator<LoopEvent, CallEnd> {
     const { call } = pending;
     const verdict = await this.gate2(scope, pending);
     const action = verdict.action === "allow" || verdict.action === "ask" ? verdict.action : "deny";
@@ -427,10 +514,17 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
       action,
       recordId: this.support.ids.next(),
       shown: { callId: this.stored.name(call.callId), toolName: this.stored.name(call.toolName) },
-      storedArgs: this.stored.args("redactedArgs" in verdict && verdict.redactedArgs ? verdict.redactedArgs : {}),
+      storedArgs: this.stored.args(
+        "redactedArgs" in verdict && verdict.redactedArgs ? verdict.redactedArgs : {},
+      ),
       costUsd,
     };
-    yield { type: "tool_call", call: { ...plan.shown, args: plan.storedArgs }, verdict: action, recordId: plan.recordId };
+    yield {
+      type: "tool_call",
+      call: { ...plan.shown, args: plan.storedArgs },
+      verdict: action,
+      recordId: plan.recordId,
+    };
     const executed = yield* this.execute(scope, pending, plan, loads);
     if (executed === "aborted") return "aborted";
     const output = this.stored.text(executed.result.output);
@@ -442,7 +536,11 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
       costUsd,
     };
     if (executed.timedOut) return "budget_time";
-    const message: ModelMessage = { role: "tool", callId: call.callId, content: wrapToolResult(call.toolName, executed.result.output) };
+    const message: ModelMessage = {
+      role: "tool",
+      callId: call.callId,
+      content: wrapToolResult(call.toolName, executed.result.output),
+    };
     return { message, loads: executed.loads };
   }
 
@@ -454,28 +552,51 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
     loads: Loads,
   ): AsyncGenerator<LoopEvent, Executed | "aborted"> {
     if (plan.action === "deny") {
-      return { ran: false, result: this.refusal(plan.verdict, pending.argsError), timedOut: false, loads };
+      return {
+        ran: false,
+        result: this.refusal(plan.verdict, pending.argsError),
+        timedOut: false,
+        loads,
+      };
     }
     if (plan.action === "ask") {
       const decision = yield* this.askApproval(scope, pending.call, plan);
       if (scope.signal.aborted) return "aborted";
-      if (decision !== "approved") return { ran: false, result: { ok: false, output: DENIED_BY_USER_TEXT }, timedOut: false, loads };
+      if (decision !== "approved")
+        return {
+          ran: false,
+          result: { ok: false, output: DENIED_BY_USER_TEXT },
+          timedOut: false,
+          loads,
+        };
     }
-    if (pending.call.toolName === TOOLS_LOAD) return { ran: true, timedOut: false, ...(await this.runLoad(scope, pending.call, loads)) };
+    if (pending.call.toolName === TOOLS_LOAD)
+      return { ran: true, timedOut: false, ...(await this.runLoad(scope, pending.call, loads)) };
     const result = await this.runTool(scope, pending.call, plan.recordId);
-    if (result === TIMED_OUT) return { ran: true, result: { ok: false, output: OUT_OF_TIME_TEXT }, timedOut: true, loads };
+    if (result === TIMED_OUT)
+      return { ran: true, result: { ok: false, output: OUT_OF_TIME_TEXT }, timedOut: true, loads };
     return { ran: true, result, timedOut: false, loads };
   }
 
   /** Opens an Approval, tells the client, waits for the decision, tells the client the wait is over. */
-  private async *askApproval(scope: RunScope, call: ToolCall, plan: CallPlan): AsyncGenerator<LoopEvent, ApprovalDecision> {
+  private async *askApproval(
+    scope: RunScope,
+    call: ToolCall,
+    plan: CallPlan,
+  ): AsyncGenerator<LoopEvent, ApprovalDecision> {
     const pending = await this.support.approvals.open(scope.envelope, call, {
       toolCallId: plan.recordId,
       timeoutMs: scope.policy.budgets.approvalTimeoutMs,
       signal: scope.signal,
     });
     const { callId, toolName } = plan.shown;
-    yield { type: "approval_requested", approvalId: pending.approvalId, callId, toolName, args: plan.storedArgs };
+    yield {
+      type: "approval_requested",
+      approvalId: pending.approvalId,
+      callId,
+      toolName,
+      args: plan.storedArgs,
+    };
     const decision = await scope.budget.pausedDuring(() => this.awaitApproval(scope, pending));
     yield { type: "approval_decided", approvalId: pending.approvalId, callId, decision };
     return decision;
@@ -513,32 +634,45 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
   }
 
   /** Runs the tool inside its span. The span name never holds a name the model made up. */
-  private runTool(scope: RunScope, call: ToolCall, recordId: string): Promise<ToolResult | typeof TIMED_OUT> {
+  private runTool(
+    scope: RunScope,
+    call: ToolCall,
+    recordId: string,
+  ): Promise<ToolResult | typeof TIMED_OUT> {
     const known = this.tools.list().some((tool) => tool.name === call.toolName);
     const spanName = known ? `tool.${call.toolName}` : UNKNOWN_TOOL_SPAN;
     const { envelope } = scope;
-    return withSpan(this.tracer, spanName, { traceId: envelope.traceId, parent: scope.span }, async (span) => {
-      const stop = new AbortController();
-      const ctx: ToolContext = {
-        signal: AbortSignal.any([scope.signal, stop.signal]),
-        trace: (name, run) => withSpan(this.tracer, name, { traceId: envelope.traceId, parent: span }, () => run()),
-        delegation: {
-          policy: scope.policy,
-          toolCallId: recordId,
-          span,
-          childBudgets: (cap) => scope.budget.childBudgets(cap),
-          charge: (spend) => scope.budget.charge(spend),
-        },
-      };
-      const result = await raceDeadline(this.tools.run(call, envelope, ctx), scope.budget.remainingMs());
-      if (result === TIMED_OUT) {
-        stop.abort();
-        span.setError("timed out");
-      } else if (!result.ok) {
-        span.setError("tool failed");
-      }
-      return result;
-    });
+    return withSpan(
+      this.tracer,
+      spanName,
+      { traceId: envelope.traceId, parent: scope.span },
+      async (span) => {
+        const stop = new AbortController();
+        const ctx: ToolContext = {
+          signal: AbortSignal.any([scope.signal, stop.signal]),
+          trace: (name, run) =>
+            withSpan(this.tracer, name, { traceId: envelope.traceId, parent: span }, () => run()),
+          delegation: {
+            policy: scope.policy,
+            toolCallId: recordId,
+            span,
+            childBudgets: (cap) => scope.budget.childBudgets(cap),
+            charge: (spend) => scope.budget.charge(spend),
+          },
+        };
+        const result = await raceDeadline(
+          this.tools.run(call, envelope, ctx),
+          scope.budget.remainingMs(),
+        );
+        if (result === TIMED_OUT) {
+          stop.abort();
+          span.setError("timed out");
+        } else if (!result.ok) {
+          span.setError("tool failed");
+        }
+        return result;
+      },
+    );
   }
 
   private refusal(verdict: GuardVerdict, argsError: string | undefined): ToolResult {
@@ -554,7 +688,18 @@ function lastUserText(context: readonly ModelMessage[]): string {
 }
 
 /** Token counts for a Step the provider reported no usage for: chars/4 over what was sent and received. */
-function estimateUsage(messages: readonly ModelMessage[], text: string, calls: readonly PendingCall[]): ModelUsage {
-  const output: ModelMessage = { role: "assistant", content: text, toolCalls: calls.map((c) => c.call) };
-  return { inputTokens: estimateMessagesTokens(messages), outputTokens: estimateMessagesTokens([output]) };
+function estimateUsage(
+  messages: readonly ModelMessage[],
+  text: string,
+  calls: readonly PendingCall[],
+): ModelUsage {
+  const output: ModelMessage = {
+    role: "assistant",
+    content: text,
+    toolCalls: calls.map((c) => c.call),
+  };
+  return {
+    inputTokens: estimateMessagesTokens(messages),
+    outputTokens: estimateMessagesTokens([output]),
+  };
 }

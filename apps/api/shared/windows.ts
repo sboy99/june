@@ -1,10 +1,10 @@
 import {
   assertWindowsFit,
+  type Config,
+  type Env,
   loadLlmConfig,
   loadWindowConfig,
   resolveTierWindows,
-  type Config,
-  type Env,
   type TierModels,
   type TierWindow,
   type TierWindows,
@@ -12,6 +12,7 @@ import {
 import type { SoulProvider } from "@june/context";
 import { estimateTokens, estimateToolSpecsTokens, PINNED_TOOLSETS } from "@june/core";
 import type { IToolOffer, Policy } from "@june/core";
+
 import { FAKE_MODEL_NAME } from "./models.ts";
 
 export interface WindowsDeps {
@@ -37,7 +38,15 @@ export function resolveWindows({ config, env, warn }: WindowsDeps): TierWindows 
  * Startup check: every Tier window holds the reserve, the Soul, the pinned toolset (as `policy`
  * would offer it) and the minimum history. Throws a `ConfigError` naming the variable otherwise.
  */
-export function assertContextFits(windows: Readonly<Record<string, TierWindow>>, soul: SoulProvider, offer: IToolOffer, policy: Policy): void {
+export function assertContextFits(
+  windows: Readonly<Record<string, TierWindow>>,
+  soul: SoulProvider,
+  offer: IToolOffer,
+  policy: Policy,
+): void {
   const pinned = offer.offeredSpecs(policy, { mode: "matched", toolsets: PINNED_TOOLSETS });
-  assertWindowsFit(windows, { soulTokens: estimateTokens(soul.text), pinnedToolTokens: estimateToolSpecsTokens(pinned) });
+  assertWindowsFit(windows, {
+    soulTokens: estimateTokens(soul.text),
+    pinnedToolTokens: estimateToolSpecsTokens(pinned),
+  });
 }

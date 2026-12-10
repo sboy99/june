@@ -2,9 +2,10 @@
 // Afterwards only tombstoned audit rows are left, Recall for the deleted user returns nothing, a
 // bystander is untouched, and a failing source rolls the whole delete back.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { createUserDataSources } from "@app/api/shared/user-data.ts";
 import { loadRecallConfig } from "@june/config";
 import type { Envelope, IUserDataSource } from "@june/core";
@@ -12,8 +13,15 @@ import { FakeModelGateway } from "@june/gateway";
 import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SystemClock } from "@june/platform";
-import { JuneDb, SqliteAuditLog, SqliteAuditTombstoner, SqliteUnitOfWork, TOMBSTONE_PREFIX } from "@june/store";
+import {
+  JuneDb,
+  SqliteAuditLog,
+  SqliteAuditTombstoner,
+  SqliteUnitOfWork,
+  TOMBSTONE_PREFIX,
+} from "@june/store";
 import { UserDataService } from "@june/userdata";
+
 import { createEvalApp, EVAL_EMBEDDING_VERSION, type EvalApp } from "../support/eval-app.ts";
 import { chatTurn, createExtractionWorker, extractorReply } from "../support/extraction.ts";
 
@@ -43,20 +51,30 @@ afterEach(() => {
 /** Rows the user owns, per table, over every table with a `user_id` column, plus `users` and the jobs naming the user. */
 function rowsOf(userId: string): Record<string, number> {
   const tables = db
-    .all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+    .all<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    )
     .map((row) => row.name)
     .filter((name) => db.columns(name).includes("user_id") && name !== "audit_log");
-  const counts: Record<string, number> = Object.fromEntries(tables.map((t) => [t, db.rows(t).filter((r) => r.user_id === userId).length]));
+  const counts: Record<string, number> = Object.fromEntries(
+    tables.map((t) => [t, db.rows(t).filter((r) => r.user_id === userId).length]),
+  );
   counts.users = db.rows("users").filter((r) => r.id === userId).length;
-  counts.jobs_naming_user = db.rows("jobs").filter((r) => String(r.payload).includes(userId)).length;
+  counts.jobs_naming_user = db
+    .rows("jobs")
+    .filter((r) => String(r.payload).includes(userId)).length;
   return counts;
 }
 
-const total = (counts: Record<string, number>): number => Object.values(counts).reduce((sum, n) => sum + n, 0);
+const total = (counts: Record<string, number>): number =>
+  Object.values(counts).reduce((sum, n) => sum + n, 0);
 
 /** Rows in tables the schema walk cannot see by user: the vector and keyword indexes. */
 function indexRows(): { vectors: number; keywords: number } {
-  const vecTables = db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE name LIKE 'memory_vec_%'").map((r) => r.name).filter((n) => /^memory_vec_\d+$/.test(n));
+  const vecTables = db
+    .all<{ name: string }>("SELECT name FROM sqlite_master WHERE name LIKE 'memory_vec_%'")
+    .map((r) => r.name)
+    .filter((n) => /^memory_vec_\d+$/.test(n));
   return {
     vectors: vecTables.reduce((sum, table) => sum + db.rows(table).length, 0),
     keywords: db.all<{ n: number }>("SELECT count(*) AS n FROM memory_fts")[0]!.n,
@@ -66,19 +84,91 @@ function indexRows(): { vectors: number; keywords: number } {
 /** Hand-written rows for the tables a chat Turn does not reach, so every family has data to export and delete. */
 function seedTheRest(userId: string, sessionId: string): void {
   const run = (sql: string, ...params: (string | number | null)[]) => db.run(sql, ...params);
-  run("INSERT INTO tool_calls(id, user_id, session_id, message_id, call_id, tool, args, verdict, trace_id, created_at) VALUES (?, ?, ?, 'm', 'c', 'bash', '{}', 'allow', 't', ?)", `tc-${userId}`, userId, sessionId, AT);
-  run("INSERT INTO approvals(id, user_id, session_id, tool_call_id, status, created_at) VALUES (?, ?, ?, ?, 'approved', ?)", `ap-${userId}`, userId, sessionId, `tc-${userId}`, AT);
-  run("INSERT INTO schedules(id, user_id, cron, timezone, prompt, origin_session_id, status, next_run_at, created_at) VALUES (?, ?, '0 9 * * *', 'UTC', 'remind me', ?, 'active', ?, ?)", `sch-${userId}`, userId, sessionId, AT, AT);
-  run("INSERT INTO runs(id, user_id, schedule_id, session_id, fire_time, status, started_at) VALUES (?, ?, ?, ?, ?, 'succeeded', ?)", `run-${userId}`, userId, `sch-${userId}`, sessionId, AT, AT);
-  run("INSERT INTO feedback(id, user_id, turn_id, kind, created_at) VALUES (?, ?, 't', 'thumbs_up', ?)", `fb-${userId}`, userId, AT);
-  run("INSERT INTO affect(user_id, rapport, trust, mood, mood_at, cause_turn_ids, updated_at) VALUES (?, 0.5, 0.5, 0, ?, '[]', ?)", userId, AT, AT);
-  run("INSERT INTO reflection_runs(id, user_id, key, status, started_at) VALUES (?, ?, 'k', 'done', ?)", `rr-${userId}`, userId, AT);
-  run("INSERT INTO skills(user_id, name, status, active_version, created_at, updated_at) VALUES (?, 'tidy', 'active', 1, ?, ?)", userId, AT, AT);
-  run("INSERT INTO skill_versions(user_id, skill_name, version, git_sha, tool_ceiling, created_at) VALUES (?, 'tidy', 1, 'abc', '[]', ?)", userId, AT);
-  run("INSERT INTO skill_injections(user_id, turn_id, trace_id, skill_name, version, similarity, injected_at) VALUES (?, 't', 't', 'tidy', 1, 0.9, ?)", userId, AT);
-  run("INSERT INTO idempotency_keys(user_id, key, session_id, created_at) VALUES (?, 'k1', ?, 0)", userId, sessionId);
-  run("INSERT INTO api_tokens(id, user_id, token_hash, created_at) VALUES (?, ?, ?, ?)", `tok-${userId}`, userId, `hash-${userId}`, AT);
-  run("INSERT INTO session_summaries(session_id, user_id, through_turn_id, content, updated_at) VALUES (?, ?, 't', ?, ?)", sessionId, userId, `summary of ${userId}`, AT);
+  run(
+    "INSERT INTO tool_calls(id, user_id, session_id, message_id, call_id, tool, args, verdict, trace_id, created_at) VALUES (?, ?, ?, 'm', 'c', 'bash', '{}', 'allow', 't', ?)",
+    `tc-${userId}`,
+    userId,
+    sessionId,
+    AT,
+  );
+  run(
+    "INSERT INTO approvals(id, user_id, session_id, tool_call_id, status, created_at) VALUES (?, ?, ?, ?, 'approved', ?)",
+    `ap-${userId}`,
+    userId,
+    sessionId,
+    `tc-${userId}`,
+    AT,
+  );
+  run(
+    "INSERT INTO schedules(id, user_id, cron, timezone, prompt, origin_session_id, status, next_run_at, created_at) VALUES (?, ?, '0 9 * * *', 'UTC', 'remind me', ?, 'active', ?, ?)",
+    `sch-${userId}`,
+    userId,
+    sessionId,
+    AT,
+    AT,
+  );
+  run(
+    "INSERT INTO runs(id, user_id, schedule_id, session_id, fire_time, status, started_at) VALUES (?, ?, ?, ?, ?, 'succeeded', ?)",
+    `run-${userId}`,
+    userId,
+    `sch-${userId}`,
+    sessionId,
+    AT,
+    AT,
+  );
+  run(
+    "INSERT INTO feedback(id, user_id, turn_id, kind, created_at) VALUES (?, ?, 't', 'thumbs_up', ?)",
+    `fb-${userId}`,
+    userId,
+    AT,
+  );
+  run(
+    "INSERT INTO affect(user_id, rapport, trust, mood, mood_at, cause_turn_ids, updated_at) VALUES (?, 0.5, 0.5, 0, ?, '[]', ?)",
+    userId,
+    AT,
+    AT,
+  );
+  run(
+    "INSERT INTO reflection_runs(id, user_id, key, status, started_at) VALUES (?, ?, 'k', 'done', ?)",
+    `rr-${userId}`,
+    userId,
+    AT,
+  );
+  run(
+    "INSERT INTO skills(user_id, name, status, active_version, created_at, updated_at) VALUES (?, 'tidy', 'active', 1, ?, ?)",
+    userId,
+    AT,
+    AT,
+  );
+  run(
+    "INSERT INTO skill_versions(user_id, skill_name, version, git_sha, tool_ceiling, created_at) VALUES (?, 'tidy', 1, 'abc', '[]', ?)",
+    userId,
+    AT,
+  );
+  run(
+    "INSERT INTO skill_injections(user_id, turn_id, trace_id, skill_name, version, similarity, injected_at) VALUES (?, 't', 't', 'tidy', 1, 0.9, ?)",
+    userId,
+    AT,
+  );
+  run(
+    "INSERT INTO idempotency_keys(user_id, key, session_id, created_at) VALUES (?, 'k1', ?, 0)",
+    userId,
+    sessionId,
+  );
+  run(
+    "INSERT INTO api_tokens(id, user_id, token_hash, created_at) VALUES (?, ?, ?, ?)",
+    `tok-${userId}`,
+    userId,
+    `hash-${userId}`,
+    AT,
+  );
+  run(
+    "INSERT INTO session_summaries(session_id, user_id, through_turn_id, content, updated_at) VALUES (?, ?, 't', ?, ?)",
+    sessionId,
+    userId,
+    `summary of ${userId}`,
+    AT,
+  );
   mkdirSync(join(skillsDir, userId, "tidy"), { recursive: true });
   writeFileSync(join(skillsDir, userId, "tidy", "SKILL.md"), `skill of ${userId}`);
   mkdirSync(join(workspaceRoot, userId, sessionId), { recursive: true });
@@ -87,10 +177,22 @@ function seedTheRest(userId: string, sessionId: string): void {
 
 /** A Turn through the API and the extractor job for one user; the fact is remembered with vectors and keywords. */
 async function userWithHistory(userId: string): Promise<EvalApp> {
-  const evalApp = await createEvalApp({ db, userId, gateway: FakeModelGateway.steps([REPLY]), userData: { skillsDir, workspaceRoot } });
+  const evalApp = await createEvalApp({
+    db,
+    userId,
+    gateway: FakeModelGateway.steps([REPLY]),
+    userData: { skillsDir, workspaceRoot },
+  });
   await evalApp.memories.setActiveVersion(EVAL_EMBEDDING_VERSION);
   const { sessionId } = await chatTurn(evalApp, `My pet axolotl is called Quillon. (${userId})`);
-  const extractor = FakeModelGateway.steps([extractorReply({ op: "add", kind: "semantic", content: `${FACT} (${userId})`, importance: 0.8 })]);
+  const extractor = FakeModelGateway.steps([
+    extractorReply({
+      op: "add",
+      kind: "semantic",
+      content: `${FACT} (${userId})`,
+      importance: 0.8,
+    }),
+  ]);
   await createExtractionWorker({ db, gateway: extractor }).runner.drain();
   seedTheRest(userId, sessionId);
   return evalApp;
@@ -106,8 +208,15 @@ async function recallFor(evalApp: EvalApp, userId: string): Promise<readonly str
     tracer: new Tracer(new InMemorySpanExporter(), clock),
     clock,
   });
-  const envelope: Envelope = { userId, sessionId: "privacy-eval", traceId: "privacy-eval", principal: "user" };
-  return (await reader.recall({ text: "what is my pet axolotl called?", limit: 5 }, envelope)).map((hit) => hit.memory.content);
+  const envelope: Envelope = {
+    userId,
+    sessionId: "privacy-eval",
+    traceId: "privacy-eval",
+    principal: "user",
+  };
+  return (await reader.recall({ text: "what is my pet axolotl called?", limit: 5 }, envelope)).map(
+    (hit) => hit.memory.content,
+  );
 }
 
 test("export then delete leaves only tombstoned audit rows, and Recall for the deleted user returns nothing", async () => {
@@ -119,12 +228,28 @@ test("export then delete leaves only tombstoned audit rows, and Recall for the d
 
   // Export: one key per source, real content, no embeddings, no token hash.
   const exported = await leaver.app.request("/user/export", { method: "POST" });
-  const bundle = (await exported.json()) as { userId: string; sources: Record<string, Record<string, unknown[]>> };
+  const bundle = (await exported.json()) as {
+    userId: string;
+    sources: Record<string, Record<string, unknown[]>>;
+  };
   const exportText = JSON.stringify(bundle);
   expect(exported.status).toBe(200);
-  expect(Object.keys(bundle.sources).sort()).toEqual(["conversations", "inbound", "jobs", "learning", "memories", "schedules", "skill_files", "skills", "tool_calls", "workspaces"]);
+  expect(Object.keys(bundle.sources).sort()).toEqual([
+    "conversations",
+    "inbound",
+    "jobs",
+    "learning",
+    "memories",
+    "schedules",
+    "skill_files",
+    "skills",
+    "tool_calls",
+    "workspaces",
+  ]);
   expect(bundle.sources.conversations?.messages?.length).toBe(2);
-  expect(bundle.sources.conversations?.session_summaries).toMatchObject([{ content: `summary of ${LEAVER}` }]);
+  expect(bundle.sources.conversations?.session_summaries).toMatchObject([
+    { content: `summary of ${LEAVER}` },
+  ]);
   expect(bundle.sources.memories?.memories?.length).toBe(1);
   expect(exportText).toContain("Quillon");
   expect(exportText).not.toMatch(/embedding/i);
@@ -138,8 +263,14 @@ test("export then delete leaves only tombstoned audit rows, and Recall for the d
   const refused = await leaver.app.request("/user", { method: "DELETE" });
   expect(refused.status).toBe(400);
   expect(total(rowsOf(LEAVER))).toBeGreaterThan(0);
-  const deleted = await leaver.app.request("/user", { method: "DELETE", headers: { "X-Confirm-Delete": LEAVER } });
-  const report = (await deleted.json()) as { counts: Record<string, number>; auditRowsTombstoned: number };
+  const deleted = await leaver.app.request("/user", {
+    method: "DELETE",
+    headers: { "X-Confirm-Delete": LEAVER },
+  });
+  const report = (await deleted.json()) as {
+    counts: Record<string, number>;
+    auditRowsTombstoned: number;
+  };
 
   expect(deleted.status).toBe(200);
   expect(report.counts.memories).toBeGreaterThanOrEqual(2);
@@ -154,7 +285,13 @@ test("export then delete leaves only tombstoned audit rows, and Recall for the d
   // Only audit rows survive, each tombstoned or the bystander's; the Forget of the one Memory and the delete itself each added a row.
   const audit = db.rows("audit_log");
   expect(audit.filter((r) => r.user_id === LEAVER)).toEqual([]);
-  expect(audit.filter((r) => ![BYSTANDER, SYSTEM_USER].includes(String(r.user_id)) && !String(r.user_id).startsWith(TOMBSTONE_PREFIX))).toEqual([]);
+  expect(
+    audit.filter(
+      (r) =>
+        ![BYSTANDER, SYSTEM_USER].includes(String(r.user_id)) &&
+        !String(r.user_id).startsWith(TOMBSTONE_PREFIX),
+    ),
+  ).toEqual([]);
   expect(audit.filter((r) => r.action === "user.deleted")).toHaveLength(1);
   expect(audit.length).toBe(auditBefore + 2);
   expect(audit.filter((r) => r.action === "memory.forgotten")).toHaveLength(1);
@@ -171,17 +308,47 @@ test("export then delete leaves only tombstoned audit rows, and Recall for the d
 
 test("a failing source rolls the whole delete back: every row, index entry, file and audit row is still there", async () => {
   const leaver = await userWithHistory(LEAVER);
-  const failing: IUserDataSource = { name: "failing", tables: [], export: async () => ({}), delete: async () => Promise.reject(new Error("disk full")) };
-  const sources = [...createUserDataSources({ db, audit: new SqliteAuditLog(db), admin: adminOf(leaver), memories: leaver.memories, skills: leaver.skillRepository, skillFiles: { read: async () => null }, skillsDir, workspaceRoot, clock: new SystemClock(), ids: { next: () => crypto.randomUUID(), nextTraceId: () => crypto.randomUUID().replaceAll("-", "") } }).filter((s) => s.name !== "skill_files" && s.name !== "workspaces"), failing];
+  const failing: IUserDataSource = {
+    name: "failing",
+    tables: [],
+    export: async () => ({}),
+    delete: async () => Promise.reject(new Error("disk full")),
+  };
+  const sources = [
+    ...createUserDataSources({
+      db,
+      audit: new SqliteAuditLog(db),
+      admin: adminOf(leaver),
+      memories: leaver.memories,
+      skills: leaver.skillRepository,
+      skillFiles: { read: async () => null },
+      skillsDir,
+      workspaceRoot,
+      clock: new SystemClock(),
+      ids: {
+        next: () => crypto.randomUUID(),
+        nextTraceId: () => crypto.randomUUID().replaceAll("-", ""),
+      },
+    }).filter((s) => s.name !== "skill_files" && s.name !== "workspaces"),
+    failing,
+  ];
   const service = new UserDataService({
     sources,
     unitOfWork: new SqliteUnitOfWork(db),
     tombstoner: new SqliteAuditTombstoner(db),
     audit: new SqliteAuditLog(db),
     clock: new SystemClock(),
-    ids: { next: () => crypto.randomUUID(), nextTraceId: () => crypto.randomUUID().replaceAll("-", "") },
+    ids: {
+      next: () => crypto.randomUUID(),
+      nextTraceId: () => crypto.randomUUID().replaceAll("-", ""),
+    },
   });
-  const before = { rows: rowsOf(LEAVER), index: indexRows(), audit: db.rows("audit_log"), ops: db.rows("memory_ops") };
+  const before = {
+    rows: rowsOf(LEAVER),
+    index: indexRows(),
+    audit: db.rows("audit_log"),
+    ops: db.rows("memory_ops"),
+  };
 
   await expect(service.delete(LEAVER)).rejects.toThrow("disk full");
 

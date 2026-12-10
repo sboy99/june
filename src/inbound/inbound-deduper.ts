@@ -22,7 +22,13 @@ export class InboundDeduper {
   ) {}
 
   async begin(userId: string, key: string, sessionId: string): Promise<DedupeDecision> {
-    const claim = await this.store.claim(userId, key, sessionId, this.clock.now().getTime(), this.config.ttlMs);
+    const claim = await this.store.claim(
+      userId,
+      key,
+      sessionId,
+      this.clock.now().getTime(),
+      this.config.ttlMs,
+    );
     if (claim.status === "claimed") return { kind: "fresh" };
     if (claim.status === "running") return { kind: "running" };
     return { kind: "replay", sessionId: claim.sessionId, turnId: claim.turnId };

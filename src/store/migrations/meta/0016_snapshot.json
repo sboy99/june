@@ -112,9 +112,7 @@
       "indexes": {
         "api_tokens_hash_idx": {
           "name": "api_tokens_hash_idx",
-          "columns": [
-            "token_hash"
-          ],
+          "columns": ["token_hash"],
           "isUnique": true
         }
       },
@@ -186,10 +184,7 @@
       "indexes": {
         "approvals_session_created_idx": {
           "name": "approvals_session_created_idx",
-          "columns": [
-            "session_id",
-            "created_at"
-          ],
+          "columns": ["session_id", "created_at"],
           "isUnique": false
         }
       },
@@ -197,26 +192,18 @@
         "approvals_session_id_sessions_id_fk": {
           "name": "approvals_session_id_sessions_id_fk",
           "tableFrom": "approvals",
-          "columnsFrom": [
-            "session_id"
-          ],
+          "columnsFrom": ["session_id"],
           "tableTo": "sessions",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         },
         "approvals_tool_call_id_tool_calls_id_fk": {
           "name": "approvals_tool_call_id_tool_calls_id_fk",
           "tableFrom": "approvals",
-          "columnsFrom": [
-            "tool_call_id"
-          ],
+          "columnsFrom": ["tool_call_id"],
           "tableTo": "tool_calls",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -288,10 +275,7 @@
       "indexes": {
         "audit_log_session_idx": {
           "name": "audit_log_session_idx",
-          "columns": [
-            "user_id",
-            "session_id"
-          ],
+          "columns": ["user_id", "session_id"],
           "isUnique": false
         }
       },
@@ -342,18 +326,12 @@
       "indexes": {
         "feedback_user_turn_idx": {
           "name": "feedback_user_turn_idx",
-          "columns": [
-            "user_id",
-            "turn_id"
-          ],
+          "columns": ["user_id", "turn_id"],
           "isUnique": false
         },
         "feedback_user_created_idx": {
           "name": "feedback_user_created_idx",
-          "columns": [
-            "user_id",
-            "created_at"
-          ],
+          "columns": ["user_id", "created_at"],
           "isUnique": false
         }
       },
@@ -404,19 +382,14 @@
       "indexes": {
         "idempotency_keys_created_idx": {
           "name": "idempotency_keys_created_idx",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         }
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "idempotency_keys_user_id_key_pk": {
-          "columns": [
-            "user_id",
-            "key"
-          ],
+          "columns": ["user_id", "key"],
           "name": "idempotency_keys_user_id_key_pk"
         }
       },
@@ -511,10 +484,7 @@
       "indexes": {
         "jobs_claim_idx": {
           "name": "jobs_claim_idx",
-          "columns": [
-            "status",
-            "run_at"
-          ],
+          "columns": ["status", "run_at"],
           "isUnique": false
         }
       },
@@ -662,11 +632,7 @@
       "indexes": {
         "memories_user_kind_created_idx": {
           "name": "memories_user_kind_created_idx",
-          "columns": [
-            "user_id",
-            "kind",
-            "created_at"
-          ],
+          "columns": ["user_id", "kind", "created_at"],
           "isUnique": false
         }
       },
@@ -759,18 +725,12 @@
       "indexes": {
         "memory_ops_user_trace_idx": {
           "name": "memory_ops_user_trace_idx",
-          "columns": [
-            "user_id",
-            "trace_id"
-          ],
+          "columns": ["user_id", "trace_id"],
           "isUnique": false
         },
         "memory_ops_user_key_idx": {
           "name": "memory_ops_user_key_idx",
-          "columns": [
-            "user_id",
-            "op_key"
-          ],
+          "columns": ["user_id", "op_key"],
           "isUnique": true
         }
       },
@@ -858,10 +818,7 @@
       "indexes": {
         "messages_session_created_idx": {
           "name": "messages_session_created_idx",
-          "columns": [
-            "session_id",
-            "created_at"
-          ],
+          "columns": ["session_id", "created_at"],
           "isUnique": false
         }
       },
@@ -869,13 +826,9 @@
         "messages_session_id_sessions_id_fk": {
           "name": "messages_session_id_sessions_id_fk",
           "tableFrom": "messages",
-          "columnsFrom": [
-            "session_id"
-          ],
+          "columnsFrom": ["session_id"],
           "tableTo": "sessions",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -947,18 +900,12 @@
       "indexes": {
         "reflection_runs_user_key_idx": {
           "name": "reflection_runs_user_key_idx",
-          "columns": [
-            "user_id",
-            "key"
-          ],
+          "columns": ["user_id", "key"],
           "isUnique": true
         },
         "reflection_runs_user_started_idx": {
           "name": "reflection_runs_user_started_idx",
-          "columns": [
-            "user_id",
-            "started_at"
-          ],
+          "columns": ["user_id", "started_at"],
           "isUnique": false
         }
       },
@@ -1037,17 +984,12 @@
       "indexes": {
         "runs_user_started_idx": {
           "name": "runs_user_started_idx",
-          "columns": [
-            "user_id",
-            "started_at"
-          ],
+          "columns": ["user_id", "started_at"],
           "isUnique": false
         },
         "runs_schedule_idx": {
           "name": "runs_schedule_idx",
-          "columns": [
-            "schedule_id"
-          ],
+          "columns": ["schedule_id"],
           "isUnique": false
         }
       },
@@ -1055,13 +997,9 @@
         "runs_session_id_sessions_id_fk": {
           "name": "runs_session_id_sessions_id_fk",
           "tableFrom": "runs",
-          "columnsFrom": [
-            "session_id"
-          ],
+          "columnsFrom": ["session_id"],
           "tableTo": "sessions",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -1140,18 +1078,12 @@
       "indexes": {
         "schedules_user_idx": {
           "name": "schedules_user_idx",
-          "columns": [
-            "user_id",
-            "created_at"
-          ],
+          "columns": ["user_id", "created_at"],
           "isUnique": false
         },
         "schedules_due_idx": {
           "name": "schedules_due_idx",
-          "columns": [
-            "status",
-            "next_run_at"
-          ],
+          "columns": ["status", "next_run_at"],
           "isUnique": false
         }
       },
@@ -1159,13 +1091,9 @@
         "schedules_origin_session_id_sessions_id_fk": {
           "name": "schedules_origin_session_id_sessions_id_fk",
           "tableFrom": "schedules",
-          "columnsFrom": [
-            "origin_session_id"
-          ],
+          "columnsFrom": ["origin_session_id"],
           "tableTo": "sessions",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -1268,19 +1196,12 @@
       "indexes": {
         "skill_injections_turn_idx": {
           "name": "skill_injections_turn_idx",
-          "columns": [
-            "user_id",
-            "turn_id"
-          ],
+          "columns": ["user_id", "turn_id"],
           "isUnique": false
         },
         "skill_injections_skill_idx": {
           "name": "skill_injections_skill_idx",
-          "columns": [
-            "user_id",
-            "skill_name",
-            "injected_at"
-          ],
+          "columns": ["user_id", "skill_name", "injected_at"],
           "isUnique": false
         }
       },
@@ -1360,11 +1281,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "skill_versions_user_id_skill_name_version_pk": {
-          "columns": [
-            "user_id",
-            "skill_name",
-            "version"
-          ],
+          "columns": ["user_id", "skill_name", "version"],
           "name": "skill_versions_user_id_skill_name_version_pk"
         }
       },
@@ -1421,10 +1338,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "skills_user_id_name_pk": {
-          "columns": [
-            "user_id",
-            "name"
-          ],
+          "columns": ["user_id", "name"],
           "name": "skills_user_id_name_pk"
         }
       },
@@ -1537,10 +1451,7 @@
       "indexes": {
         "tool_calls_session_created_idx": {
           "name": "tool_calls_session_created_idx",
-          "columns": [
-            "session_id",
-            "created_at"
-          ],
+          "columns": ["session_id", "created_at"],
           "isUnique": false
         }
       },
@@ -1548,13 +1459,9 @@
         "tool_calls_session_id_sessions_id_fk": {
           "name": "tool_calls_session_id_sessions_id_fk",
           "tableFrom": "tool_calls",
-          "columnsFrom": [
-            "session_id"
-          ],
+          "columnsFrom": ["session_id"],
           "tableTo": "sessions",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }

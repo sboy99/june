@@ -1,26 +1,27 @@
-import { fakeClock, fakeIds } from "@june/core";
-
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { ContextBuilder, SoulProvider } from "@june/context";
+import { fakeClock, fakeIds } from "@june/core";
+import { FakeModelGateway } from "@june/gateway";
+import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { SessionManager } from "@june/session";
 import {
+  InMemoryRunRepository,
+  InMemoryScheduleRepository,
   JuneDb,
   SqliteAuditLog,
   SqliteMessageRepository,
   SqliteSessionRepository,
-  InMemoryRunRepository,
-  InMemoryScheduleRepository,
 } from "@june/store";
-import { SessionManager } from "@june/session";
-import { InMemorySpanExporter, Tracer } from "@june/obs";
-import { ContextBuilder, SoulProvider } from "@june/context";
-import { FakeModelGateway } from "@june/gateway";
+
 import { createApp } from "../app.ts";
-import { noFeedback } from "../shared/empty-feedback.ts";
 import { noAffect } from "../shared/empty-affect.ts";
-import { emptySkills } from "../shared/empty-skills.ts";
+import { noFeedback } from "../shared/empty-feedback.ts";
 import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
+import { emptySkills } from "../shared/empty-skills.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { createTestLoop } from "../shared/test-loop.ts";
 
@@ -36,7 +37,12 @@ beforeEach(async () => {
   app = createApp({
     audit: new SqliteAuditLog(db),
     tracer: new Tracer(exporter, fakeClock()),
-    sessions: new SessionManager(new SqliteSessionRepository(db), new SqliteMessageRepository(db), fakeIds(), fakeClock()),
+    sessions: new SessionManager(
+      new SqliteSessionRepository(db),
+      new SqliteMessageRepository(db),
+      fakeIds(),
+      fakeClock(),
+    ),
     userId: "local",
     admin: emptyMemoryAdmin,
     feedback: noFeedback,
@@ -45,8 +51,15 @@ beforeEach(async () => {
     ...emptySkills,
     schedules: new InMemoryScheduleRepository(),
     runs: new InMemoryRunRepository(),
-    ...createTestLoop({ gateway: new FakeModelGateway([]), audit: new SqliteAuditLog(db), tracer: new Tracer(exporter, fakeClock()) }),
-    context: new ContextBuilder({ soul: await SoulProvider.load("p.md", async () => "soul"), window: { windowTokens: 1000, reserveTokens: 0 } }),
+    ...createTestLoop({
+      gateway: new FakeModelGateway([]),
+      audit: new SqliteAuditLog(db),
+      tracer: new Tracer(exporter, fakeClock()),
+    }),
+    context: new ContextBuilder({
+      soul: await SoulProvider.load("p.md", async () => "soul"),
+      window: { windowTokens: 1000, reserveTokens: 0 },
+    }),
     gates: passThroughGates,
   });
 });

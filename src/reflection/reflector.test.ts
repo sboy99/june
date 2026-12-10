@@ -1,12 +1,15 @@
 import { expect, test } from "bun:test";
+
 import type {
+  Affect,
   Chunk,
   Envelope,
   Feedback,
+  IAffectRepository,
   IMemoryWriter,
   IModelGateway,
-  ITraceSpan,
   ITracer,
+  ITraceSpan,
   JobRecord,
   Memory,
   MemoryOp,
@@ -15,8 +18,8 @@ import type {
   ModelRequest,
   ReflectionPayload,
 } from "@june/core";
-import type { Affect, IAffectRepository } from "@june/core";
-import { REFLECTION_JOB, fakeClock, fakeIds, fakePrompts } from "@june/core";
+import { fakeClock, fakeIds, fakePrompts, REFLECTION_JOB } from "@june/core";
+
 import { ReflectionAgent } from "./reflection-agent.ts";
 import { ReflectionBusy, Reflector } from "./reflector.ts";
 import { FakeRuns } from "./test-fakes.ts";
@@ -37,7 +40,12 @@ const message = (id: string, role: Message["role"], seconds: number): Message =>
   createdAt: at(seconds),
 });
 
-const CHAT = [message("u1", "user", 0), message("a1", "assistant", 1), message("u2", "user", 2), message("a2", "assistant", 3)];
+const CHAT = [
+  message("u1", "user", 0),
+  message("a1", "assistant", 1),
+  message("u2", "user", 2),
+  message("a2", "assistant", 3),
+];
 
 const memory = (id: string, overrides: Partial<Memory> = {}): Memory => ({
   id,
@@ -74,12 +82,21 @@ const job = (payload: ReflectionPayload = PAYLOAD, attempts = 1): JobRecord => (
   lastError: null,
 });
 
-const ENVELOPE: Envelope = { userId: "system", sessionId: "job:x", traceId: "job-trace", principal: "scheduler" };
+const ENVELOPE: Envelope = {
+  userId: "system",
+  sessionId: "job:x",
+  traceId: "job-trace",
+  principal: "scheduler",
+};
 
 const GOOD = JSON.stringify({
   facts: [{ content: "Lives in Pune.", importance: 0.7, supportingTurns: ["t1"] }],
   lessons: [{ content: "Prefers short answers.", importance: 0.6, supportingTurns: ["t1", "t2"] }],
-  userModel: { content: "A Pune engineer who likes brevity.", importance: 0.8, supportingTurns: ["t2"] },
+  userModel: {
+    content: "A Pune engineer who likes brevity.",
+    importance: 0.8,
+    supportingTurns: ["t2"],
+  },
 });
 
 class ScriptedGateway implements IModelGateway {
@@ -100,7 +117,13 @@ class FakeWriter implements IMemoryWriter {
     return ops.map((op) =>
       op.op === "forget"
         ? { status: "forgotten", memoryId: op.targetId }
-        : { status: "written", memory: memory(`new${++this.n}`, { content: op.memory.content, provenance: op.memory.provenance }) },
+        : {
+            status: "written",
+            memory: memory(`new${++this.n}`, {
+              content: op.memory.content,
+              provenance: op.memory.provenance,
+            }),
+          },
     );
   }
 }
@@ -129,7 +152,15 @@ class FakeAffect implements Pick<IAffectRepository, "moveRapport"> {
     if (cycleKey === this.lastKey) return false;
     this.lastKey = cycleKey;
     this.moves = [...this.moves, { step, cycleKey }];
-    const base = this.row ?? { userId, rapport: 0.5, trust: 0.5, mood: 0, moodAt: at, causeTurnIds: [], updatedAt: at };
+    const base = this.row ?? {
+      userId,
+      rapport: 0.5,
+      trust: 0.5,
+      mood: 0,
+      moodAt: at,
+      causeTurnIds: [],
+      updatedAt: at,
+    };
     this.row = { ...base, rapport: Math.min(1, Math.max(0, base.rapport + step)), updatedAt: at };
     return true;
   }
@@ -137,7 +168,10 @@ class FakeAffect implements Pick<IAffectRepository, "moveRapport"> {
 
 const RAPPORT_DELTA = 0.1;
 
-function setup(replies: string[], options: { memories?: Memory[]; feedback?: Feedback[]; affect?: FakeAffect } = {}) {
+function setup(
+  replies: string[],
+  options: { memories?: Memory[]; feedback?: Feedback[]; affect?: FakeAffect } = {},
+) {
   const gateway = new ScriptedGateway(replies);
   const writer = new FakeWriter();
   const runs = new FakeRuns();
@@ -146,7 +180,8 @@ function setup(replies: string[], options: { memories?: Memory[]; feedback?: Fee
   const reflector = new Reflector({
     agent: new ReflectionAgent(gateway, fakePrompts()),
     messages: {
-      listChatSince: async (_u, since, limit) => CHAT.filter((m) => since === null || m.createdAt > since).slice(0, limit),
+      listChatSince: async (_u, since, limit) =>
+        CHAT.filter((m) => since === null || m.createdAt > since).slice(0, limit),
       listUserIds: async () => ["local"],
     },
     feedback: { listSince: async () => options.feedback ?? [] },
@@ -160,10 +195,12 @@ function setup(replies: string[], options: { memories?: Memory[]; feedback?: Fee
     tracer,
     ...(options.affect ? { rapport: { affect: options.affect, delta: RAPPORT_DELTA } } : {}),
     clock: fakeClock(T0 + 10_000),
-    ids: fakeIds((() => {
-      let n = 0;
-      return () => `run${++n}`;
-    })()),
+    ids: fakeIds(
+      (() => {
+        let n = 0;
+        return () => `run${++n}`;
+      })(),
+    ),
   });
   return { reflector, gateway, writer, runs, lock };
 }
@@ -175,7 +212,9 @@ test("writes a fact, a Lesson and a user model with Reflection provenance and re
 
   const [{ ops, envelope }] = writer.applied as [{ ops: readonly MemoryOp[]; envelope: Envelope }];
   expect(envelope.userId).toBe("local");
-  expect(ops.map((o) => (o.op === "forget" ? "forget" : o.memory.provenance.reflectionTag))).toEqual(["fact", "lesson", "user_model"]);
+  expect(
+    ops.map((o) => (o.op === "forget" ? "forget" : o.memory.provenance.reflectionTag)),
+  ).toEqual(["fact", "lesson", "user_model"]);
   const lesson = ops[1] as Extract<MemoryOp, { op: "add" }>;
   expect(lesson.memory.provenance).toMatchObject({
     source: "reflection",
@@ -184,7 +223,12 @@ test("writes a fact, a Lesson and a user model with Reflection provenance and re
     turnId: null,
   });
   const [run] = await runs.listByUser("local");
-  expect(run).toMatchObject({ id: "run1", status: "done", error: null, startedAt: PAYLOAD.windowEnd });
+  expect(run).toMatchObject({
+    id: "run1",
+    status: "done",
+    error: null,
+    startedAt: PAYLOAD.windowEnd,
+  });
   expect(run?.diff).toEqual({ added: ["new1", "new2", "new3"], superseded: [], forgotten: [] });
 });
 
@@ -203,7 +247,16 @@ test("running the same job twice gives the same result and writes nothing the se
 });
 
 test("the user model supersedes the previous one", async () => {
-  const previous = memory("m1", { provenance: { source: "reflection", turnId: null, traceId: "k", reflectionRunId: "old", supportingTurnIds: ["x"], reflectionTag: "user_model" } });
+  const previous = memory("m1", {
+    provenance: {
+      source: "reflection",
+      turnId: null,
+      traceId: "k",
+      reflectionRunId: "old",
+      supportingTurnIds: ["x"],
+      reflectionTag: "user_model",
+    },
+  });
   const { reflector, writer, runs } = setup([GOOD], { memories: [previous] });
 
   await reflector.handle(job(), ENVELOPE);
@@ -234,7 +287,9 @@ test("the lock is released after a run, so the next one can start", async () => 
 test("invalid model output fails the run and writes nothing; a retry then completes it", async () => {
   const { reflector, writer, runs, lock } = setup(["not json", GOOD]);
 
-  await expect(reflector.handle(job(PAYLOAD, 1), ENVELOPE)).rejects.toThrow("Reflection output invalid");
+  await expect(reflector.handle(job(PAYLOAD, 1), ENVELOPE)).rejects.toThrow(
+    "Reflection output invalid",
+  );
   expect(writer.applied).toHaveLength(0);
   expect((await runs.listByUser("local")).map((r) => r.status)).toEqual(["failed"]);
   expect(lock.held.size).toBe(0);
@@ -245,34 +300,63 @@ test("invalid model output fails the run and writes nothing; a retry then comple
   expect(writer.applied).toHaveLength(1);
 });
 
-const feedback = (turnId: string, kind: Feedback["kind"]): Feedback => ({ id: `f-${turnId}-${kind}`, userId: "local", turnId, kind, createdAt: at(4) });
+const feedback = (turnId: string, kind: Feedback["kind"]): Feedback => ({
+  id: `f-${turnId}-${kind}`,
+  userId: "local",
+  turnId,
+  kind,
+  createdAt: at(4),
+});
 const wrongCity = memory("m1", { content: "Lives in Delhi." });
 const CORRECTION = (target: string) =>
-  JSON.stringify({ corrections: [{ target, content: "Lives in Pune.", importance: 0.7, supportingTurns: ["t1"] }] });
+  JSON.stringify({
+    corrections: [{ target, content: "Lives in Pune.", importance: 0.7, supportingTurns: ["t1"] }],
+  });
 
 test("a Correction supersedes the conflicting fact within one cycle", async () => {
-  const { reflector, writer, runs } = setup([CORRECTION("m1")], { memories: [wrongCity], feedback: [feedback("u1", "correction")] });
+  const { reflector, writer, runs } = setup([CORRECTION("m1")], {
+    memories: [wrongCity],
+    feedback: [feedback("u1", "correction")],
+  });
 
   await reflector.handle(job(), ENVELOPE);
 
   expect(writer.applied[0]!.ops).toHaveLength(1);
   const op = writer.applied[0]!.ops[0] as Extract<MemoryOp, { op: "supersede" }>;
   expect(op).toMatchObject({ op: "supersede", targetId: "m1" });
-  expect(op.memory).toMatchObject({ kind: "semantic", content: "Lives in Pune.", provenance: { source: "reflection", supportingTurnIds: ["u1"], reflectionTag: "fact" } });
-  expect((await runs.listByUser("local"))[0]?.diff).toEqual({ added: ["new1"], superseded: ["m1"], forgotten: [] });
+  expect(op.memory).toMatchObject({
+    kind: "semantic",
+    content: "Lives in Pune.",
+    provenance: { source: "reflection", supportingTurnIds: ["u1"], reflectionTag: "fact" },
+  });
+  expect((await runs.listByUser("local"))[0]?.diff).toEqual({
+    added: ["new1"],
+    superseded: ["m1"],
+    forgotten: [],
+  });
 });
 
 test("a Correction matching no Memory writes nothing", async () => {
-  const { reflector, writer, runs } = setup([CORRECTION("m9")], { memories: [wrongCity], feedback: [feedback("u1", "correction")] });
+  const { reflector, writer, runs } = setup([CORRECTION("m9")], {
+    memories: [wrongCity],
+    feedback: [feedback("u1", "correction")],
+  });
 
   await reflector.handle(job(), ENVELOPE);
 
   expect(writer.applied).toHaveLength(0);
-  expect((await runs.listByUser("local"))[0]?.diff).toEqual({ added: [], superseded: [], forgotten: [] });
+  expect((await runs.listByUser("local"))[0]?.diff).toEqual({
+    added: [],
+    superseded: [],
+    forgotten: [],
+  });
 });
 
 test("a supersede proposal without a Correction in the Window writes nothing", async () => {
-  const { reflector, writer } = setup([CORRECTION("m1")], { memories: [wrongCity], feedback: [feedback("u1", "thumbs_up")] });
+  const { reflector, writer } = setup([CORRECTION("m1")], {
+    memories: [wrongCity],
+    feedback: [feedback("u1", "thumbs_up")],
+  });
 
   await reflector.handle(job(), ENVELOPE);
 
@@ -302,7 +386,10 @@ test("rapport does not move when the Window held no Feedback", async () => {
 
 test("a retry after a failure past the rapport move does not move rapport again", async () => {
   const affect = new FakeAffect();
-  const { reflector, runs } = setup([GOOD, GOOD], { affect, feedback: [feedback("u1", "thumbs_up")] });
+  const { reflector, runs } = setup([GOOD, GOOD], {
+    affect,
+    feedback: [feedback("u1", "thumbs_up")],
+  });
   const finish = runs.finish.bind(runs);
   let failNext = true;
   runs.finish = async (...args) => {
@@ -321,17 +408,42 @@ test("a retry after a failure past the rapport move does not move rapport again"
 });
 
 test("rapport falls when the Window held more negative Feedback than thumbs up, and keeps mood and trust", async () => {
-  const row: Affect = { userId: "local", rapport: 0.5, trust: 0.4, mood: -0.3, moodAt: at(0), causeTurnIds: ["u1"], updatedAt: at(0) };
+  const row: Affect = {
+    userId: "local",
+    rapport: 0.5,
+    trust: 0.4,
+    mood: -0.3,
+    moodAt: at(0),
+    causeTurnIds: ["u1"],
+    updatedAt: at(0),
+  };
   const affect = new FakeAffect(row);
-  const { reflector } = setup(["{}"], { affect, feedback: [feedback("u1", "re_ask"), feedback("u2", "abandon")] });
+  const { reflector } = setup(["{}"], {
+    affect,
+    feedback: [feedback("u1", "re_ask"), feedback("u2", "abandon")],
+  });
 
   await reflector.handle(job(), ENVELOPE);
 
-  expect(affect.row).toMatchObject({ rapport: 0.4, trust: 0.4, mood: -0.3, moodAt: at(0), causeTurnIds: ["u1"] });
+  expect(affect.row).toMatchObject({
+    rapport: 0.4,
+    trust: 0.4,
+    mood: -0.3,
+    moodAt: at(0),
+    causeTurnIds: ["u1"],
+  });
 });
 
 test("rapport never leaves 0..1", async () => {
-  const affect = new FakeAffect({ userId: "local", rapport: 0.98, trust: 0.5, mood: 0, moodAt: at(0), causeTurnIds: [], updatedAt: at(0) });
+  const affect = new FakeAffect({
+    userId: "local",
+    rapport: 0.98,
+    trust: 0.5,
+    mood: 0,
+    moodAt: at(0),
+    causeTurnIds: [],
+    updatedAt: at(0),
+  });
   const { reflector } = setup(["{}"], { affect, feedback: [feedback("u1", "thumbs_up")] });
 
   await reflector.handle(job(), ENVELOPE);

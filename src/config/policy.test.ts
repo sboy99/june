@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { Budgets } from "@june/core";
+
 import { loadConfig } from "./config.ts";
 import { defaultUserPolicy, loadPolicies, loadPolicyFile, parsePolicy } from "./policy.ts";
 
@@ -16,7 +18,11 @@ test("budgets come from config and rules do not", () => {
 
 test("env variables cannot change rules", () => {
   const policies = loadPolicies(
-    loadConfig({ JUNE_POLICY: '{"grant":[]}', JUNE_TOOL_RULES: "shell=allow", JUNE_LOOP_MAX_STEPS: "7" }),
+    loadConfig({
+      JUNE_POLICY: '{"grant":[]}',
+      JUNE_TOOL_RULES: "shell=allow",
+      JUNE_LOOP_MAX_STEPS: "7",
+    }),
   );
   expect(policies.user?.grant).toEqual(defaultUserPolicy(budgets).grant);
   expect(policies.user?.budgets.maxSteps).toBe(7);
@@ -34,14 +40,26 @@ test("parsePolicy round-trips a valid Policy", () => {
 test.each([
   ["not an object", "nope", /policy/i],
   ["unknown principal", { principal: "root", grant: [], budgets }, /principal/],
-  ["bad verdict", { principal: "user", grant: [{ tool: "x", verdict: "maybe" }], budgets }, /grant\.0\.verdict/],
-  ["empty tool", { principal: "user", grant: [{ tool: "", verdict: "allow" }], budgets }, /grant\.0\.tool/],
+  [
+    "bad verdict",
+    { principal: "user", grant: [{ tool: "x", verdict: "maybe" }], budgets },
+    /grant\.0\.verdict/,
+  ],
+  [
+    "empty tool",
+    { principal: "user", grant: [{ tool: "", verdict: "allow" }], budgets },
+    /grant\.0\.tool/,
+  ],
   [
     "bad regex",
     { principal: "user", grant: [{ tool: "x", argsPattern: "(", verdict: "deny" }], budgets },
     /grant\.0\.argsPattern/,
   ],
-  ["non-positive budget", { principal: "user", grant: [], budgets: { ...budgets, maxSteps: 0 } }, /budgets\.maxSteps/],
+  [
+    "non-positive budget",
+    { principal: "user", grant: [], budgets: { ...budgets, maxSteps: 0 } },
+    /budgets\.maxSteps/,
+  ],
   ["missing budgets", { principal: "user", grant: [] }, /budgets/],
 ])("parsePolicy rejects %s with a clear error", (_label, raw, message) => {
   expect(() => parsePolicy(raw)).toThrow(/^Invalid policy/);
@@ -50,11 +68,20 @@ test.each([
 
 test("loadPolicyFile fails clearly on a missing, malformed or invalid file", async () => {
   const dir = mkdtempSync(join(tmpdir(), "policy-"));
-  await expect(loadPolicyFile(join(dir, "none.json"))).rejects.toThrow(/Invalid policy file.*none\.json/);
+  await expect(loadPolicyFile(join(dir, "none.json"))).rejects.toThrow(
+    /Invalid policy file.*none\.json/,
+  );
   writeFileSync(join(dir, "bad.json"), "{not json");
-  await expect(loadPolicyFile(join(dir, "bad.json"))).rejects.toThrow(/Invalid policy file.*not valid JSON/);
-  writeFileSync(join(dir, "wrong.json"), JSON.stringify({ principal: "user", grant: "x", budgets }));
-  await expect(loadPolicyFile(join(dir, "wrong.json"))).rejects.toThrow(/Invalid policy file.*grant/);
+  await expect(loadPolicyFile(join(dir, "bad.json"))).rejects.toThrow(
+    /Invalid policy file.*not valid JSON/,
+  );
+  writeFileSync(
+    join(dir, "wrong.json"),
+    JSON.stringify({ principal: "user", grant: "x", budgets }),
+  );
+  await expect(loadPolicyFile(join(dir, "wrong.json"))).rejects.toThrow(
+    /Invalid policy file.*grant/,
+  );
 });
 
 test("the user Policy asks before cronjob", () => {
@@ -75,17 +102,26 @@ test("loadPolicies returns the scheduler and subagent Policies", () => {
     const verdict = (tool: string) => policy?.grant.find((r) => r.tool === tool)?.verdict;
     expect(verdict("files.read")).toBe("allow");
     expect(verdict("files.list")).toBe("allow");
-    for (const denied of ["shell", "files.write", "browser", "cronjob", "skill_manage"]) expect(verdict(denied)).toBe("deny");
+    for (const denied of ["shell", "files.write", "browser", "cronjob", "skill_manage"])
+      expect(verdict(denied)).toBe("deny");
     expect(policy?.grant.some((r) => r.verdict === "ask")).toBe(false);
   }
 });
 
 test("unattended budgets are half the user budgets, and env tunes them but not rules", () => {
   const policies = loadPolicies(
-    loadConfig({ JUNE_LOOP_MAX_STEPS: "10", JUNE_LOOP_MAX_COST_USD: "1", JUNE_LOOP_MAX_TOKENS: "1001" }),
+    loadConfig({
+      JUNE_LOOP_MAX_STEPS: "10",
+      JUNE_LOOP_MAX_COST_USD: "1",
+      JUNE_LOOP_MAX_TOKENS: "1001",
+    }),
   );
   for (const principal of ["scheduler", "subagent"] as const) {
-    expect(policies[principal]?.budgets).toMatchObject({ maxSteps: 5, maxCostUsd: 0.5, maxTokens: 500 });
+    expect(policies[principal]?.budgets).toMatchObject({
+      maxSteps: 5,
+      maxCostUsd: 0.5,
+      maxTokens: 500,
+    });
   }
   const tampered = loadPolicies(loadConfig({ JUNE_TOOL_RULES: "shell=allow" }));
   expect(tampered.scheduler?.grant).toEqual(policies.scheduler?.grant);

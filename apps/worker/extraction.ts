@@ -4,15 +4,15 @@ import type {
   EmbeddingVersion,
   IAuditLog,
   IClock,
-  IIdGenerator,
   IEmbedder,
   IEventBus,
+  IIdGenerator,
   IModelGateway,
   IPromptRegistry,
   ITracer,
 } from "@june/core";
 import { ActiveVersionCache, MemoryExtractor, MemoryRecall } from "@june/memory";
-import { SqliteMemoryRepository, SqliteMessageRepository, type JuneDb } from "@june/store";
+import { type JuneDb, SqliteMemoryRepository, SqliteMessageRepository } from "@june/store";
 
 /** What the worker needs to run Extraction. Optional: a worker without it leaves `memory.extract` jobs pending. */
 export interface ExtractionDeps {
@@ -36,7 +36,10 @@ interface Collaborators {
 }
 
 /** Builds the `MemoryExtractor` over the real store; the worker and the evals share it. */
-export function createExtractor(deps: ExtractionDeps, { db, audit, events, tracer, clock, ids }: Collaborators): MemoryExtractor {
+export function createExtractor(
+  deps: ExtractionDeps,
+  { db, audit, events, tracer, clock, ids }: Collaborators,
+): MemoryExtractor {
   const repo = new SqliteMemoryRepository(db);
   const { writer } = createMemoryWrite({
     repo,

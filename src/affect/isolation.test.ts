@@ -1,7 +1,14 @@
-import { Glob } from "bun";
 import { expect, test } from "bun:test";
 
-const GUARDED_DIRS = ["src/guard", "src/loop", "src/tools", "src/approvals", "src/config/policy.ts"];
+import { Glob } from "bun";
+
+const GUARDED_DIRS = [
+  "src/guard",
+  "src/loop",
+  "src/tools",
+  "src/approvals",
+  "src/config/policy.ts",
+];
 const AFFECT_IMPORT = /@june\/affect|\bAffect\b|IToneSource|toneHint/;
 
 test("Gate 2, the Policy and the Loop never read Affect", async () => {

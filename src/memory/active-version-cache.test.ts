@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import { type EmbeddingVersion, fakeClock } from "@june/core";
+
 import { ActiveVersionCache } from "./active-version-cache.ts";
 
 const V1: EmbeddingVersion = { model: "a", dim: 3 };

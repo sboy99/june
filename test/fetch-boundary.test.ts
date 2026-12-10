@@ -16,7 +16,8 @@ async function findFetchCalls(base: string): Promise<readonly string[]> {
   for (const dir of SCANNED_DIRS) {
     for await (const file of new Bun.Glob(`${dir}/**/*.ts`).scan({ cwd: base })) {
       const path = relative(base, join(base, file));
-      if (path.endsWith(".test.ts") || ALLOWED_PREFIXES.some((prefix) => path.startsWith(prefix))) continue;
+      if (path.endsWith(".test.ts") || ALLOWED_PREFIXES.some((prefix) => path.startsWith(prefix)))
+        continue;
       if (FETCH_CALL.test(await Bun.file(join(base, file)).text())) offenders.push(path);
     }
   }
@@ -27,11 +28,20 @@ test("catches fetch calls outside the gateway, CLI, evals and tests", async () =
   const dir = mkdtempSync(join(tmpdir(), "june-fetch-"));
   try {
     await Bun.write(join(dir, "src/obs/bad.ts"), `export const get = () => fetch("https://x");\n`);
-    await Bun.write(join(dir, "apps/api/bad.ts"), `export const get = () => globalThis.fetch("https://x");\n`);
-    await Bun.write(join(dir, "src/gateway/ok.ts"), `export const get = () => fetch("https://x");\n`);
+    await Bun.write(
+      join(dir, "apps/api/bad.ts"),
+      `export const get = () => globalThis.fetch("https://x");\n`,
+    );
+    await Bun.write(
+      join(dir, "src/gateway/ok.ts"),
+      `export const get = () => fetch("https://x");\n`,
+    );
     await Bun.write(join(dir, "apps/cli/ok.ts"), `export const get = () => fetch("https://x");\n`);
     await Bun.write(join(dir, "src/obs/ok.test.ts"), `fetch("https://x");\n`);
-    await Bun.write(join(dir, "apps/api/ok.ts"), `export const serve = { fetch: app.fetch, other: app.fetch(req) };\n`);
+    await Bun.write(
+      join(dir, "apps/api/ok.ts"),
+      `export const serve = { fetch: app.fetch, other: app.fetch(req) };\n`,
+    );
 
     const offenders = await findFetchCalls(dir);
 

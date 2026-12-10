@@ -1,5 +1,13 @@
 import type { Provenance, SkillReplayReport } from "@june/core";
-import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 export const jobs = sqliteTable(
   "jobs",
@@ -65,9 +73,13 @@ export const messages = sqliteTable(
       .references(() => sessions.id),
     userId: text("user_id").notNull(),
     role: text("role", { enum: ["user", "assistant"] }).notNull(),
-    kind: text("kind", { enum: ["chat", "scheduled_result"] }).notNull().default("chat"),
+    kind: text("kind", { enum: ["chat", "scheduled_result"] })
+      .notNull()
+      .default("chat"),
     content: text("content").notNull(),
-    redactions: text("redactions", { mode: "json" }).$type<{ kind: string; count: number }[]>().notNull(),
+    redactions: text("redactions", { mode: "json" })
+      .$type<{ kind: string; count: number }[]>()
+      .notNull(),
     partial: integer("partial", { mode: "boolean" }).notNull().default(false),
     traceId: text("trace_id").notNull(),
     createdAt: text("created_at").notNull(),
@@ -142,9 +154,7 @@ export const memories = sqliteTable(
     content: text("content").notNull(),
     importance: real("importance").notNull(),
     confidence: real("confidence").notNull(),
-    provenance: text("provenance", { mode: "json" })
-      .$type<Provenance>()
-      .notNull(),
+    provenance: text("provenance", { mode: "json" }).$type<Provenance>().notNull(),
     supersededBy: text("superseded_by"),
     expiresAt: text("expires_at"),
     lastRecalledAt: text("last_recalled_at"),
@@ -169,7 +179,10 @@ export const memoryOps = sqliteTable(
     opKey: text("op_key"),
     createdAt: text("created_at").notNull(),
   },
-  (t) => [index("memory_ops_user_trace_idx").on(t.userId, t.traceId), uniqueIndex("memory_ops_user_key_idx").on(t.userId, t.opKey)],
+  (t) => [
+    index("memory_ops_user_trace_idx").on(t.userId, t.traceId),
+    uniqueIndex("memory_ops_user_key_idx").on(t.userId, t.opKey),
+  ],
 );
 
 /** One row per worker, overwritten each poll; `/readyz` reads the newest `beat_at` (epoch ms). */
@@ -188,7 +201,10 @@ export const idempotencyKeys = sqliteTable(
     turnId: text("turn_id"),
     createdAt: integer("created_at").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.key] }), index("idempotency_keys_created_idx").on(t.createdAt)],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.key] }),
+    index("idempotency_keys_created_idx").on(t.createdAt),
+  ],
 );
 
 /** API tokens, SHA-256 hashes only. A revoked token keeps its row. */
@@ -225,7 +241,10 @@ export const schedules = sqliteTable(
     nextRunAt: text("next_run_at").notNull(),
     createdAt: text("created_at").notNull(),
   },
-  (t) => [index("schedules_user_idx").on(t.userId, t.createdAt), index("schedules_due_idx").on(t.status, t.nextRunAt)],
+  (t) => [
+    index("schedules_user_idx").on(t.userId, t.createdAt),
+    index("schedules_due_idx").on(t.status, t.nextRunAt),
+  ],
 );
 
 /** One firing of a Schedule. `schedule_id` has no foreign key: Runs outlive their Schedule. */
@@ -244,7 +263,10 @@ export const runs = sqliteTable(
     startedAt: text("started_at").notNull(),
     finishedAt: text("finished_at"),
   },
-  (t) => [index("runs_user_started_idx").on(t.userId, t.startedAt), index("runs_schedule_idx").on(t.scheduleId)],
+  (t) => [
+    index("runs_user_started_idx").on(t.userId, t.startedAt),
+    index("runs_schedule_idx").on(t.scheduleId),
+  ],
 );
 
 /** Feedback on one Turn (Stage 5). Removed with the user's Memories on a full forget. */
@@ -254,10 +276,15 @@ export const feedback = sqliteTable(
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
     turnId: text("turn_id").notNull(),
-    kind: text("kind", { enum: ["thumbs_up", "thumbs_down", "correction", "re_ask", "abandon"] }).notNull(),
+    kind: text("kind", {
+      enum: ["thumbs_up", "thumbs_down", "correction", "re_ask", "abandon"],
+    }).notNull(),
     createdAt: text("created_at").notNull(),
   },
-  (t) => [index("feedback_user_turn_idx").on(t.userId, t.turnId), index("feedback_user_created_idx").on(t.userId, t.createdAt)],
+  (t) => [
+    index("feedback_user_turn_idx").on(t.userId, t.turnId),
+    index("feedback_user_created_idx").on(t.userId, t.createdAt),
+  ],
 );
 
 /** One row per user: relationship state that changes tone only. */
@@ -281,12 +308,19 @@ export const reflectionRuns = sqliteTable(
     userId: text("user_id").notNull(),
     key: text("key").notNull(),
     status: text("status", { enum: ["running", "done", "failed"] }).notNull(),
-    diff: text("diff", { mode: "json" }).$type<{ added: string[]; superseded: string[]; forgotten: string[] }>(),
+    diff: text("diff", { mode: "json" }).$type<{
+      added: string[];
+      superseded: string[];
+      forgotten: string[];
+    }>(),
     error: text("error"),
     startedAt: text("started_at").notNull(),
     finishedAt: text("finished_at"),
   },
-  (t) => [uniqueIndex("reflection_runs_user_key_idx").on(t.userId, t.key), index("reflection_runs_user_started_idx").on(t.userId, t.startedAt)],
+  (t) => [
+    uniqueIndex("reflection_runs_user_key_idx").on(t.userId, t.key),
+    index("reflection_runs_user_started_idx").on(t.userId, t.startedAt),
+  ],
 );
 
 /** The index of a user's Skills (Stage 6). The bodies live in git, never here. */
@@ -332,5 +366,8 @@ export const skillInjections = sqliteTable(
     similarity: real("similarity").notNull(),
     injectedAt: text("injected_at").notNull(),
   },
-  (t) => [index("skill_injections_turn_idx").on(t.userId, t.turnId), index("skill_injections_skill_idx").on(t.userId, t.skillName, t.injectedAt)],
+  (t) => [
+    index("skill_injections_turn_idx").on(t.userId, t.turnId),
+    index("skill_injections_skill_idx").on(t.userId, t.skillName, t.injectedAt),
+  ],
 );

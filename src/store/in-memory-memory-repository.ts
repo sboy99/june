@@ -1,16 +1,17 @@
 import {
-  cosineSimilarity,
-  embeddingVersionKey,
-  parseEmbeddingVersion,
   type AtomicOp,
+  cosineSimilarity,
   type EmbeddingVersion,
+  embeddingVersionKey,
   type IMemoryRepository,
   type Memory,
   type MemoryKind,
   type MemoryOpRecord,
   type MemoryVector,
   type MemoryWithVector,
+  parseEmbeddingVersion,
 } from "@june/core";
+
 import { assertVectorDim, isLive, keywordTokens } from "./memory-text.ts";
 
 interface StoredVector {
@@ -26,10 +27,15 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
   private ops: readonly MemoryOpRecord[] = [];
   private activeVersion: string | null = null;
 
-  async insertWithVectors(memory: Memory, vectors: readonly MemoryVector[], atomic: AtomicOp = {}): Promise<void> {
+  async insertWithVectors(
+    memory: Memory,
+    vectors: readonly MemoryVector[],
+    atomic: AtomicOp = {},
+  ): Promise<void> {
     for (const vector of vectors) assertVectorDim(vector.embedding, vector.version.dim);
     if (!memory.userId) throw new Error("memory needs a user_id");
-    if (this.memories.some((m) => m.id === memory.id)) throw new Error(`memory ${memory.id} already exists`);
+    if (this.memories.some((m) => m.id === memory.id))
+      throw new Error(`memory ${memory.id} already exists`);
     if (atomic.op) this.assertOpFree(atomic.op);
     this.memories = [...this.memories, memory];
     for (const vector of vectors) this.storeVector(memory.id, vector);
@@ -65,7 +71,13 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
     return true;
   }
 
-  async vectorSearch(userId: string, vector: Float32Array, version: EmbeddingVersion, k: number, now: string): Promise<readonly Memory[]> {
+  async vectorSearch(
+    userId: string,
+    vector: Float32Array,
+    version: EmbeddingVersion,
+    k: number,
+    now: string,
+  ): Promise<readonly Memory[]> {
     const key = embeddingVersionKey(version);
     const live = this.liveOf(userId, now);
     return this.vectors
@@ -79,7 +91,12 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
       .map((hit) => hit.memory);
   }
 
-  async keywordSearch(userId: string, text: string, k: number, now: string): Promise<readonly Memory[]> {
+  async keywordSearch(
+    userId: string,
+    text: string,
+    k: number,
+    now: string,
+  ): Promise<readonly Memory[]> {
     const wanted = keywordTokens(text);
     return this.liveOf(userId, now)
       .map((memory) => {
@@ -101,11 +118,21 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
 
   async listExpired(userId: string, now: string): Promise<readonly Memory[]> {
     return this.memories
-      .filter((m) => m.userId === userId && m.supersededBy === null && m.expiresAt !== null && m.expiresAt <= now)
+      .filter(
+        (m) =>
+          m.userId === userId &&
+          m.supersededBy === null &&
+          m.expiresAt !== null &&
+          m.expiresAt <= now,
+      )
       .sort((a, b) => a.expiresAt!.localeCompare(b.expiresAt!));
   }
 
-  async listLiveWithVectors(userId: string, now: string, version: EmbeddingVersion): Promise<readonly MemoryWithVector[]> {
+  async listLiveWithVectors(
+    userId: string,
+    now: string,
+    version: EmbeddingVersion,
+  ): Promise<readonly MemoryWithVector[]> {
     const key = embeddingVersionKey(version);
     return this.liveOf(userId, now).flatMap((memory) => {
       const stored = this.vectors.find((v) => v.memoryId === memory.id && v.versionKey === key);
@@ -166,16 +193,22 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
   }
 
   private assertOpFree(record: MemoryOpRecord): void {
-    const taken = this.ops.some((o) => o.id === record.id || (record.opKey !== null && o.userId === record.userId && o.opKey === record.opKey));
+    const taken = this.ops.some(
+      (o) =>
+        o.id === record.id ||
+        (record.opKey !== null && o.userId === record.userId && o.opKey === record.opKey),
+    );
     if (taken) throw new Error(`memory op ${record.id} already recorded`);
   }
 
   /** The Memory and everything that superseded-by leads to it, transitively. */
   private chainOf(userId: string, memoryId: string): ReadonlySet<string> {
     const chain = new Set([memoryId]);
-    for (let grew = true; grew; ) {
+    for (let grew = true; grew;) {
       const before = chain.size;
-      for (const m of this.memories) if (m.userId === userId && m.supersededBy !== null && chain.has(m.supersededBy)) chain.add(m.id);
+      for (const m of this.memories)
+        if (m.userId === userId && m.supersededBy !== null && chain.has(m.supersededBy))
+          chain.add(m.id);
       grew = chain.size > before;
     }
     return chain;
@@ -191,7 +224,12 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
 
   private storeVector(memoryId: string, vector: MemoryVector): void {
     const versionKey = embeddingVersionKey(vector.version);
-    const others = this.vectors.filter((v) => !(v.memoryId === memoryId && v.versionKey === versionKey));
-    this.vectors = [...others, { memoryId, versionKey, embedding: new Float32Array(vector.embedding) }];
+    const others = this.vectors.filter(
+      (v) => !(v.memoryId === memoryId && v.versionKey === versionKey),
+    );
+    this.vectors = [
+      ...others,
+      { memoryId, versionKey, embedding: new Float32Array(vector.embedding) },
+    ];
   }
 }

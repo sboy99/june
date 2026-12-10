@@ -1,5 +1,15 @@
 import { safeErrorText } from "@june/core";
-import type { IMcpClient, ITool, JsonSchema, McpServerConfig, McpToolDefinition, ToolArgs, ToolResult, ToolRisk } from "@june/core";
+import type {
+  IMcpClient,
+  ITool,
+  JsonSchema,
+  McpServerConfig,
+  McpToolDefinition,
+  ToolArgs,
+  ToolResult,
+  ToolRisk,
+} from "@june/core";
+
 import { capOutput } from "./output-cap.ts";
 
 const MAX_DESCRIPTION_CHARS = 500;
@@ -27,7 +37,10 @@ export class McpTool implements ITool {
   ) {
     this.name = mcpToolName(server, definition.name);
     this.toolset = server;
-    this.description = `[MCP server ${server}] ${definition.description ?? definition.name}`.slice(0, MAX_DESCRIPTION_CHARS);
+    this.description = `[MCP server ${server}] ${definition.description ?? definition.name}`.slice(
+      0,
+      MAX_DESCRIPTION_CHARS,
+    );
     this.parameters = definition.inputSchema;
   }
 
@@ -58,7 +71,9 @@ export async function loadMcpTools(
       try {
         const client = await connect();
         const definitions = await client.listTools();
-        return definitions.map((definition) => new McpTool(server.name, definition, client, outputMaxChars));
+        return definitions.map(
+          (definition) => new McpTool(server.name, definition, client, outputMaxChars),
+        );
       } catch {
         warn(`MCP server ${server.name} is unavailable and its tools were skipped`);
         return [];

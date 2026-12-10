@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { invalidConfig } from "./config-error.ts";
 import type { Env } from "./config.ts";
 
@@ -8,7 +9,14 @@ const MS_PER_MINUTE = 60_000;
 
 const blankAsUnset = (value: unknown): unknown => (value === "" ? undefined : value);
 const positiveInt = (fallback: number) =>
-  z.preprocess(blankAsUnset, z.string().regex(/^[1-9]\d*$/).transform(Number).default(fallback));
+  z.preprocess(
+    blankAsUnset,
+    z
+      .string()
+      .regex(/^[1-9]\d*$/)
+      .transform(Number)
+      .default(fallback),
+  );
 
 const reflectionEnvSchema = z.object({
   JUNE_REFLECTION_TURNS: positiveInt(DEFAULT_WINDOW_TURNS),
