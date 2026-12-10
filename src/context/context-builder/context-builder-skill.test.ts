@@ -8,18 +8,15 @@ import type {
   Policy,
   Skill,
   SkillFiles,
+  SkillMatch,
   SkillVersion,
   ToolRule,
   ToolSelection,
 } from "@june/core";
 
-import {
-  ContextBuilder,
-  type SkillContext,
-  type SkillMatch,
-  SkillMatcher,
-} from "./context-builder.ts";
-import { SoulProvider } from "./soul-provider.ts";
+import { type SkillContext, SkillMatcher } from "../skill-matcher.ts";
+import { SoulProvider } from "../soul-provider.ts";
+import { ContextBuilder } from "./index.ts";
 
 const envelope: Envelope = { userId: "u1", sessionId: "s", traceId: "t", principal: "user" };
 const policy: Policy = {

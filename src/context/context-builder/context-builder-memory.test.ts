@@ -10,8 +10,8 @@ import {
   type Message,
 } from "@june/core";
 
-import { ContextBuilder } from "./context-builder.ts";
-import { SoulProvider } from "./soul-provider.ts";
+import { SoulProvider } from "../soul-provider.ts";
+import { ContextBuilder } from "./index.ts";
 
 const envelope: Envelope = { userId: "u1", sessionId: "s", traceId: "t", principal: "user" };
 const parent: ITraceSpan = {
