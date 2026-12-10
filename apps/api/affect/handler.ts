@@ -1,15 +1,15 @@
 import { Hono } from "hono";
 
-import { type AffectDeps, resetAffect, viewAffect } from "./service.ts";
+import type { AffectService } from "./service.ts";
 
 /** Routes mounted at `/affect`. */
-export function affectRoutes(deps: AffectDeps): Hono {
+export function affectRoutes(service: AffectService): Hono {
   const routes = new Hono();
 
-  routes.get("/", async (c) => c.json({ affect: await viewAffect(deps) }));
+  routes.get("/", async (c) => c.json({ affect: await service.viewAffect() }));
 
   routes.delete("/", async (c) => {
-    await resetAffect(deps);
+    await service.resetAffect();
     return c.body(null, 204);
   });
 

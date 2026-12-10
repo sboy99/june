@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { UserDataExport, UserDeleteReport } from "@june/core";
 import { Hono } from "hono";
 
-import { userRoutes } from "./index.ts";
+import { userRoutes, UserService } from "./index.ts";
 
 const EXPORT: UserDataExport = {
   userId: "me",
@@ -20,13 +20,15 @@ function appWith() {
   const calls: string[] = [];
   const app = new Hono().route(
     "/user",
-    userRoutes({
-      userId: "me",
-      userData: {
-        export: async (userId) => (calls.push(`export ${userId}`), EXPORT),
-        delete: async (userId) => (calls.push(`delete ${userId}`), REPORT),
-      },
-    }),
+    userRoutes(
+      new UserService({
+        userId: "me",
+        userData: {
+          export: async (userId) => (calls.push(`export ${userId}`), EXPORT),
+          delete: async (userId) => (calls.push(`delete ${userId}`), REPORT),
+        },
+      }),
+    ),
   );
   return { app, calls };
 }
