@@ -91,7 +91,11 @@ const ids = new UlidGenerator(clock);
 const tracer = new Tracer(new FileSpanExporter(config.traceFile), clock);
 const metrics = new InMemoryMetrics();
 new MetricsFlusher(metrics, config.metricsFile, clock).start(METRICS_FLUSH_MS);
-const logger = new JsonLogger({ level: config.logLevel, clock, redact: redactSecretsAndPii });
+const logger = new JsonLogger({
+  level: config.logLevel,
+  clock,
+  redact: redactSecretsAndPii,
+});
 await new SqliteUserRepository(db).upsert(config.userId, clock.now().toISOString());
 const sessions = new SessionManager(
   new SqliteSessionRepository(db),
@@ -113,7 +117,11 @@ const { gateway, embedder, embedVersion } = createModels({
   metrics,
 });
 // Each Tier's window and output reserve; a window too small for the Soul and pinned tools fails startup below.
-const windows = resolveWindows({ config, env, warn: (message) => logger.warn(message) });
+const windows = resolveWindows({
+  config,
+  env,
+  warn: (message) => logger.warn(message),
+});
 const memoryRepository = new SqliteMemoryRepository(db);
 const skillRepository = new SqliteSkillRepository(db);
 const skillReader = new GitSkillReader(config.skillsDir);
@@ -182,7 +190,11 @@ const loop = createLoop({
   warn: (message) => logger.warn(message),
   metrics,
   window: windows.main,
-  toolsets: { embedder: queryEmbedder, versions, config: loadToolsetConfig(env) },
+  toolsets: {
+    embedder: queryEmbedder,
+    versions,
+    config: loadToolsetConfig(env),
+  },
 });
 assertContextFits(windows, soul, loop, userPolicy);
 // The Session summary sits before the history; a reply that pushes Turns out of the window queues its refresh.
@@ -285,7 +297,11 @@ const app = createApp({
   }),
 });
 
-const server = Bun.serve({ hostname: config.host, port: config.port, fetch: app.fetch });
+const server = Bun.serve({
+  hostname: config.host,
+  port: config.port,
+  fetch: app.fetch,
+});
 
 // SIGINT and SIGTERM both run these hooks in order; nothing else in the API handles signals.
 const lifecycle = new Lifecycle({

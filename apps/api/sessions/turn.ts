@@ -37,6 +37,7 @@ import type {
   TurnExtractPayload,
 } from "@june/core";
 import { ModelError } from "@june/errors";
+import { narrowToCeiling } from "@june/guard";
 import { LoopFailure } from "@june/loop";
 import type { ActiveSpan, Tracer } from "@june/obs";
 import { type SessionManager, SessionNotFound, type SessionSummaryTrigger } from "@june/session";
