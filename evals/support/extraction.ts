@@ -1,4 +1,4 @@
-import { createWorker } from "@app/worker/main.ts";
+import { createWorker } from "@app/worker/create-worker.ts";
 import { loadMemoryWriteConfig, loadRecallConfig } from "@june/config";
 import { fakePrompts } from "@june/core";
 import type { EmbeddingVersion, IClock, IModelGateway } from "@june/core";

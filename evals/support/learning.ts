@@ -1,4 +1,4 @@
-import { createWorker } from "@app/worker/main.ts";
+import { createWorker } from "@app/worker/create-worker.ts";
 import { DEFAULT_AFFECT_CONFIG, loadMemoryWriteConfig } from "@june/config";
 import {
   type FakeClock,

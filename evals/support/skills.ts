@@ -1,5 +1,5 @@
 import { TEST_WINDOW } from "@app/api/shared/test-loop.ts";
-import { createWorker } from "@app/worker/main.ts";
+import { createWorker } from "@app/worker/create-worker.ts";
 import { RunLoopFactory, type RunsDeps } from "@app/worker/runs.ts";
 import { createSkills } from "@app/worker/skills.ts";
 import {

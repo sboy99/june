@@ -4,7 +4,7 @@ import { type FakeClock, fakeClock, fakeIds } from "@june/core";
 import { InMemorySpanExporter } from "@june/obs";
 import { JuneDb } from "@june/store";
 
-import { createWorker } from "./main.ts";
+import { createWorker } from "./create-worker.ts";
 
 const dbs: JuneDb[] = [];
 function setup(clock: FakeClock) {

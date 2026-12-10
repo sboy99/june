@@ -25,7 +25,7 @@ import {
   SqliteUserRepository,
 } from "@june/store";
 
-import { createWorker } from "./main.ts";
+import { createWorker } from "./create-worker.ts";
 import { createSkills } from "./skills.ts";
 
 const USER = "local";
