@@ -1,0 +1,66 @@
+import type { Redaction, StopReason } from "@june/core";
+
+import type { RunMessage } from "./types.ts";
+
+export interface Outcome {
+  readonly content: string;
+  readonly redactions: readonly Redaction[];
+  readonly stopReason: StopReason | "no_result";
+  /** Gate 2 denials in the Loop, by Tool name. Names and counts only. */
+  readonly deniedCountsByTool: ReadonlyMap<string, number>;
+}
+
+export type Reply = Pick<RunMessage, "content" | "redactions" | "traceId">;
+
+/** What to do with a finished Loop: the reply to deliver, the alert to raise, how the Run ends. */
+export interface Conclusion {
+  readonly status: "succeeded" | "failed";
+  readonly error: string | null;
+  readonly reply: Reply | null;
+  readonly alert: string | null;
+}
+
+/** Turns a finished Loop into a `Conclusion`, and words the alert text. */
+export class ConclusionBuilder {
+  /**
+   * A Loop that stopped on a budget, or produced nothing, fails the Run without a retry. Otherwise
+   * the Run succeeds, with an alert only when a Gate 2 denial happened.
+   */
+  public build(outcome: Outcome, traceId: string): Conclusion {
+    const denied = outcome.deniedCountsByTool;
+    if (outcome.stopReason !== "end") {
+      const alert = this.alertSummary(`stopped on ${outcome.stopReason}`, denied);
+      return { status: "failed", error: `run stopped: ${outcome.stopReason}`, reply: null, alert };
+    }
+    if (outcome.content.trim() === "") {
+      return {
+        status: "failed",
+        error: "run produced no result",
+        reply: null,
+        alert: this.alertSummary("no result", denied),
+      };
+    }
+    const reply = { content: outcome.content, redactions: outcome.redactions, traceId };
+    return {
+      status: "succeeded",
+      error: null,
+      reply,
+      alert: denied.size > 0 ? this.alertSummary(null, denied) : null,
+    };
+  }
+
+  /** One sentence for the user: what failed and which Tool calls were denied. Never args or output. */
+  public alertSummary(failure: string | null, denied: ReadonlyMap<string, number>): string {
+    const parts = [
+      failure
+        ? `Scheduled run failed: ${failure}.`
+        : "Scheduled run finished, but some tool calls were denied.",
+    ];
+    if (denied.size > 0) parts.push(`Denied tool calls: ${this.describeDenied(denied)}.`);
+    return parts.join(" ");
+  }
+
+  private describeDenied(denied: ReadonlyMap<string, number>): string {
+    return [...denied].map(([tool, count]) => `${tool} x${count}`).join(", ");
+  }
+}

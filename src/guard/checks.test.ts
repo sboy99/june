@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { PiiPatternCheck, SecretPatternCheck, SizeCapCheck } from "./index.ts";
+import { PiiPatternCheck, SecretPatternCheck, SizeCapCheck } from ".";
 
 const CANARY_KEY = "sk-canary0123456789abcdefghijklmnop";
 

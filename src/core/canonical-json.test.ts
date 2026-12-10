@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { canonicalJson, canonicalToolCall } from "./index.ts";
+import { canonicalJson, canonicalToolCall } from ".";
 
 test("keys are sorted at every depth and arrays keep their order", () => {
   expect(canonicalJson({ b: 1, a: { d: [3, { z: 1, y: 2 }], c: null } })).toBe(

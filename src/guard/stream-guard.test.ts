@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { fakeClock } from "@june/core";
 import type { AuditEntry, Chunk, Envelope, IAuditLog, IEventBus, JuneEvent } from "@june/core";
 
-import { GuardPipeline, SecretPatternCheck, StreamBlockedError, StreamGuard } from "./index.ts";
+import { GuardPipeline, SecretPatternCheck, StreamBlockedError, StreamGuard } from ".";
 import { HOLDBACK_CHARS } from "./stream-guard.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };

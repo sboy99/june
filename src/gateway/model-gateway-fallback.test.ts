@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { fakeClock } from "@june/core";
 
-import type { AuditEntry, Chunk, ITracer, ITraceSpanOptions, ModelRequest } from "../core/index.ts";
+import type { AuditEntry, Chunk, ITracer, ITraceSpanOptions, ModelRequest } from "../core";
 import { ModelGateway, type ModelStreamProvider } from "./model-gateway.ts";
 import { ModelProviderError } from "./model-provider-error.ts";
 

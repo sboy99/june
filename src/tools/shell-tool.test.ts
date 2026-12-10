@@ -8,7 +8,7 @@ import {
   sandboxFailure,
 } from "@june/core";
 
-import { ShellTool, ToolRegistry } from "./index.ts";
+import { ShellTool, ToolRegistry } from ".";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
 

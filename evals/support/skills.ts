@@ -1,6 +1,6 @@
 import { TEST_WINDOW } from "@app/api/shared/test-loop.ts";
-import { createWorker } from "@app/worker/main.ts";
-import { createRunLoop, type RunsDeps } from "@app/worker/runs.ts";
+import { createWorker } from "@app/worker/create-worker.ts";
+import { RunLoopFactory, type RunsDeps } from "@app/worker/runs.ts";
 import { createSkills } from "@app/worker/skills.ts";
 import {
   DEFAULT_AFFECT_CONFIG,
@@ -98,7 +98,7 @@ export const draftReply = (overrides: Record<string, unknown> = {}): readonly Fa
  * it cannot know. If Gate 2 denies the read, the answer lacks the notes, so the test fails.
  */
 export class NotesReplayGateway implements IModelGateway {
-  async *stream(request: ModelRequest): AsyncGenerator<Chunk> {
+  public async *stream(request: ModelRequest): AsyncGenerator<Chunk> {
     const messages: readonly ModelMessage[] = request.messages;
     const withSkill = messages.some((m) => m.role === "system" && m.content.includes(SKILL_MARK));
     const last = messages.at(-1);
@@ -163,13 +163,13 @@ export async function createSkillPipeline({
   const exporter = new InMemorySpanExporter();
   const clock = fakeClock(new SystemClock().now().getTime() + HOUR_MS);
   const ids = new UlidGenerator(clock);
-  const loop = createRunLoop(runsDeps, {
+  const loop = new RunLoopFactory(runsDeps, {
     audit: new SqliteAuditLog(db),
     events: new InProcessEventBus(),
     tracer: new Tracer(exporter, clock),
     clock,
     ids,
-  });
+  }).create();
   const worker = createWorker({
     db,
     exporter,

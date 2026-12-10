@@ -39,46 +39,6 @@ export interface MemoryView {
 
 const VIEWER_SESSION = "memories";
 
-/** The viewer is not part of a Session, so each request gets its own trace id. */
-function viewerEnvelope(deps: MemoriesDeps): Envelope {
-  return {
-    userId: deps.userId,
-    sessionId: VIEWER_SESSION,
-    traceId: deps.ids.nextTraceId(),
-    principal: "user",
-  };
-}
-
-/** Live Memories of the configured user, optionally of one kind. */
-export async function listMemories(
-  deps: MemoriesDeps,
-  kind?: MemoryKind,
-): Promise<readonly MemoryView[]> {
-  const memories = await deps.admin.list(viewerEnvelope(deps), kind);
-  return memories.map(({ id, kind, content, importance, createdAt, expiresAt }) => ({
-    id,
-    kind,
-    content,
-    importance,
-    createdAt,
-    expiresAt,
-  }));
-}
-
-/** Forgets one Memory; an unknown id and another user's id are the same domain result. */
-export async function forgetMemory(
-  deps: MemoriesDeps,
-  memoryId: string,
-): Promise<"forgotten" | "not_found"> {
-  try {
-    await deps.admin.forget(memoryId, viewerEnvelope(deps));
-    return "forgotten";
-  } catch (error) {
-    if (error instanceof MemoryNotFound) return "not_found";
-    throw error;
-  }
-}
-
 /** What a full forget removed, and what it queued for the worker. */
 export interface ForgetAllResult extends ForgetLearningResult {
   readonly memoriesRemoved: number;
@@ -88,19 +48,59 @@ export interface ForgetAllResult extends ForgetLearningResult {
 
 const SKILL_FORGET_MAX_ATTEMPTS = 5;
 
-/** Full forget (design decision 12): every Memory, and the Feedback, Affect and Skills, of the configured user only. */
-export async function forgetAllMemories(deps: MemoriesDeps): Promise<ForgetAllResult> {
-  const memoriesRemoved = await deps.admin.forgetAll(viewerEnvelope(deps));
-  const learning = await forgetLearningState(deps.learning, deps.userId);
-  const payload: SkillForgetPayload = { userId: deps.userId };
-  const now = deps.clock.now().getTime();
-  await deps.jobs.insert({
-    id: skillForgetJobId(deps.userId, deps.ids.next()),
-    kind: SKILL_FORGET_JOB,
-    payload: JSON.stringify(payload),
-    maxAttempts: SKILL_FORGET_MAX_ATTEMPTS,
-    runAt: now,
-    now,
-  });
-  return { memoriesRemoved, ...learning, skillsForgetQueued: true };
+/** The Memories viewer's use cases over the configured user's Memories. */
+export class MemoriesService {
+  constructor(private readonly deps: MemoriesDeps) {}
+
+  /** Live Memories of the configured user, optionally of one kind. */
+  public async list(kind?: MemoryKind): Promise<readonly MemoryView[]> {
+    const memories = await this.deps.admin.list(this.viewerEnvelope(), kind);
+    return memories.map(({ id, kind, content, importance, createdAt, expiresAt }) => ({
+      id,
+      kind,
+      content,
+      importance,
+      createdAt,
+      expiresAt,
+    }));
+  }
+
+  /** Forgets one Memory; an unknown id and another user's id are the same domain result. */
+  public async forget(memoryId: string): Promise<"forgotten" | "not_found"> {
+    try {
+      await this.deps.admin.forget(memoryId, this.viewerEnvelope());
+      return "forgotten";
+    } catch (error) {
+      if (error instanceof MemoryNotFound) return "not_found";
+      throw error;
+    }
+  }
+
+  /** Full forget (design decision 12): every Memory, and the Feedback, Affect and Skills, of the configured user only. */
+  public async forgetAll(): Promise<ForgetAllResult> {
+    const { admin, learning, userId, jobs, clock, ids } = this.deps;
+    const memoriesRemoved = await admin.forgetAll(this.viewerEnvelope());
+    const learned = await forgetLearningState(learning, userId);
+    const payload: SkillForgetPayload = { userId };
+    const now = clock.now().getTime();
+    await jobs.insert({
+      id: skillForgetJobId(userId, ids.next()),
+      kind: SKILL_FORGET_JOB,
+      payload: JSON.stringify(payload),
+      maxAttempts: SKILL_FORGET_MAX_ATTEMPTS,
+      runAt: now,
+      now,
+    });
+    return { memoriesRemoved, ...learned, skillsForgetQueued: true };
+  }
+
+  /** The viewer is not part of a Session, so each request gets its own trace id. */
+  private viewerEnvelope(): Envelope {
+    return {
+      userId: this.deps.userId,
+      sessionId: VIEWER_SESSION,
+      traceId: this.deps.ids.nextTraceId(),
+      principal: "user",
+    };
+  }
 }

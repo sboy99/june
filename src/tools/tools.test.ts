@@ -8,13 +8,7 @@ import {
   sandboxFailure,
 } from "@june/core";
 
-import {
-  FilesListTool,
-  FilesReadTool,
-  FilesWriteTool,
-  MAX_READ_CHARS,
-  ToolRegistry,
-} from "./index.ts";
+import { FilesListTool, FilesReadTool, FilesWriteTool, MAX_READ_CHARS, ToolRegistry } from ".";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
 

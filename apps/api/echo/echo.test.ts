@@ -17,7 +17,7 @@ import {
   SqliteSessionRepository,
 } from "@june/store";
 
-import { createApp } from "../app.ts";
+import { createHonoApp } from "../hono.ts";
 import { noAffect } from "../shared/empty-affect.ts";
 import { noFeedback } from "../shared/empty-feedback.ts";
 import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
@@ -28,13 +28,13 @@ import { createTestLoop } from "../shared/test-loop.ts";
 let dir: string;
 let db: JuneDb;
 let exporter: InMemorySpanExporter;
-let app: ReturnType<typeof createApp>;
+let app: ReturnType<typeof createHonoApp>;
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "june-api-"));
   db = JuneDb.open(join(dir, "june.db"));
   exporter = new InMemorySpanExporter();
-  app = createApp({
+  app = createHonoApp({
     audit: new SqliteAuditLog(db),
     tracer: new Tracer(exporter, fakeClock()),
     sessions: new SessionManager(

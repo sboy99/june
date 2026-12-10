@@ -21,7 +21,7 @@ import type {
 import { fakeClock, fakeIds, fakePrompts, REFLECTION_JOB } from "@june/core";
 
 import { ReflectionAgent } from "./reflection-agent.ts";
-import { ReflectionBusy, Reflector } from "./reflector.ts";
+import { ReflectionBusy, Reflector } from "./reflector";
 import { FakeRuns } from "./test-fakes.ts";
 
 const T0 = Date.parse("2026-01-01T00:00:00.000Z");

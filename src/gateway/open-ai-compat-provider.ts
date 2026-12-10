@@ -5,7 +5,7 @@ import {
   type ModelRequest,
   type ModelUsage,
   type ToolSpec,
-} from "../core/index.ts";
+} from "../core";
 import { errorForStatus, ModelProviderError } from "./model-provider-error.ts";
 import { parseSseData } from "./sse-parser.ts";
 import { ToolCallAssembler, type ToolCallDelta } from "./tool-call-assembler.ts";

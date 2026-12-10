@@ -14,7 +14,7 @@ import {
   SqliteUserRepository,
 } from "@june/store";
 
-import { createWorker } from "./main.ts";
+import { createWorker } from "./create-worker.ts";
 
 const USER = "local";
 const AT = "2026-01-01T00:00:00.000Z";

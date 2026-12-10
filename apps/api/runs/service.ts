@@ -38,7 +38,11 @@ const toView = ({
   finishedAt,
 });
 
-/** Runs of the configured user, newest first, optionally of one Schedule (a deleted Schedule's Runs stay listed). */
-export async function listRuns(deps: RunsDeps, scheduleId?: string): Promise<readonly RunView[]> {
-  return (await deps.runs.listByUser(deps.userId, scheduleId)).map(toView);
+export class RunsService {
+  constructor(private readonly deps: RunsDeps) {}
+
+  /** Runs of the configured user, newest first, optionally of one Schedule (a deleted Schedule's Runs stay listed). */
+  public async listRuns(scheduleId?: string): Promise<readonly RunView[]> {
+    return (await this.deps.runs.listByUser(this.deps.userId, scheduleId)).map(toView);
+  }
 }

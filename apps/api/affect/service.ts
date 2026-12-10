@@ -24,13 +24,17 @@ const toView = ({ rapport, trust, mood, causeTurnIds, updatedAt }: Affect): Affe
   updatedAt,
 });
 
-/** The configured user's Affect with mood decayed to now; null when june has none yet. */
-export async function viewAffect({ affect, userId }: AffectDeps): Promise<AffectView | null> {
-  const current = await affect.current(userId);
-  return current ? toView(current) : null;
-}
+export class AffectService {
+  constructor(private readonly deps: AffectDeps) {}
 
-/** Drops the configured user's Affect, so tone starts neutral again. */
-export function resetAffect({ affect, userId }: AffectDeps): Promise<boolean> {
-  return affect.reset(userId);
+  /** The configured user's Affect with mood decayed to now; null when june has none yet. */
+  public async viewAffect(): Promise<AffectView | null> {
+    const current = await this.deps.affect.current(this.deps.userId);
+    return current ? toView(current) : null;
+  }
+
+  /** Drops the configured user's Affect, so tone starts neutral again. */
+  public resetAffect(): Promise<boolean> {
+    return this.deps.affect.reset(this.deps.userId);
+  }
 }

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createWorker } from "@app/worker/main.ts";
+import { createWorker } from "@app/worker/create-worker.ts";
 import { createSkills } from "@app/worker/skills.ts";
 import { fakeClock, fakeIds } from "@june/core";
 import { FakeModelGateway } from "@june/gateway";

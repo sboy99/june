@@ -1,6 +1,6 @@
 import type { SessionManager } from "@june/session";
 
-import type { TurnEvent } from "./turn.ts";
+import type { TurnEvent } from "./turns";
 
 /**
  * The stored result of a finished Turn, as the SSE events a first request would have sent:

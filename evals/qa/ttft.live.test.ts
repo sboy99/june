@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { createSession, sendMessage } from "@app/cli/client.ts";
+import { ApiClient } from "@app/cli/client.ts";
 
 import { liveEnabled } from "../run.ts";
 import { measureTtft, TTFT_P95_LIMIT_MS, TTFT_RUNS } from "./ttft.ts";
@@ -14,8 +14,9 @@ test.skipIf(!liveEnabled())(
   async () => {
     const apiUrl = process.env.JUNE_API_URL ?? DEFAULT_API_URL;
     const firstToken = async (): Promise<void> => {
-      const sessionId = await createSession(apiUrl);
-      const events = sendMessage(apiUrl, sessionId, PROMPT);
+      const client = new ApiClient(apiUrl);
+      const sessionId = await client.createSession();
+      const events = client.sendMessage(sessionId, PROMPT);
       for await (const event of events) {
         if (event.event === "delta") break;
       }

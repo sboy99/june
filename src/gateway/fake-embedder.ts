@@ -1,4 +1,4 @@
-import type { EmbeddingVersion, EmbedRole, IEmbedder } from "../core/index.ts";
+import type { EmbeddingVersion, EmbedRole, IEmbedder } from "../core";
 
 const WORD = /[\p{L}\p{N}]+/gu;
 const FNV_OFFSET = 0x811c9dc5;

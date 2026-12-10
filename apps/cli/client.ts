@@ -1,3 +1,4 @@
+import { ApiError, ApiUnreachable } from "./errors.ts";
 import { parseSse } from "./sse.ts";
 
 export type ServerEvent =
@@ -35,57 +36,6 @@ export type ServerEvent =
     }
   | { readonly event: "error"; readonly data: { code: string; message: string } };
 
-export class ApiUnreachable extends Error {
-  constructor(readonly url: string) {
-    super(`Cannot reach ${url}`);
-    this.name = "ApiUnreachable";
-  }
-}
-
-/** The API answered with a non-success status; `message` is safe to show the user. */
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = "ApiError";
-  }
-}
-
-let bearerToken: string | undefined;
-
-/** Sets (or clears) the API token every request carries as `Authorization: Bearer`. Called once at startup. */
-export function useApiToken(token: string | undefined): void {
-  bearerToken = token;
-}
-
-const authHeaders = (): Record<string, string> =>
-  bearerToken ? { authorization: `Bearer ${bearerToken}` } : {};
-
-async function post(apiUrl: string, path: string, body: unknown): Promise<Response> {
-  let response: Response;
-  try {
-    response = await fetch(`${apiUrl}${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...authHeaders() },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiUnreachable(apiUrl);
-  }
-  if (response.ok) return response;
-  const payload: unknown = await response.json().catch(() => undefined);
-  const message =
-    payload &&
-    typeof payload === "object" &&
-    "error" in payload &&
-    typeof payload.error === "string"
-      ? payload.error
-      : `The API returned status ${response.status}.`;
-  throw new ApiError(response.status, message);
-}
-
 export interface MemoryItem {
   readonly id: string;
   readonly kind: "semantic" | "episodic";
@@ -95,71 +45,10 @@ export interface MemoryItem {
   readonly expiresAt: string | null;
 }
 
-async function apiRequest(
-  apiUrl: string,
-  path: string,
-  method: "GET" | "DELETE" | "PATCH" | "POST",
-  body?: unknown,
-  extraHeaders: Record<string, string> = {},
-): Promise<Response> {
-  let response: Response;
-  try {
-    response = await fetch(`${apiUrl}${path}`, {
-      method,
-      headers: {
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-        ...authHeaders(),
-        ...extraHeaders,
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-  } catch {
-    throw new ApiUnreachable(apiUrl);
-  }
-  if (response.ok) return response;
-  const payload: unknown = await response.json().catch(() => undefined);
-  const message =
-    payload &&
-    typeof payload === "object" &&
-    "error" in payload &&
-    typeof payload.error === "string"
-      ? payload.error
-      : `The API returned status ${response.status}.`;
-  throw new ApiError(response.status, message);
-}
-
-/** Lists the live Memories the API holds for the configured user. */
-export async function listMemories(apiUrl: string): Promise<readonly MemoryItem[]> {
-  const response = await apiRequest(apiUrl, "/memories", "GET");
-  return (await response.json()) as MemoryItem[];
-}
-
-/** Forgets one Memory by its full id. */
-export async function deleteMemory(apiUrl: string, memoryId: string): Promise<void> {
-  await apiRequest(apiUrl, `/memories/${encodeURIComponent(memoryId)}`, "DELETE");
-}
-
-/** Forgets every Memory, and the Feedback and Affect, of the configured user. */
-export async function deleteAllMemories(apiUrl: string): Promise<void> {
-  await apiRequest(apiUrl, "/memories", "DELETE");
-}
-
 /** What `DELETE /user` removed: rows per source, and how many audit rows were tombstoned. */
 export interface DeleteSummary {
   readonly counts: Readonly<Record<string, number>>;
   readonly auditRowsTombstoned: number;
-}
-
-/** The configured user's whole export, as the JSON text the API sent. */
-export async function exportUserData(apiUrl: string): Promise<string> {
-  return (await apiRequest(apiUrl, "/user/export", "POST")).text();
-}
-
-/** Deletes everything the API holds for the configured user; `userId` is the confirmation header. */
-export async function deleteUserData(apiUrl: string, userId: string): Promise<DeleteSummary> {
-  return (await (
-    await apiRequest(apiUrl, "/user", "DELETE", undefined, { "X-Confirm-Delete": userId })
-  ).json()) as DeleteSummary;
 }
 
 export interface ScheduleItem {
@@ -181,78 +70,6 @@ export interface RunItem {
   readonly error: string | null;
   readonly startedAt: string;
   readonly finishedAt: string | null;
-}
-
-/** Lists the caller's Schedules, oldest first. */
-export async function listSchedules(apiUrl: string): Promise<readonly ScheduleItem[]> {
-  return (await (await apiRequest(apiUrl, "/schedules", "GET")).json()) as ScheduleItem[];
-}
-
-/** Deletes one Schedule by its full id. */
-export async function deleteSchedule(apiUrl: string, scheduleId: string): Promise<void> {
-  await apiRequest(apiUrl, `/schedules/${encodeURIComponent(scheduleId)}`, "DELETE");
-}
-
-/** Pauses or resumes one Schedule by its full id. */
-export async function setScheduleStatus(
-  apiUrl: string,
-  scheduleId: string,
-  status: ScheduleItem["status"],
-): Promise<void> {
-  await apiRequest(apiUrl, `/schedules/${encodeURIComponent(scheduleId)}`, "PATCH", { status });
-}
-
-/** Lists the caller's Runs, newest first, optionally of one Schedule. */
-export async function listRuns(apiUrl: string, scheduleId?: string): Promise<readonly RunItem[]> {
-  const query = scheduleId ? `?scheduleId=${encodeURIComponent(scheduleId)}` : "";
-  return (await (await apiRequest(apiUrl, `/runs${query}`, "GET")).json()) as RunItem[];
-}
-
-/** Posts the person's answer to a pending Approval. Any failure surfaces as an ApiError or ApiUnreachable. */
-export async function answerApproval(
-  apiUrl: string,
-  approvalId: string,
-  sessionId: string,
-  decision: "approve" | "deny",
-): Promise<void> {
-  await post(apiUrl, `/approvals/${encodeURIComponent(approvalId)}`, { decision, sessionId });
-}
-
-/** Gives thumbs up or down to one Turn of a Session. */
-export async function sendFeedback(
-  apiUrl: string,
-  sessionId: string,
-  turnId: string,
-  kind: "thumbs_up" | "thumbs_down",
-): Promise<void> {
-  await post(apiUrl, "/feedback", { sessionId, turnId, kind });
-}
-
-export async function createSession(apiUrl: string): Promise<string> {
-  const response = await post(apiUrl, "/sessions", {});
-  const payload = (await response.json()) as { sessionId: string };
-  return payload.sessionId;
-}
-
-/** Posts a message and yields the Turn's SSE events as they arrive. */
-export async function* sendMessage(
-  apiUrl: string,
-  sessionId: string,
-  content: string,
-): AsyncGenerator<ServerEvent> {
-  const response = await post(apiUrl, `/sessions/${encodeURIComponent(sessionId)}/messages`, {
-    content,
-  });
-  if (!response.body) return;
-  for await (const frame of parseSse(response.body)) {
-    let data: unknown;
-    try {
-      data = JSON.parse(frame.data);
-    } catch {
-      continue;
-    }
-    yield { event: frame.event, data } as ServerEvent;
-  }
 }
 
 export type SkillStatus = "draft" | "staged" | "active" | "deprecated";
@@ -292,33 +109,169 @@ export interface SkillDetailItem {
   };
 }
 
-/** Lists the caller's Skills, oldest first. */
-export async function listSkills(apiUrl: string): Promise<readonly SkillItem[]> {
-  return (await (await apiRequest(apiUrl, "/skills", "GET")).json()) as SkillItem[];
-}
+/** HTTP client for the June API: one base URL and an optional bearer token for every request. */
+export class ApiClient {
+  constructor(
+    private readonly apiUrl: string,
+    private readonly token?: string,
+  ) {}
 
-/** One Skill with its replay results and diff; `version` defaults to the newest. */
-export async function showSkill(
-  apiUrl: string,
-  name: string,
-  version?: number,
-): Promise<SkillDetailItem> {
-  const query = version === undefined ? "" : `?version=${version}`;
-  return (await (
-    await apiRequest(apiUrl, `/skills/${encodeURIComponent(name)}${query}`, "GET")
-  ).json()) as SkillDetailItem;
-}
+  /** Lists the live Memories the API holds for the configured user. */
+  public async listMemories(): Promise<readonly MemoryItem[]> {
+    return (await (await this.request("/memories", "GET")).json()) as MemoryItem[];
+  }
 
-/** Asks for a promote, reject or rollback. The API queues it for the worker, which applies it. */
-export async function reviewSkill(
-  apiUrl: string,
-  name: string,
-  action: "promote" | "reject" | "rollback",
-  version?: number,
-): Promise<void> {
-  await post(
-    apiUrl,
-    `/skills/${encodeURIComponent(name)}/${action}`,
-    version === undefined ? {} : { version },
-  );
+  /** Forgets one Memory by its full id. */
+  public async deleteMemory(memoryId: string): Promise<void> {
+    await this.request(`/memories/${encodeURIComponent(memoryId)}`, "DELETE");
+  }
+
+  /** Forgets every Memory, and the Feedback and Affect, of the configured user. */
+  public async deleteAllMemories(): Promise<void> {
+    await this.request("/memories", "DELETE");
+  }
+
+  /** The configured user's whole export, as the JSON text the API sent. */
+  public async exportUserData(): Promise<string> {
+    return (await this.request("/user/export", "POST")).text();
+  }
+
+  /** Deletes everything the API holds for the configured user; `userId` is the confirmation header. */
+  public async deleteUserData(userId: string): Promise<DeleteSummary> {
+    const response = await this.request("/user", "DELETE", undefined, {
+      "X-Confirm-Delete": userId,
+    });
+    return (await response.json()) as DeleteSummary;
+  }
+
+  /** Lists the caller's Schedules, oldest first. */
+  public async listSchedules(): Promise<readonly ScheduleItem[]> {
+    return (await (await this.request("/schedules", "GET")).json()) as ScheduleItem[];
+  }
+
+  /** Deletes one Schedule by its full id. */
+  public async deleteSchedule(scheduleId: string): Promise<void> {
+    await this.request(`/schedules/${encodeURIComponent(scheduleId)}`, "DELETE");
+  }
+
+  /** Pauses or resumes one Schedule by its full id. */
+  public async setScheduleStatus(
+    scheduleId: string,
+    status: ScheduleItem["status"],
+  ): Promise<void> {
+    await this.request(`/schedules/${encodeURIComponent(scheduleId)}`, "PATCH", { status });
+  }
+
+  /** Lists the caller's Runs, newest first, optionally of one Schedule. */
+  public async listRuns(scheduleId?: string): Promise<readonly RunItem[]> {
+    const query = scheduleId ? `?scheduleId=${encodeURIComponent(scheduleId)}` : "";
+    return (await (await this.request(`/runs${query}`, "GET")).json()) as RunItem[];
+  }
+
+  /** Posts the person's answer to a pending Approval. Any failure surfaces as an ApiError or ApiUnreachable. */
+  public async answerApproval(
+    approvalId: string,
+    sessionId: string,
+    decision: "approve" | "deny",
+  ): Promise<void> {
+    await this.request(`/approvals/${encodeURIComponent(approvalId)}`, "POST", {
+      decision,
+      sessionId,
+    });
+  }
+
+  /** Gives thumbs up or down to one Turn of a Session. */
+  public async sendFeedback(
+    sessionId: string,
+    turnId: string,
+    kind: "thumbs_up" | "thumbs_down",
+  ): Promise<void> {
+    await this.request("/feedback", "POST", { sessionId, turnId, kind });
+  }
+
+  public async createSession(): Promise<string> {
+    const response = await this.request("/sessions", "POST", {});
+    const payload = (await response.json()) as { sessionId: string };
+    return payload.sessionId;
+  }
+
+  /** Posts a message and yields the Turn's SSE events as they arrive. */
+  public async *sendMessage(sessionId: string, content: string): AsyncGenerator<ServerEvent> {
+    const response = await this.request(
+      `/sessions/${encodeURIComponent(sessionId)}/messages`,
+      "POST",
+      { content },
+    );
+    if (!response.body) return;
+    for await (const frame of parseSse(response.body)) {
+      let data: unknown;
+      try {
+        data = JSON.parse(frame.data);
+      } catch {
+        continue;
+      }
+      yield { event: frame.event, data } as ServerEvent;
+    }
+  }
+
+  /** Lists the caller's Skills, oldest first. */
+  public async listSkills(): Promise<readonly SkillItem[]> {
+    return (await (await this.request("/skills", "GET")).json()) as SkillItem[];
+  }
+
+  /** One Skill with its replay results and diff; `version` defaults to the newest. */
+  public async showSkill(name: string, version?: number): Promise<SkillDetailItem> {
+    const query = version === undefined ? "" : `?version=${version}`;
+    const response = await this.request(`/skills/${encodeURIComponent(name)}${query}`, "GET");
+    return (await response.json()) as SkillDetailItem;
+  }
+
+  /** Asks for a promote, reject or rollback. The API queues it for the worker, which applies it. */
+  public async reviewSkill(
+    name: string,
+    action: "promote" | "reject" | "rollback",
+    version?: number,
+  ): Promise<void> {
+    await this.request(
+      `/skills/${encodeURIComponent(name)}/${action}`,
+      "POST",
+      version === undefined ? {} : { version },
+    );
+  }
+
+  private authHeaders(): Record<string, string> {
+    return this.token ? { authorization: `Bearer ${this.token}` } : {};
+  }
+
+  private async request(
+    path: string,
+    method: "GET" | "DELETE" | "PATCH" | "POST",
+    body?: unknown,
+    extraHeaders: Record<string, string> = {},
+  ): Promise<Response> {
+    let response: Response;
+    try {
+      response = await fetch(`${this.apiUrl}${path}`, {
+        method,
+        headers: {
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+          ...this.authHeaders(),
+          ...extraHeaders,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    } catch {
+      throw new ApiUnreachable(this.apiUrl);
+    }
+    if (response.ok) return response;
+    const payload: unknown = await response.json().catch(() => undefined);
+    const message =
+      payload &&
+      typeof payload === "object" &&
+      "error" in payload &&
+      typeof payload.error === "string"
+        ? payload.error
+        : `The API returned status ${response.status}.`;
+    throw new ApiError(response.status, message);
+  }
 }

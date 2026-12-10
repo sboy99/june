@@ -1,4 +1,4 @@
-import type { Chunk, ToolArgs } from "../core/index.ts";
+import type { Chunk, ToolArgs } from "../core";
 
 export interface ToolCallDelta {
   readonly index?: number;

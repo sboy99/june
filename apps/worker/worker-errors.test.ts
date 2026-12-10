@@ -4,7 +4,7 @@ import { fakeClock, fakeIds } from "@june/core";
 import { InMemorySpanExporter } from "@june/obs";
 import { JuneDb } from "@june/store";
 
-import { createWorker } from "./main.ts";
+import { createWorker } from "./create-worker.ts";
 
 const LEASE_MS = 30_000;
 const dbs: JuneDb[] = [];

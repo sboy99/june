@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { ReadyReport } from "@june/health";
 import { Hono } from "hono";
 
-import { healthRoutes } from "./index.ts";
+import { healthRoutes } from ".";
 
 const READY: ReadyReport = {
   ready: true,

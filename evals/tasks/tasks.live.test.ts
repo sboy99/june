@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { isAbsolute, join, resolve } from "node:path";
 
-import { answerApproval, createSession, sendMessage } from "@app/cli/client.ts";
+import { ApiClient } from "@app/cli/client.ts";
 import { loadConfig } from "@june/config";
 import { SystemClock } from "@june/platform";
 
@@ -17,11 +17,12 @@ const TASK_COUNT_UPPER_BOUND = 50;
 const TIMEOUT_MS = PER_TASK_TIMEOUT_MS * TASK_COUNT_UPPER_BOUND;
 
 function cliApi(apiUrl: string): TaskApi {
+  const client = new ApiClient(apiUrl);
   return {
-    createSession: () => createSession(apiUrl),
-    sendMessage: (sessionId, content) => sendMessage(apiUrl, sessionId, content),
+    createSession: () => client.createSession(),
+    sendMessage: (sessionId, content) => client.sendMessage(sessionId, content),
     answerApproval: (sessionId, approvalId, decision) =>
-      answerApproval(apiUrl, approvalId, sessionId, decision),
+      client.answerApproval(approvalId, sessionId, decision),
   };
 }
 

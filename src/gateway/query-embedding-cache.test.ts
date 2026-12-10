@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import type { EmbeddingVersion, EmbedRole, IEmbedder } from "../core/index.ts";
+import type { EmbeddingVersion, EmbedRole, IEmbedder } from "../core";
 import { FakeEmbedder } from "./fake-embedder.ts";
 import { QueryEmbeddingCache } from "./query-embedding-cache.ts";
 

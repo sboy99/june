@@ -18,14 +18,14 @@ import {
   SqliteSessionRepository,
 } from "@june/store";
 
-import { createApp } from "../app.ts";
+import { createHonoApp } from "../hono.ts";
 import { noAffect } from "../shared/empty-affect.ts";
 import { noFeedback } from "../shared/empty-feedback.ts";
 import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
 import { emptySkills } from "../shared/empty-skills.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { contextTools, createTestLoop } from "../shared/test-loop.ts";
-import { TurnFailure, type TurnGates } from "./turn.ts";
+import { TurnFailure, type TurnGates } from "./turns";
 
 let dir: string;
 let db: JuneDb;
@@ -52,7 +52,7 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
   const audit = new SqliteAuditLog(db);
   const tracer = new Tracer(exporter, fakeClock());
   const testLoop = createTestLoop({ gateway, audit, tracer });
-  const app = createApp({
+  const app = createHonoApp({
     audit,
     tracer,
     sessions: new SessionManager(

@@ -8,7 +8,7 @@ import type { SkillFiles, SkillForgetPayload, SkillReviewPayload, SkillStatus } 
 import { InMemorySpanExporter } from "@june/obs";
 import { JuneDb, SqliteUserRepository } from "@june/store";
 
-import { createWorker } from "./main.ts";
+import { createWorker } from "./create-worker.ts";
 import { createSkills } from "./skills.ts";
 
 const NOW = "2026-01-01T00:00:00.000Z";

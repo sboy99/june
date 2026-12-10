@@ -15,7 +15,7 @@ import type { Tracer } from "@june/obs";
 import type { SessionManager, SessionSummaryTrigger } from "@june/session";
 
 import type { InboundDeps } from "../shared/inbound.ts";
-import { type StartedTurn, startTurn, type TurnGates } from "./turn.ts";
+import { type StartedTurn, startTurn, type TurnGates } from "./turns";
 
 export interface SessionsDeps extends Pick<InboundDeps, "limiter" | "deduper"> {
   readonly audit: IAuditLog;
@@ -43,18 +43,21 @@ export interface SessionsDeps extends Pick<InboundDeps, "limiter" | "deduper"> {
 
 const API_CHANNEL = "api";
 
-/** Creates a session for the configured user and returns its id. */
-export async function createSession({ sessions, userId }: SessionsDeps): Promise<string> {
-  const session = await sessions.create(userId, API_CHANNEL);
-  return session.id;
-}
+export class SessionsService {
+  constructor(private readonly deps: SessionsDeps) {}
 
-/** Starts a Turn on an existing session; rejects with a domain reason, never an HTTP status. */
-export function sendMessage(
-  deps: SessionsDeps,
-  sessionId: string,
-  content: string,
-  signal: AbortSignal,
-): Promise<StartedTurn> {
-  return startTurn(deps, sessionId, content, signal);
+  /** Creates a session for the configured user and returns its id. */
+  public async createSession(): Promise<string> {
+    const session = await this.deps.sessions.create(this.deps.userId, API_CHANNEL);
+    return session.id;
+  }
+
+  /** Starts a Turn on an existing session; rejects with a domain reason, never an HTTP status. */
+  public sendMessage(
+    sessionId: string,
+    content: string,
+    signal: AbortSignal,
+  ): Promise<StartedTurn> {
+    return startTurn(this.deps, sessionId, content, signal);
+  }
 }

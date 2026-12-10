@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import type { ModelRequest } from "../core/index.ts";
+import type { ModelRequest } from "../core";
 import { OpenAiCompatProvider } from "./open-ai-compat-provider.ts";
 
 const request: ModelRequest = {

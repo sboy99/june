@@ -15,15 +15,17 @@ export interface DeleteResult {
   readonly auditRowsTombstoned: number;
 }
 
-export const exportUser = (deps: UserDeps): Promise<UserDataExport> =>
-  deps.userData.export(deps.userId);
+export class UserService {
+  constructor(private readonly deps: UserDeps) {}
 
-/** Deletes only when `confirmation` is the user's own id; otherwise returns "unconfirmed" and touches nothing. */
-export async function deleteUser(
-  deps: UserDeps,
-  confirmation: string | undefined,
-): Promise<DeleteResult | "unconfirmed"> {
-  if (confirmation !== deps.userId) return "unconfirmed";
-  const { counts, auditRowsTombstoned } = await deps.userData.delete(deps.userId);
-  return { counts, auditRowsTombstoned };
+  public exportUser(): Promise<UserDataExport> {
+    return this.deps.userData.export(this.deps.userId);
+  }
+
+  /** Deletes only when `confirmation` is the user's own id; otherwise returns "unconfirmed" and touches nothing. */
+  public async deleteUser(confirmation: string | undefined): Promise<DeleteResult | "unconfirmed"> {
+    if (confirmation !== this.deps.userId) return "unconfirmed";
+    const { counts, auditRowsTombstoned } = await this.deps.userData.delete(this.deps.userId);
+    return { counts, auditRowsTombstoned };
+  }
 }

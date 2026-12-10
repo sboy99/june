@@ -11,7 +11,7 @@ import type {
 } from "@june/core";
 import { canonicalToolCall, fakeClock, sha256Hex } from "@june/core";
 
-import { ArgsRedactionCheck, GuardPipeline, ToolPolicyCheck } from "./index.ts";
+import { ArgsRedactionCheck, GuardPipeline, ToolPolicyCheck } from ".";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
 const CANARY_KEY = "sk-canary0123456789abcdefghijklmnop";

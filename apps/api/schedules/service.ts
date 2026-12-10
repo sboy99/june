@@ -44,36 +44,35 @@ const toView = ({
   createdAt,
 });
 
-/** Schedules of the configured user, oldest first. */
-export async function listSchedules(deps: SchedulesDeps): Promise<readonly ScheduleView[]> {
-  return (await deps.schedules.listByUser(deps.userId)).map(toView);
-}
+/** The Schedules viewer's use cases over the configured user's Schedules. */
+export class SchedulesService {
+  constructor(private readonly deps: SchedulesDeps) {}
 
-/** An unknown id and another user's id are the same domain result. */
-export async function deleteSchedule(
-  deps: SchedulesDeps,
-  id: string,
-): Promise<"deleted" | "not_found"> {
-  return (await deps.schedules.delete(deps.userId, id)) ? "deleted" : "not_found";
-}
-
-/**
- * Pauses or resumes one Schedule and returns it as it is now. Resume moves the next fire time to
- * the first one after now, so a long pause neither fires at once nor logs a missed run.
- */
-export async function setScheduleStatus(
-  deps: SchedulesDeps,
-  id: string,
-  status: ScheduleStatus,
-): Promise<ScheduleView | "not_found"> {
-  let nextRunAt: string | undefined;
-  if (status === "active") {
-    const current = await deps.schedules.findById(deps.userId, id);
-    if (!current) return "not_found";
-    const next = nextFireAfter(current.cron, current.timezone, deps.clock.now().getTime());
-    if (next !== null) nextRunAt = isoAt(next);
+  /** Schedules of the configured user, oldest first. */
+  public async list(): Promise<readonly ScheduleView[]> {
+    return (await this.deps.schedules.listByUser(this.deps.userId)).map(toView);
   }
-  if (!(await deps.schedules.setStatus(deps.userId, id, status, nextRunAt))) return "not_found";
-  const updated = await deps.schedules.findById(deps.userId, id);
-  return updated ? toView(updated) : "not_found";
+
+  /** An unknown id and another user's id are the same domain result. */
+  public async delete(id: string): Promise<"deleted" | "not_found"> {
+    return (await this.deps.schedules.delete(this.deps.userId, id)) ? "deleted" : "not_found";
+  }
+
+  /**
+   * Pauses or resumes one Schedule and returns it as it is now. Resume moves the next fire time to
+   * the first one after now, so a long pause neither fires at once nor logs a missed run.
+   */
+  public async setStatus(id: string, status: ScheduleStatus): Promise<ScheduleView | "not_found"> {
+    const { schedules, userId, clock } = this.deps;
+    let nextRunAt: string | undefined;
+    if (status === "active") {
+      const current = await schedules.findById(userId, id);
+      if (!current) return "not_found";
+      const next = nextFireAfter(current.cron, current.timezone, clock.now().getTime());
+      if (next !== null) nextRunAt = isoAt(next);
+    }
+    if (!(await schedules.setStatus(userId, id, status, nextRunAt))) return "not_found";
+    const updated = await schedules.findById(userId, id);
+    return updated ? toView(updated) : "not_found";
+  }
 }

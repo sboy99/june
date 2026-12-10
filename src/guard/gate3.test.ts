@@ -19,7 +19,7 @@ import {
   ProvenanceCheck,
   SecretPatternCheck,
   SizeCapCheck,
-} from "./index.ts";
+} from ".";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
 const fromTurn: Provenance = { source: "extraction", turnId: "turn1", traceId: "t" };
