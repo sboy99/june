@@ -1,30 +1,22 @@
 #!/usr/bin/env bash
-# Formats the whole codebase with the `format` script, then re-stages the files that were staged.
-# A fully staged file is re-staged as formatted.
-# A partially staged file has only its staged version formatted, so unstaged hunks stay out of the commit.
+# Formats the whole codebase with the `format` script and stages the result:
+# - a file with no unstaged changes before formatting (clean or fully staged) is staged as formatted;
+# - a file you were still editing stays out, unless it was partially staged, in which case only its
+#   staged version is formatted, so the unstaged hunks stay out of the commit.
 set -euo pipefail
 
-fully_staged=()
-partially_staged=()
+CODE_FILE_PATTERN='\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$'
 
-while IFS= read -r -d '' file; do
-  if git diff --quiet -- "$file"; then
-    fully_staged+=("$file")
-  else
-    partially_staged+=("$file")
-  fi
-done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+dirty_before=$(git diff --name-only | sort)
+partially_staged=$(comm -12 <(git diff --cached --name-only --diff-filter=ACMR | sort) <(echo "$dirty_before"))
 
 bun run format
 
-if ((${#fully_staged[@]} > 0)); then
-  git add -- "${fully_staged[@]}"
-fi
+comm -13 <(echo "$dirty_before") <(git diff --name-only | sort) | git add --pathspec-from-file=-
 
-CODE_FILE_PATTERN='\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$'
-for file in ${partially_staged[@]+"${partially_staged[@]}"}; do
-  [[ "$file" =~ $CODE_FILE_PATTERN ]] || continue
+while IFS= read -r file; do
+  [[ -n "$file" && "$file" =~ $CODE_FILE_PATTERN ]] || continue
   mode=$(git ls-files --stage -- "$file" | cut -d' ' -f1)
   blob=$(git show ":$file" | bun fmt --no-script --stdin-filepath="$file" | git hash-object -w --stdin)
   git update-index --cacheinfo "$mode,$blob,$file"
-done
+done <<<"$partially_staged"
