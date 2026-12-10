@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createWorker } from "@app/worker/main.ts";
+import { createWorker } from "@app/worker/create-worker.ts";
 import { loadRecallConfig } from "@june/config";
 import { SESSION_SUMMARIZE_JOB } from "@june/core";
 import type { ContextWindow, ModelMessage } from "@june/core";

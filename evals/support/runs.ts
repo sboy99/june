@@ -1,5 +1,5 @@
 import { TEST_WINDOW } from "@app/api/shared/test-loop.ts";
-import { createWorker } from "@app/worker/main.ts";
+import { createWorker } from "@app/worker/create-worker.ts";
 import {
   defaultUserPolicy,
   loadRecallConfig,
