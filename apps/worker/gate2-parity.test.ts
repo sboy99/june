@@ -12,7 +12,7 @@ import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { FakeSandboxFactory } from "@june/sandbox";
 import { InMemoryApprovalRepository } from "@june/store";
 
-import { createRunLoop } from "./runs.ts";
+import { RunLoopFactory } from "./runs.ts";
 import type { RunsDeps } from "./runs.ts";
 
 const BUDGETS: Budgets = {
@@ -98,13 +98,13 @@ function workerLoop() {
     warn: () => {},
     window: TEST_WINDOW,
   } as unknown as RunsDeps;
-  return createRunLoop(deps, {
+  return new RunLoopFactory(deps, {
     clock: fakeClock(),
     ids: fakeIds(),
     audit: { append: async () => {} },
     events: new InProcessEventBus(),
     tracer: new Tracer(new InMemorySpanExporter(), fakeClock()),
-  });
+  }).create();
 }
 
 test("the API and the worker give the same Gate 2 verdicts for the scheduler and subagent Principals", async () => {
