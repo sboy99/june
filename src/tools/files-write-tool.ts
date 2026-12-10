@@ -1,3 +1,4 @@
+import { TOOLSET } from "./toolsets.ts";
 import { z } from "zod";
 import { isSandboxFailure, safeErrorText } from "@june/core";
 import type { Envelope, ISandboxFactory, ToolRisk } from "@june/core";
@@ -16,6 +17,7 @@ export class FilesWriteTool extends BaseTool<Args> {
   readonly name = "files.write";
   readonly description = "Write a text file in the session workspace (/work). Needs the user's approval.";
   readonly risk: ToolRisk = "high";
+  readonly toolset = TOOLSET.files;
   protected readonly schema = schema;
 
   constructor(private readonly sandboxes: ISandboxFactory) {

@@ -1,3 +1,4 @@
+import { TOOLSET } from "./toolsets.ts";
 import { z } from "zod";
 import type { Envelope, ISandboxFactory, ToolRisk } from "@june/core";
 import { BaseTool } from "./base-tool.ts";
@@ -13,6 +14,7 @@ export class FilesReadTool extends BaseTool<Args> {
   readonly name = "files.read";
   readonly description = "Read a text file from the session workspace (/work).";
   readonly risk: ToolRisk = "low";
+  readonly toolset = TOOLSET.files;
   protected readonly schema = schema;
 
   constructor(private readonly sandboxes: ISandboxFactory) {

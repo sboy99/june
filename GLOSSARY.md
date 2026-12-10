@@ -212,6 +212,10 @@ _Avoid_: Revision, draft (a draft is a Version that has not yet been staged)
 The tools a Skill declares it needs. A Skill can only narrow a Grant, never widen it.
 _Avoid_: Permissions, scope
 
+**Toolset**:
+A group of tools offered to the model together or not at all: `files`, `exec`, `web`, `background`, `skills`, and one per MCP server. A Loop is offered only the toolsets its query needs (`files` always); this narrows what the model is told about, never what the Grant allows.
+_Avoid_: Tool group, plugin, capability
+
 **Idempotency key**:
 A client-chosen token sent with a message so that a retried request runs the Turn once. A replay returns the first Turn's result.
 _Avoid_: Request id, dedupe id, nonce

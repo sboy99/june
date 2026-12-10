@@ -1,3 +1,4 @@
+import { TOOLSET } from "./toolsets.ts";
 import { z } from "zod";
 import type { Envelope, ISandboxFactory, ToolRisk } from "@june/core";
 import { BaseTool } from "./base-tool.ts";
@@ -12,6 +13,7 @@ export class FilesListTool extends BaseTool<Args> {
   readonly name = "files.list";
   readonly description = "List the files and directories in a directory of the session workspace (/work).";
   readonly risk: ToolRisk = "low";
+  readonly toolset = TOOLSET.files;
   protected readonly schema = schema;
 
   constructor(private readonly sandboxes: ISandboxFactory) {

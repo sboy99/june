@@ -17,6 +17,7 @@ import { loadSkillMinerConfig } from "./skill-miner-config.ts";
 import { loadSessionSummaryConfig } from "./session-summary-config.ts";
 import { loadSkillUseConfig } from "./skill-use-config.ts";
 import { loadWindowConfig } from "./window-config.ts";
+import { loadToolsetConfig } from "./toolset-config.ts";
 
 const IN_MEMORY_DB = ":memory:";
 const DOCKER_COMMAND = "docker";
@@ -87,6 +88,7 @@ const ENV_LOADERS: readonly Loader[] = [
   loadSkillUseConfig,
   loadSessionSummaryConfig,
   loadWindowConfig,
+  loadToolsetConfig,
 ];
 const MODEL_LOADERS: readonly Loader[] = [loadLlmConfig, loadEmbedConfig];
 

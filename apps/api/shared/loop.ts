@@ -18,14 +18,35 @@ import type {
   ISandboxFactory,
   ITracer,
   ContextWindow,
+  EmbeddingVersion,
+  IEmbedder,
   ModelPriceTable,
   Policy,
   Principal,
 } from "@june/core";
+import { toolBudgetTokens, type ToolsetConfig } from "@june/config";
 import { GuardPipeline, ArgsRedactionCheck, ToolPolicyCheck, intersectGrants, redactSecretsAndPii } from "@june/guard";
-import { ContextCompactor, LoopRunner, PriceTable, createStoredForm } from "@june/loop";
+import { ContextCompactor, LoopRunner, PriceTable, ToolsetSelector, createStoredForm } from "@june/loop";
 import { nextFireAfter } from "@june/scheduler";
-import { BrowserTool, CronjobTool, DelegateTaskTool, FilesListTool, FilesReadTool, FilesWriteTool, ShellTool, SkillManageTool, ToolRegistry } from "@june/tools";
+import {
+  BrowserTool,
+  CronjobTool,
+  DelegateTaskTool,
+  FilesListTool,
+  FilesReadTool,
+  FilesWriteTool,
+  ShellTool,
+  SkillManageTool,
+  ToolRegistry,
+  TOOLSET_DESCRIPTIONS,
+} from "@june/tools";
+
+/** What toolset selection needs: the query embedder (shared with Recall) and the active Embedding version. */
+export interface ToolsetDeps {
+  readonly embedder: IEmbedder;
+  readonly versions: { get(): Promise<EmbeddingVersion | null> };
+  readonly config: ToolsetConfig;
+}
 
 export interface ToolGateDeps {
   readonly audit: IAuditLog;
@@ -65,6 +86,25 @@ export interface LoopDeps extends ToolGateDeps {
   /** Turns on `skill_manage`: reads the user's Skills and queues rollback and deactivation as worker jobs. Never writes the skills repo. */
   readonly skillManage?: { readonly skills: Pick<ISkillRepository, "find" | "listByUser" | "listVersions">; readonly jobs: Pick<IJobStore, "insert"> };
   readonly ids: IIdGenerator;
+  /**
+   * Turns on toolset selection by intent for every Loop it runs: chat Turns, Runs and sub-agents.
+   * Absent: every granted tool is offered.
+   */
+  readonly toolsets?: ToolsetDeps;
+}
+
+function createSelector(deps: LoopDeps): ToolsetSelector | undefined {
+  if (!deps.toolsets) return undefined;
+  const { embedder, versions, config } = deps.toolsets;
+  return new ToolsetSelector({
+    embedder,
+    versions,
+    tracer: deps.tracer,
+    threshold: config.threshold,
+    maxMatched: config.maxMatched,
+    budgetTokens: toolBudgetTokens(config, deps.window.windowTokens),
+    descriptions: TOOLSET_DESCRIPTIONS,
+  });
 }
 
 /**
@@ -109,6 +149,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner & IToolOffer {
   const skillManage = deps.skillManage
     ? [new SkillManageTool({ ...deps.skillManage, clock: deps.clock, ids: deps.ids })]
     : [];
+  const selector = createSelector(deps);
   loop = new LoopRunner(
     deps.gateway,
     new ToolRegistry([
@@ -134,6 +175,7 @@ export function createLoop(deps: LoopDeps): ILoopRunner & IToolOffer {
       clock: deps.clock,
       ids: deps.ids,
       ...(deps.metrics ? { metrics: deps.metrics } : {}),
+      ...(selector ? { selector } : {}),
     },
   );
   return loop;

@@ -23,19 +23,21 @@ export type ContextTokens = Readonly<Record<ContextComponent, number>>;
 export interface ContextBudget {
   readonly tokens: ContextTokens;
   readonly totalTokens: number;
+  /** Tool definition tokens the Grant allows but toolset selection did not send. Not part of the total. */
+  readonly toolsSavedTokens: number;
 }
 
 const ATTRIBUTE_PREFIX = "context.tokens.";
 
 /** A budget from the components given; every other component counts 0. */
-export function contextBudget(parts: Partial<ContextTokens>): ContextBudget {
+export function contextBudget(parts: Partial<ContextTokens>, toolsSavedTokens = 0): ContextBudget {
   const tokens = Object.fromEntries(CONTEXT_COMPONENTS.map((c) => [c, parts[c] ?? 0])) as Record<ContextComponent, number>;
-  return { tokens, totalTokens: CONTEXT_COMPONENTS.reduce((sum, c) => sum + tokens[c], 0) };
+  return { tokens, totalTokens: CONTEXT_COMPONENTS.reduce((sum, c) => sum + tokens[c], 0), toolsSavedTokens };
 }
 
-/** The same budget with the offered tool definitions counted. */
-export function withToolTokens(budget: ContextBudget, tools: number): ContextBudget {
-  return contextBudget({ ...budget.tokens, tools });
+/** The same budget with the offered tool definitions counted, and those selection held back. */
+export function withToolTokens(budget: ContextBudget, tools: number, savedTokens = 0): ContextBudget {
+  return contextBudget({ ...budget.tokens, tools }, savedTokens);
 }
 
 /** Estimated tokens of the tool definitions offered to the model; none cost nothing. */
@@ -43,11 +45,12 @@ export function estimateToolSpecsTokens(specs: readonly ToolSpec[]): number {
   return specs.length === 0 ? 0 : estimateTokens(JSON.stringify(specs));
 }
 
-/** `context.tokens.<component>` for every component (zeros included) and `context.tokens.total`. */
+/** `context.tokens.<component>` for every component (zeros included), `context.tokens.total` and `context.tokens.tools_saved`. */
 export function contextBudgetAttributes(budget: ContextBudget): Readonly<Record<string, number>> {
   return {
     ...Object.fromEntries(CONTEXT_COMPONENTS.map((c) => [`${ATTRIBUTE_PREFIX}${c}`, budget.tokens[c]])),
     [`${ATTRIBUTE_PREFIX}total`]: budget.totalTokens,
+    [`${ATTRIBUTE_PREFIX}tools_saved`]: budget.toolsSavedTokens,
   };
 }
 

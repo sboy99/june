@@ -9,6 +9,7 @@ export { OpenAiCompatEmbedder, EMBED_BATCH_SIZE } from "./open-ai-compat-embedde
 export type { OpenAiCompatEmbedderOptions } from "./open-ai-compat-embedder.ts";
 export { EmbedderError, embedderErrorForStatus } from "./embedder-error.ts";
 export { FakeEmbedder } from "./fake-embedder.ts";
+export { QueryEmbeddingCache } from "./query-embedding-cache.ts";
 export { CircuitBreaker } from "./circuit-breaker.ts";
 export type { BreakerOptions, BreakerState } from "./circuit-breaker.ts";
 export { RetryPolicy } from "./retry-policy.ts";

@@ -1,4 +1,4 @@
-import { canonicalToolCall, estimateToolSpecsTokens, METRIC, sha256Hex, withSpan, withSpanStream } from "@june/core";
+import { ALL_TOOLS, canonicalToolCall, estimateToolSpecsTokens, METRIC, sha256Hex, withSpan, withSpanStream } from "@june/core";
 import type {
   ApprovalDecision,
   Envelope,
@@ -24,7 +24,9 @@ import type {
   ToolArgs,
   ToolCall,
   ToolContext,
+  ToolQuery,
   ToolResult,
+  ToolSelection,
   ToolSpec,
   ToolVerdict,
 } from "@june/core";
@@ -37,6 +39,7 @@ import { offeredTools } from "./offered-tools.ts";
 import type { PriceTable } from "./price-table.ts";
 import { wrapToolResult } from "./result-wrapper.ts";
 import type { StoredForm } from "./stored-form.ts";
+import type { SelectScope, ToolsetSelector } from "./toolset-selector.ts";
 
 const DENIED_BY_USER_TEXT = "The user denied this call, or did not answer in time. It was not run.";
 const OUT_OF_TIME_TEXT = "The call was stopped because the turn reached its time limit.";
@@ -78,6 +81,8 @@ export interface LoopSupport {
   readonly ids: IIdGenerator;
   /** Receives `model.cost_usd` per model call. */
   readonly metrics?: IMetrics;
+  /** Picks the offered toolsets by intent. Absent: every granted tool is offered. */
+  readonly selector?: Pick<ToolsetSelector, "select">;
 }
 
 /** Facts that hold for the whole run of one Loop. */
@@ -89,6 +94,8 @@ interface RunScope {
   readonly span: ITraceSpan;
   /** Wall-clock and cost tracking. An Approval wait must run inside `budget.pausedDuring`. */
   readonly budget: BudgetTracker;
+  /** The offered toolsets; `specs` derive from it. */
+  readonly selection: ToolSelection;
   readonly specs: readonly ToolSpec[];
   /** Estimated tokens of `specs`; they share the input budget with the messages. */
   readonly specsTokens: number;
@@ -154,18 +161,36 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
     policy: Policy,
     signal: AbortSignal,
     parentSpan?: ITraceSpan,
+    selection?: ToolSelection,
   ): AsyncGenerator<LoopEvent> {
     const options = { traceId: envelope.traceId, ...(parentSpan ? { parent: parentSpan } : {}) };
-    return withSpanStream(this.tracer, "loop", options, (span) => {
-      const budget = new BudgetTracker(policy.budgets, this.support.prices, this.support.clock);
-      const specs = this.offeredSpecs(policy);
-      const specsTokens = estimateToolSpecsTokens(specs);
-      return this.runLoop({ envelope, policy, signal, span, budget, specs, specsTokens }, context);
-    });
+    return withSpanStream(this.tracer, "loop", options, (span) =>
+      this.runSelected({ envelope, policy, signal, span }, context, selection),
+    );
   }
 
-  offeredSpecs(policy: Policy): readonly ToolSpec[] {
-    return offeredTools(policy, this.tools.list());
+  offeredSpecs(policy: Policy, selection: ToolSelection = ALL_TOOLS): readonly ToolSpec[] {
+    return offeredTools(policy, this.tools.list(), selection);
+  }
+
+  async selectTools(policy: Policy, query: ToolQuery, scope: SelectScope): Promise<ToolSelection> {
+    const { selector } = this.support;
+    return selector ? selector.select(policy, this.tools.list(), query, scope) : ALL_TOOLS;
+  }
+
+  /** Selects the toolsets when the caller did not (a Run, a sub-agent), then runs the Steps. */
+  private async *runSelected(
+    base: Pick<RunScope, "envelope" | "policy" | "signal" | "span">,
+    context: readonly ModelMessage[],
+    given: ToolSelection | undefined,
+  ): AsyncGenerator<LoopEvent> {
+    const scope = { traceId: base.envelope.traceId, parent: base.span };
+    const selection = given ?? (await this.selectTools(base.policy, { text: lastUserText(context) }, scope));
+    base.span.setAttribute("tools.selection", selection.mode);
+    const budget = new BudgetTracker(base.policy.budgets, this.support.prices, this.support.clock);
+    // Computed once per Loop today; `tools.load` will recompute them per Step from the selection.
+    const specs = this.offeredSpecs(base.policy, selection);
+    yield* this.runLoop({ ...base, budget, selection, specs, specsTokens: estimateToolSpecsTokens(specs) }, context);
   }
 
   private async *runLoop(scope: RunScope, context: readonly ModelMessage[]): AsyncGenerator<LoopEvent> {
@@ -426,6 +451,11 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
     const reason = "reason" in verdict ? verdict.reason : "not allowed";
     return { ok: false, output: `Denied by policy: ${reason}. The call was not run.` };
   }
+}
+
+/** What a Loop without a caller's selection matches toolsets on: its last user message. */
+function lastUserText(context: readonly ModelMessage[]): string {
+  return context.findLast((m) => m.role === "user")?.content ?? "";
 }
 
 /** Token counts for a Step the provider reported no usage for: chars/4 over what was sent and received. */

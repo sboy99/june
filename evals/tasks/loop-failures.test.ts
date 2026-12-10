@@ -41,6 +41,7 @@ function slowTool(): ITool & { aborted: boolean } {
     name: "slow",
     description: "waits",
     risk: "low" as const,
+    toolset: "test",
     parameters: {},
     aborted: false,
     execute: (_args: unknown, _envelope: Envelope, ctx?: ToolContext) =>

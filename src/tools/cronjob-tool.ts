@@ -1,3 +1,4 @@
+import { TOOLSET } from "./toolsets.ts";
 import { z } from "zod";
 import { isoAt, isUnattended } from "@june/core";
 import type { Envelope, IClock, IIdGenerator, IScheduleRepository, Schedule, ToolRisk } from "@june/core";
@@ -49,6 +50,7 @@ export class CronjobTool extends BaseTool<CronjobArgs> {
   readonly description =
     "Schedule a recurring follow-up. action=create (cron, timezone, prompt) stores a Schedule; list shows yours; delete (id) removes one. Max 20 active, at least 15 minutes apart.";
   readonly risk: ToolRisk = "high";
+  readonly toolset = TOOLSET.background;
   protected readonly schema = schema;
 
   constructor(private readonly deps: CronjobDeps) {

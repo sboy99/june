@@ -11,7 +11,7 @@ import type {
   Message,
   ModelMessage,
 } from "@june/core";
-import type { SkillMatch, SkillMatcher } from "./skill-matcher.ts";
+import type { MatchedSkill, SkillMatch, SkillMatcher } from "./skill-matcher.ts";
 import type { SoulProvider } from "./soul-provider.ts";
 
 export type { SkillContext, SkillMatch } from "./skill-matcher.ts";
@@ -46,8 +46,11 @@ export interface ContextTurn {
   readonly parent?: ITraceSpan;
   /** Called when a Skill is injected, so the Turn can narrow its Grant to the ceiling and record the injection. */
   readonly onSkill?: (match: SkillMatch) => void;
-  /** Estimated tokens of the tool definitions the Loop may offer; they come out of the history budget. */
-  readonly toolTokens?: number;
+  /**
+   * Estimated tokens of the tool definitions the Loop will offer with this Skill (or none); they
+   * come out of the history budget. A Skill's Tool ceiling decides the toolsets, so it is asked after matching.
+   */
+  readonly toolTokens?: (skill: SkillMatch | undefined) => number;
 }
 
 /** One line per Memory; a closing tag is escaped and newlines flattened so content cannot leave the block. */
@@ -119,11 +122,12 @@ export class ContextBuilder {
     // Room for the block is reserved before the window is cut; the block sent never outgrows it.
     const reserved = memoryBlock(recalled, this.memory?.tokens ?? 0);
     const hint = turn ? await this.toneHint(turn.envelope.userId) : null;
-    const skill = turn ? await this.skillBlock(userMessage, turn) : null;
+    const matched = turn ? await this.skillBlock(userMessage, turn) : null;
+    const skill = matched?.block ?? null;
     const summary = turn ? await this.sessionSummary(turn.envelope) : null;
     const spent =
       estimateTokens(this.soul.text) +
-      (turn?.toolTokens ?? 0) +
+      (turn?.toolTokens?.(matched?.match) ?? 0) +
       tokensOf(reserved) +
       tokensOf(hint) +
       tokensOf(skill) +
@@ -166,13 +170,13 @@ export class ContextBuilder {
   }
 
   /** At most one active Skill as guidance; any failure means a Turn without it. Reports the match to the Turn. */
-  private async skillBlock(text: string, turn: ContextTurn): Promise<string | null> {
+  private async skillBlock(text: string, turn: ContextTurn): Promise<MatchedSkill | null> {
     if (!this.skillMatcher) return null;
     try {
       const matched = await this.skillMatcher.match(turn.envelope.userId, text);
       if (!matched) return null;
       turn.onSkill?.(matched.match);
-      return matched.block;
+      return matched;
     } catch {
       return null;
     }

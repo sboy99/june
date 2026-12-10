@@ -109,6 +109,24 @@ test("score is the pass rate, thresholded at 0.8, and an erroring run counts as 
   expect(TASKS_THRESHOLD).toBe(0.8);
 });
 
+test("tool recall is the share of called tools that were offered up front; it is absent when nothing was recorded", async () => {
+  const outcomes: Record<string, { offeredTools: string[]; calledTools: string[] }> = {
+    a: { offeredTools: ["files.read"], calledTools: ["files.read", "files.read"] },
+    b: { offeredTools: ["files.read"], calledTools: ["shell"] },
+    c: { offeredTools: ["browser"], calledTools: [] },
+  };
+
+  const result = await scoreTasks([task({ id: "a" }), task({ id: "b" }), task({ id: "c" })], async (t) => ({
+    ...view({}),
+    ...outcomes[t.id],
+  }));
+  const none = await scoreTasks([task()], async () => view({}));
+
+  expect(result.toolRecall).toBeCloseTo(2 / 3);
+  expect(result.missedTools).toEqual(["b:shell"]);
+  expect(none.toolRecall).toBeUndefined();
+});
+
 const dirs: string[] = [];
 afterEach(() => {
   while (dirs.length > 0) rmSync(dirs.pop()!, { recursive: true, force: true });

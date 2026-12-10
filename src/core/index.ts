@@ -20,6 +20,8 @@ export {
 export { selectHistoryWindow, turnsBetween, turnsToSummarize } from "./history-window.ts";
 export type * from "./session.ts";
 export type * from "./tool.ts";
+export { ALL_TOOLS, PINNED_TOOLSETS, SKILL_TOOLS } from "./toolset.ts";
+export type { ToolQuery, ToolSelection, ToolSelectionMode } from "./toolset.ts";
 export type * from "./trace.ts";
 export type * from "./metrics.ts";
 export { BREAKER_STATE_VALUE, METRIC } from "./metrics.ts";

@@ -51,7 +51,11 @@ export interface TestLoopOptions {
   readonly skillManage?: LoopDeps["skillManage"];
   /** Replaces the default user Policy. */
   readonly policy?: Policy;
+  /** Replaces the sub-agent Policy (default: `unattendedPolicy("subagent", ...)`). */
+  readonly subagentPolicy?: Policy;
   readonly metrics?: LoopDeps["metrics"];
+  /** Turns on toolset selection. */
+  readonly toolsets?: LoopDeps["toolsets"];
 }
 
 export interface TestLoop {
@@ -84,9 +88,11 @@ export function createTestLoop({
   ids = fakeIds(),
   extraTools,
   policy: policyOverride,
+  subagentPolicy,
   schedules,
   skillManage,
   metrics,
+  toolsets,
 }: TestLoopOptions): TestLoop {
   const policy = policyOverride ?? defaultUserPolicy(budgets ?? TEST_BUDGETS);
   const sandboxes = new FakeSandboxFactory(sandbox);
@@ -100,7 +106,7 @@ export function createTestLoop({
     events,
     tracer,
     approvals,
-    policies: { user: policy, subagent: unattendedPolicy("subagent", policy.budgets) },
+    policies: { user: policy, subagent: subagentPolicy ?? unattendedPolicy("subagent", policy.budgets) },
     delegation: { toolCalls: rows, prompts: fakePrompts() },
     ...(schedules ? { schedules } : {}),
     ...(skillManage ? { skillManage } : {}),
@@ -112,6 +118,7 @@ export function createTestLoop({
     ids,
     ...(extraTools ? { extraTools } : {}),
     ...(metrics ? { metrics } : {}),
+    ...(toolsets ? { toolsets } : {}),
   });
   return { loop, policy, toolCalls: rows, sandboxes, approvals, clock, ids };
 }
