@@ -21,8 +21,8 @@ const memory = (content: string, overrides: Partial<Memory> = {}): Memory => ({
   ...overrides,
 });
 
-const message = (role: Message["role"], content: string): Message => ({
-  id: crypto.randomUUID(),
+const message = (role: Message["role"], content: string, id: string = crypto.randomUUID()): Message => ({
+  id,
   sessionId: "s",
   userId: "u1",
   role,
@@ -34,12 +34,13 @@ const message = (role: Message["role"], content: string): Message => ({
   createdAt: "2026-01-01T00:00:00.000Z",
 });
 
-function reader(memories: readonly Memory[]) {
+/** Relevance per Memory content; unlisted Memories are fully relevant. */
+function reader(memories: readonly Memory[], relevance: Readonly<Record<string, number>> = {}) {
   const calls: { query: MemoryQuery; envelope: Envelope; parent: ITraceSpan | undefined }[] = [];
   const memoryReader: IMemoryReader = {
     recall: async (query, env, options) => {
       calls.push({ query, envelope: env, parent: options?.parent });
-      return memories.map((m, i) => ({ memory: m, score: 1 - i / 10 }));
+      return memories.map((m, i) => ({ memory: m, score: 1 - i / 10, relevance: relevance[m.content] ?? 1 }));
     },
   };
   return { memoryReader, calls };
@@ -149,4 +150,85 @@ test("without a Turn (no Envelope) it does not recall", async () => {
   await builder.build([], "q");
 
   expect(calls).toHaveLength(0);
+});
+
+const memoryTexts = (messages: readonly { content: string }[]): string =>
+  messages.find((m) => m.content.startsWith("<memories"))?.content ?? "";
+
+test("a Memory below the relevance floor is not sent even with budget left; one at or above it is", async () => {
+  const { memoryReader } = reader([memory("weak hit"), memory("strong hit"), memory("borderline hit")], {
+    "weak hit": 0.3,
+    "strong hit": 0.9,
+    "borderline hit": 0.4,
+  });
+  const builder = new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }, { reader: memoryReader, tokens: 800, minRelevance: 0.4 });
+
+  const block = memoryTexts((await builder.build([], "q", { envelope })).messages);
+
+  expect(block).toContain("strong hit");
+  expect(block).toContain("borderline hit");
+  expect(block).not.toContain("weak hit");
+});
+
+test("when every Memory is below the floor the block is left out", async () => {
+  const { memoryReader } = reader([memory("weak hit")], { "weak hit": 0.1 });
+  const builder = new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }, { reader: memoryReader, tokens: 800, minRelevance: 0.4 });
+
+  expect((await builder.build([], "q", { envelope })).messages.map((m) => m.content)).toEqual(["SOUL", "q"]);
+});
+
+const extractedFrom = (turnId: string): Partial<Memory> => ({ provenance: { source: "extraction", turnId, traceId: "t0" } });
+
+test("a Memory extracted from a Turn in the history window is not sent; one from an older Turn is", async () => {
+  const { memoryReader } = reader([
+    memory("from the window", extractedFrom("turn-in-window")),
+    memory("from an older Turn", extractedFrom("turn-long-ago")),
+  ]);
+  const builder = new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }, { reader: memoryReader, tokens: 800 });
+  const history = [message("user", "I drink green tea", "turn-in-window"), message("assistant", "noted")];
+
+  const block = memoryTexts((await builder.build(history, "q", { envelope })).messages);
+
+  expect(block).not.toContain("from the window");
+  expect(block).toContain("from an older Turn");
+});
+
+test("a Memory from a Turn that fell out of the window is still sent", async () => {
+  const { memoryReader } = reader([memory("from the dropped Turn", extractedFrom("dropped"))]);
+  // Each Turn is 50 tokens; next to the Soul, the block and the question only the newest one fits.
+  const history = [
+    message("user", "a".repeat(100), "dropped"),
+    message("assistant", "b".repeat(100)),
+    message("user", "c".repeat(100), "kept"),
+    message("assistant", "d".repeat(100)),
+  ];
+  const builder = new ContextBuilder(await soul(), { windowTokens: 90, reserveTokens: 0 }, { reader: memoryReader, tokens: 800 });
+
+  const { messages } = await builder.build(history, "q", { envelope });
+  const contents = messages.map((m) => m.content);
+
+  expect(contents).not.toContain("a".repeat(100));
+  expect(contents).toContain("c".repeat(100));
+  expect(memoryTexts(messages)).toContain("from the dropped Turn");
+});
+
+test("skipping a Memory from the window never lets the block outgrow the room the history budget left for it", async () => {
+  // A's block is 27 tokens, B's alone 47; both together exceed the 50-token budget, so only A is reserved.
+  const { memoryReader } = reader([memory("a".repeat(40), extractedFrom("t1")), memory("b".repeat(120))]);
+  const windowTokens = 32;
+  const builder = new ContextBuilder(await soul(), { windowTokens, reserveTokens: 0 }, { reader: memoryReader, tokens: 50 });
+  const history = [message("user", "hi", "t1"), message("assistant", "hello")];
+
+  const { messages } = await builder.build(history, "q", { envelope });
+
+  expect(messages.map((m) => m.content)).toEqual(["SOUL", "hi", "hello", "q"]);
+  expect(messages.reduce((sum, m) => sum + estimateTokens(m.content), 0)).toBeLessThanOrEqual(windowTokens);
+});
+
+test("Memories without a Turn id (Reflection, user-stated) are unaffected by the history window", async () => {
+  const { memoryReader } = reader([memory("from Reflection", { provenance: { source: "reflection", turnId: null, traceId: "t0" } })]);
+  const builder = new ContextBuilder(await soul(), { windowTokens: 1000, reserveTokens: 0 }, { reader: memoryReader, tokens: 800 });
+  const history = [message("user", "hi", "t1"), message("assistant", "hello")];
+
+  expect(memoryTexts((await builder.build(history, "q", { envelope })).messages)).toContain("from Reflection");
 });

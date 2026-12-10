@@ -32,6 +32,8 @@ export interface RecallCandidate {
 export interface RankedCandidate {
   readonly id: string;
   readonly score: number;
+  /** Fused search relevance alone, 0 to 1 (1 = first in both searches). */
+  readonly relevance: number;
 }
 
 const rrfTerm = (rank: number | null): number => (rank === null ? 0 : 1 / (RRF_K + rank));
@@ -70,10 +72,12 @@ export function rankRecall(
 ): readonly RankedCandidate[] {
   const nowMs = Date.parse(now);
   return candidates
-    .map((c) => ({
+    .map((c) => ({ c, fused: relevance(c) }))
+    .map(({ c, fused }) => ({
       id: c.id,
+      relevance: fused,
       score:
-        weights.relevance * relevance(c) +
+        weights.relevance * fused +
         weights.recency * recency(c, nowMs, halfLifeDays) +
         weights.importance * decayedImportance(c, nowMs, halfLifeDays),
     }))

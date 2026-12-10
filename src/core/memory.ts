@@ -109,7 +109,13 @@ export interface MemoryQuery {
 
 export interface MemoryHit {
   readonly memory: Memory;
+  /** The ranking score (relevance, recency and importance, weighted); hits come best first by it. */
   readonly score: number;
+  /**
+   * Fused relevance of the vector and keyword ranks alone (RRF), 0 to 1: 1 is the top hit of both
+   * searches, a hit found by one search only is at most 0.5. The Context Builder's floor compares it.
+   */
+  readonly relevance: number;
 }
 
 export interface RecallOptions {

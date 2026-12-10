@@ -4,12 +4,15 @@ import { ActiveVersionCache, MemoryRecall } from "@june/memory";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SystemClock } from "@june/platform";
 import { JuneDb, SqliteMemoryRepository, SqliteUserRepository } from "@june/store";
-import { RECALL_K, type RecallFn, type RecallSuite } from "./recall-suite.ts";
+import { RECALL_LIMIT } from "@june/context";
+import { RECALL_K, type RecallFn, type RecallHitsFn, type RecallSuite } from "./recall-suite.ts";
 
 const USER_ID = "recall-eval";
 
 export interface SeededRecall {
   readonly recall: RecallFn;
+  /** The hits the Context Builder would get (top `RECALL_LIMIT`), each with its fused relevance. */
+  readonly hits: RecallHitsFn;
   close(): void;
 }
 
@@ -61,6 +64,8 @@ export async function createSeededRecall({ suite, embedder, version }: SeededRec
   const envelope: Envelope = { userId: USER_ID, sessionId: "recall-eval", traceId: "recall-eval", principal: "user" };
   return {
     recall: async (text) => (await reader.recall({ text, limit: RECALL_K }, envelope)).map((hit) => hit.memory.id),
+    hits: async (text) =>
+      (await reader.recall({ text, limit: RECALL_LIMIT }, envelope)).map((hit) => ({ id: hit.memory.id, relevance: hit.relevance })),
     close: () => db.close(),
   };
 }
