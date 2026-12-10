@@ -1,4 +1,4 @@
-import { canonicalToolCall, METRIC, sha256Hex, withSpan, withSpanStream } from "@june/core";
+import { canonicalToolCall, estimateToolSpecsTokens, METRIC, sha256Hex, withSpan, withSpanStream } from "@june/core";
 import type {
   ApprovalDecision,
   Envelope,
@@ -71,6 +71,8 @@ export interface LoopSupport {
   readonly approvals: IApprovalPause;
   readonly prices: PriceTable;
   readonly compactor: ContextCompactor;
+  /** Output reserve of the Tier window, sent as `max_tokens` on every model request. */
+  readonly reserveTokens: number;
   /** Clock for the wall-clock budget and event times; tests inject one. */
   readonly clock: IClock;
   readonly ids: IIdGenerator;
@@ -88,6 +90,8 @@ interface RunScope {
   /** Wall-clock and cost tracking. An Approval wait must run inside `budget.pausedDuring`. */
   readonly budget: BudgetTracker;
   readonly specs: readonly ToolSpec[];
+  /** Estimated tokens of `specs`; they share the input budget with the messages. */
+  readonly specsTokens: number;
 }
 
 /** What a running Loop accumulates between Steps. */
@@ -155,7 +159,8 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
     return withSpanStream(this.tracer, "loop", options, (span) => {
       const budget = new BudgetTracker(policy.budgets, this.support.prices, this.support.clock);
       const specs = this.offeredSpecs(policy);
-      return this.runLoop({ envelope, policy, signal, span, budget, specs }, context);
+      const specsTokens = estimateToolSpecsTokens(specs);
+      return this.runLoop({ envelope, policy, signal, span, budget, specs, specsTokens }, context);
     });
   }
 
@@ -200,7 +205,7 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
   ): AsyncGenerator<LoopEvent, StepEnd> {
     scope.budget.recordStep();
     progress.steps += 1;
-    progress.messages = this.support.compactor.compact(progress.messages, contextLength);
+    progress.messages = this.support.compactor.compact(progress.messages, contextLength, scope.specsTokens);
     const step: { outcome?: StepOutcome } = {};
     yield* this.streamStep(scope, progress.messages, step);
     const { outcome } = step;
@@ -253,6 +258,7 @@ export class LoopRunner implements ILoopRunner, IToolOffer {
     const request = {
       envelope: scope.envelope,
       messages,
+      maxTokens: this.support.reserveTokens,
       signal: AbortSignal.any([scope.signal, cutOff.signal]),
       parentSpan: stepSpan,
       ...(scope.specs.length > 0 ? { tools: scope.specs } : {}),

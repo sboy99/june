@@ -50,3 +50,17 @@ export function contextBudgetAttributes(budget: ContextBudget): Readonly<Record<
     [`${ATTRIBUTE_PREFIX}total`]: budget.totalTokens,
   };
 }
+
+/**
+ * The model window a Loop budgets against and the output reserve sent as `max_tokens`. The input
+ * (messages and tool specs) must fit in `windowTokens − reserveTokens`.
+ */
+export interface ContextWindow {
+  readonly windowTokens: number;
+  readonly reserveTokens: number;
+}
+
+/** Tokens left for the input once the reply's reserve is set aside; never negative. */
+export function inputBudgetTokens(window: ContextWindow): number {
+  return Math.max(0, window.windowTokens - window.reserveTokens);
+}

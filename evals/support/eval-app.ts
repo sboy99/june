@@ -4,7 +4,7 @@ import type { InboundDeps } from "@app/api/shared/inbound.ts";
 import type { InFlight } from "@june/lifecycle";
 import { createGates } from "@app/api/shared/gates.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
-import { createTestLoop } from "@app/api/shared/test-loop.ts";
+import { createTestLoop, TEST_WINDOW } from "@app/api/shared/test-loop.ts";
 import type { ApprovalPause } from "@june/approvals";
 import { createContext } from "@app/api/shared/context.ts";
 import { createMemoryWrite } from "@app/api/shared/memory.ts";
@@ -23,6 +23,7 @@ import type {
   IMemoryRepository,
   IModelGateway,
   ITool,
+  ContextWindow,
   ModelPriceTable,
   IRunRepository,
   IScheduleRepository,
@@ -61,7 +62,6 @@ import {
 } from "@june/store";
 
 const INPUT_MAX_CHARS = 8000;
-const HISTORY_TOKENS = 1000;
 
 /** The Embedding version hard Evals seed and recall with (`FakeEmbedder` serves any dimension). */
 export const EVAL_EMBEDDING_VERSION: EmbeddingVersion = { model: "fake-embed", dim: 32 };
@@ -92,7 +92,8 @@ export interface EvalAppOptions {
   readonly policy?: Policy;
   readonly prices?: ModelPriceTable;
   readonly warn?: (message: string) => void;
-  readonly contextWindowTokens?: number;
+  /** The `main` Tier window the context and the Loop budget against; defaults to `TEST_WINDOW`. */
+  readonly window?: ContextWindow;
   readonly onEcho?: (body: string) => void | Promise<void>;
   /** Where request log lines go; omit and nothing is logged. */
   readonly logger?: ILogger;
@@ -166,7 +167,7 @@ export async function createEvalApp({
   policy,
   prices,
   warn,
-  contextWindowTokens,
+  window = TEST_WINDOW,
   memory = {},
   affect: affectMode = "on",
   clock = new SystemClock(),
@@ -199,7 +200,7 @@ export async function createEvalApp({
     skills: { repository: skillRepository, files: skillFiles, config: loadSkillUseConfig({}) },
     ...(affectMode === "on" ? { tone: affect } : {}),
     soul,
-    historyTokens: HISTORY_TOKENS,
+    window,
     recall: memory.recall ?? loadRecallConfig({}),
     memories,
     embedder,
@@ -231,7 +232,7 @@ export async function createEvalApp({
     ...(prices ? { prices } : {}),
     ...(metrics ? { metrics } : {}),
     ...(warn ? { warn } : {}),
-    ...(contextWindowTokens ? { contextWindowTokens } : {}),
+    window,
   });
   const feedback = new SqliteFeedbackRepository(db);
   const userData = userDataOptions
