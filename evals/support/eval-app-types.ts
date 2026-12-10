@@ -1,4 +1,4 @@
-import type { HealthDeps } from "@app/api/health/index.ts";
+import type { HealthDeps } from "@app/api/health";
 import type { createHonoApp } from "@app/api/hono.ts";
 import type { InboundDeps } from "@app/api/shared/inbound.ts";
 import type { ApprovalPause } from "@june/approvals";

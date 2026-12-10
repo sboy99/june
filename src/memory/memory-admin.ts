@@ -8,7 +8,7 @@ import type {
   MemoryKind,
 } from "@june/core";
 
-import { MEMORY_NOT_FOUND } from "./memory-writer/index.ts";
+import { MEMORY_NOT_FOUND } from "./memory-writer";
 
 /** The Memory is unknown or belongs to another user; the API answers 404 for both. */
 export class MemoryNotFound extends Error {

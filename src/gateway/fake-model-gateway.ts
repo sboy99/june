@@ -1,4 +1,4 @@
-import type { Chunk, IModelGateway, ModelRequest, Tier } from "../core/index.ts";
+import type { Chunk, IModelGateway, ModelRequest, Tier } from "../core";
 
 export type FakeStep = Chunk | { readonly delayMs: number } | { readonly fail: Error };
 

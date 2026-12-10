@@ -5,7 +5,7 @@ import type { AuditEntry, Envelope, IAuditLog, IEventBus, LoopEvent, Redaction }
 import { GuardPipeline, SecretPatternCheck, StreamGuard } from "@june/guard";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 
-import { TurnFailure } from "../sessions/turns/index.ts";
+import { TurnFailure } from "../sessions/turns";
 import { replyGate } from "./gates.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };

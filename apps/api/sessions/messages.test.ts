@@ -25,7 +25,7 @@ import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
 import { emptySkills } from "../shared/empty-skills.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { contextTools, createTestLoop } from "../shared/test-loop.ts";
-import { TurnFailure, type TurnGates } from "./turns/index.ts";
+import { TurnFailure, type TurnGates } from "./turns";
 
 let dir: string;
 let db: JuneDb;

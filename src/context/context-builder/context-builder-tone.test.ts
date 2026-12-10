@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 
 import type { Envelope, IMemoryReader, IToneSource, ITraceSpan } from "@june/core";
 
+import { ContextBuilder } from ".";
 import { SoulProvider } from "../soul-provider.ts";
-import { ContextBuilder } from "./index.ts";
 
 const envelope: Envelope = { userId: "u1", sessionId: "s", traceId: "t", principal: "user" };
 const parent: ITraceSpan = {

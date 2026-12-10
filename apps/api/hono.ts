@@ -1,19 +1,19 @@
 import { safeErrorText } from "@june/core";
 import { Hono } from "hono";
 
-import { type AffectDeps, affectRoutes, AffectService } from "./affect/index.ts";
-import { approvalRoutes, type ApprovalsDeps } from "./approvals/index.ts";
-import { type EchoDeps, echoRoutes, EchoService } from "./echo/index.ts";
-import { type FeedbackDeps, feedbackRoutes } from "./feedback/index.ts";
-import { type HealthDeps, healthRoutes } from "./health/index.ts";
-import { type MemoriesDeps, MemoriesService, memoryRoutes } from "./memories/index.ts";
-import { runRoutes, type RunsDeps, RunsService } from "./runs/index.ts";
-import { scheduleRoutes, type SchedulesDeps, SchedulesService } from "./schedules/index.ts";
-import { sessionRoutes, type SessionsDeps, SessionsService } from "./sessions/index.ts";
+import { type AffectDeps, affectRoutes, AffectService } from "./affect";
+import { approvalRoutes, type ApprovalsDeps } from "./approvals";
+import { type EchoDeps, echoRoutes, EchoService } from "./echo";
+import { type FeedbackDeps, feedbackRoutes } from "./feedback";
+import { type HealthDeps, healthRoutes } from "./health";
+import { type MemoriesDeps, MemoriesService, memoryRoutes } from "./memories";
+import { runRoutes, type RunsDeps, RunsService } from "./runs";
+import { scheduleRoutes, type SchedulesDeps, SchedulesService } from "./schedules";
+import { sessionRoutes, type SessionsDeps, SessionsService } from "./sessions";
 import { toApiError } from "./shared/error-mapper.ts";
 import { type InboundDeps, requireToken } from "./shared/inbound.ts";
-import { skillRoutes, type SkillsDeps, SkillsService } from "./skills/index.ts";
-import { type UserDeps, userRoutes, UserService } from "./user/index.ts";
+import { skillRoutes, type SkillsDeps, SkillsService } from "./skills";
+import { type UserDeps, userRoutes, UserService } from "./user";
 
 export type HonoAppDeps = EchoDeps &
   SessionsDeps &

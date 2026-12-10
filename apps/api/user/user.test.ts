@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { UserDataExport, UserDeleteReport } from "@june/core";
 import { Hono } from "hono";
 
-import { userRoutes, UserService } from "./index.ts";
+import { userRoutes, UserService } from ".";
 
 const EXPORT: UserDataExport = {
   userId: "me",

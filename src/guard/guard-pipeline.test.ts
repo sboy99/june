@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { AuditEntry, Envelope, IAuditLog, IEventBus, JuneEvent } from "@june/core";
 import { fakeClock, sha256Hex } from "@june/core";
 
-import { GuardPipeline, PiiPatternCheck, SecretPatternCheck, SizeCapCheck } from "./index.ts";
+import { GuardPipeline, PiiPatternCheck, SecretPatternCheck, SizeCapCheck } from ".";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
 const CANARY_KEY = "sk-canary0123456789abcdefghijklmnop";

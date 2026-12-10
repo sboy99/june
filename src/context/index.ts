@@ -1,10 +1,10 @@
-export { ContextBuilder, RECALL_LIMIT } from "./context-builder/index.ts";
+export { ContextBuilder, RECALL_LIMIT } from "./context-builder";
 export type {
   BuiltContext,
   ContextBuilderDeps,
   ContextTurn,
   MemoryContext,
-} from "./context-builder/index.ts";
+} from "./context-builder";
 export type { MatchedSkill, SkillMatch } from "@june/core";
 export type { BuiltTools } from "./offer-tools.ts";
 export { SkillMatcher } from "./skill-matcher.ts";

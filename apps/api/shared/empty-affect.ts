@@ -1,4 +1,4 @@
-import type { AffectDeps } from "../affect/index.ts";
+import type { AffectDeps } from "../affect";
 
 /** Has no Affect and resets nothing; for tests that do not exercise `/affect`. */
 export const noAffect: AffectDeps["affect"] = {

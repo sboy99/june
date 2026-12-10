@@ -1,5 +1,5 @@
-import { embeddingCacheKey } from "../core/index.ts";
-import type { EmbeddingVersion, EmbedRole, IEmbedder } from "../core/index.ts";
+import { embeddingCacheKey } from "../core";
+import type { EmbeddingVersion, EmbedRole, IEmbedder } from "../core";
 
 /** Enough for the queries of the Turns in flight: each Turn embeds its message and the previous one. */
 const DEFAULT_MAX_ENTRIES = 256;

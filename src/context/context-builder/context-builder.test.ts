@@ -3,8 +3,8 @@ import { expect, test } from "bun:test";
 import { estimateToolSpecsTokens } from "@june/core";
 import type { Message, Policy } from "@june/core";
 
+import { ContextBuilder } from ".";
 import { SoulProvider } from "../soul-provider.ts";
-import { ContextBuilder } from "./index.ts";
 
 const message = (role: Message["role"], content: string): Message => ({
   id: crypto.randomUUID(),

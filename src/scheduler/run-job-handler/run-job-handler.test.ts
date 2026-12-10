@@ -18,7 +18,7 @@ import type {
   ToolSelection,
 } from "@june/core";
 
-import { RunJobHandler, type RunSessions } from "./index.ts";
+import { RunJobHandler, type RunSessions } from ".";
 
 const USER = "u";
 const FIRE = "2026-03-01T10:00:00.000Z";

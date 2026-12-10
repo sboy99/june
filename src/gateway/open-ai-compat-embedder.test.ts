@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import type { ITracer, ITraceSpanOptions } from "../core/index.ts";
+import type { ITracer, ITraceSpanOptions } from "../core";
 import { EmbedderError } from "./embedder-error.ts";
 import { OpenAiCompatEmbedder } from "./open-ai-compat-embedder.ts";
 

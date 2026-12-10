@@ -18,7 +18,7 @@ import { createReflection, type Reflection } from "./reflection.ts";
 import { createReindex, type Reindex } from "./reindex.ts";
 import { type Runs, RunsFactory } from "./runs.ts";
 import { createSessionSummarizer } from "./session-summary.ts";
-import { createSkillHandlers } from "./skill-jobs/index.ts";
+import { createSkillHandlers } from "./skill-jobs";
 import type { SpannedJobHandler, WorkerDeps, WorkerParts } from "./worker-types.ts";
 
 const noop: JobHandler = async () => {};

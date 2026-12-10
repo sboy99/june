@@ -17,7 +17,7 @@ import {
   safeErrorText,
   sha256Hex,
   type Tier,
-} from "../core/index.ts";
+} from "../core";
 import { CallDeadline, DEADLINE_HIT } from "./call-deadline.ts";
 import { type BreakerOptions, type BreakerState, CircuitBreaker } from "./circuit-breaker.ts";
 import { ModelProviderError } from "./model-provider-error.ts";

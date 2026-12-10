@@ -12,7 +12,7 @@ export {
   type RunJobHandlerDeps,
   type RunMessage,
   type RunSessions,
-} from "./run-job-handler/index.ts";
+} from "./run-job-handler";
 export {
   CATCH_UP_GRACE_MS,
   RUN_MAX_ATTEMPTS,

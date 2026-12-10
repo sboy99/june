@@ -7,7 +7,7 @@ import {
   JuneError,
   ModelError,
   ToolError,
-} from "./index.ts";
+} from ".";
 
 test("every typed error is a JuneError carrying code, retryable and userMessage", () => {
   const errors = [

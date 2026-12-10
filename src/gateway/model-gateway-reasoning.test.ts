@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { fakeClock } from "@june/core";
 
-import type { Chunk, ITracer, ModelRequest } from "../core/index.ts";
+import type { Chunk, ITracer, ModelRequest } from "../core";
 import { ModelGateway, type ModelStreamProvider } from "./model-gateway.ts";
 
 const TIMEOUT_MS = 50;

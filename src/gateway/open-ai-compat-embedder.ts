@@ -7,7 +7,7 @@ import {
   type IEmbedder,
   type ITracer,
   withSpan,
-} from "../core/index.ts";
+} from "../core";
 import { EmbedderError, embedderErrorForStatus } from "./embedder-error.ts";
 
 /** The `input_type` an asymmetric endpoint accepts for each role: it rejects `document` and wants `passage`. */

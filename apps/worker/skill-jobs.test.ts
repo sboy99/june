@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import type { Envelope, JobRecord, SkillStagePayload } from "@june/core";
 
-import { SkillForgetJob, SkillMineJob, SkillReviewJob, SkillStageJob } from "./skill-jobs/index.ts";
+import { SkillForgetJob, SkillMineJob, SkillReviewJob, SkillStageJob } from "./skill-jobs";
 
 const ENVELOPE = { userId: "u1" } as unknown as Envelope;
 const jobOf = (payload: unknown): JobRecord =>

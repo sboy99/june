@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { completeText, type ModelRequest } from "../core/index.ts";
+import { completeText, type ModelRequest } from "../core";
 import { FakeModelGateway } from "./fake-model-gateway.ts";
 import { ModelProviderError } from "./model-provider-error.ts";
 

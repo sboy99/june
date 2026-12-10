@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 
 import { fakeClock } from "@june/core";
 
-import { type Chunk, completeText, type ModelRequest, type ToolSpec } from "../core/index.ts";
+import { type Chunk, completeText, type ModelRequest, type ToolSpec } from "../core";
 import { FakeModelGateway } from "./fake-model-gateway.ts";
 import { type LocalLlmServer, startLocalLlmServer } from "./local-llm-server.ts";
 import { ModelGateway } from "./model-gateway.ts";

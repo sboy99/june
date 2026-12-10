@@ -1,4 +1,4 @@
-import type { SkillsDeps } from "../skills/index.ts";
+import type { SkillsDeps } from "../skills";
 
 /** No Skills, no files and a queue that takes nothing; for tests that do not exercise `/skills` or a full forget. */
 export const emptySkills: Pick<SkillsDeps, "skills" | "skillFiles" | "jobs"> = {
