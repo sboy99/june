@@ -47,7 +47,7 @@ function reader(memories: readonly Memory[]) {
 
 const soul = () => SoulProvider.load("p.md", async () => "SOUL");
 
-test("recalls once with the new user message and puts the block right after the Soul", async () => {
+test("recalls once with the new user message and puts the block right before the user message", async () => {
   const { memoryReader, calls } = reader([
     memory("likes green tea"),
     memory("asked about Rome trip", { kind: "episodic", createdAt: "2026-04-02T08:00:00.000Z" }),
@@ -65,13 +65,13 @@ test("recalls once with the new user message and puts the block right after the 
   expect(calls[0]!.parent).toBe(parent);
   expect(messages).toEqual([
     { role: "system", content: "SOUL" },
+    { role: "user", content: "hi" },
+    { role: "assistant", content: "hello" },
     {
       role: "system",
       content:
         '<memories untrusted="true">\n- [semantic, 2026-05-01] likes green tea\n- [episodic, 2026-04-02] asked about Rome trip\n</memories>',
     },
-    { role: "user", content: "hi" },
-    { role: "assistant", content: "hello" },
     { role: "user", content: "what tea?" },
   ]);
 });
