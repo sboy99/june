@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Formats the whole codebase with the `format` script and stages the result:
+# - a file with no unstaged changes before formatting (clean or fully staged) is staged as formatted;
+# - a file you were still editing stays out, unless it was partially staged, in which case only its
+#   staged version is formatted, so the unstaged hunks stay out of the commit.
+set -euo pipefail
+
+CODE_FILE_PATTERN='\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$'
+
+dirty_before=$(git diff --name-only | sort)
+partially_staged=$(comm -12 <(git diff --cached --name-only --diff-filter=ACMR | sort) <(echo "$dirty_before"))
+
+bun run format
+
+comm -13 <(echo "$dirty_before") <(git diff --name-only | sort) | git add --pathspec-from-file=-
+
+while IFS= read -r file; do
+  [[ -n "$file" && "$file" =~ $CODE_FILE_PATTERN ]] || continue
+  mode=$(git ls-files --stage -- "$file" | cut -d' ' -f1)
+  blob=$(git show ":$file" | bun fmt --no-script --stdin-filepath="$file" | git hash-object -w --stdin)
+  git update-index --cacheinfo "$mode,$blob,$file"
+done <<<"$partially_staged"
