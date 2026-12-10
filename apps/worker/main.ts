@@ -72,7 +72,7 @@ import { createReindex, type Reindex } from "./reindex.ts";
 import { createRunLoop, createRuns, type Runs, type RunsDeps } from "./runs.ts";
 import { createSessionSummarizer, type SessionSummaryDeps } from "./session-summary.ts";
 import { registerWorkerShutdown } from "./shutdown.ts";
-import { createSkillHandlers } from "./skill-jobs.ts";
+import { createSkillHandlers } from "./skill-jobs/index.ts";
 import type { SkillMiningDeps, Skills, SkillStagingWiring } from "./skills.ts";
 import { createSkills } from "./skills.ts";
 
