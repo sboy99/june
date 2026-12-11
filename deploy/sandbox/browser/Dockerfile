@@ -3,7 +3,7 @@
 # Build: docker build -t june-sandbox-browser:latest deploy/sandbox/browser
 # Name it with JUNE_BROWSER_IMAGE. Playwright runs as its own Node process here, not under Bun.
 # Only the headless Chromium shell is installed (not the full Playwright image with three browsers).
-FROM node:22-bookworm-slim
+FROM node:26-bookworm-slim
 
 # Fixed path: at runtime HOME=/tmp and the uid is the host's, so the default ~/.cache would not be found.
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
