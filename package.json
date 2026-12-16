@@ -25,7 +25,7 @@
   "devDependencies": {
     "@swc/core": "^1.16.30",
     "@types/bun": "latest",
-    "dependency-cruiser": "^18.9.0",
+    "dependency-cruiser": "^18.9.1",
     "drizzle-kit": "^0.31.11"
   },
   "peerDependencies": {
