@@ -10,7 +10,7 @@ const themedTokens = z.array(z.object({ name: usedName, value: z.record(z.string
 /** The parts of the design system's tokens.json that end up in CSS. */
 export const tokenSource = z.object({
   color: z.object({
-    themes: z.array(z.object({ id: usedName })).min(1),
+    themes: z.array(z.object({ id: usedName, name: z.string().min(1) })).min(1),
     tokens: themedTokens,
   }),
   shadow: z.object({ tokens: themedTokens }),

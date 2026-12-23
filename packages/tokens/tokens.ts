@@ -59,3 +59,31 @@ export const sizeTokens = [
 ] as const;
 
 export const breakpointTokens = ["bp-wide", "bp-medium", "bp-phone"] as const;
+
+export const themes = [
+  {
+    id: "modest-dark",
+    name: "Modest Dark",
+    swatches: { bg: "#1c1c1e", chrome: "#2a2a2c", accent: "#8fa6c4" },
+  },
+  {
+    id: "one-dark",
+    name: "One Dark",
+    swatches: { bg: "#282c33", chrome: "#3b414d", accent: "#74ade8" },
+  },
+  {
+    id: "gruvbox-dark",
+    name: "Gruvbox Dark",
+    swatches: { bg: "#282828", chrome: "#3c3836", accent: "#83a598" },
+  },
+  {
+    id: "one-light",
+    name: "One Light",
+    swatches: { bg: "#fafafa", chrome: "#dcdcdd", accent: "#3e5fd6" },
+  },
+  {
+    id: "gruvbox-light",
+    name: "Gruvbox Light",
+    swatches: { bg: "#fbf1c7", chrome: "#ebdbb2", accent: "#076678" },
+  },
+] as const;

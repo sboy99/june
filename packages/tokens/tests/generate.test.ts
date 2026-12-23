@@ -7,7 +7,7 @@ const { themeCss, tokensTs } = generate(tokens);
 
 /** Evaluates the generated module's array literals without writing it to disk. */
 function tokenNames(source: string): Record<string, string[]> {
-  const lists = source.matchAll(/export const (\w+) = \[([^\]]*)\] as const;/g);
+  const lists = source.matchAll(/export const (\w+Tokens) = \[([^\]]*)\] as const;/g);
   return Object.fromEntries(
     [...lists].map(([, group, body]) => [
       group,
@@ -62,4 +62,21 @@ test("matches the theme.css snapshot", () => {
 test("checked-in theme.css and tokens.ts are up to date (bun run --cwd packages/tokens build)", async () => {
   expect(await Bun.file(`${import.meta.dir}/../theme.css`).text()).toBe(themeCss);
   expect(await Bun.file(`${import.meta.dir}/../tokens.ts`).text()).toBe(tokensTs);
+});
+
+test("lists each theme with its bg, chrome and accent swatches", async () => {
+  const { themes } = await import("../tokens.ts");
+
+  expect(themes.map((theme) => theme.id)).toEqual([
+    "modest-dark",
+    "one-dark",
+    "gruvbox-dark",
+    "one-light",
+    "gruvbox-light",
+  ]);
+  expect(themes[0]).toEqual({
+    id: "modest-dark",
+    name: "Modest Dark",
+    swatches: { bg: "#1c1c1e", chrome: "#2a2a2c", accent: "#8fa6c4" },
+  });
 });

@@ -39,6 +39,26 @@ function nameList(constant: string, names: string[]): string {
   return `export const ${constant} = [\n${lines}\n] as const;\n`;
 }
 
+/** What a theme picker draws: the app background, the chrome and June's accent. */
+const SWATCH_TOKENS = ["bg", "chrome", "accent"];
+
+function themeList({ color }: TokenSource): string {
+  const themes = color.themes.map(({ id, name }) => {
+    const swatches = SWATCH_TOKENS.map((swatch) => {
+      const value = color.tokens.find((token) => token.name === swatch)?.value[id];
+      if (value === undefined) throw new Error(`Theme "${id}" has no "${swatch}" swatch`);
+      return `${swatch}: ${JSON.stringify(value)}`;
+    });
+    const fields = [
+      `id: "${id}"`,
+      `name: ${JSON.stringify(name)}`,
+      `swatches: { ${swatches.join(", ")} }`,
+    ];
+    return `  {\n${fields.map((field) => `    ${field},\n`).join("")}  },\n`;
+  });
+  return `export const themes = [\n${themes.join("")}] as const;\n`;
+}
+
 function namesModule(source: TokenSource): string {
   const { color, shadow, spacing, radius, size, breakpoint } = source;
   const groups = { color, shadow, spacing, radius, size, breakpoint };
@@ -48,7 +68,7 @@ function namesModule(source: TokenSource): string {
       tokens.map(({ name }) => `"${name}"`),
     ),
   );
-  return [HEADER_TS, ...lists].join("\n");
+  return [HEADER_TS, ...lists, themeList(source)].join("\n");
 }
 
 export function generate(input: unknown): { themeCss: string; tokensTs: string } {
