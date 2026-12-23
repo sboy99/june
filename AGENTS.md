@@ -21,6 +21,8 @@ Default to using Bun instead of Node.js.
 
 Use `bun test` to run tests.
 
+Exception: `apps/web` uses Vitest (not `bun test`) and Biome (not `bun fmt`), and builds with Vite (not `bun build`). See [Web app](#web-app).
+
 ```ts#index.test.ts
 import { test, expect } from "bun:test";
 
@@ -42,7 +44,16 @@ Folder structure and design live in `docs/architecture.md`. Detailed diagram exp
 
 ## Web app
 
-Not built yet. Specs: `docs/specs/web-overview.md` (stages, build plan, spec issues). Design system: `docs/design-system/README.md` (voice, tokens, components, prototype). Read them before any web work.
+Lives in `apps/web`, a Bun workspace: React 19 with the React Compiler, Vite, Tailwind v4. Root `bun test`, `bun check`, `bun fmt` and `depcruise` skip it. It needs Node (version in its `package.json`) for Vite, Vitest and Playwright.
+
+Run in `apps/web`:
+
+- `bun run dev` starts the dev server (from the root: `bun run dev:web`)
+- `bun run check` runs `bun check`, Biome and Vitest
+- `bun run test:e2e` runs the Playwright smoke test (once, first: `bunx playwright install chromium`)
+- `bun run format` applies Biome fixes
+
+Specs: `docs/specs/web-overview.md` (stages, build plan, spec issues). Design system: `docs/design-system/README.md` (voice, tokens, components, prototype). Read them before any web work.
 
 ## Review
 

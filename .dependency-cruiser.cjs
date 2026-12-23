@@ -43,6 +43,8 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: "node_modules" },
+    // The web app has its own module rules; it is not cruised with the server's.
+    exclude: { path: "^apps/web/" },
     tsConfig: { fileName: "tsconfig.json" },
     // typescript@7 lacks the compiler API dependency-cruiser needs, so parse with swc.
     parser: "swc",

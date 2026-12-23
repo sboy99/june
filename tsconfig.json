@@ -27,5 +27,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
-  }
+  },
+  // The web app has its own tsconfig (DOM, no Bun types); `bun run check` in apps/web checks it.
+  "exclude": ["apps/web"]
 }

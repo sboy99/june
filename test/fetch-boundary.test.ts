@@ -7,7 +7,8 @@ import { join, relative } from "node:path";
 // dependency-cruiser cannot see it; this test greps the source instead.
 const root = join(import.meta.dir, "..");
 const SCANNED_DIRS = ["src", "apps"];
-const ALLOWED_PREFIXES = ["src/gateway/", "apps/cli/"];
+// apps/web runs in the browser and has its own module rules; its node_modules is not ours to scan.
+const ALLOWED_PREFIXES = ["src/gateway/", "apps/cli/", "apps/web/"];
 const FETCH_CALL = /(?<![\w.])fetch\s*\(|globalThis\.fetch\b/;
 
 /** Files under `base` (relative paths) that call the global `fetch` outside the allowed places. */

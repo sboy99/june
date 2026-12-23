@@ -20,7 +20,8 @@
     "evals": "bun evals/run.ts",
     "restore": "bun run scripts/restore-snapshot.ts",
     "changelog": "bunx git-cliff --output CHANGELOG.md",
-    "depcruise": "depcruise src apps evals drizzle.config.ts --config .dependency-cruiser.cjs"
+    "depcruise": "depcruise src apps evals drizzle.config.ts --config .dependency-cruiser.cjs",
+    "dev:web": "bun run --cwd apps/web dev"
   },
   "devDependencies": {
     "@swc/core": "^1.16.31",
@@ -39,5 +40,8 @@
     "hono": "^4.13.23",
     "sqlite-vec": "^0.1.9",
     "zod": "^4.6.7"
-  }
+  },
+  "workspaces": [
+    "apps/web"
+  ]
 }

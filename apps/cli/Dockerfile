@@ -24,6 +24,8 @@ RUN wget -q -O vec.zip "https://github.com/asg017/sqlite-vec/releases/download/v
 FROM base AS build
 WORKDIR /app
 COPY package.json bun.lock ./
+# The lockfile covers every workspace, so a frozen install needs each manifest.
+COPY apps/web/package.json ./apps/web/
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --production --ignore-scripts
 COPY tsconfig.json ./
@@ -32,7 +34,7 @@ COPY apps ./apps
 RUN bun build apps/cli/main.ts --target=bun --minify --external sqlite-vec --outfile /out/main.js \
  && cp -r src/store/migrations /out/migrations \
  && mkdir -p /out/node_modules \
- && cp -r node_modules/sqlite-vec /out/node_modules/
+ && cp -rL node_modules/sqlite-vec /out/node_modules/
 
 FROM base AS runtime
 WORKDIR /app
