@@ -9,7 +9,7 @@ src/packages/<name>/
   tests/x.test.ts   tests and fixtures (private)
 ```
 
-Copy [`example/`](./example/) to start a package.
+[`theme/`](./theme/) shows the shape with more than one entry point.
 
 ```ts
 // <name>/index.ts

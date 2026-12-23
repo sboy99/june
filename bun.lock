@@ -28,6 +28,7 @@
       "name": "@june/web",
       "version": "0.1.0",
       "dependencies": {
+        "@june/tokens": "workspace:*",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
       },

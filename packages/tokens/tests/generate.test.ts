@@ -63,3 +63,20 @@ test("checked-in theme.css and tokens.ts are up to date (bun run --cwd packages/
   expect(await Bun.file(`${import.meta.dir}/../theme.css`).text()).toBe(themeCss);
   expect(await Bun.file(`${import.meta.dir}/../tokens.ts`).text()).toBe(tokensTs);
 });
+
+test("lists each theme with its bg, chrome and accent swatches", async () => {
+  const { themes } = await import("../tokens.ts");
+
+  expect(themes.map((theme) => theme.id)).toEqual([
+    "modest-dark",
+    "one-dark",
+    "gruvbox-dark",
+    "one-light",
+    "gruvbox-light",
+  ]);
+  expect(themes[0]).toEqual({
+    id: "modest-dark",
+    name: "Modest Dark",
+    swatches: ["#1c1c1e", "#2a2a2c", "#8fa6c4"],
+  });
+});

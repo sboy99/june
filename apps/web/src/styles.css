@@ -1,1 +1,8 @@
 @import "tailwindcss";
+@import "@june/tokens/theme.css";
+
+@layer base {
+  body {
+    @apply bg-bg font-sans text-body text-text;
+  }
+}
