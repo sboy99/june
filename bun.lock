@@ -59,6 +59,16 @@
         "zod": "^4.6.7",
       },
     },
+    "packages/tokens": {
+      "name": "@june/tokens",
+      "version": "0.1.0",
+      "dependencies": {
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "tailwindcss": "^4.3.5",
+      },
+    },
   },
   "packages": {
     "@babel/code-frame": ["@babel/code-frame@8.1.8", "", { "dependencies": { "@babel/helper-validator-identifier": "^8.1.8", "js-tokens": "^10.0.0" } }, "sha512-hGrKOLATDcAKhbZEZOvVCXmdPaDKNoD415hYBRtZ8uzfDmibQ9kYYOnemmQ/jQMrcocBrZc2cXuSyEjQB3+6nw=="],
@@ -186,6 +196,8 @@
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
     "@june/contracts": ["@june/contracts@workspace:packages/contracts"],
+
+    "@june/tokens": ["@june/tokens@workspace:packages/tokens"],
 
     "@june/web": ["@june/web@workspace:apps/web"],
 

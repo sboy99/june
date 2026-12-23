@@ -1,0 +1,19 @@
+{
+  "name": "@june/tokens",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "exports": {
+    "./theme.css": "./theme.css",
+    "./names": "./tokens.ts"
+  },
+  "scripts": {
+    "build": "bun build.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "tailwindcss": "^4.3.5"
+  }
+}

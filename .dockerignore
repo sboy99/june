@@ -9,9 +9,12 @@
 .env.*
 !.env.example
 **/node_modules
-# The images only need the web manifest, for the frozen install.
+# The images only need the web and tokens manifests, for the frozen install.
+# Other packages are runtime code and stay in the context.
 apps/web/*
 !apps/web/package.json
+packages/tokens/*
+!packages/tokens/package.json
 coverage
 dist
 out

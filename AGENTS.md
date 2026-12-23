@@ -46,6 +46,10 @@ Folder structure and design live in `docs/architecture.md`. Detailed diagram exp
 
 Request, response and stream event shapes live in `packages/contracts` (Zod). Change a schema there first, then both apps. Import one entry point per domain area (`@june/contracts/stream`); there is no barrel. `bun test` is rooted at `src/`, so run the workspace packages' tests with `bun test ./packages` (`bun run test` runs both).
 
+## Design tokens
+
+`packages/tokens/theme.css` and `tokens.ts` are generated: edit `docs/design-system/tokens.json` and run `bun run --cwd packages/tokens build`, never the CSS.
+
 ## Web app
 
 Lives in `apps/web`, a Bun workspace: React 19 with the React Compiler, Vite, Tailwind v4. Root `bun test`, `bun check`, `bun fmt` and `depcruise` skip it. It needs Node (version in its `package.json`) for Vite, Vitest and Playwright.
