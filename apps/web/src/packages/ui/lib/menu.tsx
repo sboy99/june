@@ -1,0 +1,104 @@
+import { DropdownMenu } from "radix-ui";
+import type { ReactElement, ReactNode } from "react";
+import { floating } from "./recipes.ts";
+
+export type MenuProps = {
+  /** The element that opens the menu and names it: a `Button` or an `IconButton`. */
+  readonly trigger: ReactElement;
+  /** Which side of the trigger it opens on. It flips when there is no room. */
+  readonly side?: "top" | "bottom";
+  readonly align?: "start" | "end";
+  readonly children: ReactNode;
+};
+
+// 224px wide at least: the design's 220, on the spacing grid.
+const surface = `z-50 min-w-[calc(var(--space-8)*7)] py-1 text-small ${floating}`;
+
+export function Menu({ trigger, side = "bottom", align = "start", children }: MenuProps) {
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content side={side} align={align} sideOffset={4} className={surface}>
+          {children}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+const row =
+  "flex cursor-pointer items-center gap-2.5 px-2.5 py-0.5 outline-none select-none data-highlighted:bg-selection data-disabled:cursor-default data-disabled:text-disabled";
+
+export type MenuItemProps = {
+  readonly onSelect: () => void;
+  /** The key that does the same thing, shown at the far end. */
+  readonly hint?: string;
+  readonly disabled?: boolean;
+  readonly children: ReactNode;
+};
+
+export function MenuItem({ hint, children, ...props }: MenuItemProps) {
+  return (
+    <DropdownMenu.Item {...props} className={row}>
+      {children}
+      {hint ? <span className="ml-auto pl-3 text-muted">{hint}</span> : null}
+    </DropdownMenu.Item>
+  );
+}
+
+export function MenuSeparator() {
+  return <DropdownMenu.Separator className="my-1 border-t border-border-variant" />;
+}
+
+export type SubmenuProps = {
+  readonly label: string;
+  /** What is chosen inside, shown on the row that opens it. */
+  readonly value?: string;
+  readonly children: ReactNode;
+};
+
+export function Submenu({ label, value, children }: SubmenuProps) {
+  return (
+    <DropdownMenu.Sub>
+      <DropdownMenu.SubTrigger className={`${row} data-[state=open]:bg-selection`}>
+        {label}
+        <span className="ml-auto pl-3 text-muted">{value}</span>
+        <span aria-hidden="true" className="text-muted">
+          ›
+        </span>
+      </DropdownMenu.SubTrigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.SubContent className={surface}>{children}</DropdownMenu.SubContent>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Sub>
+  );
+}
+
+export type MenuRadioGroupProps = {
+  readonly value: string;
+  readonly onValueChange: (value: string) => void;
+  readonly children: ReactNode;
+};
+
+export function MenuRadioGroup(props: MenuRadioGroupProps) {
+  return <DropdownMenu.RadioGroup {...props} />;
+}
+
+export type MenuRadioItemProps = {
+  readonly value: string;
+  readonly children: ReactNode;
+};
+
+/** One choice of a `MenuRadioGroup`, with a check on the chosen one. */
+export function MenuRadioItem({ value, children }: MenuRadioItemProps) {
+  return (
+    <DropdownMenu.RadioItem value={value} className={row}>
+      {children}
+      {/* The check's column is kept when empty, so choosing does not move the rows. */}
+      <span aria-hidden="true" className="ml-auto w-3 text-accent">
+        <DropdownMenu.ItemIndicator>✓</DropdownMenu.ItemIndicator>
+      </span>
+    </DropdownMenu.RadioItem>
+  );
+}
