@@ -31,6 +31,7 @@ exports[`matches the theme.css snapshot 1`] = `
   --error-text: #ebc4c4;
   --error-subtle: #c79494;
   --danger-bg: #3d2a2c;
+  --scrim: rgba(0,0,0,0.4);
   --diagram-bg: #202022;
   --shadow-popover: 0 8px 24px rgba(0,0,0,0.4);
   --shadow-overlay: 12px 0 24px rgba(0,0,0,0.45);
@@ -63,6 +64,7 @@ exports[`matches the theme.css snapshot 1`] = `
   --error-text: #f0c6c8;
   --error-subtle: #c98f93;
   --danger-bg: #4a2f33;
+  --scrim: rgba(0,0,0,0.4);
   --diagram-bg: #2b3038;
   --shadow-popover: 0 8px 24px rgba(0,0,0,0.35);
   --shadow-overlay: 12px 0 24px rgba(0,0,0,0.4);
@@ -95,6 +97,7 @@ exports[`matches the theme.css snapshot 1`] = `
   --error-text: #fbc4bd;
   --error-subtle: #d9776d;
   --danger-bg: #4a2422;
+  --scrim: rgba(0,0,0,0.4);
   --diagram-bg: #2e2c2b;
   --shadow-popover: 0 8px 24px rgba(0,0,0,0.35);
   --shadow-overlay: 12px 0 24px rgba(0,0,0,0.4);
@@ -127,6 +130,7 @@ exports[`matches the theme.css snapshot 1`] = `
   --error-text: #7d2a20;
   --error-subtle: #a33a2c;
   --danger-bg: #fbeceb;
+  --scrim: rgba(0,0,0,0.4);
   --diagram-bg: #f2f2f3;
   --shadow-popover: 0 8px 24px rgba(0,0,0,0.12);
   --shadow-overlay: 12px 0 24px rgba(0,0,0,0.12);
@@ -159,6 +163,7 @@ exports[`matches the theme.css snapshot 1`] = `
   --error-text: #6b0a0a;
   --error-subtle: #9d0006;
   --danger-bg: #f7d6cf;
+  --scrim: rgba(0,0,0,0.4);
   --diagram-bg: #f2e5bc;
   --shadow-popover: 0 8px 24px rgba(60,56,54,0.14);
   --shadow-overlay: 12px 0 24px rgba(60,56,54,0.14);
@@ -265,6 +270,7 @@ exports[`matches the theme.css snapshot 1`] = `
   --color-error-text: var(--error-text);
   --color-error-subtle: var(--error-subtle);
   --color-danger-bg: var(--danger-bg);
+  --color-scrim: var(--scrim);
   --color-diagram-bg: var(--diagram-bg);
   --spacing-0: 0px;
   --spacing-0p5: var(--space-0p5);

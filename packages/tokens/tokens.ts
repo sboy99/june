@@ -27,6 +27,7 @@ export const colorTokens = [
   "error-text",
   "error-subtle",
   "danger-bg",
+  "scrim",
   "diagram-bg",
 ] as const;
 

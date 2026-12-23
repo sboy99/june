@@ -22,7 +22,7 @@ export function Dialog({ open, onOpenChange, title, description, children }: Dia
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-chrome/70" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-scrim" />
         <DialogPrimitive.Content
           {...(description ? {} : { "aria-describedby": undefined })}
           onOpenAutoFocus={() => {
@@ -36,7 +36,7 @@ export function Dialog({ open, onOpenChange, title, description, children }: Dia
         >
           <DialogPrimitive.Title className="text-strong">{title}</DialogPrimitive.Title>
           {description ? (
-            <DialogPrimitive.Description className="mt-1.5 text-muted">
+            <DialogPrimitive.Description className="mt-1p5 text-muted">
               {description}
             </DialogPrimitive.Description>
           ) : null}
