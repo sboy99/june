@@ -41,12 +41,7 @@ function seedMemory(seed: SeedMemory, now: number): Memory {
   return check(memorySchema, memory, "invalid seed");
 }
 
-export function createMemories(seeds: readonly SeedMemory[], { now, nextId }: MemoryDeps) {
-  const records: Collection<Memory> = createCollection(
-    seeds.map((seed) => seedMemory(seed, now())),
-    "memory",
-  );
-
+function createWriter(records: Collection<Memory>, { now, nextId }: MemoryDeps) {
   const create = (input: MemoryCreateRequest): Memory => {
     const request = check(memoryCreateRequestSchema, input, "invalid memory");
     refuseSecret(request.content);
@@ -65,54 +60,70 @@ export function createMemories(seeds: readonly SeedMemory[], { now, nextId }: Me
     return memory;
   };
 
+  /** Adds what June was told, or updates the memory that has the same key. */
+  const remember = (content: string): void => {
+    const known = records.list().find((memory) => keyOf(memory.content) === keyOf(content));
+    if (!known) {
+      create({ kind: "semantic", content });
+      return;
+    }
+    records.replace({
+      ...known,
+      content,
+      importance: Math.min(1, known.importance + REPEATED_IMPORTANCE_STEP),
+      createdAt: new Date(now()).toISOString(),
+    });
+  };
+
+  return { create, remember };
+}
+
+function memoryClient(records: Collection<Memory>, create: (input: MemoryCreateRequest) => Memory) {
   return {
-    all: records.list,
-    /** Adds what June was told, or updates the memory that has the same key. */
-    remember(content: string): void {
-      const known = records.list().find((memory) => keyOf(memory.content) === keyOf(content));
-      if (!known) {
-        create({ kind: "semantic", content });
-        return;
-      }
-      records.replace({
-        ...known,
-        content,
-        importance: Math.min(1, known.importance + REPEATED_IMPORTANCE_STEP),
-        createdAt: new Date(now()).toISOString(),
+    list: async ({ kind }: MemoryListQuery = {}): Promise<Memory[]> =>
+      records
+        .list()
+        .filter((memory) => !kind || memory.kind === kind)
+        .toSorted(
+          (a, b) =>
+            b.importance - a.importance || Date.parse(b.createdAt) - Date.parse(a.createdAt),
+        ),
+    create: async (input: MemoryCreateRequest) => create(input),
+    restore: async (memory: Memory): Promise<Memory> => {
+      const original = check(memorySchema, memory, "invalid memory");
+      refuseSecret(original.content);
+      if (records.find(original.id)) records.replace(original);
+      else records.add(original);
+      return original;
+    },
+    forget: async (id: Memory["id"]): Promise<void> => records.remove(id),
+    forgetAll: async (): Promise<ForgetAllResponse> => {
+      const memoriesRemoved = records.list().length;
+      records.clear();
+      return forgetAllResponseSchema.parse({
+        memoriesRemoved,
+        feedbackRemoved: 0,
+        affectRemoved: false,
+        skillsForgetQueued: true,
       });
     },
+  };
+}
+
+export function createMemories(seeds: readonly SeedMemory[], deps: MemoryDeps) {
+  const records: Collection<Memory> = createCollection(
+    seeds.map((seed) => seedMemory(seed, deps.now())),
+    "memory",
+  );
+  const { create, remember } = createWriter(records, deps);
+
+  return {
+    all: records.list,
+    remember,
     /** Forgets whichever of these are still there. */
     drop(ids: readonly string[]): void {
       for (const id of ids) if (records.find(id)) records.remove(id);
     },
-    client: {
-      list: async ({ kind }: MemoryListQuery = {}): Promise<Memory[]> =>
-        records
-          .list()
-          .filter((memory) => !kind || memory.kind === kind)
-          .toSorted(
-            (a, b) =>
-              b.importance - a.importance || Date.parse(b.createdAt) - Date.parse(a.createdAt),
-          ),
-      create: async (input: MemoryCreateRequest) => create(input),
-      restore: async (memory: Memory): Promise<Memory> => {
-        const original = check(memorySchema, memory, "invalid memory");
-        refuseSecret(original.content);
-        if (records.find(original.id)) records.replace(original);
-        else records.add(original);
-        return original;
-      },
-      forget: async (id: Memory["id"]): Promise<void> => records.remove(id),
-      forgetAll: async (): Promise<ForgetAllResponse> => {
-        const memoriesRemoved = records.list().length;
-        records.clear();
-        return forgetAllResponseSchema.parse({
-          memoriesRemoved,
-          feedbackRemoved: 0,
-          affectRemoved: false,
-          skillsForgetQueued: true,
-        });
-      },
-    },
+    client: memoryClient(records, create),
   };
 }

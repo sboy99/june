@@ -1,4 +1,8 @@
-import { sendMessageRequestSchema } from "@june/contracts/threads";
+import {
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+  sendMessageRequestSchema,
+} from "@june/contracts/threads";
 import type { SessionPosition } from "@june/core";
 import { z } from "zod";
 
@@ -14,9 +18,6 @@ export function parseSendMessage(body: unknown): ParsedSendMessage {
   if (!parsed.success) return { ok: false, error: "content must be a non-empty string" };
   return { ok: true, content: parsed.data.content };
 }
-
-const DEFAULT_PAGE_SIZE = 50;
-const MAX_PAGE_SIZE = 100;
 
 export type ParsedLimit =
   { readonly ok: true; readonly limit: number } | { readonly ok: false; readonly error: string };

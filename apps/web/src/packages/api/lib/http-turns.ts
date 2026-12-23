@@ -2,8 +2,8 @@ import type { SessionId } from "@june/contracts/ids";
 import { type StreamEvent, streamEventSchema } from "@june/contracts/stream";
 import type { SendMessageRequest } from "@june/contracts/threads";
 import { JuneError } from "../errors.ts";
+import { onAbort } from "./abort.ts";
 import type { Http } from "./http.ts";
-import { resumable } from "./resume.ts";
 import { type SseFrame, sseFrames } from "./sse.ts";
 import type { SendMessageInput, SendOptions, StreamOptions } from "./turn-options.ts";
 
@@ -59,6 +59,16 @@ function recordTurn(response: Response | undefined, controller: AbortController)
     pending = undefined;
   };
 
+  const advance = () => {
+    pending ??= step();
+    return pending;
+  };
+
+  /** Reads the response to its end, which frees its connection without aborting the Turn. */
+  const drain = async () => {
+    while (!ended) await advance();
+  };
+
   async function* read(lastEventId?: number, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
     for (let index = 0; !signal?.aborted; ) {
       const event = events[index];
@@ -70,32 +80,25 @@ function recordTurn(response: Response | undefined, controller: AbortController)
       }
       if (failure) throw failure;
       if (ended || controller.signal.aborted) return;
-      pending ??= step();
-      await pending;
+      await advance();
     }
   }
 
-  return { read, controller };
+  return { read, drain, controller };
 }
-
-function abortWith(controller: AbortController, signal: AbortSignal | undefined): void {
-  if (signal?.aborted) controller.abort();
-  signal?.addEventListener("abort", () => controller.abort(), { once: true });
-}
-
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
  * The HTTP side of a Turn. The server streams it only as the response to the message, so `send`
  * keeps that response and `stream` reads it. Leaving the request aborts the Turn on the server.
+ * A dropped response is not reconnected to: the server cannot resume one.
  */
 export function createHttpTurns(http: Http) {
-  const latest = new Map<SessionId, ReturnType<typeof recordTurn>>();
+  let latest: ReadonlyMap<SessionId, ReturnType<typeof recordTurn>> = new Map();
 
   return {
     async send(threadId: SessionId, input: SendMessageInput, options: SendOptions = {}) {
       const controller = new AbortController();
-      abortWith(controller, options.signal);
+      onAbort(options.signal, () => controller.abort());
       const headers = new Headers({ "Content-Type": "application/json" });
       if (input.idempotencyKey) headers.set("Idempotency-Key", input.idempotencyKey);
       const body: SendMessageRequest = { content: input.text };
@@ -110,15 +113,16 @@ export function createHttpTurns(http: Http) {
       } catch (error) {
         if (!controller.signal.aborted) throw error;
       }
-      latest.set(threadId, recordTurn(response, controller));
+      // Nobody may come back for the superseded response, and `drain` never rejects.
+      void latest.get(threadId)?.drain();
+      latest = new Map([...latest, [threadId, recordTurn(response, controller)]]);
     },
 
     async *stream(threadId: SessionId, { lastEventId, signal }: StreamOptions = {}) {
       const turn = latest.get(threadId);
       if (!turn) throw new JuneError("not_found", "no Turn to stream");
-      abortWith(turn.controller, signal);
-      // Only events with an id can be resumed; the server sends none yet, so a drop is thrown.
-      yield* resumable((after) => turn.read(after, signal), { lastEventId, signal, sleep });
+      onAbort(signal, () => turn.controller.abort());
+      yield* turn.read(lastEventId, signal);
     },
   };
 }

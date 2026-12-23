@@ -1,9 +1,9 @@
 import { approvalListSchema } from "@june/contracts/approvals";
 import type { StreamEvent } from "@june/contracts/stream";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { JuneClient } from "../client.ts";
 import { createFakeClient, type FakeSeed } from "../fake.ts";
-import { manualClock } from "./manual-clock.ts";
+import { manualClock, steppingClock } from "./manual-clock.ts";
 
 // The manual clock starts on Friday 2026-01-02 at 12:00 UTC.
 
@@ -16,7 +16,7 @@ const SEED: FakeSeed = {
   ],
 };
 
-const fake = () => createFakeClient({ seed: SEED, clock: manualClock() });
+const fake = () => createFakeClient({ seed: SEED, clock: steppingClock() });
 
 async function start(client: JuneClient, text: string) {
   const { sessionId } = await client.threads.create();
@@ -84,9 +84,10 @@ test.each([
 
   const [schedule] = await client.schedules.list();
   if (schedule) await client.schedules.runNow(schedule.id);
-  await client.jobRuns.list();
-  const [result] = (await client.messages.list(sessionId)).items;
-  expect(result?.kind).toBe("scheduled_result");
+  await vi.waitFor(async () => {
+    const [result] = (await client.messages.list(sessionId)).items;
+    expect(result?.kind).toBe("scheduled_result");
+  });
 });
 
 test("says when a new schedule first runs", async () => {
@@ -181,4 +182,29 @@ test("small talk recalls the memories it names", async () => {
 
   expect(reply).toMatch(/^What I have: mara, left ankle\./);
   expect(stored?.toolCalls).toMatchObject([{ tool: "memory.recall" }]);
+});
+
+test("a tool takes effect without the stream being read", async () => {
+  const client = fake();
+
+  await start(client, "remember the tap is broken");
+
+  await vi.waitFor(async () => expect(await contents(client)).toContain("tap: is broken"));
+});
+
+test("an ask waits for its answer while nothing reads the stream", async () => {
+  const client = fake();
+  const sessionId = await start(client, "delete mara");
+
+  await vi.waitFor(async () =>
+    expect(await client.approvals.list({ status: "pending" })).toHaveLength(1),
+  );
+  expect((await client.messages.list(sessionId)).items).toHaveLength(1);
+  const [ask] = await client.approvals.list();
+  if (!ask) throw new Error("no ask");
+  await client.approvals.decide(ask.id, { sessionId, decision: "approve" });
+
+  await vi.waitFor(async () =>
+    expect(await contents(client)).toEqual(["east gate: opens at dusk"]),
+  );
 });

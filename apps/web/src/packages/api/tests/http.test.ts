@@ -1,6 +1,6 @@
 import { sessionIdSchema } from "@june/contracts/ids";
 import type { StreamEvent } from "@june/contracts/stream";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createHttpClient } from "../client.ts";
 
 const ID = sessionIdSchema.parse("s1");
@@ -230,3 +230,24 @@ test("the areas the server has no routes for are not implemented", async () => {
   for (const call of calls) await expect(call()).rejects.toThrow("not implemented");
   expect(sent).toEqual([]);
 });
+
+test("reads out the response of the Turn a second send supersedes", async () => {
+  const first = sse([META, delta("a"), DONE]);
+  const { client } = clientWith(first, sse([META, DONE]));
+  await client.messages.send(ID, { text: "hi" });
+
+  await client.messages.send(ID, { text: "again" });
+
+  // A locked body cannot be asked whether it was read, but an unread one was never disturbed.
+  await vi.waitFor(() => expect(first.bodyUsed).toBe(true));
+});
+
+test("throws a drop at once, as the server has nothing to reconnect to", async () => {
+  const numbered = 'event: delta\ndata: {"id":1,"text":"a"}\n\n';
+  const setTimer = vi.spyOn(globalThis, "setTimeout");
+
+  await expect(streamed(sse([numbered], "break"))).rejects.toMatchObject({ kind: "network" });
+
+  expect(setTimer).not.toHaveBeenCalled();
+  setTimer.mockRestore();
+}, 10_000);
