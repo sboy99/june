@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { approvalIdSchema, sessionIdSchema } from "./ids.ts";
+import { approvalIdSchema, callIdSchema, sessionIdSchema } from "./ids.ts";
 
 /** `POST /approvals/:id`. The Approval must belong to the Session named. */
 export const approvalRequestSchema = z.object({
@@ -15,3 +15,19 @@ export const approvalResponseSchema = z.object({
   decision: z.enum(["approved", "denied"]),
 });
 export type ApprovalResponse = z.infer<typeof approvalResponseSchema>;
+
+/** An ask, open or answered. No route sends it yet. */
+export const approvalSchema = z.object({
+  id: approvalIdSchema,
+  sessionId: sessionIdSchema,
+  callId: callIdSchema,
+  tool: z.string().min(1),
+  /** Stored form: redacted and capped. */
+  args: z.record(z.string(), z.unknown()),
+  status: z.enum(["pending", "approved", "denied"]),
+  createdAt: z.iso.datetime(),
+});
+export type Approval = z.infer<typeof approvalSchema>;
+
+/** Oldest first. */
+export const approvalListSchema = z.array(approvalSchema);

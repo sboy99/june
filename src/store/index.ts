@@ -51,6 +51,7 @@ export {
   InMemoryFeedbackRepository,
   InMemoryReflectionRunRepository,
 } from "./in-memory-learning-repositories.ts";
+export { SqliteSessionReader } from "./sqlite-session-reader.ts";
 export { SqliteJobStore } from "./sqlite-job-store.ts";
 export { SqliteLockStore } from "./sqlite-lock-store.ts";
 

@@ -14,6 +14,7 @@ import {
   JuneDb,
   SqliteAuditLog,
   SqliteMessageRepository,
+  SqliteSessionReader,
   SqliteSessionRepository,
 } from "@june/store";
 
@@ -44,6 +45,7 @@ beforeEach(async () => {
       fakeClock(),
     ),
     userId: "local",
+    history: new SqliteSessionReader(db),
     admin: emptyMemoryAdmin,
     feedback: noFeedback,
     affect: noAffect,
