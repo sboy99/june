@@ -1,0 +1,19 @@
+// The options of a Turn, apart from `client.ts` so the HTTP adapter can use them without a cycle.
+
+export interface SendMessageInput {
+  readonly text: string;
+  /** A repeated key starts no new Turn: `stream` replays the one it started. */
+  readonly idempotencyKey?: string;
+}
+
+export interface SendOptions {
+  /** Aborting it aborts the Turn. */
+  readonly signal?: AbortSignal;
+}
+
+export interface StreamOptions {
+  /** Yield only the events after this id. */
+  readonly lastEventId?: number;
+  /** Aborting it aborts the Turn and ends the iteration without an error. */
+  readonly signal?: AbortSignal;
+}

@@ -39,6 +39,7 @@ jobs:
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
+      # Includes the api contract suite, on the fake and on a local API started with the offline model.
       - run: bun run check
         working-directory: apps/web
       - run: bunx playwright install --with-deps chromium
