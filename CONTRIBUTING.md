@@ -30,6 +30,8 @@ bun evals/run.ts       # hard evals (fake model, no network)
 bun run depcruise      # module boundary rules
 ```
 
+For changes in `apps/web`, CI also runs `bun run check` and `bun run test:e2e` there.
+
 `bun run format:check` verifies formatting; the pre-commit hook formats staged files for you.
 
 A change is ready when:
