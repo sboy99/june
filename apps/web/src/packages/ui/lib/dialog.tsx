@@ -18,10 +18,10 @@ const panel = `fixed top-1/2 left-1/2 z-40 w-[calc(100%-var(--space-8))] max-w-[
  * What focus should go back to. A menu item is gone once its menu closes, so for one this is what
  * opened the menu, which names it. A submenu's opener is itself a menu item: hence the loop.
  */
-function lasting(element: Element | null): Element | null {
+function focusReturnTarget(element: Element | null): Element | null {
   const menu = element?.closest('[role="menu"]');
   if (!menu) return element;
-  return lasting(document.getElementById(menu.getAttribute("aria-labelledby") ?? ""));
+  return focusReturnTarget(document.getElementById(menu.getAttribute("aria-labelledby") ?? ""));
 }
 
 export function Dialog({ open, onOpenChange, title, description, children }: DialogProps) {
@@ -36,7 +36,7 @@ export function Dialog({ open, onOpenChange, title, description, children }: Dia
         <DialogPrimitive.Content
           {...(description ? {} : { "aria-describedby": undefined })}
           onOpenAutoFocus={() => {
-            opener.current = lasting(document.activeElement);
+            opener.current = focusReturnTarget(document.activeElement);
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();

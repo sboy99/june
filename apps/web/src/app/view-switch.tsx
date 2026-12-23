@@ -7,7 +7,7 @@ const item =
 
 export function ViewSwitch({ current }: { readonly current: View }) {
   return (
-    <nav aria-label="View" className="flex overflow-hidden rounded-sm border border-border">
+    <nav aria-label="View" className="flex overflow-hidden rounded-md border border-border">
       {VIEWS.map((view) => {
         const { name, Icon } = viewDetails[view];
         return (
