@@ -59,6 +59,14 @@ function themeList({ color }: TokenSource): string {
   return `export const themes = [\n${themes.join("")}] as const;\n`;
 }
 
+/** `matchMedia` takes a width, not a custom property. */
+function breakpointValues({ breakpoint }: TokenSource): string {
+  const entries = breakpoint.tokens.map(
+    ({ name, value }) => `  "${name}": ${JSON.stringify(value)},\n`,
+  );
+  return `export const breakpoints = {\n${entries.join("")}} as const;\n`;
+}
+
 function namesModule(source: TokenSource): string {
   const { color, shadow, spacing, radius, size, breakpoint } = source;
   const groups = { color, shadow, spacing, radius, size, breakpoint };
@@ -68,7 +76,7 @@ function namesModule(source: TokenSource): string {
       tokens.map(({ name }) => `"${name}"`),
     ),
   );
-  return [HEADER_TS, ...lists, themeList(source)].join("\n");
+  return [HEADER_TS, ...lists, breakpointValues(source), themeList(source)].join("\n");
 }
 
 export function generate(input: unknown): { themeCss: string; tokensTs: string } {

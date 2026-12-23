@@ -61,6 +61,12 @@ export const sizeTokens = [
 
 export const breakpointTokens = ["bp-wide", "bp-medium", "bp-phone"] as const;
 
+export const breakpoints = {
+  "bp-wide": "1100px",
+  "bp-medium": "820px",
+  "bp-phone": "600px",
+} as const;
+
 export const themes = [
   {
     id: "modest-dark",

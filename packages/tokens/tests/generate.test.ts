@@ -80,3 +80,9 @@ test("lists each theme with its bg, chrome and accent swatches", async () => {
     swatches: { bg: "#1c1c1e", chrome: "#2a2a2c", accent: "#8fa6c4" },
   });
 });
+
+test("gives the breakpoints' widths to code that cannot read a custom property", () => {
+  expect(tokensTs).toContain(
+    'export const breakpoints = {\n  "bp-wide": "1100px",\n  "bp-medium": "820px",\n  "bp-phone": "600px",\n} as const;',
+  );
+});
