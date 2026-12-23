@@ -1,0 +1,136 @@
+/** Five-field cron, read in an IANA timezone. */
+
+interface Cron {
+  readonly minutes: ReadonlySet<number>;
+  readonly hours: ReadonlySet<number>;
+  readonly days: ReadonlySet<number>;
+  readonly months: ReadonlySet<number>;
+  readonly weekdays: ReadonlySet<number>;
+  readonly anyDay: boolean;
+  readonly anyWeekday: boolean;
+}
+
+const MINUTE_MS = 60_000;
+const MAX_STEPS = 100_000;
+const PART = /^(\*|\d+(?:-\d+)?)(?:\/(\d+))?$/;
+
+function field(source: string, low: number, high: number): ReadonlySet<number> | null {
+  const values: number[] = [];
+  for (const part of source.split(",")) {
+    const match = part.match(PART);
+    if (!match) return null;
+    const [, range = "*", step] = match;
+    const [from = low, to] = range === "*" ? [] : range.split("-").map(Number);
+    const end = to ?? (range === "*" || step ? high : from);
+    const by = Number(step ?? 1);
+    if (from < low || end > high || from > end || by < 1) return null;
+    for (let value = from; value <= end; value += by) values.push(value);
+  }
+  return new Set(values);
+}
+
+function parse(expression: string): Cron | null {
+  const fields = expression.trim().split(/\s+/);
+  if (fields.length !== 5) return null;
+  const [minute = "", hour = "", day = "", month = "", weekday = ""] = fields;
+  const minutes = field(minute, 0, 59);
+  const hours = field(hour, 0, 23);
+  const days = field(day, 1, 31);
+  const months = field(month, 1, 12);
+  // 7 is Sunday too.
+  const weekdays = field(weekday, 0, 7);
+  if (!minutes || !hours || !days || !months || !weekdays) return null;
+  return {
+    minutes,
+    hours,
+    days,
+    months,
+    weekdays: new Set([...weekdays].map((value) => value % 7)),
+    anyDay: day === "*",
+    anyWeekday: weekday === "*",
+  };
+}
+
+/** When both day fields are restricted, either one matching is enough. */
+function dayMatches(cron: Cron, date: Date): boolean {
+  const day = cron.days.has(date.getUTCDate());
+  const weekday = cron.weekdays.has(date.getUTCDay());
+  if (cron.anyDay) return weekday;
+  if (cron.anyWeekday) return day;
+  return day || weekday;
+}
+
+/** The first matching wall-clock time after `from`, both written as if they were UTC. */
+function nextWallTime(cron: Cron, from: number): number | null {
+  const date = new Date((Math.floor(from / MINUTE_MS) + 1) * MINUTE_MS);
+  for (let step = 0; step < MAX_STEPS; step += 1) {
+    if (!cron.months.has(date.getUTCMonth() + 1)) {
+      date.setUTCMonth(date.getUTCMonth() + 1, 1);
+      date.setUTCHours(0, 0, 0, 0);
+    } else if (!dayMatches(cron, date)) {
+      date.setUTCDate(date.getUTCDate() + 1);
+      date.setUTCHours(0, 0, 0, 0);
+    } else if (!cron.hours.has(date.getUTCHours())) {
+      date.setUTCHours(date.getUTCHours() + 1, 0, 0, 0);
+    } else if (!cron.minutes.has(date.getUTCMinutes())) {
+      date.setUTCMinutes(date.getUTCMinutes() + 1, 0, 0);
+    } else {
+      return date.getTime();
+    }
+  }
+  return null;
+}
+
+/** How far the zone's wall clock is ahead of UTC at `at`. Null for a zone nobody knows. */
+function offsetOf(timezone: string): ((at: number) => number) | null {
+  let format: Intl.DateTimeFormat;
+  try {
+    format = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    });
+  } catch {
+    return null;
+  }
+  return (at) => {
+    const parts = Object.fromEntries(
+      format.formatToParts(at).map((p) => [p.type, Number(p.value)]),
+    );
+    const { year = 0, month = 1, day = 1, hour = 0, minute = 0, second = 0 } = parts;
+    return Date.UTC(year, month - 1, day, hour, minute, second) - Math.floor(at / 1000) * 1000;
+  };
+}
+
+/** The first firing after `after` (epoch ms). Null when the expression or zone never fires. */
+export function nextFire(expression: string, timezone: string, after: number): number | null {
+  const cron = parse(expression);
+  const offset = offsetOf(timezone);
+  if (!cron || !offset) return null;
+  const wall = nextWallTime(cron, after + offset(after));
+  return wall === null ? null : wall - offset(wall - offset(wall));
+}
+
+const pad = (value: string) => value.padStart(2, "0");
+
+/** A cron expression in words, or itself when there are no short words for it. */
+export function describeCron(expression: string): string {
+  const [minute = "", hour = "", day, month, weekday] = expression.trim().split(/\s+/);
+  const everyDate = day === "*" && month === "*";
+  const everyDay = everyDate && weekday === "*";
+  if (everyDay && hour === "*" && minute === "*") return "every minute";
+  if (everyDay && hour === "*" && minute.startsWith("*/")) return `every ${minute.slice(2)} min`;
+  if (!/^\d+$/.test(minute)) return expression;
+  if (everyDay && hour === "*") return `hourly at :${pad(minute)}`;
+  if (everyDay && hour.startsWith("*/")) return `every ${hour.slice(2)}h at :${pad(minute)}`;
+  if (!/^\d+$/.test(hour) || !everyDate) return expression;
+  const at = `${pad(hour)}:${pad(minute)}`;
+  if (weekday === "*") return `daily at ${at}`;
+  if (weekday === "1-5") return `weekdays at ${at}`;
+  return expression;
+}
