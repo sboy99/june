@@ -192,6 +192,7 @@
   --breakpoint-*: initial;
   --text-*: initial;
   --font-*: initial;
+  --spacing: initial;
   --font-sans: "IBM Plex Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
   --text-body: 13px;
@@ -259,6 +260,7 @@
   --color-error-subtle: var(--error-subtle);
   --color-danger-bg: var(--danger-bg);
   --color-diagram-bg: var(--diagram-bg);
+  --spacing-0: 0px;
   --spacing-0p5: var(--space-0p5);
   --spacing-1: var(--space-1);
   --spacing-1p5: var(--space-1p5);
