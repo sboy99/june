@@ -27,6 +27,7 @@ WORKDIR /app
 COPY package.json bun.lock ./
 # The lockfile covers every workspace, so a frozen install needs each manifest.
 COPY apps/web/package.json ./apps/web/
+COPY packages/contracts/package.json ./packages/contracts/
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --production --ignore-scripts
 COPY tsconfig.json ./
