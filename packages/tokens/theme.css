@@ -211,6 +211,9 @@
   --text-label--line-height: 16px;
   --text-label--font-weight: 600;
   --text-label--letter-spacing: 0.04em;
+  --text-glyph: 16px;
+  --text-glyph--line-height: 1;
+  --text-glyph--font-weight: 400;
   --text-mono: 12px;
   --text-mono--line-height: 20px;
   --text-mono--font-weight: 400;
