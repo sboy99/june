@@ -1,0 +1,31 @@
+import { createSessionResponseSchema, type Thread, UNTITLED } from "@june/contracts/threads";
+import type { JuneClient } from "../client.ts";
+import { paginate, paginateThreads } from "./page.ts";
+import type { ThreadRecord, ThreadStore } from "./store.ts";
+
+const summary = ({ id, title, lastActivityAt }: ThreadRecord): Thread => ({
+  id,
+  title,
+  lastActivityAt,
+});
+
+interface Deps {
+  readonly now: () => number;
+  readonly nextId: (kind: string) => string;
+}
+
+/** The fake's reading and creating of threads and their messages. */
+export function threadClients(store: ThreadStore, { now, nextId }: Deps) {
+  const threads: JuneClient["threads"] = {
+    list: async (query = {}) => paginateThreads(store.list().map(summary), query),
+    create: async () => {
+      const { sessionId } = createSessionResponseSchema.parse({ sessionId: nextId("session") });
+      const lastActivityAt = new Date(now()).toISOString();
+      store.add({ id: sessionId, title: UNTITLED, lastActivityAt, messages: [] });
+      return { sessionId };
+    },
+  };
+  const listMessages: JuneClient["messages"]["list"] = async (threadId, query = {}) =>
+    paginate(store.get(threadId).messages.toReversed(), query);
+  return { threads, listMessages };
+}

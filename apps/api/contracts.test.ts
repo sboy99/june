@@ -4,8 +4,13 @@ import { errorResponseSchema } from "@june/contracts/errors";
 import { forgetAllResponseSchema, memoryListSchema } from "@june/contracts/memory";
 import { runListSchema, scheduleListSchema, scheduleSchema } from "@june/contracts/schedules";
 import { streamEventSchema } from "@june/contracts/stream";
-import { createSessionResponseSchema, feedbackResponseSchema } from "@june/contracts/threads";
-import { FakeModelGateway } from "@june/gateway";
+import {
+  createSessionResponseSchema,
+  feedbackResponseSchema,
+  messagePageSchema,
+  threadPageSchema,
+} from "@june/contracts/threads";
+import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { SystemClock } from "@june/platform";
 import { JuneDb } from "@june/store";
 
@@ -48,11 +53,11 @@ const events = (sse: string): Array<Record<string, unknown>> =>
     ...(JSON.parse(data!) as Record<string, unknown>),
   }));
 
-async function setup() {
+async function setup(script: readonly (readonly FakeStep[])[] = [REPLY, REPLY]) {
   const evalApp = await createEvalApp({
     db,
     userId: USER_ID,
-    gateway: FakeModelGateway.steps([REPLY, REPLY]),
+    gateway: FakeModelGateway.steps(script),
     inbound: { deduper: createInboundDeduper(db, new SystemClock(), DEDUPE_TTL_MS) },
   });
   const created = await evalApp.app.request("/sessions", { method: "POST" });
@@ -80,6 +85,33 @@ test("a Session, its live and replayed streams and its Feedback match the contra
   expect(replayed.map((e) => e.type)).toEqual(["meta", "delta", "done"]);
   for (const event of [...live, ...replayed]) expectExactly(streamEventSchema, event);
   expectExactly(feedbackResponseSchema, await feedback.json());
+});
+
+test("the Session list and a Turn's stored messages and calls match the contracts", async () => {
+  const call = {
+    type: "tool_call",
+    callId: "c1",
+    toolName: "files.list",
+    args: { path: "." },
+  } as const;
+  const { app, sessionId } = await setup([[call, REPLY[1]], REPLY]);
+  const sent = await app.request(
+    `/sessions/${sessionId}/messages`,
+    json("POST", { content: "list the files" }),
+  );
+  await sent.text();
+
+  const list = await (await app.request("/sessions")).json();
+  const page = (await (await app.request(`/sessions/${sessionId}/messages`)).json()) as {
+    items: Array<{ role: string; toolCalls: Array<{ tool: string }> }>;
+  };
+
+  expectExactly(threadPageSchema, list);
+  expectExactly(messagePageSchema, page);
+  expect(page.items.map((m) => [m.role, m.toolCalls.map((c) => c.tool)])).toEqual([
+    ["assistant", ["files.list"]],
+    ["user", []],
+  ]);
 });
 
 test("malformed attachments are ignored, not rejected", async () => {

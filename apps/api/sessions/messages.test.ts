@@ -15,6 +15,7 @@ import {
   JuneDb,
   SqliteAuditLog,
   SqliteMessageRepository,
+  SqliteSessionReader,
   SqliteSessionRepository,
 } from "@june/store";
 
@@ -62,6 +63,7 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
       fakeClock(),
     ),
     userId: "local",
+    history: new SqliteSessionReader(db),
     admin: emptyMemoryAdmin,
     feedback: noFeedback,
     affect: noAffect,
