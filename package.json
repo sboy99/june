@@ -24,7 +24,7 @@
     "dev:web": "bun run --cwd apps/web dev"
   },
   "devDependencies": {
-    "@swc/core": "^1.16.31",
+    "@swc/core": "^1.16.32",
     "@types/bun": "latest",
     "dependency-cruiser": "^18.9.1",
     "drizzle-kit": "^0.31.11"
