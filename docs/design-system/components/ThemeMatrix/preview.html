@@ -1,0 +1,12 @@
+<!-- @dsCard group="Foundations" height=480 subtitle="All five themes side by side" -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ThemeMatrix</title></head>
+<body>
+<div id="m" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0"></div>
+<script>
+var TH=[["modest-dark","Modest Dark"],["one-dark","One Dark"],["gruvbox-dark","Gruvbox Dark"],["one-light","One Light"],["gruvbox-light","Gruvbox Light"]];
+document.getElementById("m").innerHTML=TH.map(function(t){return '<div data-theme="'+t[0]+'" style="background:var(--bg);color:var(--text);padding:16px;display:flex;flex-direction:column;gap:8px"><div class="j-mono" style="color:var(--text-muted)">'+t[1]+'</div><div class="j-msg j-msg-june"><span class="j-who">JUNE</span><span class="j-body">We go the drainage line.</span></div><div class="j-msg j-msg-warn"><span class="j-who">WARN</span><span class="j-body">Choir ahead, twenty.</span></div><div class="j-msg j-msg-error"><span class="j-who">ERROR</span><span class="j-body">radio.scan failed.</span></div><div class="j-row"><button class="j-btn">Leave it</button><button class="j-btn j-btn-danger">Delete</button><button class="j-btn j-btn-primary">Send</button></div></div>'}).join("");
+</script>
+</body>
+</html>

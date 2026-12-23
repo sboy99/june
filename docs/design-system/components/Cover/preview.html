@@ -1,0 +1,84 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>June</title>
+<style>
+  html, body { margin:0; height:100%; }
+  body { background:var(--bg); color:var(--text); font-family:var(--font-sans); overflow:hidden; }
+  .cover { position:relative; height:288px; overflow:hidden; }
+  .art { position:absolute; top:0; left:480px; width:480px; height:288px; overflow:hidden; }
+  .art svg { display:block; width:496px; height:288px; }
+  .slab { fill:var(--chrome); }
+  .june { fill:var(--accent); }
+  .ink { fill:var(--text); }
+  .warn { fill:var(--yellow); }
+  .blk { rx:var(--radius-lg); }
+  .badge { rx:var(--radius-md); }
+  .dot { fill:var(--accent); rx:3px; }
+  .dot.cut { fill:var(--bg); }
+  .dot.live { fill:var(--green); }
+  .words { position:absolute; left:var(--space-8); right:var(--space-8); bottom:var(--space-8); max-width:440px; }
+  .name { margin:0; font-size:120px; line-height:.9; font-weight:600; letter-spacing:-.03em; color:var(--text); }
+  .tag { margin:var(--space-2) 0 0 6px; font-size:14px; line-height:20px; color:var(--text-muted); }
+</style>
+</head>
+<body>
+<div class="cover">
+<div class="art" aria-hidden="true">
+<svg viewBox="0 0 496 288" width="496" height="288">
+<!--
+  blocks      chrome 160x256 bled off the top (the window chrome June lives in) · accent 112x144 (June herself) · text-ink 176x192 bleeding off the right edge · yellow 64x24 once (it only ever means a warning) · one green status dot
+  arrangement one tall chrome slab with satellites, bottoms on one line at y=240, space-4 gutters, like panels docked side by side
+  pattern     size-dot (6px, radius-full) status dots at a space-4 pitch, from "a 4px grid, mono, small dots": accent dots rising and thinning over the slab like a signal, six cut into the ink block in bg
+  scales      sides in space-4 multiples; gutters space-4; dot pitch space-4; block corners radius-lg, badge radius-md, dots rx = half of size-dot
+-->
+<rect class="slab blk" x="16" y="-16" width="160" height="256" rx="6"/>
+<rect class="warn badge" x="192" y="56" width="64" height="24" rx="4"/>
+<rect class="june blk" x="192" y="96" width="112" height="144" rx="6"/>
+<rect class="ink blk" x="320" y="48" width="192" height="192" rx="6"/>
+<rect class="dot" x="29" y="221" width="6" height="6" rx="3"/>
+<rect class="dot" x="45" y="221" width="6" height="6" rx="3"/>
+<rect class="dot" x="61" y="221" width="6" height="6" rx="3"/>
+<rect class="dot" x="77" y="221" width="6" height="6" rx="3"/>
+<rect class="dot" x="93" y="221" width="6" height="6" rx="3"/>
+<rect class="dot" x="109" y="221" width="6" height="6" rx="3"/>
+<rect class="dot" x="125" y="221" width="6" height="6" rx="3"/>
+<rect class="dot" x="141" y="221" width="6" height="6" rx="3"/>
+<rect class="dot" x="157" y="221" width="6" height="6" rx="3"/>
+<rect class="dot" x="29" y="205" width="6" height="6" rx="3"/>
+<rect class="dot" x="45" y="205" width="6" height="6" rx="3"/>
+<rect class="dot" x="61" y="205" width="6" height="6" rx="3"/>
+<rect class="dot" x="93" y="205" width="6" height="6" rx="3"/>
+<rect class="dot" x="109" y="205" width="6" height="6" rx="3"/>
+<rect class="dot" x="141" y="205" width="6" height="6" rx="3"/>
+<rect class="dot" x="157" y="205" width="6" height="6" rx="3"/>
+<rect class="dot" x="29" y="189" width="6" height="6" rx="3"/>
+<rect class="dot" x="61" y="189" width="6" height="6" rx="3"/>
+<rect class="dot" x="77" y="189" width="6" height="6" rx="3"/>
+<rect class="dot" x="125" y="189" width="6" height="6" rx="3"/>
+<rect class="dot" x="157" y="189" width="6" height="6" rx="3"/>
+<rect class="dot" x="45" y="173" width="6" height="6" rx="3"/>
+<rect class="dot" x="93" y="173" width="6" height="6" rx="3"/>
+<rect class="dot" x="141" y="173" width="6" height="6" rx="3"/>
+<rect class="dot" x="29" y="157" width="6" height="6" rx="3"/>
+<rect class="dot" x="109" y="157" width="6" height="6" rx="3"/>
+<rect class="dot" x="77" y="141" width="6" height="6" rx="3"/>
+<rect class="dot" x="141" y="125" width="6" height="6" rx="3"/>
+<rect class="dot cut" x="333" y="221" width="6" height="6" rx="3"/>
+<rect class="dot cut" x="349" y="221" width="6" height="6" rx="3"/>
+<rect class="dot cut" x="365" y="221" width="6" height="6" rx="3"/>
+<rect class="dot cut" x="333" y="205" width="6" height="6" rx="3"/>
+<rect class="dot cut" x="349" y="205" width="6" height="6" rx="3"/>
+<rect class="dot cut" x="333" y="189" width="6" height="6" rx="3"/>
+<rect class="dot live" x="285" y="69" width="6" height="6" rx="3"/>
+</svg>
+</div>
+<div class="words">
+<h1 class="name">June</h1>
+<p class="tag">Blunt, dry, and quiet. A guide built on Zed's bones.</p>
+</div>
+</div>
+</body>
+</html>

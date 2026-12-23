@@ -31,7 +31,8 @@ Living document. Update it in the same change whenever the folder structure or t
 │   ├── diagram.md       Detailed diagram explanations
 │   ├── adr/             Architecture decision records
 │   ├── operations.md    Snapshot restore and metrics files
-│   ├── specs/           Stage specs (stage-0 to stage-6)
+│   ├── specs/           Specs: agent stages (stage-0 to stage-6), improvements, web app (web-*)
+│   ├── design-system/   Web app design system: voice, tokens.json, component previews, prototype/
 │   ├── agents/          Config for agent skills (issue tracker, triage labels, domain docs)
 │   └── diagrams/
 │       └── architecture-diagram-v1.png   Agent architecture v1.1

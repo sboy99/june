@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en" class="t-modest-dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>June</title>
+<meta name="claude:search" content="A working prototype of June, a dry, terse AI guide, styled like a quiet code editor in a dark charcoal theme. You chat with June and watch tool calls and replies stream, answer approval asks, create and run cron schedules, browse and forget memories, and inspect each run's LLM calls and state changes on a trace diagram. Similar to an agent console or chat client with a scheduler.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE  blunt, dry, quiet: June's own console
+   IDEA   Zed's editor chrome: title bar, tabs, panels, status bar
+   PICTURE the working app itself: chat, schedules, memory, traces
+   COLOUR+TYPE Modest Dark tokens from the June design system; IBM Plex Sans + Mono
+   LAYOUT 34px bar, tabs + view switch, left routes, right field report, 26px status bar */
+.t-modest-dark{color-scheme:dark;--bg:#1c1c1e;--chrome:#2a2a2c;--panel:#232325;--border:#3a3a3d;--bvar:#2d2d30;--sel:#343437;--tog:#434346;--text:#d4d4d6;--muted:#9c9ca1;--subtle:#8a8a8f;--dis:#5f5f64;--traffic:#48484b;--accent:#8fa6c4;--accent2:#aebfd6;--green:#94b08a;--yellow:#cdb77a;--red:#d08585;--orange:#c99a70;--wbg:#2f2b20;--wtx:#e3d4a6;--wts:#bba76c;--ebg:#302224;--etx:#ebc4c4;--ets:#c79494;--dbg:#3d2a2c;--onacc:#1c1c1e;--dia:#202022;--sh:rgba(0,0,0,.45)}
+.t-one-dark{color-scheme:dark;--bg:#282c33;--chrome:#3b414d;--panel:#2f343e;--border:#464b57;--bvar:#363c46;--sel:#454a56;--tog:#4f5563;--text:#dce0e5;--muted:#a9afbc;--subtle:#878a98;--dis:#6b717d;--traffic:#5d636f;--accent:#74ade8;--accent2:#a6cdf4;--green:#a1c181;--yellow:#dec184;--red:#d07277;--orange:#e0a370;--wbg:#3a3425;--wtx:#f0dca6;--wts:#c9ad6a;--ebg:#3c2a2d;--etx:#f0c6c8;--ets:#c98f93;--dbg:#4a2f33;--onacc:#1b1e23;--dia:#2b3038;--sh:rgba(0,0,0,.35)}
+.t-gruvbox-dark{color-scheme:dark;--bg:#282828;--chrome:#3c3836;--panel:#32302f;--border:#504945;--bvar:#3c3836;--sel:#504945;--tog:#665c54;--text:#ebdbb2;--muted:#a89984;--subtle:#928374;--dis:#7c6f64;--traffic:#665c54;--accent:#83a598;--accent2:#a9c6bd;--green:#b8bb26;--yellow:#fabd2f;--red:#fb4934;--orange:#fe8019;--wbg:#3d3420;--wtx:#f5dfa0;--wts:#c7a24a;--ebg:#3c1f1e;--etx:#fbc4bd;--ets:#d9776d;--dbg:#4a2422;--onacc:#1d2021;--dia:#2e2c2b;--sh:rgba(0,0,0,.35)}
+.t-one-light{color-scheme:light;--bg:#fafafa;--chrome:#dcdcdd;--panel:#ebebec;--border:#c9c9ca;--bvar:#dcdcdd;--sel:#d3d3d4;--tog:#c3c3c5;--text:#242529;--muted:#58585a;--subtle:#69696c;--dis:#9a9a9c;--traffic:#b8b8ba;--accent:#3e5fd6;--accent2:#2a46b0;--green:#3f7a32;--yellow:#a07a10;--red:#c0473a;--orange:#a5581f;--wbg:#faf3dc;--wtx:#5e4a0c;--wts:#7a6312;--ebg:#fbeceb;--etx:#7d2a20;--ets:#a33a2c;--dbg:#fbeceb;--onacc:#fff;--dia:#f2f2f3;--sh:rgba(0,0,0,.12)}
+.t-gruvbox-light{color-scheme:light;--bg:#fbf1c7;--chrome:#ebdbb2;--panel:#f2e5bc;--border:#d5c4a1;--bvar:#e5d5ad;--sel:#d5c4a1;--tog:#bdae93;--text:#3c3836;--muted:#665c54;--subtle:#6f6358;--dis:#a89984;--traffic:#bdae93;--accent:#076678;--accent2:#0b4f5e;--green:#79740e;--yellow:#b57614;--red:#9d0006;--orange:#af3a03;--wbg:#f6e2a6;--wtx:#5a3e05;--wts:#7c5209;--ebg:#f7d6cf;--etx:#6b0a0a;--ets:#9d0006;--dbg:#f7d6cf;--onacc:#fbf1c7;--dia:#f2e5bc;--sh:rgba(60,56,54,.14)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:13px/20px "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:12px}
+.app{height:100vh;min-height:520px;display:flex;flex-direction:column}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* title bar */
+.tb{position:relative;height:34px;flex:none;display:flex;align-items:center;gap:10px;padding:0 8px 0 12px;background:var(--chrome);border-bottom:1px solid var(--border);z-index:30}
+.lights{display:flex;gap:6px}.lights i{width:10px;height:10px;border-radius:50%;background:var(--traffic)}
+.crumb{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grow{flex:1}
+.ib{width:28px;height:26px;border:0;border-radius:4px;background:transparent;color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.ib:hover,.ib[aria-expanded=true]{background:var(--sel);color:var(--text)}
+.menu{position:absolute;z-index:40;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:4px 0;box-shadow:0 8px 24px var(--sh);font-size:12px;line-height:18px}
+.mi{width:100%;display:flex;align-items:center;gap:10px;padding:4px 12px;border:0;background:transparent;text-align:left;cursor:pointer}
+.mi:hover,.mi.on,.mi[aria-expanded=true]{background:var(--sel)}
+.mi .h{margin-left:auto;color:var(--muted)}
+.sep{border-top:1px solid var(--bvar);margin:4px 0}
+.sw{display:flex;flex:none;border:1px solid var(--border);border-radius:3px;overflow:hidden}.sw i{width:10px;height:14px}
+/* layout */
+.mid{flex:1;min-height:0;display:flex;position:relative}
+.lside{width:240px;flex:none;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;padding-top:6px;overflow:auto}
+.rside{width:260px;flex:none;background:var(--panel);border-left:1px solid var(--border);padding:6px 6px 12px 14px;display:flex;flex-direction:column;gap:18px;overflow:auto}
+.shead{display:flex;align-items:center;padding:2px 6px 2px 12px;min-height:28px}
+.shead .h{flex:1;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.kbd{display:none;font:11px "IBM Plex Mono",monospace;color:var(--subtle);margin-right:4px}.shead:hover .kbd{display:inline}
+.x{width:24px;height:24px;border:0;border-radius:4px;background:transparent;color:var(--muted);cursor:pointer;font-size:14px}.x:hover{background:var(--sel);color:var(--text)}
+.rl{display:flex;justify-content:space-between;gap:8px;padding:3px 12px;color:var(--muted);cursor:pointer;border:0;background:transparent;width:100%;text-align:left}
+.rl span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rl:hover{color:var(--text)}.rl.on{background:var(--sel);color:var(--text)}
+.memp{padding:0 12px;display:flex;flex-direction:column;gap:6px;line-height:18px}
+.k{color:var(--accent)}.v{color:var(--muted)}
+.sfoot{margin-top:auto;padding:8px 12px;border-top:1px solid var(--bvar);color:var(--subtle);font-size:12px}
+.rep{font:12px/20px "IBM Plex Mono",monospace}
+.rep .h{color:var(--muted);margin-bottom:4px}.kv{display:flex;justify-content:space-between;gap:8px}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+/* tabs */
+.bar{height:34px;flex:none;display:flex;background:var(--panel);border-bottom:1px solid var(--border)}
+.tabs{flex:1;min-width:0;display:flex;overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+.tab{max-width:168px;flex:none;display:flex;align-items:center;gap:6px;padding:0 6px 0 12px;border:0;border-right:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer}
+.tab .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab.on{background:var(--bg);color:var(--text)}
+.tab .tx{visibility:hidden;width:18px;height:18px;border:0;border-radius:3px;background:transparent;color:var(--muted);cursor:pointer;flex:none}
+.tab:hover .tx,.tab.on .tx{visibility:visible}.tab .tx:hover{background:var(--sel);color:var(--text)}
+.dot{width:6px;height:6px;border-radius:50%;flex:none;background:var(--muted)}
+.dot.live{background:var(--green)}.dot.fail{background:var(--red)}.dot.warn{background:var(--yellow)}.dot.acc{background:var(--accent)}.dot.off{background:var(--dis)}
+.seg{display:flex;border:1px solid var(--border);border-radius:4px;overflow:hidden}
+.seg a{display:flex;align-items:center;padding:3px 8px;color:var(--muted);text-decoration:none}
+.seg a+a{border-left:1px solid var(--border)}.seg a:hover{color:var(--text)}
+.seg a.on{background:var(--sel);color:var(--text)}
+.view{flex:1;min-height:0;display:none;flex-direction:column}.view.on{display:flex}
+.scrollv{flex:1;min-height:0;overflow:auto}
+.col{max-width:760px;margin:0 auto;padding:0 32px}
+/* chat rows */
+.chat{display:flex;flex-direction:column;gap:16px;padding-top:28px;padding-bottom:24px}
+.msg{display:flex;gap:16px;align-items:flex-start;border:1px solid var(--bvar);border-radius:6px;padding:12px 16px;line-height:22px}
+.who{width:44px;flex:none;font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--muted)}
+.body{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.june .body{display:flex;flex-direction:column;gap:10px}
+.ts{flex:none;font-size:12px;color:var(--subtle)}
+.you{background:var(--panel)}
+.june .who{color:var(--accent)}
+.diff{display:flex;flex-wrap:wrap;gap:4px 16px;padding-top:8px;border-top:1px solid var(--bvar);white-space:normal}
+.did{color:var(--green)}.cost{color:var(--orange)}
+.tools{display:flex;flex-direction:column;gap:6px}
+.tool{padding:6px 16px;font:12px/20px "IBM Plex Mono",monospace;color:var(--muted);cursor:pointer}
+.tool:hover{border-color:var(--border)}
+.tool .who{font-size:12px;font-weight:400;letter-spacing:0;color:var(--green)}
+.tool .who.run{color:var(--accent)}.tool .who.bad{color:var(--red)}
+.tool .a{color:var(--subtle)}.tool .ts{color:var(--muted)}
+.warn{border-color:var(--yellow);background:var(--wbg);color:var(--wtx);padding:10px 16px}.warn .who{color:var(--yellow)}.warn .ts{color:var(--wts)}
+.err{border-color:var(--red);background:var(--ebg);color:var(--etx);padding:10px 16px}.err .who{color:var(--red)}.err .ts{color:var(--ets)}
+.ask{flex-wrap:wrap;gap:10px 16px;border-color:var(--border);background:var(--panel);padding:10px 10px 10px 16px}
+.ask .who{color:var(--red);padding-top:3px}.ask .body{flex:1 1 200px;padding-top:3px}
+.ask .tg{color:var(--red)}
+.acts{display:flex;gap:8px;flex:none}
+.chord{padding:0 0 0 60px;color:var(--subtle);font:12px "IBM Plex Mono",monospace}
+.caret::after{content:"▍";color:var(--accent);animation:bl 1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+.flash{animation:fl 1.2s ease-out}@keyframes fl{0%{box-shadow:0 0 0 2px var(--accent)}100%{box-shadow:0 0 0 2px transparent}}
+@media(prefers-reduced-motion:reduce){.caret::after,.flash{animation:none}}
+.empty{color:var(--subtle);padding:40px 0;text-align:center}
+.note{color:var(--subtle);font-size:12px}
+/* buttons */
+.btn{height:28px;padding:0 12px;border-radius:4px;border:1px solid var(--border);background:transparent;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--sel)}
+.btn.pri{border-color:var(--accent);background:var(--accent);color:var(--onacc);font-weight:600}.btn.pri:hover{background:var(--accent2);border-color:var(--accent2)}
+.btn.dng{border-color:var(--red);background:var(--dbg);color:var(--etx)}.btn.dng:hover{background:var(--ebg)}
+.btn.sm{height:24px;padding:0 8px;font-size:12px}
+.btn:disabled{opacity:.5;cursor:default}
+/* composer */
+.cwrap{flex:none;padding:14px 0 18px;border-top:1px solid var(--bvar)}
+.comp{position:relative;display:flex;gap:16px;align-items:center;border:1px solid var(--border);border-radius:6px;padding:10px 10px 10px 16px;background:var(--panel)}
+.comp:focus-within{border-color:var(--accent)}
+.more{width:44px;height:28px;flex:none;border:1px solid var(--border);border-radius:4px;background:var(--bg);cursor:pointer;font-size:16px;line-height:1}
+.more[aria-expanded=true]{border-color:var(--accent)}
+.comp textarea{flex:1;min-width:0;height:26px;max-height:120px;resize:none;background:transparent;border:0;outline:none;padding:3px 0;line-height:20px}
+.comp textarea::placeholder{color:var(--subtle)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:0 4px 0 8px;height:22px;border:1px solid var(--border);border-radius:4px;font:12px "IBM Plex Mono",monospace;color:var(--muted)}
+.chip button{border:0;background:transparent;color:var(--muted);cursor:pointer}
+/* forms, tables */
+.page{padding:24px 0 40px}
+.ph{display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.ph h1{margin:0;font-size:15px;font-weight:600}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:20px 0 8px}
+.card{border:1px solid var(--bvar);border-radius:6px;background:var(--panel)}
+.fld{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.fld>span{font-size:12px;color:var(--muted)}
+.in{height:30px;padding:0 10px;border:1px solid var(--border);border-radius:4px;background:var(--bg);outline:none}
+textarea.in{height:64px;padding:6px 10px;resize:vertical}
+.in:focus{border-color:var(--accent)}
+.bad{color:var(--red)}
+.pre{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.srow{display:grid;grid-template-columns:18px minmax(0,1.4fr) minmax(0,1.1fr) 110px 74px auto;gap:12px;align-items:center;padding:10px 12px;border-top:1px solid var(--bvar)}
+.srow:first-child{border-top:0}
+.srow .nm{font-weight:500}.srow .pr{color:var(--subtle);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tg2{width:30px;height:18px;border-radius:9px;border:1px solid var(--border);background:var(--bg);position:relative;cursor:pointer;padding:0}
+.tg2::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--dis);transition:left .15s}
+.tg2[aria-checked=true]{background:var(--tog);border-color:var(--accent)}.tg2[aria-checked=true]::after{left:14px;background:var(--accent)}
+.runs{font:12px/20px "IBM Plex Mono",monospace}
+.rr{display:grid;grid-template-columns:52px minmax(0,140px) 44px 46px minmax(0,1fr);gap:12px;padding:3px 12px;border-top:1px solid var(--bvar)}
+.ok{color:var(--green)}.fl{color:var(--red)}.wt{color:var(--dis)}.rn{color:var(--accent)}.dn{color:var(--yellow)}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.pill{height:24px;padding:0 10px;border:1px solid var(--border);border-radius:4px;background:transparent;cursor:pointer;font-size:12px;color:var(--muted)}
+.pill.on{background:var(--sel);color:var(--text)}
+.mrow{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) 80px 60px auto;gap:12px;align-items:center;padding:8px 12px;border-top:1px solid var(--bvar)}
+.mrow:first-child{border-top:0}
+.imp{height:4px;border-radius:2px;background:var(--bvar);overflow:hidden}.imp i{display:block;height:100%;background:var(--accent)}
+/* visualize */
+.vz{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px}
+.vmain{overflow:auto;padding:20px 24px 32px}
+.insp{border-left:1px solid var(--border);background:var(--panel);overflow:auto;padding:12px 14px;font:12px/20px "IBM Plex Mono",monospace}
+.canvas{background:var(--dia);border:1px solid var(--bvar);border-radius:6px;padding:16px;display:flex;flex-wrap:wrap;gap:12px 0;align-items:center}
+.arrow{width:22px;text-align:center;color:var(--dis)}
+.tc{width:150px;border:1px solid var(--border);border-radius:6px;background:var(--panel);padding:8px 10px;text-align:left;cursor:pointer}
+.tc .kd{font:11px/16px "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.tc .tt{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tc .mt{font:12px "IBM Plex Mono",monospace;color:var(--muted)}
+.tc.llm{border-color:var(--accent)}.tc.llm .kd{color:var(--accent)}.tc.tool .kd{color:var(--green)}.tc.state .kd{color:var(--orange)}
+.tc.fail{border-color:var(--red)}.tc.fail .kd{color:var(--red)}
+.tc.pend{opacity:.45}.tc.run{border-style:dashed}
+.tc.sel{box-shadow:0 0 0 2px var(--accent)}
+.wf{display:grid;grid-template-columns:120px minmax(0,1fr) 48px;gap:12px;align-items:center;height:26px;padding:0 8px;border-radius:4px;font:12px "IBM Plex Mono",monospace;cursor:pointer}
+.wf:hover{background:var(--bvar)}.wf.sel{background:var(--sel)}
+.trk{position:relative;height:8px}.trk i{position:absolute;top:0;height:8px;border-radius:2px;min-width:3px}
+.wf .ms{text-align:right;color:var(--muted)}
+.code{white-space:pre-wrap;background:var(--bg);border:1px solid var(--bvar);border-radius:4px;padding:8px;margin:4px 0 12px;color:var(--text)}
+/* status bar */
+.sb{height:26px;flex:none;display:flex;align-items:center;gap:14px;padding:0 4px;background:var(--chrome);border-top:1px solid var(--border);font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;position:relative}
+.tgl{width:24px;height:20px;border:0;border-radius:4px;background:transparent;color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none}
+.tgl[aria-pressed=true]{background:var(--tog)}
+.sb>*{flex:none}.sb>.grow{flex:1}
+.sbb{border:0;background:transparent;padding:0;cursor:pointer;color:inherit;display:flex;align-items:center;gap:6px}
+.sbb:hover{color:var(--text)}
+.toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--border);border-radius:6px;box-shadow:0 8px 24px var(--sh);padding:6px 6px 6px 14px;display:flex;align-items:center;gap:12px;z-index:60}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:70;padding:16px}
+.dlg{width:380px;max-width:100%;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:16px;box-shadow:0 8px 24px var(--sh)}
+[hidden]{display:none!important}
+@media(max-width:1100px){.rside{position:absolute;right:0;top:0;bottom:0;z-index:15}.vz{grid-template-columns:minmax(0,1fr)}.insp{border-left:0;border-top:1px solid var(--border);max-height:40vh}}
+@media(max-width:820px){.lside{position:absolute;left:0;top:0;bottom:0;z-index:16;box-shadow:12px 0 24px var(--sh)}.fh{display:none!important}.srow{grid-template-columns:18px minmax(0,1fr) auto;row-gap:4px}.srow .cr,.srow .nx{grid-column:2}.mrow{grid-template-columns:minmax(0,1fr) auto}.mrow .imp,.mrow .ag{display:none}}
+@media(max-width:600px){.lights,.crumb,.ts,.mh{display:none!important}.col{padding:0 12px}.msg{flex-wrap:wrap;row-gap:4px}.who{width:100%}.tool{flex-wrap:nowrap}.tool .who{width:auto}.chord{padding-left:0}.row2{grid-template-columns:1fr}.rr{grid-template-columns:44px minmax(0,1fr) 40px}.rr .du,.rr .nt{display:none}#thm{right:0!important;top:calc(100% + 4px)!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="tb">
+  <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+  <strong>june</strong>
+  <span class="crumb" id="crumb"></span>
+  <span class="grow"></span>
+  <button class="ib" id="gear" aria-label="Settings" aria-haspopup="menu" aria-expanded="false" title="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <div class="menu" id="set" role="menu" aria-label="Settings" hidden style="top:34px;right:8px;width:210px">
+    <button class="mi" id="thBtn" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span>Themes</span><span class="h" id="thName"></span><span class="h" style="margin-left:0">›</span></button>
+    <button class="mi" role="menuitem" data-act="reset"><span>Reset sample data</span></button>
+    <div class="menu" id="thm" role="menu" aria-label="Themes" hidden style="top:-1px;right:214px;width:230px"></div>
+  </div>
+</header>
+<div class="mid">
+  <nav class="lside" id="lside" aria-label="Routes and memory">
+    <div class="shead"><span class="h">Routes</span><span class="kbd">⌘B</span><button class="x" data-act="newThread" aria-label="New route" title="New route">+</button><button class="x" data-act="toggleL" aria-label="Close routes panel" title="Close (⌘B)">×</button></div>
+    <div id="routes"></div>
+    <div class="shead" style="padding-top:14px"><span class="h">What June remembers</span></div>
+    <div class="memp mono" id="memPeek"></div>
+    <div class="sfoot">Secrets are never stored.</div>
+  </nav>
+  <main>
+    <div class="bar">
+      <div class="tabs" role="tablist" aria-label="Chat contexts" id="tabs"></div>
+      <div style="flex:none;display:flex;align-items:center;padding:0 8px;border-left:1px solid var(--border)">
+        <nav class="seg" aria-label="View" id="seg">
+          <a href="#chat" data-v="chat" aria-label="Chat" title="Chat"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg></a>
+          <a href="#visualize" data-v="visualize" aria-label="Visualize" title="Visualize"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="2" width="4.5" height="3.5" rx="1"/><rect x="10" y="2" width="4.5" height="3.5" rx="1"/><rect x="5.75" y="10.5" width="4.5" height="3.5" rx="1"/><path d="M6 3.75h4M12.25 5.5v2.5H8v2.5"/></svg></a>
+          <a href="#schedules" data-v="schedules" aria-label="Schedules" title="Schedules"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8.5" r="5.5"/><path d="M8 5.5v3l2 1.5M5.5 1.5h5"/></svg></a>
+          <a href="#memory" data-v="memory" aria-label="Memory" title="Memory"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><ellipse cx="8" cy="3.5" rx="5" ry="2"/><path d="M3 3.5v9c0 1.1 2.2 2 5 2s5-.9 5-2v-9M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/></svg></a>
+        </nav>
+      </div>
+    </div>
+
+    <section class="view" id="v-chat" aria-label="Chat">
+      <div class="scrollv" id="chatScroll"><div class="col chat" id="chat"></div></div>
+      <div class="cwrap"><div class="col">
+        <div class="chips" id="chips" hidden></div>
+        <div class="comp">
+          <div class="menu" id="cmenu" role="menu" hidden style="left:0;bottom:calc(100% + 6px);width:230px">
+            <button class="mi" role="menuitem" data-act="attach"><span>@ Attach memory</span><span class="h">⌘M</span></button>
+            <button class="mi" role="menuitem" data-act="route"><span>route.plan</span><span class="h">⌘R</span></button>
+            <button class="mi" role="menuitem" data-act="noise"><span>Count the noise</span><span class="h">⌘N</span></button>
+            <button class="mi" role="menuitem" data-act="schedHere"><span>Schedule this…</span><span class="h">⌘S</span></button>
+            <div class="sep"></div>
+            <button class="mi" role="menuitem" data-act="vizNext"><span id="vizLbl">Visualize next send</span><span class="h">⌘⇧V</span></button>
+          </div>
+          <button class="more" id="moreBtn" aria-label="Add context and tools" aria-haspopup="menu" aria-expanded="false" title="Add context and tools">⋯</button>
+          <label for="ask" style="position:absolute;left:-9999px">Message June</label>
+          <textarea id="ask" rows="1" placeholder="Tell June where you need to be…"></textarea>
+          <button class="btn pri" id="send">Send ⏎</button>
+        </div>
+        <div class="note" style="margin-top:6px">Replies are simulated in this prototype. Try: “every 15 minutes check the wind”, “remember mara's ankle is better”, “delete depot cache”, “route to the water tower”.</div>
+      </div></div>
+    </section>
+
+    <section class="view" id="v-visualize" aria-label="Visualize">
+      <div class="vz">
+        <div class="vmain" id="vmain"></div>
+        <aside class="insp" id="insp" aria-label="Step inspector"></aside>
+      </div>
+    </section>
+
+    <section class="view" id="v-schedules" aria-label="Schedules"><div class="scrollv"><div class="col page" style="max-width:900px" id="sched"></div></div></section>
+    <section class="view" id="v-memory" aria-label="Memory"><div class="scrollv"><div class="col page" style="max-width:900px" id="mem"></div></div></section>
+  </main>
+  <aside class="rside rep" id="rside" aria-label="Field report"></aside>
+</div>
+<footer class="sb" id="sb"></footer>
+</div>
+<div id="layer"></div>
+<script>
+{
+const KEY='june.app.v1';
+const THEMES=[['modest-dark','Modest Dark','dark','#1c1c1e','#2a2a2c','#8fa6c4'],['one-dark','One Dark','dark','#282c33','#3b414d','#74ade8'],['gruvbox-dark','Gruvbox Dark','dark','#282828','#3c3836','#fabd2f'],['one-light','One Light','light','#fafafa','#dcdcdd','#3e5fd6'],['gruvbox-light','Gruvbox Light','light','#fbf1c7','#ebdbb2','#076678']];
+const MODELS=['claude-sonnet-5-5','claude-opus-5-5','claude-haiku-5-5'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const pad=n=>String(n).padStart(2,'0');
+const hm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const uid=p=>p+Math.random().toString(36).slice(2,8);
+const rel=ms=>{if(ms<0)return'now';const m=Math.round(ms/60000);if(m<1)return Math.max(1,Math.round(ms/1000))+'s';if(m<60)return m+'m';const h=Math.floor(m/60);if(h<24)return h+'h '+(m%60)+'m';return Math.floor(h/24)+'d '+(h%24)+'h'};
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'now':m<60?m+'m':m<1440?Math.round(m/60)+'h':Math.round(m/1440)+'d'};
+
+/* ---------- cron ---------- */
+const CR={
+  field(s,lo,hi){const out=new Set();for(const part of s.split(',')){const m=part.match(/^(\*|\d+(?:-\d+)?)(?:\/(\d+))?$/);if(!m)throw 0;let a=lo,b=hi;if(m[1]!=='*'){const r=m[1].split('-').map(Number);a=r[0];b=r.length>1?r[1]:(m[2]?hi:r[0])}const st=m[2]?+m[2]:1;if(a<lo||b>hi||a>b||st<1)throw 0;for(let i=a;i<=b;i+=st)out.add(i)}return out},
+  parse(e){const f=String(e).trim().split(/\s+/);if(f.length!==5)return null;try{const dow=CR.field(f[4].replace(/7/g,'0'),0,6);return{mi:CR.field(f[0],0,59),h:CR.field(f[1],0,23),dom:CR.field(f[2],1,31),mo:CR.field(f[3],1,12),dow,ds:f[2]==='*',ws:f[4]==='*'}}catch{return null}},
+  next(e,from){const c=typeof e==='string'?CR.parse(e):e;if(!c)return null;const d=new Date(from);d.setSeconds(0,0);d.setMinutes(d.getMinutes()+1);
+    for(let i=0;i<100000;i++){
+      if(!c.mo.has(d.getMonth()+1)){d.setMonth(d.getMonth()+1,1);d.setHours(0,0,0,0);continue}
+      const dm=c.dom.has(d.getDate()),dw=c.dow.has(d.getDay());const dayOk=c.ds&&c.ws?true:c.ds?dw:c.ws?dm:(dm||dw);
+      if(!dayOk){d.setDate(d.getDate()+1);d.setHours(0,0,0,0);continue}
+      if(!c.h.has(d.getHours())){d.setHours(d.getHours()+1,0,0,0);continue}
+      if(!c.mi.has(d.getMinutes())){d.setMinutes(d.getMinutes()+1,0,0);continue}
+      return d.getTime()}return null},
+  human(e){const f=e.trim().split(/\s+/);if(f.length!==5)return e;const[mi,h,dom,mo,dw]=f;const t=()=>pad(h)+':'+pad(mi);
+    if(/^\*\/\d+$/.test(mi)&&h==='*'&&dom==='*'&&mo==='*'&&dw==='*')return'every '+mi.slice(2)+' min';
+    if(mi==='*'&&h==='*'&&dom==='*'&&dw==='*')return'every minute';
+    if(/^\d+$/.test(mi)&&h==='*'&&dom==='*'&&dw==='*')return'hourly at :'+pad(mi);
+    if(/^\d+$/.test(mi)&&/^\*\/\d+$/.test(h)&&dom==='*'&&dw==='*')return'every '+h.slice(2)+'h at :'+pad(mi);
+    if(/^\d+$/.test(mi)&&/^\d+$/.test(h)&&dom==='*'&&mo==='*'){if(dw==='*')return'daily at '+t();if(dw==='1-5')return'weekdays at '+t();if(dw==='0,6'||dw==='6,0')return'weekends at '+t()}
+    return e}
+};
+/* ---------- state ---------- */
+function seed(){const n=Date.now(),T=(m)=>n-m*60000;
+  const t1={id:'t1',title:'Mall → east gate',at:T(2),msgs:[
+    {id:'m1',role:'you',text:"Need to get from the mall to the Cordwall east gate. Two of us. Mara's limping.",ts:T(14)},
+    {id:'m2',role:'tool',tool:'memory.recall',args:'mara, overpass, pharmacy',dur:.2,ok:1,ts:T(14),run:'r0'},
+    {id:'m3',role:'tool',tool:'route.plan',args:'avoid: choir, weepers · pace: slow',dur:1.4,ok:1,ts:T(14),run:'r0'},
+    {id:'m4',role:'june',text:"Limping means slow and loud. We don't take Route 9. Choir's rooted across the overpass, thirty, swaying. We go the drainage line.\n\n2.4 km. About ninety minutes at her pace. Gate opens at dusk, so we have room.",diff:[['did','pharmacy marked no-go'],['cost','forty minutes']],ts:T(14),run:'r0'},
+    {id:'m5',role:'warn',text:'Choir ahead, twenty, swaying. Weeper scent on the wind. Long way, quiet.',ts:T(6)},
+    {id:'m6',role:'chord',text:'[ Em — C — G — D ]',ts:T(6)}]};
+  const t2={id:'t2',title:'Depot cache audit and the argument about space',at:T(2900),msgs:[
+    {id:'m7',role:'you',text:'How much space is the depot cache taking?',ts:T(2900)},
+    {id:'m8',role:'june',text:'Three stored routes, all older than the flood. Two cross ground the Choir holds now. Dead weight.',ts:T(2900)}]};
+  const t3={id:'t3',title:'Radio tower recon, night two',at:T(8600),fail:1,msgs:[
+    {id:'m9',role:'you',text:'Anything on the radio tonight?',ts:T(8600)},
+    {id:'m10',role:'tool',tool:'radio.scan',args:'104.7',dur:5,ok:0,ts:T(8600)},
+    {id:'m11',role:'err',text:'radio.scan failed. No signal on 104.7. Retrying in five minutes.',ts:T(8600)}]};
+  const sch=[
+    {id:'s1',name:'Wind watch',prompt:'Check the wind and say where our scent carries.',cron:'*/15 * * * *',thread:'t1',on:true,runs:0,fails:0},
+    {id:'s2',name:'Radio scan',prompt:'Scan 104.7 and 98.1 for voices.',cron:'0 */2 * * *',thread:'t3',on:true,runs:0,fails:0},
+    {id:'s3',name:'Dusk check',prompt:'Thirty minutes before dusk, say whether we reach the gate in time.',cron:'0 17 * * *',thread:'t1',on:true,runs:0,fails:0},
+    {id:'s4',name:'Memory compact',prompt:'Merge duplicate memories and drop expired ones.',cron:'30 3 * * *',thread:'t2',on:false,runs:0,fails:0}];
+  const jr=[{id:'j1',sid:'s1',at:T(9),st:'ok',dur:1.3,note:'Wind from NE, steady.'},{id:'j2',sid:'s2',at:T(52),st:'fail',dur:5,note:'No signal on 104.7.'},{id:'j3',sid:'s1',at:T(24),st:'ok',dur:1.1,note:'Wind from NE, light.'}];
+  const mem=[['mara','left ankle, day 3','semantic',.9,30],['pharmacy','no-go, weepers','semantic',.8,800],['overpass','choir rooted, ~30','episodic',.7,15],['east gate','opens at dusk','semantic',.85,200],['kessel st','water tap works, mornings only','semantic',.6,3000],['depot cache','3 routes, pre-flood','episodic',.3,2900],['you','walk point, hate the dark','semantic',.5,9000]].map(([k,v,kind,imp,m],i)=>({id:'k'+i,k,v,kind,imp,at:T(m)}));
+  const r0={id:'r0',thread:'t1',prompt:t1.msgs[0].text,at:T(14),model:'claude-sonnet-5-5',steps:[
+    st('input','Your message','input',0,.05,[['tokens','43'],['from','chat · Mall → east gate']],'',"Need to get from the mall to the Cordwall east gate…",'Your words enter through Gate 1 (input guard): no secrets, nothing to redact.'),
+    st('context','Build context','context',.05,.15,[['persona','SOUL.md'],['history','6 turns'],['recalled','3 memories'],['tokens','2,317']],'RECALLED','mara: left ankle, day 3\npharmacy: no-go, weepers\noverpass: choir rooted','The context builder joins persona, recent turns and recalled memories into one prompt.'),
+    st('llm','Plan','llm call 1',.2,.9,[['model','claude-sonnet-5-5'],['input','2,360 tok'],['output','84 tok'],['latency','0.9s'],['stop','tool_use']],'MODEL OUTPUT','route.plan({\n  from: "mall",\n  to: "cordwall east gate",\n  avoid: ["choir","weepers"],\n  pace: "slow"\n})','The run state now holds one pending tool call.'),
+    st('tool','route.plan','tool',1.1,1.4,[['gate 2','allow · low risk'],['latency','1.4s']],'RESULT','{ via: "drainage line", km: 2.4, eta_min: 90 }','The tool ran in the sandbox and returned a route.'),
+    st('llm','Answer','llm call 2',2.5,1.0,[['model','claude-sonnet-5-5'],['input','2,512 tok'],['output','71 tok'],['latency','1.0s'],['stop','end_turn']],'MODEL OUTPUT',"Limping means slow and loud…",'The reply is drafted from the route result.'),
+    st('state','Memory write','state write',3.5,.1,[['ops','UPDATE pharmacy'],['gate 3','allow']],'OPS','UPDATE pharmacy = "no-go, weepers"','TurnCompleted fires; the extractor writes through Gate 3.'),
+    st('reply','Reply','reply',3.6,.2,[['gate 4','allow'],['tokens','71']],'','','Gate 4 checks the reply, then it streams to you.')]};
+  return{v:1,theme:'modest-dark',model:MODELS[0],left:innerWidth>820,right:innerWidth>1100,cur:'t1',threads:[t1,t2,t3],runs:[r0],sch,jr,mem,threat:{choir:30,weepers:4,crowned:0},legs:1,selRun:'r0',selStep:'llm1x'}}
+function st(kind,title,label,start,dur,rows,codeLabel,code,what){return{id:uid('p'),kind,title,label,start,dur,rows,codeLabel,code,what,status:'done'}}
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
+if(!S||S.v!==1)S=seed();
+if(innerWidth<=820)S.left=false;if(innerWidth<=1100)S.right=false;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const thread=id=>S.threads.find(t=>t.id===(id||S.cur))||S.threads[0];
+const now=()=>Date.now();
+for(const s of S.sch)s.next=s.on?CR.next(s.cron,now()):null; // missed runs are skipped on load
+let busy=null,abort=false,vizNext=false,chips=[],toastT;
+
+/* ---------- render ---------- */
+function view(){const v=(location.hash||'#chat').slice(1);return['chat','visualize','schedules','memory'].includes(v)?v:'chat'}
+function render(){
+  document.documentElement.className='t-'+S.theme;
+  const v=view();document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
+  document.querySelectorAll('#seg a').forEach(a=>{a.classList.toggle('on',a.dataset.v===v);a.toggleAttribute('aria-current',a.dataset.v===v)});
+  $('#crumb').textContent='/ '+(v==='chat'||v==='visualize'?thread().title.toLowerCase():v);
+  $('#lside').hidden=!S.left;$('#rside').hidden=!S.right;
+  renderTabs();renderRoutes();renderReport();renderSB();
+  if(v==='chat')renderChat();if(v==='visualize')renderViz();if(v==='schedules')renderSched();if(v==='memory')renderMem();
+}
+function renderTabs(){$('#tabs').innerHTML=S.threads.map(t=>`<div class="tab ${t.id===S.cur?'on':''}" role="tab" aria-selected="${t.id===S.cur}" tabindex="0" data-thread="${t.id}" title="${esc(t.title)}"><span class="t">${esc(t.title)}</span>${busy===t.id?'<span class="dot acc"></span>':t.fail?'<span class="dot fail"></span>':t.id==='t1'?'<span class="dot live"></span>':''}<button class="tx" data-close="${t.id}" aria-label="Close ${esc(t.title)}">×</button></div>`).join('')+`<button class="ib" data-act="newThread" aria-label="New chat" style="height:auto;width:34px;border-radius:0;font-size:16px">+</button>`}
+function renderRoutes(){$('#routes').innerHTML=[...S.threads].sort((a,b)=>b.at-a.at).map(t=>`<button class="rl ${t.id===S.cur?'on':''}" data-thread="${t.id}"><span>${esc(t.title)}</span><span>${busy===t.id?'<span class="rn">run</span>':t.fail?'<span class="fl">fail</span>':t.id==='t1'?'<span class="ok">live</span>':ago(t.at)}</span></button>`).join('');
+  $('#memPeek').innerHTML=[...S.mem].sort((a,b)=>b.at-a.at).slice(0,5).map(m=>`<span><span class="k">${esc(m.k)}</span> <span class="v">${esc(m.v)}</span></span>`).join('')||'<span class="v">Nothing yet.</span>'}
+function renderReport(){const T=S.threat,bar=n=>'▮'.repeat(Math.min(8,Math.ceil(n/5)));
+  const legs=['loading dock','drainage line','rail cut','east gate'].map((l,i)=>i<S.legs?`<div class="ok">✓ 0${i+1} ${l}</div>`:i===S.legs?`<div class="k">▸ 0${i+1} ${l}</div>`:`<div class="v">&nbsp; 0${i+1} ${l}</div>`).join('');
+  const jobs=S.sch.map(s=>{const last=S.jr.find(j=>j.sid===s.id);const stt=!s.on?['off','wt']:last?.st==='run'?['run','rn']:last?.st==='fail'?['fail','fl']:last?['ok','ok']:['wait','wt'];return`<div class="kv"><span>${esc(s.name.toLowerCase().replace(/\s+/g,'.'))}</span><span class="${stt[1]}">${stt[0]}</span></div>`}).join('');
+  $('#rside').innerHTML=`<div class="shead" style="padding:0;margin-bottom:-10px"><span style="flex:1;color:var(--muted)">FIELD REPORT</span><span class="kbd">⌘⌥B</span><button class="x" data-act="toggleR" aria-label="Close field report" title="Close (⌘⌥B)">×</button></div>
+  <div><div class="h">THREAT</div><div class="kv"><span>choir</span><span>${T.choir} ${bar(T.choir)}</span></div><div class="kv"><span>weepers</span><span style="color:var(--yellow)">~${T.weepers} ${bar(T.weepers)}</span></div><div class="kv"><span>crowned</span><span style="color:${T.crowned?'var(--red)':'var(--dis)'}">${T.crowned}</span></div></div>
+  <div><div class="h">LEGS</div>${legs}</div>
+  <div><div class="h">JOBS</div>${jobs}</div><div class="grow"></div><div style="color:var(--subtle)">Only git review changes SOUL.md.</div>`}
+function counts(){let w=0,e=0;for(const t of S.threads)for(const m of t.msgs){if(m.role==='warn')w++;if(m.role==='err')e++}return{w,e}}
+function nextSched(){return S.sch.filter(s=>s.on&&s.next).sort((a,b)=>a.next-b.next)[0]}
+function dusk(){const d=new Date();d.setHours(17,30,0,0);if(d<new Date())d.setDate(d.getDate()+1);return d-new Date()}
+function renderSB(){const c=counts(),n=nextSched();
+  $('#sb').innerHTML=`<button class="tgl" data-act="toggleL" aria-pressed="${S.left}" aria-label="Toggle routes panel" title="Toggle routes panel (⌘B)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6 3v10"/></svg></button>
+  <span class="sbb" style="color:${busy?'var(--accent)':'var(--green)'}"><span class="dot ${busy?'acc':'live'}"></span>${busy?'thinking':'walking point'}</span>
+  <span class="fh">wind: from NE</span><span class="mh" id="duskT">dusk in ${rel(dusk())}</span>
+  <button class="sbb" data-act="jump" data-kind="warn" style="color:var(--yellow)">${c.w} warning${c.w===1?'':'s'}</button>
+  <button class="sbb" data-act="jump" data-kind="err" style="color:var(--red)">${c.e} error${c.e===1?'':'s'}</button>
+  <span class="grow"></span>
+  ${n?`<a class="sbb fh" href="#schedules" style="text-decoration:none">next: ${esc(n.name)} <span id="nextT">${rel(n.next-now())}</span></a>`:''}
+  <button class="sbb mono mh" data-act="model" title="Active model" aria-haspopup="menu" style="color:var(--text)"><span class="dot acc"></span>${esc(S.model)}</button>
+  <button class="tgl" data-act="toggleR" aria-pressed="${S.right}" aria-label="Toggle field report" title="Toggle field report (⌘⌥B)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M10 3v10"/></svg></button>`}
+
+function msgHTML(m){const ts=`<span class="ts">${m.ts?hm(m.ts):''}</span>`;
+  if(m.role==='you')return`<div class="msg you" id="${m.id}"><span class="who">YOU</span><span class="body">${esc(m.text)}</span>${ts}</div>`;
+  if(m.role==='june'){const paras=m.text.split('\n\n').map(p=>`<span>${esc(p)}</span>`).join('');const diff=m.diff?.length?`<span class="diff mono">${m.diff.map(([k,v])=>`<span><span class="${k==='did'?'did':'cost'}">${k==='did'?'+ did':'− cost'}</span> <span class="v">${esc(v)}</span></span>`).join('')}</span>`:'';
+    return`<div class="msg june" id="${m.id}"><span class="who">JUNE</span><div class="body ${m.streaming?'caret':''}" id="b-${m.id}">${paras}${diff}</div>${ts}</div>`}
+  if(m.role==='tool')return`<div class="msg tool" id="${m.id}" data-run="${m.run||''}" data-tool="${esc(m.tool)}" title="Open in Visualize"><span class="who ${m.ok===null?'run':m.ok?'':'bad'}">${m.ok===null?'… tool':m.ok?'✓ tool':'✕ tool'}</span><span class="body">${esc(m.tool)} <span class="a">${esc(m.args||'')}</span></span><span class="ts">${m.ok===null?'':m.dur+'s'}</span></div>`;
+  if(m.role==='warn')return`<div class="msg warn" role="status" id="${m.id}"><span class="who">WARN</span><span class="body">${esc(m.text)}</span>${ts}</div>`;
+  if(m.role==='err')return`<div class="msg err" role="alert" id="${m.id}"><span class="who">ERROR</span><span class="body">${esc(m.text)}</span>${ts}</div>`;
+  if(m.role==='ask'){const a=m.ask;return a.state==='open'?`<div class="msg ask" id="${m.id}"><span class="who">ASK</span><span class="body">${esc(a.verb)} <span class="tg mono">${esc(a.target)}</span> ${esc(a.scope)}?</span><span class="acts"><button class="btn" data-ask="${m.id}" data-ans="no">Leave it</button><button class="btn dng" data-ask="${m.id}" data-ans="yes">${esc(a.verb)}</button></span></div>`:`<div class="msg tool" id="${m.id}"><span class="who ${a.state==='yes'?'':'run'}">${a.state==='yes'?'✓ ask':'– ask'}</span><span class="body">${esc(a.verb.toLowerCase())} ${esc(a.target)} <span class="a">${a.state==='yes'?'approved':'left it'}</span></span><span class="ts">${hm(m.ts)}</span></div>`}
+  if(m.role==='chord')return`<div class="chord">${esc(m.text)} <em>soft strum</em></div>`;
+  return''}
+function renderChat(){const t=thread();let h='',grp=[];const flush=()=>{if(grp.length){h+=`<div class="tools">${grp.join('')}</div>`;grp=[]}};
+  for(const m of t.msgs){if(m.role==='tool'||(m.role==='ask'&&m.ask.state!=='open')){grp.push(msgHTML(m))}else{flush();h+=msgHTML(m)}}flush();
+  $('#chat').innerHTML=h||`<div class="empty">Nothing on the wire yet. Say where you need to be.</div>`;
+  const sc=$('#chatScroll');sc.scrollTop=sc.scrollHeight;
+  $('#send').textContent=busy===t.id?'Stop':'Send ⏎';$('#send').className=busy===t.id?'btn':'btn pri';
+  const open=t.msgs.some(m=>m.role==='ask'&&m.ask.state==='open');$('#ask').disabled=open;$('#ask').placeholder=open?'Answer the ask first.':'Tell June where you need to be…';
+  $('#chips').hidden=!chips.length;$('#chips').innerHTML=chips.map((c,i)=>`<span class="chip">@${esc(c)}<button data-chip="${i}" aria-label="Remove ${esc(c)}">×</button></span>`).join('');
+  $('#vizLbl').textContent=vizNext?'Visualize next send ✓':'Visualize next send'}
+
+/* ---------- visualize ---------- */
+function renderViz(){const runs=S.runs.filter(r=>r.thread===S.cur);const run=runs.find(r=>r.id===S.selRun)||runs[runs.length-1];
+  if(!run){$('#vmain').innerHTML=`<div class="empty">No runs in this route yet. Send a message, then come back.</div>`;$('#insp').innerHTML='';return}
+  S.selRun=run.id;const total=Math.max(...run.steps.map(s=>s.start+s.dur),.1);const sel=run.steps.find(s=>s.id===S.selStep)||run.steps.find(s=>s.kind==='llm')||run.steps[0];
+  const cls=s=>(s.kind==='llm'?'llm':s.kind==='tool'||s.kind==='job'?'tool':s.kind==='state'?'state':'')+(s.status==='fail'?' fail':s.status==='pend'?' pend':s.status==='run'?' run':'')+(s.id===sel.id?' sel':'');
+  const col=s=>s.status==='fail'?'var(--red)':s.kind==='llm'?'var(--accent)':s.kind==='tool'||s.kind==='job'?'var(--green)':s.kind==='state'?'var(--orange)':'var(--muted)';
+  const llms=run.steps.filter(s=>s.kind==='llm').length,tools=run.steps.filter(s=>s.kind==='tool').length;
+  $('#vmain').innerHTML=`<div class="ph"><h1>Run at ${hm(run.at)}</h1><span class="note mono">${esc(run.model)} · ${llms} LLM call${llms===1?'':'s'} · ${tools} tool${tools===1?'':'s'} · ${total.toFixed(1)}s</span><span class="grow"></span>
+   <label class="note" for="runPick">Run</label><select id="runPick" class="in" style="height:26px;max-width:260px">${runs.slice().reverse().map(r=>`<option value="${r.id}" ${r.id===run.id?'selected':''}>${hm(r.at)} · ${esc(r.prompt.slice(0,40))}</option>`).join('')}</select></div>
+   <div class="note" style="margin-bottom:8px">“${esc(run.prompt.slice(0,140))}”</div>
+   <div class="canvas" role="list" aria-label="Run steps">${run.steps.map((s,i)=>`${i?'<span class="arrow" aria-hidden="true">→</span>':''}<button class="tc ${cls(s)}" role="listitem" data-step="${s.id}"><div class="kd">${esc(s.label)}</div><div class="tt">${esc(s.title)}</div><div class="mt">${s.status==='pend'?'waiting':s.status==='run'?'running…':s.dur.toFixed(1)+'s'}</div></button>`).join('')}</div>
+   <div class="lbl">Timeline</div><div style="display:flex;flex-direction:column;gap:2px">${run.steps.map(s=>`<div class="wf ${s.id===sel.id?'sel':''}" data-step="${s.id}"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.label==='tool'?s.title:s.label)}</span><span class="trk"><i style="left:${s.start/total*100}%;width:${Math.max(.6,s.dur/total*100)}%;background:${col(s)}"></i></span><span class="ms">${s.status==='pend'?'–':s.dur.toFixed(1)+'s'}</span></div>`).join('')}</div>`;
+  S.selStep=sel.id;
+  $('#insp').innerHTML=`<div style="color:var(--muted)">STEP · ${esc(sel.label.toUpperCase())}</div><div style="font:600 13px 'IBM Plex Sans';margin:4px 0 8px">${esc(sel.title)}</div><div style="font-family:'IBM Plex Sans';color:var(--muted);margin-bottom:12px">${esc(sel.what||'')}</div>
+   ${sel.rows.map(([k,v])=>`<div class="kv"><span class="v">${esc(k)}</span><span>${esc(v)}</span></div>`).join('')}
+   ${sel.code?`<div style="color:var(--muted);margin-top:12px">${esc(sel.codeLabel)}</div><div class="code">${esc(sel.code)}</div>`:''}`}
+
+/* ---------- schedules ---------- */
+let edit=null,jf='all';
+function renderSched(){syncForm();const box=$('#sched');
+  const form=edit?(()=>{const e=edit,c=CR.parse(e.cron),nx=[];let t=now();if(c)for(let i=0;i<3;i++){t=CR.next(c,t);if(!t)break;nx.push(t)}
+    return`<div class="card" style="padding:16px;margin-bottom:20px"><div class="ph" style="margin-bottom:12px"><h1>${e.id?'Edit schedule':'New schedule'}</h1></div>
+    <div class="row2"><label class="fld"><span>Name</span><input class="in" id="fName" value="${esc(e.name)}" placeholder="Wind watch"></label>
+    <label class="fld"><span>Deliver to route</span><select class="in" id="fThread">${S.threads.map(t=>`<option value="${t.id}" ${t.id===e.thread?'selected':''}>${esc(t.title)}</option>`).join('')}</select></label></div>
+    <label class="fld"><span>What June does</span><textarea class="in" id="fPrompt" placeholder="Check the wind and say where our scent carries.">${esc(e.prompt)}</textarea></label>
+    <label class="fld"><span>When (cron: minute hour day month weekday)</span><input class="in mono" id="fCron" value="${esc(e.cron)}" spellcheck="false">
+    <span class="pre">${[['*/15 * * * *','Every 15 min'],['0 * * * *','Hourly'],['0 */2 * * *','Every 2h'],['0 7 * * *','Daily 07:00'],['0 18 * * 1-5','Weekdays 18:00'],['* * * * *','Every minute']].map(([v,l])=>`<button class="pill ${e.cron===v?'on':''}" data-cron="${v}">${l}</button>`).join('')}</span></label>
+    <div class="mono" style="margin:-4px 0 12px" id="fPrev">${c?`<span class="ok">${esc(CR.human(e.cron))}</span> <span class="v">· next ${nx.map(t=>new Date(t).toLocaleDateString(undefined,{weekday:'short'})+' '+hm(t)).join(', ')}</span>`:`<span class="bad">Not a valid cron. Five fields, like */15 * * * *.</span>`}</div>
+    <div class="note" style="margin-bottom:12px">Unattended policy: nobody is watching, so any ask becomes a denial and risky tools stay off.</div>
+    <div id="fErr" class="bad" style="margin-bottom:8px"></div>
+    <div style="display:flex;gap:8px"><button class="btn" data-act="cancelEdit">Cancel</button><button class="btn pri" data-act="saveSched">${e.id?'Save':'Create schedule'}</button></div></div>`})():'';
+  const rows=S.sch.map(s=>{const last=S.jr.find(j=>j.sid===s.id);const running=last?.st==='run';
+    return`<div class="srow"><span class="dot ${!s.on?'off':running?'acc':last?.st==='fail'?'fail':'live'}" title="${!s.on?'paused':running?'running':last?.st||'waiting'}"></span>
+    <div><div class="nm">${esc(s.name)}</div><div class="pr">${esc(s.prompt)}</div></div>
+    <div class="cr"><div class="mono">${esc(s.cron)}</div><div class="note">${esc(CR.human(s.cron))} → ${esc(thread(s.thread).title)}</div></div>
+    <div class="nx mono">${s.on&&s.next?`<span class="v">next</span> <span data-next="${s.next}">${rel(s.next-now())}</span>`:'<span class="wt">paused</span>'}</div>
+    <button class="tg2" role="switch" aria-checked="${s.on}" aria-label="${s.on?'Pause':'Resume'} ${esc(s.name)}" data-tog="${s.id}"></button>
+    <div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn sm" data-run="${s.id}" ${running?'disabled':''}>${running?'Running…':'Run now'}</button><button class="btn sm" data-edit="${s.id}">Edit</button><button class="x" data-del="${s.id}" aria-label="Delete ${esc(s.name)}" title="Delete">×</button></div></div>`}).join('');
+  const jrs=S.jr.filter(j=>jf==='all'||j.st===jf).slice(0,40);
+  box.innerHTML=`<div class="ph"><h1>Schedules</h1><span class="note">${S.sch.filter(s=>s.on).length} active · runs while this page is open; missed runs are skipped</span><span class="grow"></span>${edit?'':'<button class="btn pri" data-act="newSched">New schedule</button>'}</div>
+  ${form}<div class="card">${rows||'<div class="empty">No schedules. June only works when asked.</div>'}</div>
+  <div class="ph" style="margin:24px 0 8px"><div class="lbl" style="margin:0">Recent runs</div><span class="grow"></span><div class="filters">${['all','ok','fail','denied'].map(f=>`<button class="pill ${jf===f?'on':''}" data-jf="${f}">${f}</button>`).join('')}</div></div>
+  <div class="card runs">${jrs.map((j,i)=>{const s=S.sch.find(x=>x.id===j.sid);return`<div class="rr" style="${i?'':'border-top:0'}"><span class="v">${hm(j.at)}</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s?s.name:'deleted')}</span><span class="${j.st==='ok'?'ok':j.st==='fail'?'fl':j.st==='denied'?'dn':'rn'}">${j.st}</span><span class="du v">${j.st==='run'?'…':j.dur.toFixed(1)+'s'}</span><span class="nt v" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(j.note||'')}</span></div>`}).join('')||'<div class="empty">No runs yet.</div>'}</div>`}
+async function fire(s,manual){
+  const j={id:uid('j'),sid:s.id,at:now(),st:'run',dur:0,note:manual?'run now':'scheduled'};S.jr.unshift(j);S.jr=S.jr.slice(0,200);
+  if(!manual)s.next=CR.next(s.cron,now()+1000);render();
+  const p=s.prompt.toLowerCase(),t=thread(s.thread),d=600+Math.random()*1400;await sleep(d);j.dur=+(d/1000).toFixed(1);s.runs++;
+  const tool=/radio|signal|voice/.test(p)?'radio.scan':/wind|scent/.test(p)?'weather.read':/memor/.test(p)?'memory.compact':/dusk|gate/.test(p)?'route.eta':'agent.run';
+  t.msgs.push({id:uid('m'),role:'tool',tool:'cron · '+s.name,args:tool,dur:j.dur,ok:1,ts:now()});
+  if(/delete|wipe|clear|remove/.test(p)){j.st='denied';j.note='Wanted to delete; asks are denied when unattended.';t.msgs.push({id:uid('m'),role:'warn',text:`Scheduled "${s.name}" wanted to ${p.match(/delete|wipe|clear|remove/)[0]} something. Nobody was here to ask, so it was denied. Ask me in chat.`,ts:now()})}
+  else if(tool==='radio.scan'&&s.runs%2===1){j.st='fail';j.note='No signal on 104.7.';s.fails++;t.fail=1;t.msgs.push({id:uid('m'),role:'err',text:`${s.name} failed. radio.scan found no signal on 104.7.${s.on&&s.next?' Next try at '+hm(s.next)+'.':''}`,ts:now()})}
+  else{const L={'weather.read':()=>{const w=['NE','N','E','NW'][Math.floor(Math.random()*4)];return`Wind from ${w}, ${['steady','light','gusting'][Math.floor(Math.random()*3)]}. Scent carries ${w==='NE'?'toward the overpass. Stay low on the drainage line':'away from us. Good time to move'}.`},
+    'radio.scan':()=>'Static on 104.7. A voice on 98.1, two words, then nothing. Logged it.','memory.compact':()=>{const n=S.mem.length;return`Compacted ${n} memories. Nothing expired. Nothing merged.`},
+    'route.eta':()=>`Dusk in ${rel(dusk())}. At Mara's pace we make the gate with time to spare.`,'agent.run':()=>`Done: ${s.prompt.replace(/\.$/,'')}. Nothing worth waking you for.`};
+    j.st='ok';j.note=L[tool]().slice(0,80);t.msgs.push({id:uid('m'),role:'june',text:`Scheduled · ${s.name}\n\n${L[tool]()}`,ts:now()})}
+  t.at=now();save();render()}
+setInterval(()=>{const n=now();for(const s of S.sch)if(s.on&&s.next&&s.next<=n)fire(s,false);
+  document.querySelectorAll('[data-next]').forEach(e=>e.textContent=rel(+e.dataset.next-n));const nt=$('#nextT'),ns=nextSched();if(nt&&ns)nt.textContent=rel(ns.next-n);const dt=$('#duskT');if(dt)dt.textContent='dusk in '+rel(dusk())},1000);
+
+/* ---------- memory ---------- */
+let mq='',mk='all',undo=null;
+function renderMem(){const list=S.mem.filter(m=>(mk==='all'||m.kind===mk)&&(!mq||(m.k+' '+m.v).toLowerCase().includes(mq.toLowerCase()))).sort((a,b)=>b.imp-a.imp);
+  $('#mem').innerHTML=`<div class="ph"><h1>What June remembers</h1><span class="note">${S.mem.length} memories · forgetting is immediate, and recall stops on the next turn</span></div>
+  <div class="ph"><input class="in" id="mq" placeholder="Search memories" value="${esc(mq)}" style="flex:1 1 220px" aria-label="Search memories"><div class="filters">${['all','semantic','episodic'].map(k=>`<button class="pill ${mk===k?'on':''}" data-mk="${k}">${k}</button>`).join('')}</div></div>
+  <div class="card">${list.map(m=>`<div class="mrow"><span class="mono k" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.k)}</span><span class="v">${esc(m.v)} <span class="note">· ${m.kind}</span></span><span class="imp" title="importance ${m.imp}"><i style="width:${m.imp*100}%"></i></span><span class="ag note mono">${ago(m.at)}</span><button class="btn sm" data-forget="${m.id}">Forget</button></div>`).join('')||`<div class="empty">${mq?'Nothing matches.':'June remembers nothing. Clean slate.'}</div>`}</div>
+  <div class="lbl">Teach June something</div>
+  <form class="card" id="memForm" style="padding:12px;display:grid;grid-template-columns:minmax(0,160px) minmax(0,1fr) 120px auto;gap:8px;align-items:center">
+   <input class="in mono" id="mkk" placeholder="key" aria-label="Key" required><input class="in" id="mvv" placeholder="what to remember" aria-label="Value" required>
+   <select class="in" id="mkind" aria-label="Kind"><option>semantic</option><option>episodic</option></select><button class="btn pri">Remember</button></form>
+  <div id="memErr" class="bad" style="margin-top:6px"></div>`}
+const SECRET=/(password|passcode|api[ _-]?key|token|secret|pin\b|sk-[a-z0-9]|ssn|card number)/i;
+
+/* ---------- agent (simulated) ---------- */
+function nlCron(t){let m;
+  if(m=t.match(/every (\d+) ?(min|minute|minutes|m)\b/))return`*/${m[1]} * * * *`;
+  if(m=t.match(/every (\d+) ?(h|hr|hour|hours)\b/))return`0 */${m[1]} * * *`;
+  const at=t.match(/at (\d{1,2})(?::(\d{2}))? ?(am|pm)?/);let H=7,M=0;if(at){H=+at[1]%24;M=+(at[2]||0);if(at[3]==='pm'&&H<12)H+=12;if(at[3]==='am'&&H===12)H=0}
+  if(/weekday/.test(t))return`${M} ${H} * * 1-5`;
+  if(/hourly|every hour/.test(t))return'0 * * * *';
+  if(/every minute/.test(t))return'* * * * *';
+  if(/morning/.test(t)&&!at)return'0 7 * * *';if(/night|evening/.test(t)&&!at)return'0 21 * * *';
+  if(/daily|every day|each day|at \d/.test(t))return`${M} ${H} * * *`;
+  return'*/30 * * * *'}
+function decide(text){const t=text.toLowerCase(),recall=S.mem.filter(m=>t.includes(m.k)).map(m=>m.k);
+  const P={tools:[],reply:'',diff:[],recall};
+  if(/\b(remember|note that|keep in mind)\b/.test(t)){const body=text.replace(/^.*?\b(remember|note that|keep in mind)\b( that)?/i,'').trim().replace(/[.!]$/,'');
+    if(SECRET.test(body)){P.tools.push({name:'memory.write',args:'gate 3',ok:0,dur:.1,res:'denied: looks like a secret'});P.reply="No. I don't keep secrets. Not passwords, not keys, not codes. If it has to live somewhere, tell me where it's hidden, not what it is.";return P}
+    const mm=body.match(/^(.+?)\s+(is|are|was|has|have|needs?|works?|'s)\s+(.+)$/i);const k=(mm?mm[1]:body.split(' ').slice(0,2).join(' ')).replace(/^(that|the)\s+/i,'').replace(/'s$/,'').toLowerCase().slice(0,24);const v=mm?(mm[2]==="'s"?'':mm[2]+' ')+mm[3]:body;
+    P.tools.push({name:'memory.write',args:`${k} = "${v}"`,ok:1,dur:.2,res:'ADD '+k});P.state={label:'ADD '+k,apply:()=>{const ex=S.mem.find(m=>m.k===k);if(ex){ex.v=v;ex.at=now();ex.imp=Math.min(1,ex.imp+.1)}else S.mem.push({id:uid('k'),k,v,kind:'semantic',imp:.6,at:now()})}};
+    P.reply=`Noted. ${k}: ${v}.`;P.diff=[['did',(S.mem.some(m=>m.k===k)?'updated ':'added ')+k]];return P}
+  if(/\b(every|each|daily|hourly|weekdays?|remind me|schedule)\b/.test(t)){const cron=nlCron(t);const what=text.replace(/\b(every \d+ ?\w+|every (day|hour|minute|morning|night|evening)|each day|daily|hourly|on weekdays|weekdays|at \d{1,2}(:\d{2})? ?(am|pm)?|remind me to|remind me|schedule|please)\b/gi,'').replace(/\s+/g,' ').trim().replace(/^[,.\s]+|[,.\s]+$/g,'')||'Check in';
+    const name=what.split(' ').slice(0,3).join(' ').replace(/^\w/,c=>c.toUpperCase());const nx=CR.next(cron,now());
+    P.tools.push({name:'cronjob.create',args:`"${cron}" · ${name}`,ok:1,dur:.3,res:`{ id, cron: "${cron}", next: "${hm(nx)}" }`});
+    P.state={label:'schedule '+name,apply:()=>S.sch.push({id:uid('s'),name,prompt:what.replace(/^\w/,c=>c.toUpperCase())+'.',cron,thread:S.cur,on:true,runs:0,fails:0,next:nx})};
+    P.reply=`Scheduled. "${name}" runs ${CR.human(cron)}. First one at ${hm(nx)}.\n\nScheduled runs can't ask you anything, so anything risky gets denied, not done.`;P.diff=[['did','schedule added']];return P}
+  if(/\b(delete|clear|wipe|remove|purge|forget)\b/.test(t)){const obj=t.replace(/^.*?\b(delete|clear|wipe|remove|purge|forget)\b\s*(the|all|my|old)?\s*/,'').replace(/[?.!]/g,'').trim()||'cache';
+    const hit=S.mem.filter(m=>obj.includes(m.k)||m.k.includes(obj));const verb=t.match(/\b(delete|clear|wipe|remove|purge|forget)\b/)[1];
+    P.reply=hit.length?`That forgets ${hit.length} memor${hit.length===1?'y':'ies'}. I won't get it back. Your call.`:`That deletes everything under ${obj}. Your call.`;
+    P.ask={verb:verb[0].toUpperCase()+verb.slice(1),target:hit.length?hit.map(m=>m.k).join(', '):obj.replace(/\s+/g,'-')+'/*',scope:hit.length?`(${hit.length} memor${hit.length===1?'y':'ies'})`:'(3 routes)',ids:hit.map(m=>m.id),state:'open'};return P}
+  if(/\b(noise|count|threat|choir|weepers?|crowned|danger)\b/.test(t)){const c=20+Math.floor(Math.random()*20),w=Math.floor(Math.random()*7);
+    P.tools.push({name:'noise.count',args:'radius: 400m',ok:1,dur:.8,res:`{ choir: ${c}, weepers: ${w}, crowned: 0 }`});P.state={label:'threat update',apply:()=>{S.threat={choir:c,weepers:w,crowned:0}}};
+    P.reply=`Counted. Choir ${c}, ${c>30?'packed tight and swaying':'loose, still rooted'}. Weepers ${w}${w>3?', close enough to smell':', far off'}. No Crowned.\n\n${w>3?'We wait. Ten minutes, no talking.':'We can move.'}`;if(w>3)P.warn=`Weepers ${w}, downwind. Keep still.`;return P}
+  if(/\b(route|get to|go to|way to|walk|head to|path)\b/.test(t)){const dest=(t.match(/\b(?:to|towards?)\s+(?:the\s+)?([a-z][a-z ]{2,30})/)||[,'the gate'])[1].trim();const km=(1+Math.random()*3).toFixed(1);
+    P.tools.push({name:'memory.recall',args:recall.join(', ')||'routes, threats',ok:1,dur:.2});P.tools.push({name:'route.plan',args:`to: ${dest} · avoid: choir, weepers`,ok:1,dur:1.2,res:`{ km: ${km}, via: "rail cut" }`});
+    P.reply=`${dest[0].toUpperCase()+dest.slice(1)}. ${km} km by the rail cut. Not the main road, the Choir sits on it after dark.\n\nAbout ${Math.round(km*35)} minutes at a slow walk. We leave when you're ready, not before.`;P.diff=[['did','route to '+dest+' planned'],['cost',Math.round(km*8)+' extra minutes']];P.state={label:'leg advance',apply:()=>{S.legs=Math.min(3,S.legs+1)}};P.chord='[ Am — F — C — G ]';return P}
+  if(/\b(help|what can you do|who are you)\b/.test(t)){P.reply="I plan routes, count the noise, remember what matters and forget what you tell me to. I run jobs on a schedule while you sleep. I ask before anything I can't undo.\n\nThat's it. I don't do pep talks.";return P}
+  if(recall.length)P.tools.push({name:'memory.recall',args:recall.join(', '),ok:1,dur:.2});
+  const L=["Heard. Nothing in what I know says otherwise. Keep moving, keep quiet.","Copy. If it changes, I'll say so. If I say nothing, nothing changed.","Fine. Short version: stay off the main roads after dusk, and drink before you're thirsty.","Noted. I'd rather know than guess. Ask me something I can check."];
+  P.reply=(recall.length?`What I have: ${recall.map(k=>k+', '+S.mem.find(m=>m.k===k).v).join('; ')}.\n\n`:'')+L[Math.floor(Math.random()*L.length)];return P}
+
+async function send(){const ta=$('#ask');let text=ta.value.trim();if(!text||busy)return;const t=thread();
+  if(chips.length)text+=' '+chips.map(c=>'@'+c).join(' ');chips=[];ta.value='';ta.style.height='26px';
+  if(t.msgs.length===0||/^New route/.test(t.title))t.title=text.slice(0,48);
+  t.msgs.push({id:uid('m'),role:'you',text,ts:now()});t.at=now();busy=t.id;abort=false;
+  const P=decide(text),run={id:uid('r'),thread:t.id,prompt:text,at:now(),model:S.model,steps:[]};S.runs.push(run);S.runs=S.runs.slice(-60);S.selRun=run.id;
+  const toks=Math.round(text.split(/\s+/).length*1.3)+4;let clock=0;
+  const add=(kind,label,title,dur,rows,codeLabel,code,what)=>{const s={id:uid('p'),kind,label,title,start:clock,dur,rows,codeLabel,code,what,status:'pend'};run.steps.push(s);clock+=dur;return s};
+  const sIn=add('input','input','Your message',.05,[['tokens',String(toks)],['gate 1','allow']],'',text,'Your words pass Gate 1 (input guard) before anything reads them.');
+  const sCtx=add('context','context','Build context',.15,[['persona','SOUL.md'],['history',t.msgs.length+' turns'],['recalled',P.recall.length+' memories']],'RECALLED',P.recall.map(k=>k+': '+S.mem.find(m=>m.k===k).v).join('\n')||'(nothing matched)','Persona, recent turns and recalled memories become one prompt.');
+  const in1=2200+t.msgs.length*40+toks;
+  const sL1=add('llm','llm call 1',P.tools.length?'Plan':'Answer',.6+Math.random()*.5,[['model',S.model],['input',in1.toLocaleString()+' tok'],['output',(P.tools.length?60+P.tools.length*20:P.reply.length/4|0)+' tok'],['stop',P.tools.length?'tool_use':P.ask?'end_turn · ask':'end_turn']],'MODEL OUTPUT',P.tools.length?P.tools.map(x=>`${x.name}(${x.args?JSON.stringify(x.args):''})`).join('\n'):P.reply.slice(0,200),P.tools.length?'The model decides it needs tools before answering.':'The model answers straight from context.');
+  const sT=P.tools.map(x=>add('tool','tool',x.name,x.dur,[['gate 2',x.ok?'allow · low risk':'deny'],['latency',x.dur+'s']],'RESULT',x.res||'{ ok: true }','Gate 2 checks the call; the tool runs in the sandbox.'));
+  const sL2=P.tools.length?add('llm','llm call 2','Answer',.7+Math.random()*.6,[['model',S.model],['input',(in1+300).toLocaleString()+' tok'],['output',(P.reply.length/4|0)+' tok'],['stop','end_turn']],'MODEL OUTPUT',P.reply.slice(0,240),'The reply is drafted from the tool results.'):null;
+  const sSt=P.state?add('state','state write',P.state.label,.1,[['gate 3','allow'],['op',P.state.label]],'OPS',P.state.label,'TurnCompleted fires; the write goes through Gate 3.'):null;
+  const sR=add('reply','reply','Reply',P.reply.length/220,[['gate 4','allow'],['chars',String(P.reply.length)]],'','','Gate 4 checks the reply, then it streams to you.');
+  if(vizNext){vizNext=false;location.hash='#visualize'}
+  render();
+  const go=async(s,fn)=>{if(abort)return false;s.status='run';refreshViz();await sleep(s.dur*700+120);if(fn)fn();s.status=s.failed?'fail':'done';refreshViz();return!abort};
+  await go(sIn);await go(sCtx);await go(sL1);
+  for(let i=0;i<P.tools.length;i++){const x=P.tools[i],m={id:uid('m'),role:'tool',tool:x.name,args:x.args,dur:x.dur,ok:null,ts:now(),run:run.id};t.msgs.push(m);if(view()==='chat')renderChat();
+    if(!await go(sT[i],()=>{m.ok=x.ok;if(!x.ok)sT[i].failed=1}))break;if(view()==='chat')renderChat()}
+  if(sL2)await go(sL2);
+  const jm={id:uid('m'),role:'june',text:'',ts:now(),streaming:1,run:run.id};
+  if(!abort){t.msgs.push(jm);if(view()==='chat')renderChat();sR.status='run';refreshViz();
+    for(let i=0;i<P.reply.length&&!abort;i+=3){jm.text=P.reply.slice(0,i+3);const b=document.getElementById('b-'+jm.id);if(b)b.innerHTML=jm.text.split('\n\n').map(p=>`<span>${esc(p)}</span>`).join('');const sc=$('#chatScroll');sc.scrollTop=sc.scrollHeight;await sleep(16)}
+    jm.text=abort?jm.text+' …':P.reply;}
+  delete jm.streaming;
+  for(const s of run.steps)if(s.status==='pend'||s.status==='run')s.status=abort?'pend':'done';
+  if(abort){t.msgs.push({id:uid('m'),role:'err',text:'Stopped. Nothing after this point ran.',ts:now()})}
+  else{if(sSt){P.state.apply()}if(P.diff.length)jm.diff=P.diff;if(P.warn)t.msgs.push({id:uid('m'),role:'warn',text:P.warn,ts:now()});
+    if(P.ask)t.msgs.push({id:uid('m'),role:'ask',ask:P.ask,ts:now(),run:run.id});if(P.chord)t.msgs.push({id:uid('m'),role:'chord',text:P.chord,ts:now()})}
+  busy=null;t.at=now();save();render()}
+function refreshViz(){if(view()==='visualize')renderViz()}
+function answer(id,ans){const t=thread(),m=t.msgs.find(x=>x.id===id);if(!m||m.ask.state!=='open')return;m.ask.state=ans;
+  if(ans==='yes'){if(m.ask.ids?.length){S.mem=S.mem.filter(x=>!m.ask.ids.includes(x.id));t.msgs.push({id:uid('m'),role:'june',text:`Gone. ${m.ask.target} won't come up again.`,ts:now(),diff:[['did','forgot '+m.ask.ids.length]]})}
+    else t.msgs.push({id:uid('m'),role:'june',text:'Gone. Three routes lighter. Two of them crossed Choir ground anyway.',ts:now(),diff:[['did',m.ask.target+' deleted']]})}
+  else t.msgs.push({id:uid('m'),role:'june',text:'Leaving it.',ts:now()});save();render()}
+
+/* ---------- popovers, toasts ---------- */
+function closeMenus(){['#set','#thm','#cmenu'].forEach(s=>$(s).hidden=true);$('#gear').setAttribute('aria-expanded','false');$('#thBtn').setAttribute('aria-expanded','false');$('#moreBtn').setAttribute('aria-expanded','false');$('#layer').querySelector('.menu')?.remove()}
+function themesMenu(){$('#thm').innerHTML=THEMES.map(t=>`<button class="mi ${t[0]===S.theme?'on':''}" role="menuitemradio" aria-checked="${t[0]===S.theme}" data-theme="${t[0]}"><span class="sw"><i style="background:${t[3]}"></i><i style="background:${t[4]}"></i><i style="background:${t[5]}"></i></span><span style="flex:1">${t[1]}</span><span class="h" style="margin-left:0">${t[2]}</span><span style="width:12px;color:var(--accent)">${t[0]===S.theme?'✓':''}</span></button>`).join('');$('#thName').textContent=THEMES.find(t=>t[0]===S.theme)[1]}
+function toast(msg,undoFn){clearTimeout(toastT);$('#layer').querySelector('.toast')?.remove();const d=document.createElement('div');d.className='toast';d.setAttribute('role','status');d.innerHTML=`<span>${esc(msg)}</span>${undoFn?'<button class="btn sm">Undo</button>':''}`;$('#layer').append(d);if(undoFn)d.querySelector('button').onclick=()=>{undoFn();d.remove()};toastT=setTimeout(()=>d.remove(),5000)}
+function confirmBox(title,body,verb,fn){const d=document.createElement('div');d.className='modal';d.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div style="font-weight:600;margin-bottom:6px">${esc(title)}</div><div class="v" style="margin-bottom:16px">${esc(body)}</div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn">Leave it</button><button class="btn dng">${esc(verb)}</button></div></div>`;$('#layer').append(d);const[a,b]=d.querySelectorAll('button');a.onclick=()=>d.remove();b.onclick=()=>{d.remove();fn()};d.onclick=e=>{if(e.target===d)d.remove()};b.focus()}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{const el=e.target.closest('button,[data-thread],[data-step],.tool[data-run],a');if(!el){closeMenus();return}
+  const d=el.dataset;
+  if(el.id==='gear'){const o=$('#set').hidden;closeMenus();$('#set').hidden=!o;el.setAttribute('aria-expanded',o);return}
+  if(el.id==='thBtn'){themesMenu();const o=$('#thm').hidden;$('#thm').hidden=!o;el.setAttribute('aria-expanded',o);return}
+  if(d.theme){S.theme=d.theme;save();themesMenu();render();return}
+  if(el.id==='moreBtn'){const o=$('#cmenu').hidden;closeMenus();$('#cmenu').hidden=!o;el.setAttribute('aria-expanded',o);return}
+  if(el.id==='send'){busy?abort=true:send();return}
+  if(d.close){e.stopPropagation();if(S.threads.length===1)return toast('Last route stays open.');const i=S.threads.findIndex(t=>t.id===d.close);const [gone]=S.threads.splice(i,1);if(S.cur===gone.id)S.cur=S.threads[Math.max(0,i-1)].id;save();render();toast('Closed '+gone.title,()=>{S.threads.splice(i,0,gone);save();render()});return}
+  if(d.thread){S.cur=d.thread;thread().fail=0;if(innerWidth<=820)S.left=false;save();render();return}
+  if(d.ask)return answer(d.ask,d.ans);
+  if(el.classList.contains('tool')&&d.run){const r=S.runs.find(x=>x.id===d.run);if(r){S.selRun=r.id;const s=r.steps.find(x=>x.title===d.tool);S.selStep=s?.id;location.hash='#visualize'}return}
+  if(d.step){S.selStep=d.step;renderViz();return}
+  if(d.tog){const s=S.sch.find(x=>x.id===d.tog);s.on=!s.on;s.next=s.on?CR.next(s.cron,now()):null;save();render();toast(s.name+(s.on?' resumed. Next at '+hm(s.next)+'.':' paused.'));return}
+  if(d.run&&el.tagName==='BUTTON'){fire(S.sch.find(x=>x.id===d.run),true);return}
+  if(d.edit){const s=S.sch.find(x=>x.id===d.edit);edit={...s};renderSched();return}
+  if(d.del){const s=S.sch.find(x=>x.id===d.del);confirmBox('Delete '+s.name+'?','It stops running and its settings are gone. Past runs stay in the log.','Delete',()=>{S.sch=S.sch.filter(x=>x!==s);save();render();toast('Deleted '+s.name)});return}
+  if(d.cron){edit.cron=d.cron;syncForm();renderSched();return}
+  if(d.jf){jf=d.jf;renderSched();return}
+  if(d.mk){mk=d.mk;renderMem();return}
+  if(d.chip){chips.splice(+d.chip,1);renderChat();return}
+  if(d.forget){const i=S.mem.findIndex(m=>m.id===d.forget),[m]=S.mem.splice(i,1);save();render();toast('Forgot '+m.k,()=>{S.mem.splice(i,0,m);save();render()});return}
+  const a=d.act;if(!a){if(el.tagName==='A')closeMenus();return}
+  if(a==='toggleL'){S.left=!S.left;save();render()}
+  else if(a==='toggleR'){S.right=!S.right;save();render()}
+  else if(a==='newThread'){const t={id:uid('t'),title:'New route',at:now(),msgs:[]};S.threads.push(t);S.cur=t.id;save();location.hash='#chat';render();$('#ask').focus()}
+  else if(a==='reset'){closeMenus();confirmBox('Reset sample data?','Routes, schedules, runs and memories go back to the sample. Your theme stays.','Reset',()=>{const th=S.theme;S=seed();S.theme=th;for(const s of S.sch)s.next=s.on?CR.next(s.cron,now()):null;save();location.hash='#chat';render()})}
+  else if(a==='attach'){closeMenus();const m=[...S.mem].sort((a,b)=>b.at-a.at).find(m=>!chips.includes(m.k));if(m)chips.push(m.k);renderChat();$('#ask').focus()}
+  else if(a==='route'){closeMenus();$('#ask').value='Route to ';$('#ask').focus()}
+  else if(a==='noise'){closeMenus();$('#ask').value='Count the noise';send()}
+  else if(a==='schedHere'){closeMenus();edit={name:'',prompt:$('#ask').value,cron:'0 7 * * *',thread:S.cur,on:true};location.hash='#schedules'}
+  else if(a==='vizNext'){vizNext=!vizNext;closeMenus();renderChat();toast(vizNext?'Next send opens in Visualize.':'Visualize off.')}
+  else if(a==='newSched'){edit={name:'',prompt:'',cron:'*/15 * * * *',thread:S.cur,on:true};renderSched();$('#fName').focus()}
+  else if(a==='cancelEdit'){edit=null;renderSched()}
+  else if(a==='saveSched'){syncForm();const err=!edit.name.trim()?'Give it a name.':!edit.prompt.trim()?'Say what June should do.':!CR.parse(edit.cron)?'The cron is not valid.':SECRET.test(edit.prompt)?"Schedules can't carry secrets.":'';if(err){$('#fErr').textContent=err;return}
+    const next=edit.on?CR.next(edit.cron,now()):null;if(edit.id){Object.assign(S.sch.find(x=>x.id===edit.id),{...edit,next})}else S.sch.push({...edit,id:uid('s'),runs:0,fails:0,next});const nm=edit.name;edit=null;save();render();toast(`${nm} saved. Next at ${next?hm(next):'—'}.`)}
+  else if(a==='jump'){const k=d.kind;for(const t of [thread(),...S.threads]){const m=[...t.msgs].reverse().find(x=>x.role===k);if(m){S.cur=t.id;location.hash='#chat';render();const n=document.getElementById(m.id);if(n){n.scrollIntoView({block:'center'});n.classList.add('flash')}return}}}
+  else if(a==='model'){closeMenus();const r=el.getBoundingClientRect(),m=document.createElement('div');m.className='menu';m.setAttribute('role','menu');m.style.cssText=`position:fixed;right:${innerWidth-r.right}px;bottom:${innerHeight-r.top+4}px;width:220px`;m.innerHTML=MODELS.map(x=>`<button class="mi ${x===S.model?'on':''}" role="menuitemradio" aria-checked="${x===S.model}" data-model="${x}"><span class="mono">${x}</span><span class="h">${x===S.model?'✓':''}</span></button>`).join('');$('#layer').append(m);m.onclick=ev=>{const b=ev.target.closest('[data-model]');if(b){S.model=b.dataset.model;save();closeMenus();render();toast('Model: '+S.model)}};e.stopPropagation()}
+});
+function syncForm(){if(!edit||!$('#fName'))return;edit.name=$('#fName').value;edit.prompt=$('#fPrompt').value;edit.cron=$('#fCron').value.trim();edit.thread=$('#fThread').value}
+document.addEventListener('input',e=>{const id=e.target.id;
+  if(id==='ask'){e.target.style.height='26px';e.target.style.height=Math.min(120,e.target.scrollHeight)+'px'}
+  if(id==='fCron'){syncForm();const c=CR.parse(edit.cron),p=$('#fPrev');if(c){const n=CR.next(c,now());p.innerHTML=`<span class="ok">${esc(CR.human(edit.cron))}</span> <span class="v">· next ${new Date(n).toLocaleDateString(undefined,{weekday:'short'})} ${hm(n)}</span>`}else p.innerHTML='<span class="bad">Not a valid cron. Five fields, like */15 * * * *.</span>'}
+  if(id==='mq'){mq=e.target.value;renderMem();const q=$('#mq');q.focus();q.setSelectionRange(mq.length,mq.length)}});
+document.addEventListener('change',e=>{if(e.target.id==='runPick'){S.selRun=e.target.value;S.selStep=null;renderViz()}});
+document.addEventListener('submit',e=>{if(e.target.id!=='memForm')return;e.preventDefault();const k=$('#mkk').value.trim().toLowerCase(),v=$('#mvv').value.trim();
+  if(SECRET.test(k+' '+v)){$('#memErr').textContent="June doesn't keep secrets. Gate 3 would drop this.";return}
+  const ex=S.mem.find(m=>m.k===k);if(ex){ex.v=v;ex.at=now()}else S.mem.push({id:uid('k'),k,v,kind:$('#mkind').value,imp:.6,at:now()});save();render();toast((ex?'Updated ':'Remembered ')+k)});
+document.addEventListener('keydown',e=>{const mod=e.metaKey||e.ctrlKey;
+  if(e.key==='Escape'){closeMenus();$('#layer .modal')?.remove()}
+  if(e.target.id==='ask'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}
+  if(mod&&e.key.toLowerCase()==='b'){e.preventDefault();e.altKey?S.right=!S.right:S.left=!S.left;save();render()}
+  if(mod&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();vizNext=!vizNext;renderChat()}
+  if(e.target.classList.contains('tab')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.target.click()}});
+addEventListener('hashchange',()=>{closeMenus();render()});
+themesMenu();render();
+}
+</script>
+</body>
+</html>
