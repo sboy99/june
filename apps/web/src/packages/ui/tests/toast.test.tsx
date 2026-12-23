@@ -6,21 +6,21 @@ import { press } from "./keys.ts";
 import { inEveryTheme } from "./themes.ts";
 
 function Forget({ onUndo }: { onUndo?: () => void }) {
-  const [message, setMessage] = useState<string>();
+  const [toast, setToast] = useState({ id: 0, message: "", open: false });
+  const show = (message: string) => setToast(({ id }) => ({ id: id + 1, message, open: true }));
   return (
     <>
-      <button type="button" onClick={() => setMessage("Forgot mara.")}>
+      <button type="button" onClick={() => show("Forgot mara.")}>
         Forget mara
       </button>
-      <button type="button" onClick={() => setMessage("Forgot overpass.")}>
+      <button type="button" onClick={() => show("Forgot overpass.")}>
         Forget overpass
       </button>
       <Toast
-        open={message !== undefined}
-        onOpenChange={(open) => {
-          if (!open) setMessage(undefined);
-        }}
-        message={message ?? ""}
+        toastId={toast.id}
+        open={toast.open}
+        onOpenChange={(open) => setToast((shown) => ({ ...shown, open }))}
+        message={toast.message}
         {...(onUndo ? { onUndo } : {})}
       />
     </>
@@ -79,6 +79,17 @@ inEveryTheme(() => {
     wait(4000);
 
     click("Forget overpass");
+    wait(4000);
+
+    expect(undo()).not.toBeNull();
+  });
+
+  test("the same words again get their own five seconds too", () => {
+    render(<Forget onUndo={() => {}} />);
+    click("Forget mara");
+    wait(4000);
+
+    click("Forget mara");
     wait(4000);
 
     expect(undo()).not.toBeNull();
