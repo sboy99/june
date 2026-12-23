@@ -22,6 +22,8 @@ const R = PACKAGES_ROOT;
  * they stay importable from outside.
  */
 const PACKAGE_INTERNALS = `^${R}/[^/]+/[^/]+/`;
+/** A test file inside a package: anything under tests/, or a *.test file at any depth. */
+const PACKAGE_TESTS = `^${R}/([^/]+)/(?:tests/|.*\\.test\\.tsx?$)`;
 /** The packages every other layer may build on. */
 const FOUNDATION = "api|theme|ui|shortcuts";
 
@@ -49,7 +51,7 @@ module.exports = {
       comment:
         "App/root code may import a package's entry points (its root files), but nothing inside its subfolders.",
       severity: "error",
-      from: { pathNot: `^${R}/` }, // importer is NOT inside any package
+      from: { pathNot: `^${R}/[^/]+/` }, // importer is NOT inside any package folder
       to: { path: PACKAGE_INTERNALS },
     },
     {
@@ -58,7 +60,7 @@ module.exports = {
         "A package's own files import each other freely, but may reach OTHER packages only through their entry points, never their internals.",
       severity: "error",
       // importer is inside a package ($1), but is not a test file
-      from: { path: `^${R}/([^/]+)/`, pathNot: `^${R}/[^/]+/tests/` },
+      from: { path: `^${R}/([^/]+)/`, pathNot: PACKAGE_TESTS },
       to: {
         path: PACKAGE_INTERNALS,
         pathNot: `^${R}/$1/`, // same package → intra-package freedom
@@ -69,7 +71,7 @@ module.exports = {
       comment:
         "A package's tests exercise it through its entry points like everyone else: they may import any package's entry points and their own tests/ fixtures, but never any package's internals, not even their own.",
       severity: "error",
-      from: { path: `^${R}/([^/]+)/tests/` }, // a test file, in package $1
+      from: { path: PACKAGE_TESTS }, // a test file, in package $1
       to: {
         path: PACKAGE_INTERNALS,
         pathNot: `^${R}/$1/tests/`, // own tests/ fixtures → allowed
@@ -80,8 +82,16 @@ module.exports = {
       comment:
         "A package's tests/ folder is reachable only from tests: nothing else may import fixtures.",
       severity: "error",
-      from: { pathNot: `^${R}/[^/]+/tests/` }, // importer is not itself a test
+      from: { pathNot: PACKAGE_TESTS }, // importer is not itself a test
       to: { path: `^${R}/[^/]+/tests/` },
+    },
+    {
+      name: "packages-import-only-packages",
+      comment:
+        "A package imports no local code outside a package folder: a module there could re-export any package and bypass layering.",
+      severity: "error",
+      from: { path: `^${R}/[^/]+/` },
+      to: { dependencyTypes: ["local"], pathNot: `^${R}/[^/]+/` },
     },
     {
       name: "no-circular",
