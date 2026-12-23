@@ -43,6 +43,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # The job runs as another user than the checkout's owner, so git (run by `prepare`) refuses it.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: bun install --frozen-lockfile
       # Includes the api contract suite, on the fake and on a local API started with the offline model.
       - run: bun run check
