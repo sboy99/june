@@ -12,7 +12,7 @@ async function utilities(className: string): Promise<string> {
   const defaults = await Bun.file(Bun.resolveSync("tailwindcss/theme.css", import.meta.dir)).text();
   const compiler = await compile(`${defaults}\n${themeCss}\n@tailwind utilities;`);
   const css = compiler.build([className]);
-  const at = css.indexOf(`.${className.replaceAll(":", "\\:")} {`);
+  const at = css.indexOf(`.${className.replace(/[:./]/g, "\\$&")} {`);
   return at === -1 ? "" : css.slice(at);
 }
 
@@ -29,11 +29,17 @@ test.each([
   ["shadow-popover", "var(--shadow-popover)"],
   ["font-mono", "font-family: var(--font-mono)"],
   ["text-label", "font-size: var(--text-label)"],
+  ["size-dot", "width: var(--size-dot)"],
+  ["w-sidebar-left", "width: var(--size-sidebar-left)"],
+  ["p-px", "padding: 1px"],
+  ["w-full", "width: 100%"],
+  ["p-0", "padding: 0px"],
+  ["min-w-0", "min-width: 0px"],
 ])("%s resolves to its token", async (className, expected) => {
   expect(await utilities(className)).toContain(expected);
 });
 
-test.each(["bg-red-500", "rounded-2xl", "shadow-lg", "lg:flex"])(
+test.each(["bg-red-500", "rounded-2xl", "shadow-lg", "lg:flex", "p-5", "w-64", "-mt-5", "p-0.5"])(
   "%s is not available, so a name outside the tokens cannot slip in",
   async (className) => {
     expect(await utilities(className)).toBe("");
