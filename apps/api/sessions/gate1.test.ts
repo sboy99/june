@@ -16,6 +16,7 @@ import {
   InMemoryScheduleRepository,
   JuneDb,
   SqliteMessageRepository,
+  SqliteSessionReader,
   SqliteSessionRepository,
 } from "@june/store";
 
@@ -72,6 +73,7 @@ async function setup() {
     tracer,
     sessions,
     userId: "local",
+    history: new SqliteSessionReader(db),
     admin: emptyMemoryAdmin,
     feedback: noFeedback,
     affect: noAffect,

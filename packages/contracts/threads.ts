@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  callIdSchema,
   feedbackIdSchema,
   memoryIdSchema,
   messageIdSchema,
@@ -36,7 +37,7 @@ export type FeedbackRequest = z.infer<typeof feedbackRequestSchema>;
 export const feedbackResponseSchema = z.object({ id: feedbackIdSchema });
 export type FeedbackResponse = z.infer<typeof feedbackResponseSchema>;
 
-/** A Session as a list shows it. No route sends it yet. */
+/** A Session as a list shows it. */
 export const threadSchema = z.object({
   id: sessionIdSchema,
   title: z.string(),
@@ -44,7 +45,28 @@ export const threadSchema = z.object({
 });
 export type Thread = z.infer<typeof threadSchema>;
 
-/** One stored message. No route sends it yet. */
+/** `GET /sessions?cursor=&limit=`, last activity first. `nextCursor` is null on the last page. */
+export const threadPageSchema = z.object({
+  items: z.array(threadSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+export type ThreadPage = z.infer<typeof threadPageSchema>;
+
+/** A stored Tool call. `args` and `output` are redacted and capped. */
+export const toolCallSchema = z.object({
+  callId: callIdSchema,
+  /** The `delegate_task` call whose sub-agent made this one; else null. */
+  parentCallId: callIdSchema.nullable(),
+  tool: z.string(),
+  args: z.record(z.string(), z.unknown()),
+  verdict: z.enum(["allow", "ask", "deny"]),
+  /** Null until the call has run, or when it never ran. */
+  ok: z.boolean().nullable(),
+  output: z.string().nullable(),
+});
+export type ToolCall = z.infer<typeof toolCallSchema>;
+
+/** One stored message. */
 export const messageSchema = z.object({
   id: messageIdSchema,
   sessionId: sessionIdSchema,
@@ -55,5 +77,14 @@ export const messageSchema = z.object({
   partial: z.boolean(),
   traceId: traceIdSchema,
   createdAt: z.iso.datetime(),
+  /** A Turn's calls, oldest first: on its reply, or on its user message while there is no reply. */
+  toolCalls: z.array(toolCallSchema).optional(),
 });
 export type Message = z.infer<typeof messageSchema>;
+
+/** `GET /sessions/:id/messages?cursor=&limit=`, newest first. `nextCursor` is null on the last page. */
+export const messagePageSchema = z.object({
+  items: z.array(messageSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+export type MessagePage = z.infer<typeof messagePageSchema>;
