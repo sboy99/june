@@ -24,3 +24,21 @@ jobs:
       - run: bun test
       - run: bun evals/run.ts
       - run: bun run depcruise
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      # Vite, Vitest and Playwright run on Node; jsdom sets the floor (see engines in apps/web/package.json).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+        working-directory: apps/web
+      - run: bunx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: bun run test:e2e
+        working-directory: apps/web
