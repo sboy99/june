@@ -1,0 +1,27 @@
+<!-- @dsCard group="Shell" height=260 subtitle="Click a theme to switch the card" -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>TitleBar</title></head>
+<body>
+<div style="height:260px;position:relative">
+  <header class="j-titlebar">
+    <div class="j-lights"><span></span><span></span><span></span></div>
+    <span style="font-weight:600">june</span>
+    <span class="j-crumb">/ mall → east gate</span>
+    <div style="flex:1"></div>
+    <button type="button" class="j-icon" aria-label="Settings" aria-haspopup="menu" aria-expanded="true" title="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <div class="j-menu" role="menu" aria-label="Settings" style="position:absolute;top:34px;right:8px;width:200px">
+      <button type="button" role="menuitem" class="j-item" aria-haspopup="menu" aria-expanded="true"><span style="flex:1">Themes</span><span style="color:var(--text-muted)" id="cur">Modest Dark</span><span style="color:var(--text-muted)">›</span></button>
+    </div>
+    <div class="j-menu" role="menu" aria-label="Themes" id="themes" style="position:absolute;top:33px;right:214px;width:230px"></div>
+  </header>
+</div>
+<script>
+var TH=[["modest-dark","Modest Dark","dark","#1c1c1e","#2a2a2c","#8fa6c4"],["one-dark","One Dark","dark","#282c33","#3b414d","#74ade8"],["gruvbox-dark","Gruvbox Dark","dark","#282828","#3c3836","#fabd2f"],["one-light","One Light","light","#fafafa","#dcdcdd","#3e5fd6"],["gruvbox-light","Gruvbox Light","light","#fbf1c7","#ebdbb2","#076678"]];
+var box=document.getElementById("themes"),cur=document.documentElement.getAttribute("data-theme")||"modest-dark";
+function draw(){box.innerHTML=TH.map(function(t){var on=t[0]===cur;return '<button type="button" role="menuitemradio" aria-checked="'+on+'" class="j-item'+(on?' is-active':'')+'" data-id="'+t[0]+'"><span class="j-swatch"><span style="background:'+t[3]+'"></span><span style="background:'+t[4]+'"></span><span style="background:'+t[5]+'"></span></span><span style="flex:1">'+t[1]+'</span><span style="color:var(--text-muted)">'+t[2]+'</span><span class="j-check">'+(on?'✓':'')+'</span></button>'}).join("");TH.forEach(function(t){if(t[0]===cur)document.getElementById("cur").textContent=t[1]})}
+box.addEventListener("click",function(e){var b=e.target.closest("[data-id]");if(!b)return;cur=b.getAttribute("data-id");document.documentElement.setAttribute("data-theme",cur);draw()});
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+<!-- @dsCard group="Visualize" height=150 -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Waterfall</title></head>
+<body>
+<div class="j-stage" style="gap:2px;max-width:640px">
+  <div class="j-wf"><span>input</span><span class="track"><span class="bar" style="left:0;width:3%;background:var(--text-muted)"></span></span><span class="ms">0.0s</span></div>
+  <div class="j-wf is-selected"><span>llm call 1</span><span class="track"><span class="bar" style="left:5%;width:25%;background:var(--accent)"></span></span><span class="ms">0.9s</span></div>
+  <div class="j-wf"><span>route.plan</span><span class="track"><span class="bar" style="left:31%;width:38%;background:var(--green)"></span></span><span class="ms">1.4s</span></div>
+  <div class="j-wf"><span>llm call 2</span><span class="track"><span class="bar" style="left:70%;width:26%;background:var(--accent)"></span></span><span class="ms">1.0s</span></div>
+  <div class="j-wf"><span>state write</span><span class="track"><span class="bar" style="left:96%;width:3%;background:var(--orange)"></span></span><span class="ms">0.1s</span></div>
+</div>
+</body>
+</html>
