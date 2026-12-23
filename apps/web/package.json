@@ -1,0 +1,39 @@
+{
+  "name": "@june/web",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "bun check && biome check . && vitest run",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "format": "biome check --write ."
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@babel/core": "^8.1.9",
+    "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "^1.66.1",
+    "@rolldown/plugin-babel": "^0.3.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "jsdom": "^31.3.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

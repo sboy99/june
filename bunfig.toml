@@ -16,7 +16,8 @@ trailingComma = "all"
 sortImports = true
 
 # Generated files
-ignorePatterns = ["dist/", "coverage/", "**/*.generated.ts", "**/*.gen.ts"]
+# apps/web/ is formatted by Biome.
+ignorePatterns = ["dist/", "coverage/", "**/*.generated.ts", "**/*.gen.ts", "apps/web/"]
 
 # ==========================================
 # Test runner
