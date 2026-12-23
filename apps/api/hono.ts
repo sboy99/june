@@ -1,5 +1,6 @@
 import { safeErrorText } from "@june/core";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 
 import { type AffectDeps, affectRoutes, AffectService } from "./affect";
 import { approvalRoutes, type ApprovalsDeps } from "./approvals";
@@ -28,10 +29,25 @@ export type HonoAppDeps = EchoDeps &
   InboundDeps &
   Partial<Pick<UserDeps, "userData">>;
 
+/** How long a browser may reuse a preflight's answer. */
+const PREFLIGHT_MAX_AGE_S = 600;
+
 /** Builds the Hono app from injected collaborators; the composition root supplies them. */
 export function createHonoApp(deps: HonoAppDeps): Hono {
   const app = new Hono();
-  // Registered first so it guards every route mounted below; health is exempt inside it.
+  // Ahead of the token check: a preflight carries no token, and a refusal must be readable too.
+  if (deps.webOrigin) {
+    app.use(
+      "*",
+      cors({
+        origin: deps.webOrigin,
+        allowHeaders: ["Authorization", "Content-Type", "Idempotency-Key"],
+        exposeHeaders: ["Retry-After", "Idempotent-Replay"],
+        maxAge: PREFLIGHT_MAX_AGE_S,
+      }),
+    );
+  }
+  // Registered before the routes so it guards every one mounted below; health is exempt inside it.
   if (deps.auth) app.use("*", requireToken(deps.auth));
   app
     .onError((error, c) => {

@@ -24,6 +24,21 @@ export const scheduleListSchema = z.array(scheduleSchema);
 export const schedulePatchRequestSchema = z.object({ status: scheduleStatusSchema });
 export type SchedulePatchRequest = z.infer<typeof schedulePatchRequestSchema>;
 
+/** Makes a Schedule. No route takes it yet: the server's Schedules come from the `cronjob` tool. */
+export const scheduleCreateRequestSchema = z.object({
+  cron: z.string().min(1),
+  /** UTC when absent. */
+  timezone: z.string().min(1).optional(),
+  prompt: z.string().min(1),
+});
+export type ScheduleCreateRequest = z.infer<typeof scheduleCreateRequestSchema>;
+
+/** Changes the fields named. No route takes it yet; `PATCH /schedules/:id` takes only `status`. */
+export const scheduleUpdateRequestSchema = scheduleCreateRequestSchema
+  .partial()
+  .extend({ status: scheduleStatusSchema.optional() });
+export type ScheduleUpdateRequest = z.infer<typeof scheduleUpdateRequestSchema>;
+
 /** One firing of a Schedule (a job run in the web app's words). */
 export const runSchema = z.object({
   id: runIdSchema,

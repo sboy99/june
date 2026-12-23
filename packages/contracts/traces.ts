@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { traceStepIdSchema } from "./ids.ts";
+import { sessionIdSchema, traceIdSchema, traceStepIdSchema } from "./ids.ts";
 
 const millis = z.number().nonnegative();
 
@@ -20,3 +20,15 @@ export const traceStepSchema = z.object({
 export type TraceStep = z.infer<typeof traceStepSchema>;
 
 export const traceSchema = z.array(traceStepSchema);
+
+/** A traced Turn or Run as a list shows it. No route sends it yet. */
+export const tracedRunSchema = z.object({
+  id: traceIdSchema,
+  sessionId: sessionIdSchema,
+  prompt: z.string(),
+  startedAt: z.iso.datetime(),
+});
+export type TracedRun = z.infer<typeof tracedRunSchema>;
+
+/** Newest first. */
+export const tracedRunListSchema = z.array(tracedRunSchema);
