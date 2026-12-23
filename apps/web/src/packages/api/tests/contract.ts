@@ -1,0 +1,140 @@
+import { sessionIdSchema } from "@june/contracts/ids";
+import type { StreamEvent } from "@june/contracts/stream";
+import { expect, test } from "vitest";
+import type { JuneClient } from "../client.ts";
+
+async function collect(events: AsyncIterable<StreamEvent>) {
+  const all: StreamEvent[] = [];
+  for await (const event of events) all.push(event);
+  return all;
+}
+
+const textOf = (events: readonly StreamEvent[]) =>
+  events.map((e) => (e.type === "delta" ? e.text : "")).join("");
+
+/** A new thread with one finished Turn. */
+async function turn(client: JuneClient, text: string) {
+  const { sessionId } = await client.threads.create();
+  await client.messages.send(sessionId, { text });
+  return { sessionId, events: await collect(client.stream(sessionId)) };
+}
+
+const unknown = sessionIdSchema.parse("no-such-thread");
+
+/**
+ * What both adapters promise for threads and messages. It assumes only what the server's offline
+ * model and the fake share: a plain reply to "help", with no Tool call, ask or error.
+ */
+export function describeContract(client: () => JuneClient): void {
+  test("lists a new thread first, titled Untitled and without messages", async () => {
+    const { sessionId } = await client().threads.create();
+
+    const [top] = (await client().threads.list({ limit: 1 })).items;
+
+    expect(top).toMatchObject({ id: sessionId, title: "Untitled" });
+    expect(await client().messages.list(sessionId)).toEqual({ items: [], nextCursor: null });
+  });
+
+  test("streams a Turn from meta through the reply to done", async () => {
+    const { sessionId, events } = await turn(client(), "help");
+
+    expect(events[0]).toMatchObject({ type: "meta", sessionId });
+    expect(events.at(-1)).toMatchObject({ type: "done", partial: false });
+    expect(events.at(-1)).not.toHaveProperty("replayed");
+    expect(textOf(events)).not.toBe("");
+  });
+
+  test("stores both sides of a Turn, newest first, and titles the thread", async () => {
+    const { sessionId, events } = await turn(client(), "help");
+
+    const [reply, asked] = (await client().messages.list(sessionId)).items;
+    const [top] = (await client().threads.list({ limit: 1 })).items;
+
+    expect(asked).toMatchObject({ role: "user", content: "help", toolCalls: [] });
+    expect(reply).toMatchObject({ role: "assistant", content: textOf(events), partial: false });
+    expect(top).toMatchObject({ id: sessionId, title: "help" });
+  });
+
+  test("pages messages until the cursor is null", async () => {
+    const { sessionId } = await turn(client(), "help");
+
+    const first = await client().messages.list(sessionId, { limit: 1 });
+    const rest = await client().messages.list(sessionId, {
+      limit: 1,
+      cursor: first.nextCursor ?? "",
+    });
+
+    expect([...first.items, ...rest.items].map((m) => m.role)).toEqual(["assistant", "user"]);
+    expect(rest.nextCursor).toBeNull();
+  });
+
+  test("replays the Turn of a repeated idempotency key without storing it again", async () => {
+    const { sessionId } = await client().threads.create();
+    const input = { text: "help", idempotencyKey: `key-${sessionId}` };
+    await client().messages.send(sessionId, input);
+    const first = await collect(client().stream(sessionId));
+
+    await client().messages.send(sessionId, input);
+    const replay = await collect(client().stream(sessionId));
+
+    expect(replay.map((e) => e.type)).toEqual(["meta", "delta", "done"]);
+    expect(replay.at(-1)).toMatchObject({ replayed: true, partial: false });
+    expect(textOf(replay)).toBe(textOf(first));
+    expect((await client().messages.list(sessionId)).items).toHaveLength(2);
+  });
+
+  test("yields nothing, without an error, for a signal already aborted", async () => {
+    const { sessionId } = await client().threads.create();
+    await client().messages.send(sessionId, { text: "help" });
+
+    const seen = await collect(client().stream(sessionId, { signal: AbortSignal.abort() }));
+
+    expect(seen).toEqual([]);
+  });
+
+  test.each(["stream", "send"] as const)(
+    "ends the iteration without an error when the %s signal aborts",
+    async (which) => {
+      const controller = new AbortController();
+      const { signal } = controller;
+      const { sessionId } = await client().threads.create();
+      await client().messages.send(sessionId, { text: "help" }, which === "send" ? { signal } : {});
+
+      const seen: string[] = [];
+      for await (const event of client().stream(sessionId, which === "stream" ? { signal } : {})) {
+        seen.push(event.type);
+        controller.abort();
+      }
+
+      expect(seen).toEqual(["meta"]);
+    },
+  );
+
+  test("resolves a send whose signal is already aborted", async () => {
+    const { sessionId } = await client().threads.create();
+
+    await client().messages.send(sessionId, { text: "help" }, { signal: AbortSignal.abort() });
+
+    expect(await collect(client().stream(sessionId))).toEqual([]);
+  });
+
+  test("rejects an unknown thread as not_found", async () => {
+    const notFound = { kind: "not_found" };
+
+    await expect(client().messages.list(unknown)).rejects.toMatchObject(notFound);
+    await expect(client().messages.send(unknown, { text: "help" })).rejects.toMatchObject(notFound);
+    await expect(collect(client().stream(unknown))).rejects.toMatchObject(notFound);
+  });
+
+  test("rejects an empty message and a bad page query as validation", async () => {
+    const { sessionId } = await client().threads.create();
+    const invalid = { kind: "validation" };
+
+    await expect(client().messages.send(sessionId, { text: "" })).rejects.toMatchObject(invalid);
+    await expect(client().threads.list({ limit: 0 })).rejects.toMatchObject(invalid);
+    await expect(client().threads.list({ cursor: "nope" })).rejects.toMatchObject(invalid);
+    await expect(client().messages.list(sessionId, { cursor: "nope" })).rejects.toMatchObject(
+      invalid,
+    );
+  });
+}

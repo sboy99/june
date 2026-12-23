@@ -1,0 +1,232 @@
+import { sessionIdSchema } from "@june/contracts/ids";
+import type { StreamEvent } from "@june/contracts/stream";
+import { expect, test } from "vitest";
+import { createHttpClient } from "../client.ts";
+
+const ID = sessionIdSchema.parse("s1");
+const BASE = "http://june.test";
+
+interface Sent {
+  readonly url: string;
+  readonly method: string;
+  readonly headers: Headers;
+  readonly body: unknown;
+}
+
+/** A `fetch` that answers each request with the next response, and records what was asked. */
+function stubFetch(...responses: (Response | Error)[]) {
+  const sent: Sent[] = [];
+  const fetch = async (input: string | URL | Request, init: RequestInit = {}) => {
+    const next = responses[sent.length];
+    sent.push({
+      url: String(input),
+      method: init.method ?? "GET",
+      headers: new Headers(init.headers),
+      body: init.body,
+    });
+    if (next instanceof Error) throw next;
+    if (!next) throw new Error("no response left");
+    return next;
+  };
+  return { fetch, sent };
+}
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  Response.json(body, { status, headers });
+
+/** An SSE response whose body arrives in these chunks, and then ends or breaks. */
+function sse(chunks: readonly string[], end: "close" | "break" = "close") {
+  const encoder = new TextEncoder();
+  let index = 0;
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const chunk = chunks[index++];
+        if (chunk !== undefined) controller.enqueue(encoder.encode(chunk));
+        else if (end === "close") controller.close();
+        else controller.error(new TypeError("terminated"));
+      },
+    }),
+    { headers: { "Content-Type": "text/event-stream" } },
+  );
+}
+
+const META = 'event: meta\ndata: {"sessionId":"s1","turnId":"t1","traceId":"tr1"}\n\n';
+const delta = (text: string) => `event: delta\ndata: ${JSON.stringify({ text })}\n\n`;
+const DONE =
+  'event: done\ndata: {"model":"m","usage":{"inputTokens":1,"outputTokens":1},' +
+  '"partial":false,"stopReason":"end","steps":1}\n\n';
+
+const clientWith = (...responses: (Response | Error)[]) => {
+  const stub = stubFetch(...responses);
+  return { client: createHttpClient({ baseUrl: BASE, fetch: stub.fetch }), sent: stub.sent };
+};
+
+async function collect(events: AsyncIterable<StreamEvent>) {
+  const all: StreamEvent[] = [];
+  for await (const event of events) all.push(event);
+  return all;
+}
+
+async function streamed(response: Response) {
+  const { client } = clientWith(response);
+  await client.messages.send(ID, { text: "hi" });
+  return collect(client.stream(ID));
+}
+
+test("asks for a page under the base URL, with the bearer token", async () => {
+  const stub = stubFetch(json({ items: [], nextCursor: null }));
+  const client = createHttpClient({ baseUrl: `${BASE}/api/`, token: "tok", fetch: stub.fetch });
+
+  await client.messages.list(sessionIdSchema.parse("a/b"), { limit: 2, cursor: "c=" });
+
+  expect(stub.sent[0]?.url).toBe(`${BASE}/api/sessions/a%2Fb/messages?cursor=c%3D&limit=2`);
+  expect(stub.sent[0]?.headers.get("Authorization")).toBe("Bearer tok");
+});
+
+test("sends no Authorization header without a token", async () => {
+  const { client, sent } = clientWith(json({ items: [], nextCursor: null }));
+
+  await client.threads.list();
+
+  expect(sent[0]?.url).toBe(`${BASE}/sessions`);
+  expect(sent[0]?.headers.has("Authorization")).toBe(false);
+});
+
+test("posts a message with its idempotency key", async () => {
+  const { client, sent } = clientWith(sse([META, DONE]));
+
+  await client.messages.send(ID, { text: "hi", idempotencyKey: "k1" });
+
+  expect(sent[0]).toMatchObject({ method: "POST", url: `${BASE}/sessions/s1/messages` });
+  expect(sent[0]?.body).toBe('{"content":"hi"}');
+  expect(sent[0]?.headers.get("Idempotency-Key")).toBe("k1");
+  expect(sent[0]?.headers.get("Content-Type")).toBe("application/json");
+});
+
+test.each([
+  [400, "validation"],
+  [401, "unauthorized"],
+  [404, "not_found"],
+  [409, "validation"],
+  [422, "validation"],
+  [429, "server"],
+  [500, "server"],
+] as const)("maps a %i response to %s, with the server's words", async (status, kind) => {
+  const { client } = clientWith(json({ error: "boom" }, status));
+
+  await expect(client.threads.list()).rejects.toMatchObject({ kind, status, message: "boom" });
+});
+
+test("keeps the retry delay of a rate limit", async () => {
+  const limited = json({ error: "rate limit exceeded" }, 429, { "Retry-After": "7" });
+  const { client } = clientWith(limited);
+
+  await expect(client.messages.send(ID, { text: "hi" })).rejects.toMatchObject({ retryAfter: 7 });
+});
+
+test("maps an error response that is not the error envelope by its status", async () => {
+  const { client } = clientWith(new Response("404 Not Found", { status: 404 }));
+
+  await expect(client.threads.create()).rejects.toMatchObject({ kind: "not_found", status: 404 });
+});
+
+test("maps a failed request to network", async () => {
+  const { client } = clientWith(new TypeError("fetch failed"));
+
+  await expect(client.threads.list()).rejects.toMatchObject({ kind: "network" });
+});
+
+test.each([
+  ["not JSON", new Response("<html>")],
+  ["the wrong shape", json({ items: [{ id: "s1" }], nextCursor: null })],
+])("maps a response that is %s to server", async (_, response) => {
+  const { client } = clientWith(response);
+
+  await expect(client.threads.list()).rejects.toMatchObject({ kind: "server", status: 200 });
+});
+
+test("reads events split across chunks, skipping heartbeats", async () => {
+  const text = `: ping\n\n${META}${delta("héllo")}: ping\n\n${DONE}`.replaceAll("\n", "\r\n");
+  const events = await streamed(sse(Array.from(text)));
+
+  expect(events.map((e) => e.type)).toEqual(["meta", "delta", "done"]);
+  expect(events[1]).toEqual({ type: "delta", text: "héllo" });
+});
+
+test("passes an error event through", async () => {
+  const error = 'event: error\ndata: {"code":"internal","message":"Sorry."}\n\n';
+
+  const events = await streamed(sse([META, error]));
+
+  expect(events.at(-1)).toEqual({ type: "error", code: "internal", message: "Sorry." });
+});
+
+test.each([
+  ["breaks", sse([META, delta("a")], "break")],
+  ["ends before done", sse([META, delta("a")])],
+])("a stream that %s is a network error", async (_, response) => {
+  await expect(streamed(response)).rejects.toMatchObject({ kind: "network" });
+});
+
+test("a replay that only has its meta ends without an error", async () => {
+  const replay = sse([META]);
+  replay.headers.set("Idempotent-Replay", "true");
+
+  expect((await streamed(replay)).map((e) => e.type)).toEqual(["meta"]);
+});
+
+test.each([
+  ["data that is not JSON", "event: delta\ndata: {\n\n"],
+  ["an unknown event", "event: surprise\ndata: {}\n\n"],
+])("maps %s in the stream to server", async (_, frame) => {
+  await expect(streamed(sse([META, frame]))).rejects.toMatchObject({ kind: "server" });
+});
+
+test("gives the same events to a second reader, after its lastEventId", async () => {
+  const numbered = [1, 2].map((id) => `event: delta\ndata: {"id":${id},"text":"${id}"}\n\n`);
+  const { client } = clientWith(sse([...numbered, DONE]));
+  await client.messages.send(ID, { text: "hi" });
+
+  const first = await collect(client.stream(ID));
+  const again = await collect(client.stream(ID, { lastEventId: 1 }));
+
+  expect(first.map((e) => e.type)).toEqual(["delta", "delta", "done"]);
+  expect(again).toEqual(first.slice(1));
+});
+
+test("aborting the signal aborts the request behind the stream", async () => {
+  const controller = new AbortController();
+  let requestSignal: AbortSignal | undefined;
+  const client = createHttpClient({
+    baseUrl: BASE,
+    fetch: async (_, init) => {
+      requestSignal = init?.signal ?? undefined;
+      return sse([META, delta("a"), DONE]);
+    },
+  });
+  await client.messages.send(ID, { text: "hi" });
+
+  for await (const _ of client.stream(ID, { signal: controller.signal })) controller.abort();
+
+  expect(requestSignal?.aborted).toBe(true);
+});
+
+test("streaming a thread nothing was sent to is not_found", async () => {
+  const { client } = clientWith();
+
+  await expect(collect(client.stream(ID))).rejects.toMatchObject({ kind: "not_found" });
+});
+
+test("the areas the server has no routes for are not implemented", async () => {
+  const { client, sent } = clientWith();
+  const { approvals, schedules, jobRuns, memory, traces } = client;
+
+  const calls = [approvals, schedules, jobRuns, memory, traces].flatMap((area) =>
+    Object.values(area as unknown as Record<string, () => Promise<unknown>>),
+  );
+
+  expect(calls).toHaveLength(15);
+  for (const call of calls) await expect(call()).rejects.toThrow("not implemented");
+  expect(sent).toEqual([]);
+});

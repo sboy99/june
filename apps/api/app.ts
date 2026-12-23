@@ -79,6 +79,7 @@ export async function createApp({ config, env, platform, learning, agent, gatewa
     auth: tokenAuth,
     limiter: new TokenBucketLimiter(inboundConfig.rate, clock),
     deduper: createInboundDeduper(db, clock, inboundConfig.idempotencyTtlMs),
+    webOrigin: inboundConfig.webOrigin,
     inFlight,
     feedback: new FeedbackRecorder({
       sessions: new SqliteSessionRepository(db),

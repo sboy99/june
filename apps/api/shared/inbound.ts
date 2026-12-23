@@ -9,6 +9,8 @@ export interface InboundDeps {
   readonly limiter?: TokenBucketLimiter;
   /** Makes a retried message request run its Turn once. */
   readonly deduper?: InboundDeduper;
+  /** The web app's origin, which CORS lets call the API. Omit and no other origin may. */
+  readonly webOrigin?: string;
 }
 
 /** Liveness and readiness probes are never behind a token or a rate limit. */
