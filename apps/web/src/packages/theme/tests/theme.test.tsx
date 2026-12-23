@@ -92,7 +92,10 @@ test("lists the five themes with a kind and three swatch colours each", () => {
     ["one-light", "One Light", "light"],
     ["gruvbox-light", "Gruvbox Light", "light"],
   ]);
-  for (const { swatches } of THEMES) expect(swatches).toHaveLength(3);
+  expect(THEMES[0]?.swatches).toEqual({ bg: "#1c1c1e", chrome: "#2a2a2c", accent: "#8fa6c4" });
+  for (const { swatches } of THEMES) {
+    expect(Object.keys(swatches)).toEqual(["bg", "chrome", "accent"]);
+  }
 });
 
 test("useTheme outside the provider says what is missing", () => {

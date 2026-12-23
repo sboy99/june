@@ -64,26 +64,26 @@ export const themes = [
   {
     id: "modest-dark",
     name: "Modest Dark",
-    swatches: ["#1c1c1e", "#2a2a2c", "#8fa6c4"],
+    swatches: { bg: "#1c1c1e", chrome: "#2a2a2c", accent: "#8fa6c4" },
   },
   {
     id: "one-dark",
     name: "One Dark",
-    swatches: ["#282c33", "#3b414d", "#74ade8"],
+    swatches: { bg: "#282c33", chrome: "#3b414d", accent: "#74ade8" },
   },
   {
     id: "gruvbox-dark",
     name: "Gruvbox Dark",
-    swatches: ["#282828", "#3c3836", "#83a598"],
+    swatches: { bg: "#282828", chrome: "#3c3836", accent: "#83a598" },
   },
   {
     id: "one-light",
     name: "One Light",
-    swatches: ["#fafafa", "#dcdcdd", "#3e5fd6"],
+    swatches: { bg: "#fafafa", chrome: "#dcdcdd", accent: "#3e5fd6" },
   },
   {
     id: "gruvbox-light",
     name: "Gruvbox Light",
-    swatches: ["#fbf1c7", "#ebdbb2", "#076678"],
+    swatches: { bg: "#fbf1c7", chrome: "#ebdbb2", accent: "#076678" },
   },
 ] as const;
