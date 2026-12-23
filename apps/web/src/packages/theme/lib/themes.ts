@@ -8,7 +8,7 @@ export type Theme = {
   name: string;
   kind: ThemeKind;
   /** Background, chrome and accent, for drawing a theme that is not the active one. */
-  swatches: readonly [string, string, string];
+  swatches: Readonly<Record<"bg" | "chrome" | "accent", string>>;
 };
 
 /** tokens.json does not record the kind. A new theme fails the type check until it is listed. */

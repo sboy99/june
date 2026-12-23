@@ -7,7 +7,7 @@ const { themeCss, tokensTs } = generate(tokens);
 
 /** Evaluates the generated module's array literals without writing it to disk. */
 function tokenNames(source: string): Record<string, string[]> {
-  const lists = source.matchAll(/export const (\w+) = \[([^\]]*)\] as const;/g);
+  const lists = source.matchAll(/export const (\w+Tokens) = \[([^\]]*)\] as const;/g);
   return Object.fromEntries(
     [...lists].map(([, group, body]) => [
       group,
@@ -77,6 +77,6 @@ test("lists each theme with its bg, chrome and accent swatches", async () => {
   expect(themes[0]).toEqual({
     id: "modest-dark",
     name: "Modest Dark",
-    swatches: ["#1c1c1e", "#2a2a2c", "#8fa6c4"],
+    swatches: { bg: "#1c1c1e", chrome: "#2a2a2c", accent: "#8fa6c4" },
   });
 });

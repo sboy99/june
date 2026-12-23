@@ -47,12 +47,12 @@ function themeList({ color }: TokenSource): string {
     const swatches = SWATCH_TOKENS.map((swatch) => {
       const value = color.tokens.find((token) => token.name === swatch)?.value[id];
       if (value === undefined) throw new Error(`Theme "${id}" has no "${swatch}" swatch`);
-      return JSON.stringify(value);
+      return `${swatch}: ${JSON.stringify(value)}`;
     });
     const fields = [
       `id: "${id}"`,
       `name: ${JSON.stringify(name)}`,
-      `swatches: [${swatches.join(", ")}]`,
+      `swatches: { ${swatches.join(", ")} }`,
     ];
     return `  {\n${fields.map((field) => `    ${field},\n`).join("")}  },\n`;
   });

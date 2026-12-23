@@ -1,6 +1,8 @@
+import { cleanup, render } from "@testing-library/react";
+import { createElement } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { themeBootScript } from "../boot.ts";
-import { THEMES } from "../index.ts";
+import { THEMES, ThemeProvider } from "../index.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -37,3 +39,21 @@ test("sets Modest Dark when storage is unavailable", () => {
 
   expect(boot()).toBe("modest-dark");
 });
+
+/** What the app settles on once it has loaded, from the same storage. */
+function provided(): string | null {
+  document.documentElement.removeAttribute("data-theme");
+  render(createElement(ThemeProvider, null));
+  cleanup();
+  return document.documentElement.getAttribute("data-theme");
+}
+
+// The script cannot import the app's code, so nothing but this keeps the two rules the same.
+test.each([...THEMES.map((theme) => theme.id), "solarized", "", "MODEST-DARK", null])(
+  "the script and the app agree when %j is stored",
+  (stored) => {
+    if (stored !== null) localStorage.setItem("june.theme", stored);
+
+    expect(boot()).toBe(provided());
+  },
+);
