@@ -9,6 +9,7 @@ import {
   SqliteApiTokenRepository,
   SqliteMessageRepository,
   SqliteRunRepository,
+  SqliteSessionReader,
   SqliteSessionRepository,
   SqliteWorkerHeartbeat,
 } from "@june/store";
@@ -99,6 +100,7 @@ export async function createApp({ config, env, platform, learning, agent, gatewa
     audit,
     tracer,
     sessions,
+    history: new SqliteSessionReader(db),
     userId: config.userId,
     clock,
     ids,

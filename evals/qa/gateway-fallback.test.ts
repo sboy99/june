@@ -24,6 +24,7 @@ import {
   JuneDb,
   SqliteAuditLog,
   SqliteMessageRepository,
+  SqliteSessionReader,
   SqliteSessionRepository,
   SqliteUserRepository,
 } from "@june/store";
@@ -70,6 +71,7 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
     );
     const testLoop = createTestLoop({ gateway, audit, tracer });
     const app = createHonoApp({
+      history: new SqliteSessionReader(db),
       admin: emptyMemoryAdmin,
       feedback: noFeedback,
       affect: noAffect,
