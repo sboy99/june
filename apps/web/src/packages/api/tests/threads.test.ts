@@ -97,3 +97,25 @@ test("rejects a malformed seed as validation", () => {
     expect.objectContaining({ kind: "validation" }),
   );
 });
+
+test("titles a thread from its first message the way the server does", async () => {
+  const client = createFakeClient({ seed: { threads: [] }, clock: manualClock() });
+  const { sessionId } = await client.threads.create();
+
+  await client.messages.send(sessionId, { text: `  walk\n${"a".repeat(100)}` });
+
+  const [top] = (await client.threads.list()).items;
+  expect(top?.title).toBe(`walk ${"a".repeat(74)}…`);
+});
+
+test("caps a page at 100 and gives every message a list of tool calls", async () => {
+  const messages = Array.from({ length: 101 }, () => ({ role: "user" as const, content: "x" }));
+  const client = createFakeClient({
+    seed: { threads: [{ id: "long", title: "Long", messages }] },
+  });
+
+  const page = await client.messages.list(id("long"), { limit: 500 });
+
+  expect(page.items).toHaveLength(100);
+  expect(page.items.every((m) => m.toolCalls?.length === 0)).toBe(true);
+});

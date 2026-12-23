@@ -1,11 +1,13 @@
 import type { SessionId } from "@june/contracts/ids";
 import type { StreamEvent } from "@june/contracts/stream";
-import type {
-  CreateSessionResponse,
-  MessagePage,
-  PageQuery,
-  ThreadPage,
-} from "@june/contracts/threads";
+import type { CreateSessionResponse, MessagePage, ThreadPage } from "@june/contracts/threads";
+
+export interface PageQuery {
+  /** The `nextCursor` of the page before. */
+  readonly cursor?: string;
+  /** 50 when absent, never more than 100. */
+  readonly limit?: number;
+}
 
 export interface SendMessageInput {
   readonly text: string;

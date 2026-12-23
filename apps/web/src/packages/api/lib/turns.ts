@@ -1,9 +1,9 @@
 import type { SessionId } from "@june/contracts/ids";
 import {
   type Message,
-  type MessageToolCall,
   messageSchema,
   sendMessageRequestSchema,
+  type ToolCall,
 } from "@june/contracts/threads";
 import type { SendMessageInput, SendOptions, StreamOptions } from "../client.ts";
 import { JuneError } from "../errors.ts";
@@ -35,7 +35,7 @@ export function createTurns({ store, clock, random, speed, faults }: TurnsDeps) 
   const message = (
     sessionId: SessionId,
     turnId: string,
-    fields: Pick<Message, "role" | "content" | "partial"> & { toolCalls?: MessageToolCall[] },
+    fields: Pick<Message, "role" | "content" | "partial"> & { toolCalls?: ToolCall[] },
   ): Message =>
     messageSchema.parse({
       id: fields.role === "user" ? turnId : `${turnId}-reply`,
@@ -43,6 +43,7 @@ export function createTurns({ store, clock, random, speed, faults }: TurnsDeps) 
       kind: "chat",
       traceId: `${turnId}-trace`,
       createdAt: new Date(clock.now()).toISOString(),
+      toolCalls: [],
       ...fields,
     });
 
@@ -50,11 +51,10 @@ export function createTurns({ store, clock, random, speed, faults }: TurnsDeps) 
   const settle = (sessionId: SessionId, turnId: string, { events, partial }: Outcome) => {
     const content = replyText(events);
     const calls = toolCallsOf(events);
-    const toolCalls = calls.length > 0 ? { toolCalls: calls } : {};
     if (content) {
       store.append(
         sessionId,
-        message(sessionId, turnId, { role: "assistant", content, partial, ...toolCalls }),
+        message(sessionId, turnId, { role: "assistant", content, partial, toolCalls: calls }),
       );
     } else if (calls.length > 0) {
       store.setToolCalls(sessionId, turnId, calls);
@@ -116,12 +116,22 @@ function abortWith(turn: Turn, signal: AbortSignal | undefined): void {
   signal?.addEventListener("abort", turn.abort, { once: true });
 }
 
-function toolCallsOf(events: Outcome["events"]): MessageToolCall[] {
+function toolCallsOf(events: Outcome["events"]): ToolCall[] {
   return events.flatMap((event) => {
     if (event.type !== "tool_call") return [];
     const { callId, tool, args } = event;
     const result = events.find((e) => e.type === "tool_result" && e.callId === callId);
     const done = result?.type === "tool_result" ? result : undefined;
-    return [{ callId, tool, args, ok: done?.ok ?? null, output: done?.output ?? null }];
+    return [
+      {
+        callId,
+        parentCallId: null,
+        tool,
+        args,
+        verdict: "allow",
+        ok: done?.ok ?? null,
+        output: done?.output ?? null,
+      },
+    ];
   });
 }

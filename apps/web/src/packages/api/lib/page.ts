@@ -1,4 +1,4 @@
-import { type PageQuery, pageQuerySchema } from "@june/contracts/threads";
+import type { PageQuery } from "../client.ts";
 import { JuneError } from "../errors.ts";
 
 const DEFAULT_LIMIT = 50;
@@ -10,12 +10,11 @@ export function paginate<Item>(
   query: PageQuery,
   keyOf: (item: Item) => string,
 ): { items: Item[]; nextCursor: string | null } {
-  const parsed = pageQuerySchema.safeParse({
-    ...query,
-    ...(query.limit === undefined ? {} : { limit: Math.min(query.limit, MAX_LIMIT) }),
-  });
-  if (!parsed.success) throw new JuneError("validation", "invalid page query");
-  const { cursor, limit = DEFAULT_LIMIT } = parsed.data;
+  const { cursor, limit: asked = DEFAULT_LIMIT } = query;
+  if (!Number.isInteger(asked) || asked < 1) {
+    throw new JuneError("validation", "limit must be a positive integer");
+  }
+  const limit = Math.min(asked, MAX_LIMIT);
   const after = cursor === undefined ? -1 : items.findIndex((item) => keyOf(item) === cursor);
   if (cursor !== undefined && after < 0) throw new JuneError("validation", "unknown cursor");
   const page = items.slice(after + 1, after + 1 + limit);

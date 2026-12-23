@@ -1,9 +1,4 @@
-import {
-  type Message,
-  type MessageToolCall,
-  messageSchema,
-  threadSchema,
-} from "@june/contracts/threads";
+import { type Message, messageSchema, type ToolCall, threadSchema } from "@june/contracts/threads";
 import { JuneError } from "../errors.ts";
 import type { ThreadRecord } from "./store.ts";
 
@@ -45,11 +40,13 @@ function toRecord(thread: SeedThread, now: number): ThreadRecord {
     const id = `${thread.id}-m${index + 1}`;
     const toolCalls = message.toolCalls?.map((call, n): unknown => ({
       callId: `${id}-c${n + 1}`,
+      parentCallId: null,
       tool: call.tool,
+      verdict: "allow",
       args: call.args ?? {},
       ok: call.ok ?? true,
       output: call.output ?? null,
-    })) as MessageToolCall[] | undefined;
+    })) as ToolCall[] | undefined;
     return check(messageSchema, {
       id,
       sessionId: thread.id,
@@ -59,7 +56,7 @@ function toRecord(thread: SeedThread, now: number): ThreadRecord {
       partial: false,
       traceId: `${id}-trace`,
       createdAt: message.createdAt ?? at,
-      ...(toolCalls ? { toolCalls } : {}),
+      toolCalls: toolCalls ?? [],
     });
   });
   const summary = check(threadSchema, {

@@ -7,8 +7,16 @@ export interface ThreadRecord extends Thread {
   readonly messages: readonly Message[];
 }
 
-const TITLE_LENGTH = 48;
+const TITLE_MAX_CHARS = 80;
 export const UNTITLED = "Untitled";
+
+/** As the server titles a Session: on one line, cut by code point. */
+function titleOf(message: string): string {
+  const chars = Array.from(message.replace(/\s+/g, " ").trim());
+  if (chars.length === 0) return UNTITLED;
+  if (chars.length <= TITLE_MAX_CHARS) return chars.join("");
+  return `${chars.slice(0, TITLE_MAX_CHARS - 1).join("")}…`;
+}
 
 /** The fake's threads. Every change replaces the records it touches. */
 export interface ThreadStore {
@@ -45,7 +53,7 @@ export function createThreadStore(seeded: readonly ThreadRecord[]): ThreadStore 
       const titled = thread.title === UNTITLED && message.role === "user";
       const next: ThreadRecord = {
         ...thread,
-        title: titled ? message.content.slice(0, TITLE_LENGTH) : thread.title,
+        title: titled ? titleOf(message.content) : thread.title,
         lastActivityAt: message.createdAt,
         messages: [...thread.messages, message],
       };
