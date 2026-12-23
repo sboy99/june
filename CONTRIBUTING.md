@@ -12,12 +12,21 @@ Thanks for helping. This guide covers how to set up, what a good change looks li
 
 june uses [Bun](https://bun.sh) for everything. Do not use `npm`, `yarn`, `pnpm`, `node`, `jest` or `vitest`.
 
+The exception is `apps/web`: it uses Vitest, Biome and Vite, which run on Node, so install Node too (versions in `engines` in [apps/web/package.json](apps/web/package.json)). Its scripts still run through `bun run`.
+
 ```bash
 bun install            # also points git at .githooks (the pre-commit formatter)
 cp .env.example .env   # only needed to run the apps; tests use fakes
 ```
 
 Docker is needed only for the tools Sandbox and the live evals.
+
+To run the `apps/web` browser tests, install the Playwright browser once:
+
+```bash
+cd apps/web
+bunx playwright install chromium
+```
 
 ## Before you open a PR
 
