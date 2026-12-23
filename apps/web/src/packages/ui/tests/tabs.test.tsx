@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test } from "vitest";
 import { Tabs } from "../index.ts";
@@ -13,7 +13,7 @@ function Routes() {
       value={value}
       onValueChange={setValue}
       tabs={[
-        { value: "mall", label: "Mall → east gate", dot: "live", panel: "Route 9 is shut." },
+        { value: "mall", label: "Mall → east gate", state: "live", panel: "Route 9 is shut." },
         { value: "depot", label: "Depot cache audit", panel: "Three routes cached." },
       ]}
     />
@@ -32,11 +32,25 @@ inEveryTheme(() => {
     expect(tab(/Depot/).getAttribute("title")).toBe("Depot cache audit");
   });
 
-  test("a dot's state is part of the tab's name", () => {
+  test("a tab's state is part of its name, in words", () => {
     render(<Routes />);
 
     // jsdom puts no space between the parts; a browser does, since they are flex items.
-    expect(screen.getByRole("tab", { name: /^Mall → east gate ?live$/ })).toBeDefined();
+    expect(screen.getByRole("tab", { name: /^Mall → east gate ?June is working$/ })).toBeDefined();
+  });
+
+  test("a failed job is said in words too", () => {
+    const tabs = [{ value: "tower", label: "Radio tower", state: "failed" }] as const;
+    render(<Tabs label="Chats" value="tower" onValueChange={() => {}} tabs={tabs} />);
+
+    expect(screen.getByRole("img", { name: "A job failed" })).toBeDefined();
+  });
+
+  test("an idle tab has no dot", () => {
+    render(<Routes />);
+
+    expect(within(tab(/Depot/)).queryByRole("img", { hidden: true })).toBeNull();
+    expect(tab(/Depot/).querySelectorAll("span")).toHaveLength(1);
   });
 
   test("arrows move to the next tab and open it", async () => {
