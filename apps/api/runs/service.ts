@@ -1,4 +1,6 @@
-import type { IRunRepository, Run, RunStatus } from "@june/core";
+import type { runSchema } from "@june/contracts/schedules";
+import type { IRunRepository, Run } from "@june/core";
+import type { z } from "zod";
 
 export interface RunsDeps {
   readonly runs: IRunRepository;
@@ -7,16 +9,7 @@ export interface RunsDeps {
 }
 
 /** What the viewer shows for one Run. */
-export interface RunView {
-  readonly id: string;
-  readonly scheduleId: string;
-  readonly sessionId: string;
-  readonly fireTime: string;
-  readonly status: RunStatus;
-  readonly error: string | null;
-  readonly startedAt: string;
-  readonly finishedAt: string | null;
-}
+export type RunView = Readonly<z.input<typeof runSchema>>;
 
 const toView = ({
   id,

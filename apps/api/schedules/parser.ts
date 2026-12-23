@@ -1,7 +1,5 @@
+import { schedulePatchRequestSchema } from "@june/contracts/schedules";
 import type { ScheduleStatus } from "@june/core";
-import { z } from "zod";
-
-const bodySchema = z.object({ status: z.enum(["active", "paused"]) });
 
 export type ParsedPatch =
   | { readonly ok: true; readonly status: ScheduleStatus }
@@ -9,7 +7,7 @@ export type ParsedPatch =
 
 /** Validates the body of `PATCH /schedules/:id`; no HTTP concerns. */
 export function parsePatchBody(body: unknown): ParsedPatch {
-  const parsed = bodySchema.safeParse(body);
+  const parsed = schedulePatchRequestSchema.safeParse(body);
   if (!parsed.success) return { ok: false, error: 'status must be "active" or "paused"' };
   return { ok: true, status: parsed.data.status };
 }

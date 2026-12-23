@@ -1,7 +1,5 @@
+import { memoryListQuerySchema } from "@june/contracts/memory";
 import type { MemoryKind } from "@june/core";
-import { z } from "zod";
-
-const querySchema = z.object({ kind: z.enum(["semantic", "episodic"]).optional() });
 
 export type ParsedListQuery =
   | { readonly ok: true; readonly kind?: MemoryKind }
@@ -9,7 +7,7 @@ export type ParsedListQuery =
 
 /** Validates the query of `GET /memories`; no HTTP concerns. */
 export function parseListQuery(query: Record<string, string | undefined>): ParsedListQuery {
-  const parsed = querySchema.safeParse({ kind: query.kind });
+  const parsed = memoryListQuerySchema.safeParse({ kind: query.kind });
   if (!parsed.success) return { ok: false, error: 'kind must be "semantic" or "episodic"' };
   return parsed.data.kind ? { ok: true, kind: parsed.data.kind } : { ok: true };
 }

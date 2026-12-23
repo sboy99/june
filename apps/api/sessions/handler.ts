@@ -1,5 +1,7 @@
+import type { createSessionResponseSchema } from "@june/contracts/threads";
 import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import type { z } from "zod";
 
 import { parseIdempotencyKey } from "../shared/inbound.ts";
 import { parseSendMessage } from "./parser.ts";
@@ -60,7 +62,8 @@ export function sessionRoutes(deps: SessionsDeps, service: SessionsService): Hon
 
   routes.post("/", async (c) => {
     // The user comes from configuration; a client-supplied x-user-id is ignored.
-    return c.json({ sessionId: await service.createSession() }, 201);
+    const body = { sessionId: await service.createSession() };
+    return c.json(body satisfies z.input<typeof createSessionResponseSchema>, 201);
   });
 
   routes.post("/:id/messages", async (c) => {

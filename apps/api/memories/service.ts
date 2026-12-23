@@ -1,8 +1,5 @@
-import {
-  type ForgetLearningDeps,
-  type ForgetLearningResult,
-  forgetLearningState,
-} from "@june/affect";
+import { type ForgetLearningDeps, forgetLearningState } from "@june/affect";
+import type { forgetAllResponseSchema, memorySchema } from "@june/contracts/memory";
 import { SKILL_FORGET_JOB, skillForgetJobId } from "@june/core";
 import type {
   Envelope,
@@ -14,6 +11,7 @@ import type {
   SkillForgetPayload,
 } from "@june/core";
 import { MemoryNotFound } from "@june/memory";
+import type { z } from "zod";
 
 export interface MemoriesDeps {
   readonly admin: IMemoryAdmin;
@@ -28,23 +26,15 @@ export interface MemoriesDeps {
 }
 
 /** What the viewer shows for one Memory. */
-export interface MemoryView {
-  readonly id: string;
-  readonly kind: MemoryKind;
-  readonly content: string;
-  readonly importance: number;
-  readonly createdAt: string;
-  readonly expiresAt: string | null;
-}
+export type MemoryView = Readonly<z.input<typeof memorySchema>>;
 
 const VIEWER_SESSION = "memories";
 
-/** What a full forget removed, and what it queued for the worker. */
-export interface ForgetAllResult extends ForgetLearningResult {
-  readonly memoriesRemoved: number;
-  /** The Skills (rows and directory) go through the worker, the only writer of the skills repo. */
-  readonly skillsForgetQueued: true;
-}
+/**
+ * What a full forget removed, and what it queued for the worker. The Skills (rows and directory) go
+ * through the worker, the only writer of the skills repo.
+ */
+export type ForgetAllResult = Readonly<z.input<typeof forgetAllResponseSchema>>;
 
 const SKILL_FORGET_MAX_ATTEMPTS = 5;
 

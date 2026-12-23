@@ -1,3 +1,4 @@
+import type { ErrorResponse } from "@june/contracts/errors";
 import {
   BudgetExceededError,
   ConfigError,
@@ -10,7 +11,7 @@ import {
 export interface ApiError {
   readonly status: 422 | 429 | 500 | 502 | 503;
   /** The API's error envelope. */
-  readonly body: { readonly error: string };
+  readonly body: Readonly<ErrorResponse>;
 }
 
 const GENERIC_API_MESSAGE = "Internal server error.";
