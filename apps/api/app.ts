@@ -9,6 +9,7 @@ import {
   SqliteApiTokenRepository,
   SqliteMessageRepository,
   SqliteRunRepository,
+  SqliteSessionReader,
   SqliteSessionRepository,
   SqliteWorkerHeartbeat,
 } from "@june/store";
@@ -78,6 +79,7 @@ export async function createApp({ config, env, platform, learning, agent, gatewa
     auth: tokenAuth,
     limiter: new TokenBucketLimiter(inboundConfig.rate, clock),
     deduper: createInboundDeduper(db, clock, inboundConfig.idempotencyTtlMs),
+    webOrigin: inboundConfig.webOrigin,
     inFlight,
     feedback: new FeedbackRecorder({
       sessions: new SqliteSessionRepository(db),
@@ -99,6 +101,7 @@ export async function createApp({ config, env, platform, learning, agent, gatewa
     audit,
     tracer,
     sessions,
+    history: new SqliteSessionReader(db),
     userId: config.userId,
     clock,
     ids,

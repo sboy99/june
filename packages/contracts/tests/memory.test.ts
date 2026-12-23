@@ -1,5 +1,6 @@
 import {
   forgetAllResponseSchema,
+  memoryCreateRequestSchema,
   memoryListQuerySchema,
   memoryListSchema,
   memorySchema,
@@ -24,4 +25,11 @@ checkSchema(
   forgetAllResponseSchema,
   { memoriesRemoved: 2, feedbackRemoved: 0, affectRemoved: true, skillsForgetQueued: true },
   { memoriesRemoved: -1, feedbackRemoved: 0, affectRemoved: true, skillsForgetQueued: true },
+);
+
+checkSchema(
+  "memoryCreateRequest",
+  memoryCreateRequestSchema,
+  { kind: "semantic", content: "tap works" },
+  { kind: "semantic", content: "" },
 );

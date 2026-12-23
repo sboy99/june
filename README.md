@@ -115,6 +115,7 @@ Copy `.env.example` to `.env`. Bun loads it automatically. Values are never echo
 | `JUNE_SANDBOX_RUNTIME` | Docker `--runtime`, e.g. `runsc` (gVisor) | unset: Docker default |
 | `JUNE_SANDBOX_CPUS` / `JUNE_SANDBOX_MEMORY` | container limits | `1` / `512m` |
 | `HOST` | bind address | `127.0.0.1` |
+| `JUNE_WEB_ORIGIN` | the one web page origin a browser may call the API from (CORS) | `http://localhost:5173` |
 | `JUNE_LOOP_MAX_STEPS` | Loop step budget per Turn (positive integer) | 12 |
 | `JUNE_LOOP_MAX_TOKENS` | Loop token budget per Turn | 60000 |
 | `JUNE_LOOP_MAX_COST_USD` | Loop cost budget per Turn, in USD | 0.50 |
@@ -126,6 +127,15 @@ The Loop variables tune budgets only. Gate 2 tool rules (the Policy) live in `sr
 Existing installs move their runtime files with one command: `mkdir -p .june && mv data .june/data`.
 
 Also read: `PORT`, `LOG_LEVEL`, `JUNE_DB_PATH`, `JUNE_TRACE_FILE`, `JUNE_WORKER_TRACE_FILE`, `JUNE_JOB_LEASE_MS`, `JUNE_LOCK_LEASE_MS`, `SQLITE_LIB_PATH` (see `.env.example`), `JUNE_API_URL` (CLI) and `JUNE_EVAL_LIVE` (live evals).
+
+The web app (`apps/web`) reads two variables of its own, from `apps/web/.env.local`:
+
+| Variable | Meaning | Default |
+| -------- | ------- | ------- |
+| `VITE_JUNE_API` | `fake` for the in-memory API, else the API's base URL, e.g. `http://127.0.0.1:3000` | `fake` |
+| `VITE_JUNE_TOKEN` | API token (`bun run cli token create`), needed once the server has one | unset |
+
+`VITE_JUNE_TOKEN` is baked into the built bundle, where anyone who loads the page can read it: set it for local use only, never in a build you deploy or share.
 
 Live memory suites (non-blocking): `JUNE_EVAL_LIVE=1 bun run evals` also runs `evals/recall/recall.live.test.ts` (recall@5 over 40 queries with the real embedder, threshold 0.8, written to `evals/recall/last-score.json`; needs `JUNE_EMBED_MODEL`, `JUNE_EMBED_DIM` and the `JUNE_LLM_BASE_URL` and key or `JUNE_EMBED_*` overrides) and `evals/recall/extraction.live.test.ts` (20 scripted Turns through the real `small` model, needs `JUNE_LLM_*`; the pass rate is recorded in `evals/recall/extraction-score.json`, not gated). Both run in-process, so no API or worker has to be running. Without `JUNE_EVAL_LIVE=1` they are skipped with a message.
 

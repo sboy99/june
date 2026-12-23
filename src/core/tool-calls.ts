@@ -5,7 +5,7 @@ export interface ToolCallRecord {
   readonly id: string;
   readonly userId: string;
   readonly sessionId: string;
-  /** The Turn's assistant message; the Turn id until that message is stored. */
+  /** The Turn id: the id of the Turn's user message. */
   readonly messageId: string;
   /** The parent's `delegate_task` call when a sub-agent made this call; else null. */
   readonly parentToolCallId: string | null;
