@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import {
+  attachmentSchema,
   createSessionResponseSchema,
   feedbackRequestSchema,
   feedbackResponseSchema,
@@ -18,6 +19,13 @@ checkSchema(
   createSessionResponseSchema,
   { sessionId: "s-1" },
   { sessionId: "" },
+);
+
+checkSchema(
+  "attachment",
+  attachmentSchema,
+  { type: "memory", memoryId: "m-1" },
+  { type: "file", memoryId: "m-1" },
 );
 
 checkSchema(
