@@ -9,9 +9,11 @@
 .env.*
 !.env.example
 **/node_modules
-# The images only need the web manifest, for the frozen install.
+# The images only need the web and packages manifests, for the frozen install.
 apps/web/*
 !apps/web/package.json
+packages/*/*
+!packages/*/package.json
 coverage
 dist
 out

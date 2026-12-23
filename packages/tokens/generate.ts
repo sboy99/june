@@ -1,0 +1,61 @@
+import { type TokenSource, tokenSource } from "./source.ts";
+import { tailwindBlocks } from "./tailwind.ts";
+
+const NOTICE = "Generated from docs/design-system/tokens.json by packages/tokens. Do not edit.";
+const HEADER_CSS = `/* ${NOTICE} */\n`;
+const HEADER_TS = `// ${NOTICE}\n`;
+const LINE_WIDTH = 100;
+
+function rule(selector: string, declarations: string[]): string {
+  return `${selector} {\n${declarations.map((line) => `  ${line}`).join("\n")}\n}\n`;
+}
+
+function themeBlocks({ color, shadow }: TokenSource): string[] {
+  return color.themes.map(({ id }, index) => {
+    const selector = `[data-theme="${id}"]`;
+    const declarations = [...color.tokens, ...shadow.tokens].map(({ name, value }) => {
+      const themed = value[id];
+      if (themed === undefined) throw new Error(`Token "${name}" has no value for theme "${id}"`);
+      return `--${name}: ${themed};`;
+    });
+    // The first theme is the fallback when <html> carries no data-theme.
+    return rule(index === 0 ? `:root,\n${selector}` : selector, declarations);
+  });
+}
+
+function fixedBlock({ spacing, size, breakpoint }: TokenSource): string {
+  const all = [spacing, size, breakpoint].flatMap((group) => group.tokens);
+  return rule(
+    ":root",
+    all.map(({ name, value }) => `--${name}: ${value};`),
+  );
+}
+
+/** Laid out as `bun fmt` would, so formatting never makes the checked-in file stale. */
+function nameList(constant: string, names: string[]): string {
+  const oneLine = `export const ${constant} = [${names.join(", ")}] as const;`;
+  if (oneLine.length <= LINE_WIDTH) return `${oneLine}\n`;
+  const lines = names.map((name) => `  ${name},`).join("\n");
+  return `export const ${constant} = [\n${lines}\n] as const;\n`;
+}
+
+function namesModule(source: TokenSource): string {
+  const { color, shadow, spacing, radius, size, breakpoint } = source;
+  const groups = { color, shadow, spacing, radius, size, breakpoint };
+  const lists = Object.entries(groups).map(([group, { tokens }]) =>
+    nameList(
+      `${group}Tokens`,
+      tokens.map(({ name }) => `"${name}"`),
+    ),
+  );
+  return [HEADER_TS, ...lists].join("\n");
+}
+
+export function generate(input: unknown): { themeCss: string; tokensTs: string } {
+  const source = tokenSource.parse(input);
+  const mappings = tailwindBlocks(source).map((b) => rule(b.selector, b.declarations));
+  return {
+    themeCss: [HEADER_CSS, ...themeBlocks(source), fixedBlock(source), ...mappings].join("\n"),
+    tokensTs: namesModule(source),
+  };
+}
