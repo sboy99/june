@@ -42,6 +42,10 @@ Use `bun check` to type check the project. It reads `tsconfig.json` and reports 
 
 Folder structure and design live in `docs/architecture.md`. Detailed diagram explanations are in `docs/diagram.md`; read it only when working on the agent flow, memory, guardrails or scheduler. Update it whenever the folder structure or architecture changes.
 
+## Design tokens
+
+`packages/tokens/theme.css` and `tokens.ts` are generated: edit `docs/design-system/tokens.json` and run `bun run --cwd packages/tokens build`, never the CSS.
+
 ## Web app
 
 Lives in `apps/web`, a Bun workspace: React 19 with the React Compiler, Vite, Tailwind v4. Root `bun test`, `bun check`, `bun fmt` and `depcruise` skip it. It needs Node (version in its `package.json`) for Vite, Vitest and Playwright.
