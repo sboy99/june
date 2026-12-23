@@ -35,7 +35,7 @@ CI runs these checks. Run them locally first:
 ```bash
 bun check              # type check
 bun test               # unit and integration tests in src/
-bun test ./packages/   # workspace package tests
+bun test ./packages    # workspace package tests
 bun evals/run.ts       # hard evals (fake model, no network)
 bun run depcruise      # module boundary rules
 ```
