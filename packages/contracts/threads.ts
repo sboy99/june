@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  callIdSchema,
   feedbackIdSchema,
   memoryIdSchema,
   messageIdSchema,
@@ -44,6 +45,17 @@ export const threadSchema = z.object({
 });
 export type Thread = z.infer<typeof threadSchema>;
 
+/** A tool call a Turn made, in its stored form (redacted and capped). */
+export const messageToolCallSchema = z.object({
+  callId: callIdSchema,
+  tool: z.string().min(1),
+  args: z.record(z.string(), z.unknown()),
+  /** Null until the call has a result. */
+  ok: z.boolean().nullable(),
+  output: z.string().nullable(),
+});
+export type MessageToolCall = z.infer<typeof messageToolCallSchema>;
+
 /** One stored message. No route sends it yet. */
 export const messageSchema = z.object({
   id: messageIdSchema,
@@ -55,5 +67,28 @@ export const messageSchema = z.object({
   partial: z.boolean(),
   traceId: traceIdSchema,
   createdAt: z.iso.datetime(),
+  /** The calls of the Turn: on its reply, or on the user message when there is none. */
+  toolCalls: z.array(messageToolCallSchema).optional(),
 });
 export type Message = z.infer<typeof messageSchema>;
+
+/** The query of a paged list. `cursor` is the `nextCursor` of the page before. */
+export const pageQuerySchema = z.object({
+  cursor: z.string().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+export type PageQuery = z.infer<typeof pageQuerySchema>;
+
+/** `GET /sessions`, last activity first. `nextCursor` is null on the last page. */
+export const threadPageSchema = z.object({
+  items: z.array(threadSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+export type ThreadPage = z.infer<typeof threadPageSchema>;
+
+/** `GET /sessions/:id/messages`, newest first. */
+export const messagePageSchema = z.object({
+  items: z.array(messageSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+export type MessagePage = z.infer<typeof messagePageSchema>;
