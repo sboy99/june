@@ -18,6 +18,7 @@ async function utilities(className: string): Promise<string> {
 
 test.each([
   ["bg-panel", "background-color: var(--panel)"],
+  ["bg-scrim", "background-color: var(--scrim)"],
   ["text-muted", "color: var(--text-muted)"],
   ["text-text", "color: var(--text)"],
   ["border-border-variant", "border-color: var(--border-variant)"],
