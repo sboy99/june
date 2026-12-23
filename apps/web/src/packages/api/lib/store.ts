@@ -20,6 +20,7 @@ function titleOf(message: string): string {
 
 /** The fake's threads. Every change replaces the records it touches. */
 export interface ThreadStore {
+  has(id: string): boolean;
   /** Last activity first. */
   list(): readonly ThreadRecord[];
   get(id: SessionId): ThreadRecord;
@@ -43,6 +44,7 @@ export function createThreadStore(seeded: readonly ThreadRecord[]): ThreadStore 
 
   return {
     get,
+    has: (id) => records.some((record) => record.id === id),
     list: () =>
       records.toSorted((a, b) => Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt)),
     add: (record) => {

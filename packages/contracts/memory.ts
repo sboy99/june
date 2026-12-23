@@ -16,6 +16,15 @@ export const memorySchema = z.object({
 });
 export type Memory = z.infer<typeof memorySchema>;
 
+/** Teaches June a Memory. No route takes it yet. */
+export const memoryCreateRequestSchema = z.object({
+  kind: memoryKindSchema,
+  content: z.string().min(1),
+  /** The server's choice when absent. */
+  importance: z.number().min(0).max(1).optional(),
+});
+export type MemoryCreateRequest = z.infer<typeof memoryCreateRequestSchema>;
+
 /** `GET /memories`. */
 export const memoryListSchema = z.array(memorySchema);
 

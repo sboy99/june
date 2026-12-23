@@ -1,4 +1,4 @@
-import { sessionIdSchema } from "@june/contracts/ids";
+import { sessionIdSchema, traceIdSchema } from "@june/contracts/ids";
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { cleanup, renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
@@ -30,4 +30,25 @@ test("an area's key is a prefix of its queries, so invalidating it reaches them"
   expect(queryKeys.threads.list().slice(0, 2)).toEqual(queryKeys.threads.all);
   expect(queryKeys.messages.list(id).slice(0, 2)).toEqual(queryKeys.messages.all);
   expect(queryKeys.messages.list(id)).toContain(id);
+});
+
+test("every area of the client has keys under its own prefix", () => {
+  const session = sessionIdSchema.parse("s1");
+  const trace = traceIdSchema.parse("t1");
+  const keys = [
+    [queryKeys.approvals.all, queryKeys.approvals.list({ sessionId: session })],
+    [queryKeys.schedules.all, queryKeys.schedules.list()],
+    [queryKeys.jobRuns.all, queryKeys.jobRuns.list({ status: "failed" })],
+    [queryKeys.memory.all, queryKeys.memory.list({ kind: "episodic" })],
+    [queryKeys.traces.all, queryKeys.traces.list()],
+    [queryKeys.traces.all, queryKeys.traces.detail(trace)],
+  ] as const;
+
+  for (const [all, key] of keys) expect(key.slice(0, all.length)).toEqual(all);
+  expect(Object.keys(queryKeys).toSorted()).toEqual(
+    Object.keys(createFakeClient())
+      .filter((area) => area !== "stream")
+      .toSorted(),
+  );
+  expect(queryKeys.jobRuns.list({ status: "failed" })).not.toEqual(queryKeys.jobRuns.list());
 });

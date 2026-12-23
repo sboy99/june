@@ -1,5 +1,10 @@
+import type { Approval } from "@june/contracts/approvals";
+import type { Memory } from "@june/contracts/memory";
+import type { Run, Schedule } from "@june/contracts/schedules";
 import { type Message, messageSchema, type ToolCall, threadSchema } from "@june/contracts/threads";
-import { JuneError } from "../errors.ts";
+import type { traceStepSchema } from "@june/contracts/traces";
+import type { z } from "zod";
+import { check } from "./check.ts";
 import type { ThreadRecord } from "./store.ts";
 
 export interface SeedMessage {
@@ -22,9 +27,69 @@ export interface SeedThread {
   readonly messages?: readonly SeedMessage[];
 }
 
+export interface SeedMemory {
+  readonly id: string;
+  /** `key: value` for a memory June can recall or forget by its key. */
+  readonly content: string;
+  /** `semantic` when absent. */
+  readonly kind?: Memory["kind"];
+  /** 0 to 1; 0.6 when absent. */
+  readonly importance?: number;
+  readonly createdAt?: string;
+}
+
+export interface SeedSchedule {
+  readonly id: string;
+  readonly cron: string;
+  readonly prompt: string;
+  /** UTC when absent. */
+  readonly timezone?: string;
+  /** `active` when absent. */
+  readonly status?: Schedule["status"];
+  /** The thread its results are posted in. */
+  readonly sessionId?: string;
+}
+
+export interface SeedRun {
+  readonly id: string;
+  readonly scheduleId: string;
+  readonly status: Run["status"];
+  readonly error?: string;
+  /** ISO 8601; the fake's current time when absent. */
+  readonly startedAt?: string;
+}
+
+export interface SeedApproval {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly tool: string;
+  readonly args?: Readonly<Record<string, unknown>>;
+  /** `pending` when absent. */
+  readonly status?: Approval["status"];
+}
+
+export interface SeedTrace {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly prompt: string;
+  /** ISO 8601; the fake's current time when absent. */
+  readonly startedAt?: string;
+  readonly steps: readonly z.input<typeof traceStepSchema>[];
+}
+
 export interface FakeSeed {
   /** Replaces the sample threads. */
   readonly threads?: readonly SeedThread[];
+  /** Replaces the sample memories. */
+  readonly memories?: readonly SeedMemory[];
+  /** Replaces the sample schedules. */
+  readonly schedules?: readonly SeedSchedule[];
+  /** Replaces the sample runs. */
+  readonly runs?: readonly SeedRun[];
+  /** None when absent. */
+  readonly approvals?: readonly SeedApproval[];
+  /** Replaces the sample trace. */
+  readonly traces?: readonly SeedTrace[];
   /** The number the fake's made-up values are drawn from. */
   readonly random?: number;
 }
@@ -47,31 +112,30 @@ function toRecord(thread: SeedThread, now: number): ThreadRecord {
       ok: call.ok ?? true,
       output: call.output ?? null,
     })) as ToolCall[] | undefined;
-    return check(messageSchema, {
-      id,
-      sessionId: thread.id,
-      role: message.role,
-      kind: "chat",
-      content: message.content,
-      partial: false,
-      traceId: `${id}-trace`,
-      createdAt: message.createdAt ?? at,
-      toolCalls: toolCalls ?? [],
-    });
+    return check(
+      messageSchema,
+      {
+        id,
+        sessionId: thread.id,
+        role: message.role,
+        kind: "chat",
+        content: message.content,
+        partial: false,
+        traceId: `${id}-trace`,
+        createdAt: message.createdAt ?? at,
+        toolCalls: toolCalls ?? [],
+      },
+      "invalid seed",
+    );
   });
-  const summary = check(threadSchema, {
-    id: thread.id,
-    title: thread.title,
-    lastActivityAt: messages.at(-1)?.createdAt ?? at,
-  });
+  const summary = check(
+    threadSchema,
+    {
+      id: thread.id,
+      title: thread.title,
+      lastActivityAt: messages.at(-1)?.createdAt ?? at,
+    },
+    "invalid seed",
+  );
   return { ...summary, messages };
-}
-
-function check<Output>(
-  schema: { safeParse(value: unknown): { success: true; data: Output } | { success: false } },
-  value: unknown,
-): Output {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new JuneError("validation", "invalid seed");
-  return parsed.data;
 }
