@@ -49,11 +49,14 @@ Lives in `apps/web`, a Bun workspace: React 19 with the React Compiler, Vite, Ta
 Run in `apps/web`:
 
 - `bun run dev` starts the dev server (from the root: `bun run dev:web`)
-- `bun run check` runs `bun check`, Biome and Vitest
+- `bun run check` runs `bun check`, Biome, the boundary rules and Vitest
+- `bun run lint:boundaries` runs the boundary rules alone
 - `bun run test:e2e` runs the Playwright smoke test (once, first: `bunx playwright install chromium`)
 - `bun run format` applies Biome fixes
 
 Specs: `docs/specs/web-overview.md` (stages, build plan, spec issues). Design system: `docs/design-system/README.md` (voice, tokens, components, prototype). Read them before any web work.
+
+Packages are deep modules: see [apps/web/src/packages/README.md](./apps/web/src/packages/README.md) before adding or importing one. Web-only rules are in [apps/web/AGENTS.md](./apps/web/AGENTS.md).
 
 ## Review
 
