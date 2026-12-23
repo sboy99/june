@@ -16,6 +16,7 @@
     "format": "biome check --write ."
   },
   "dependencies": {
+    "@june/tokens": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
