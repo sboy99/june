@@ -1,11 +1,5 @@
+import { feedbackRequestSchema } from "@june/contracts/threads";
 import type { ThumbsKind } from "@june/feedback";
-import { z } from "zod";
-
-const feedbackSchema = z.object({
-  sessionId: z.string().min(1),
-  turnId: z.string().min(1),
-  kind: z.enum(["thumbs_up", "thumbs_down"]),
-});
 
 export type ParsedFeedback =
   | {
@@ -18,7 +12,7 @@ export type ParsedFeedback =
 
 /** Validates the body of `POST /feedback`; no HTTP concerns. */
 export function parseFeedback(body: unknown): ParsedFeedback {
-  const parsed = feedbackSchema.safeParse(body);
+  const parsed = feedbackRequestSchema.safeParse(body);
   if (!parsed.success)
     return {
       ok: false,

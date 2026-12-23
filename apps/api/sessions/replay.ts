@@ -1,6 +1,6 @@
 import type { SessionManager } from "@june/session";
 
-import type { TurnEvent } from "./turns";
+import type { ReplayedDoneEvent, TurnEvent } from "./turns";
 
 /**
  * The stored result of a finished Turn, as the SSE events a first request would have sent:
@@ -11,13 +11,7 @@ export async function* replayTurn(
   userId: string,
   sessionId: string,
   turnId: string,
-): AsyncGenerator<
-  | TurnEvent
-  | {
-      readonly event: "done";
-      readonly data: { readonly replayed: true; readonly partial: boolean };
-    }
-> {
+): AsyncGenerator<TurnEvent | ReplayedDoneEvent> {
   const history = await sessions.history(userId, sessionId);
   const at = history.findIndex((message) => message.id === turnId);
   const asked = history[at];

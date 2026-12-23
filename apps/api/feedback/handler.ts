@@ -1,4 +1,6 @@
+import type { feedbackResponseSchema } from "@june/contracts/threads";
 import { Hono } from "hono";
+import type { z } from "zod";
 
 import { parseFeedback } from "./parser.ts";
 import { type FeedbackDeps, giveThumbs } from "./service.ts";
@@ -12,7 +14,8 @@ export function feedbackRoutes(deps: FeedbackDeps): Hono {
     if (!input.ok) return c.json({ error: input.error }, 400);
     const outcome = await giveThumbs(deps, input.sessionId, input.turnId, input.kind);
     if (!outcome.ok) return c.json({ error: "turn not found" }, 404);
-    return c.json({ id: outcome.feedbackId }, 201);
+    const body = { id: outcome.feedbackId };
+    return c.json(body satisfies z.input<typeof feedbackResponseSchema>, 201);
   });
 
   return routes;

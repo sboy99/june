@@ -1,3 +1,4 @@
+import type { scheduleSchema } from "@june/contracts/schedules";
 import {
   type IClock,
   type IScheduleRepository,
@@ -6,6 +7,7 @@ import {
   type ScheduleStatus,
 } from "@june/core";
 import { nextFireAfter } from "@june/scheduler";
+import type { z } from "zod";
 
 export interface SchedulesDeps {
   readonly schedules: IScheduleRepository;
@@ -16,15 +18,7 @@ export interface SchedulesDeps {
 }
 
 /** What the viewer shows for one Schedule. */
-export interface ScheduleView {
-  readonly id: string;
-  readonly cron: string;
-  readonly timezone: string;
-  readonly prompt: string;
-  readonly status: ScheduleStatus;
-  readonly nextRunAt: string;
-  readonly createdAt: string;
-}
+export type ScheduleView = Readonly<z.input<typeof scheduleSchema>>;
 
 const toView = ({
   id,

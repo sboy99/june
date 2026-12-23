@@ -1,7 +1,8 @@
+import type { StreamEventInput } from "@june/contracts/stream";
 import { ModelError } from "@june/errors";
 import { LoopFailure } from "@june/loop";
 
-export type TurnErrorCode = "model_unavailable" | "gate4_blocked" | "tool_failed" | "internal";
+export type TurnErrorCode = Extract<StreamEventInput, { type: "error" }>["code"];
 
 /** Thrown by a reply guard (Gate 4) or any step to end the Turn with a chosen safe error. */
 export class TurnFailure extends Error {
