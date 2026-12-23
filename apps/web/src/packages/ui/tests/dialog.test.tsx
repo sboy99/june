@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test } from "vitest";
-import { Button, Dialog } from "../index.ts";
+import { Button, Dialog, Menu, MenuItem } from "../index.ts";
 import { press } from "./keys.ts";
 import { inEveryTheme } from "./themes.ts";
 
@@ -20,6 +20,20 @@ function DeleteSchedule() {
         <Button variant="danger" onClick={() => setOpen(false)}>
           Delete
         </Button>
+      </Dialog>
+    </>
+  );
+}
+
+function DeleteFromMenu() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Menu trigger={<Button>More</Button>}>
+        <MenuItem onSelect={() => setOpen(true)}>Delete</MenuItem>
+      </Menu>
+      <Dialog open={open} onOpenChange={setOpen} title="Delete morning brief?">
+        <Button onClick={() => setOpen(false)}>Leave it</Button>
       </Dialog>
     </>
   );
@@ -66,5 +80,19 @@ inEveryTheme(() => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await focused(opener);
+  });
+
+  test("opened from a menu item, returns focus to the menu's trigger", async () => {
+    render(<DeleteFromMenu />);
+    const more = screen.getByRole("button", { name: "More" });
+    more.focus();
+    press("Enter");
+    await focused(() => screen.getByRole("menuitem", { name: "Delete" }));
+    press("Enter");
+    await focused(leave);
+
+    press("Escape");
+
+    await focused(() => more);
   });
 });
