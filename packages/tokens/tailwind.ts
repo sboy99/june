@@ -28,9 +28,13 @@ function typeVariables({ type }: TokenSource): string[] {
   return [...families, ...sizes];
 }
 
-/** `space-3` is used as `p-3`, `size-titlebar` as `h-titlebar`. */
+/**
+ * `space-3` is used as `p-3`, `size-titlebar` as `h-titlebar`. Tailwind's `--spacing` multiplier is
+ * removed, so `p-5` produces nothing; zero is not a design value, so `p-0` and `inset-0` stay.
+ */
 function spacingVariables({ spacing, size }: TokenSource): string[] {
   return [
+    "--spacing-0: 0px;",
     ...spacing.tokens.map(
       ({ name }) => `--spacing-${name.replace(/^space-/, "")}: var(--${name});`,
     ),
@@ -54,7 +58,10 @@ function literalVariables({ radius, breakpoint }: TokenSource): string[] {
 export function tailwindBlocks(
   source: TokenSource,
 ): { selector: string; declarations: string[] }[] {
-  const cleared = CLEARED_NAMESPACES.map((namespace) => `--${namespace}-*: initial;`);
+  const cleared = [
+    ...CLEARED_NAMESPACES.map((namespace) => `--${namespace}-*: initial;`),
+    "--spacing: initial;",
+  ];
   // Shadows share their name with the themed property, so `reference` keeps Tailwind from
   // re-declaring `--shadow-popover: var(--shadow-popover)`, which would be a cycle.
   const shadows = source.shadow.tokens.map(({ name }) => `--${name}: var(--${name});`);
