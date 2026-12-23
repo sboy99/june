@@ -3,7 +3,7 @@
 # The app is bundled into one file, so the image carries Bun, that file, git (the Skill store), the sqlite-vec native
 # library and the docker CLI (the worker runs Schedules and Skill staging in Sandbox containers through the host's Docker socket, ADR-0011).
 # Literal FROM lines, so Dependabot can bump the Bun image.
-FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS base
+FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS base
 
 # sqlite-vec ships only glibc builds, so build vec0.so from the pinned release source against musl.
 FROM base AS vec
