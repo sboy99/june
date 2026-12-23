@@ -1,6 +1,6 @@
 import { sessionIdSchema } from "@june/contracts/ids";
 import type { StreamEvent } from "@june/contracts/stream";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { JuneClient } from "../client.ts";
 
 async function collect(events: AsyncIterable<StreamEvent>) {
@@ -116,6 +116,34 @@ export function describeContract(client: () => JuneClient): void {
     await client().messages.send(sessionId, { text: "help" }, { signal: AbortSignal.abort() });
 
     expect(await collect(client().stream(sessionId))).toEqual([]);
+    expect((await client().messages.list(sessionId)).items).toEqual([]);
+  });
+
+  test("runs a Turn whose stream is never read", async () => {
+    const { sessionId } = await client().threads.create();
+
+    await client().messages.send(sessionId, { text: "help" });
+
+    await vi.waitFor(async () => {
+      const { items } = await client().messages.list(sessionId);
+      expect(items.map((m) => m.role)).toEqual(["assistant", "user"]);
+    });
+  });
+
+  test("continues from the cursor's position when its thread has moved up", async () => {
+    await client().threads.create();
+    await client().threads.create();
+    const first = await client().threads.list({ limit: 2 });
+    const [top, atCursor] = first.items;
+    if (!top || !atCursor) throw new Error("two threads expected");
+    await client().messages.send(atCursor.id, { text: "help" });
+    await collect(client().stream(atCursor.id));
+
+    const next = await client().threads.list({ cursor: first.nextCursor ?? "" });
+
+    const ids = next.items.map((thread) => thread.id);
+    expect(ids).not.toContain(top.id);
+    expect(ids).not.toContain(atCursor.id);
   });
 
   test("rejects an unknown thread as not_found", async () => {

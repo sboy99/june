@@ -1,7 +1,7 @@
 import { createFakeClient } from "../fake.ts";
 import { describeContract } from "./contract.ts";
-import { manualClock } from "./manual-clock.ts";
+import { steppingClock } from "./manual-clock.ts";
 
-const client = createFakeClient({ clock: manualClock(), seed: { threads: [] } });
+const client = createFakeClient({ clock: steppingClock(), seed: { threads: [] } });
 
 describeContract(() => client);

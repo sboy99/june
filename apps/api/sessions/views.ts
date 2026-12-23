@@ -1,22 +1,15 @@
-import type { messageSchema, threadSchema, toolCallSchema } from "@june/contracts/threads";
+import {
+  type messageSchema,
+  type threadSchema,
+  titleOf,
+  type toolCallSchema,
+} from "@june/contracts/threads";
 import type { Message, SessionListing, ToolCallRecord } from "@june/core";
 import type { z } from "zod";
 
 export type ThreadView = Readonly<z.input<typeof threadSchema>>;
 export type MessageView = Readonly<z.input<typeof messageSchema>>;
 type ToolCallView = Readonly<z.input<typeof toolCallSchema>>;
-
-const UNTITLED = "Untitled";
-const TITLE_MAX_CHARS = 80;
-
-/** The first user message on one line, cut to `TITLE_MAX_CHARS`. */
-function titleOf(firstUserMessage: string | null): string {
-  // By code point, so the cut never splits a surrogate pair.
-  const chars = Array.from((firstUserMessage ?? "").replace(/\s+/g, " ").trim());
-  if (chars.length === 0) return UNTITLED;
-  if (chars.length <= TITLE_MAX_CHARS) return chars.join("");
-  return `${chars.slice(0, TITLE_MAX_CHARS - 1).join("")}…`;
-}
 
 export const toThreadView = ({
   id,

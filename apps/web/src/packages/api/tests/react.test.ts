@@ -52,3 +52,10 @@ test("every area of the client has keys under its own prefix", () => {
   );
   expect(queryKeys.jobRuns.list({ status: "failed" })).not.toEqual(queryKeys.jobRuns.list());
 });
+
+test("pages of a list are cached apart", () => {
+  const id = sessionIdSchema.parse("s1");
+
+  expect(queryKeys.threads.list({ limit: 1 })).not.toEqual(queryKeys.threads.list());
+  expect(queryKeys.messages.list(id, { cursor: "c" })).not.toEqual(queryKeys.messages.list(id));
+});

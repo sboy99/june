@@ -2,10 +2,10 @@ import { type StreamEvent, streamEventSchema } from "@june/contracts/stream";
 import { expect, test } from "vitest";
 import type { JuneClient, StreamOptions } from "../client.ts";
 import { createFakeClient, type FakeClientOptions } from "../fake.ts";
-import { manualClock } from "./manual-clock.ts";
+import { manualClock, steppingClock } from "./manual-clock.ts";
 
 const fake = (options: FakeClientOptions = {}) =>
-  createFakeClient({ clock: manualClock(), seed: { threads: [] }, ...options });
+  createFakeClient({ clock: steppingClock(), seed: { threads: [] }, ...options });
 
 async function start(client: JuneClient, text: string) {
   const { sessionId } = await client.threads.create();
@@ -144,15 +144,20 @@ test("resumes after a forced disconnect without losing or repeating an event", a
 });
 
 test("backs off between reconnects, then gives up with a network error", async () => {
-  const clock = manualClock();
+  const manual = manualClock();
+  let slept: readonly number[] = [];
+  const sleep = (ms: number) => {
+    slept = [...slept, ms];
+    return manual.sleep(ms);
+  };
+  const clock = { now: manual.now, sleep };
   const client = fake({ clock, faults: { disconnect: { after: 0, times: 10 } } });
   const id = await start(client, "help");
-  const before = clock.now();
 
   await expect(collect(client.stream(id, { lastEventId: 1 }))).rejects.toMatchObject({
     kind: "network",
   });
-  expect(clock.now() - before).toBe(250 + 1000 + 4000);
+  expect(slept.filter((ms) => [250, 1000, 4000].includes(ms))).toEqual([250, 1000, 4000]);
 });
 
 test("a disconnect before any event id is a network error", async () => {

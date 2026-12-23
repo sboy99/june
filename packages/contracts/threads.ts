@@ -37,6 +37,23 @@ export type FeedbackRequest = z.infer<typeof feedbackRequestSchema>;
 export const feedbackResponseSchema = z.object({ id: feedbackIdSchema });
 export type FeedbackResponse = z.infer<typeof feedbackResponseSchema>;
 
+/** How many items a page holds when the query names no `limit`, and the most it ever holds. */
+export const DEFAULT_PAGE_SIZE = 50;
+export const MAX_PAGE_SIZE = 100;
+
+/** The title of a Session that has no user message. */
+export const UNTITLED = "Untitled";
+export const TITLE_MAX_CHARS = 80;
+
+/** A Session's title: its first user message on one line, cut to `TITLE_MAX_CHARS`. */
+export function titleOf(firstUserMessage: string | null): string {
+  // By code point, so the cut never splits a surrogate pair.
+  const chars = Array.from((firstUserMessage ?? "").replace(/\s+/g, " ").trim());
+  if (chars.length === 0) return UNTITLED;
+  if (chars.length <= TITLE_MAX_CHARS) return chars.join("");
+  return `${chars.slice(0, TITLE_MAX_CHARS - 1).join("")}…`;
+}
+
 /** A Session as a list shows it. */
 export const threadSchema = z.object({
   id: sessionIdSchema,

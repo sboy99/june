@@ -2,7 +2,7 @@ import type { SessionId, TraceId } from "@june/contracts/ids";
 import type { MemoryListQuery } from "@june/contracts/memory";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContext, createElement, type ReactNode, useContext } from "react";
-import type { ApprovalQuery, JuneClient, RunQuery, TraceQuery } from "./client.ts";
+import type { ApprovalQuery, JuneClient, PageQuery, RunQuery, TraceQuery } from "./client.ts";
 
 const ClientContext = createContext<JuneClient | null>(null);
 
@@ -36,10 +36,14 @@ const traces = ["june", "traces"] as const;
 
 /** Every TanStack Query key, so that what a mutation invalidates is decided here. */
 export const queryKeys = {
-  threads: { all: threads, list: () => [...threads, "list"] as const },
+  threads: {
+    all: threads,
+    list: (query: PageQuery = {}) => [...threads, "list", query] as const,
+  },
   messages: {
     all: messages,
-    list: (threadId: SessionId) => [...messages, "list", threadId] as const,
+    list: (threadId: SessionId, query: PageQuery = {}) =>
+      [...messages, "list", threadId, query] as const,
   },
   approvals: {
     all: approvals,
