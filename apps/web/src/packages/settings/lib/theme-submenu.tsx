@@ -31,7 +31,7 @@ export function ThemeSubmenu() {
           <MenuRadioItem key={id} value={id}>
             <Swatch swatches={swatches} />
             <span className="flex-1">{name}</span>
-            <span className="text-muted">{kind}</span>
+            <span className="text-muted group-data-highlighted/row:text-text">{kind}</span>
           </MenuRadioItem>
         ))}
       </MenuRadioGroup>

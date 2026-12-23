@@ -33,7 +33,12 @@ export function Menu({ trigger, side = "bottom", align = "start", children }: Me
 // The design's row is padded 3px: halfway between the two smallest spacing tokens. No `outline-none`:
 // it would also unset the style of the focus ring. The pointer focuses the row it is over, which the
 // browser may count as visible focus, so a hovered row keeps only its fill.
-const row = `flex cursor-pointer items-center gap-2p5 px-2p5 py-[calc((var(--space-0p5)+var(--space-1))/2)] select-none data-highlighted:bg-selection data-disabled:cursor-default data-disabled:text-disabled ${insetFocusRing} hover:focus-visible:outline-transparent`;
+// Muted text is too faint on the selection fill (under 4.5:1 in some themes), so a filled row's
+// secondary text takes the full text colour.
+const secondary =
+  "text-muted group-data-highlighted/row:text-text group-data-[state=open]/row:text-text";
+
+const row = `group/row flex cursor-pointer items-center gap-2p5 px-2p5 py-[calc((var(--space-0p5)+var(--space-1))/2)] select-none data-highlighted:bg-selection data-disabled:cursor-default data-disabled:text-disabled ${insetFocusRing} hover:focus-visible:outline-transparent`;
 
 export type MenuItemProps = {
   readonly onSelect: () => void;
@@ -47,7 +52,7 @@ export function MenuItem({ hint, children, ...props }: MenuItemProps) {
   return (
     <DropdownMenu.Item {...props} className={row}>
       {children}
-      {hint ? <span className="ml-auto pl-3 text-muted">{hint}</span> : null}
+      {hint ? <span className={`ml-auto pl-3 ${secondary}`}>{hint}</span> : null}
     </DropdownMenu.Item>
   );
 }
@@ -68,8 +73,8 @@ export function Submenu({ label, value, children }: SubmenuProps) {
     <DropdownMenu.Sub>
       <DropdownMenu.SubTrigger className={`${row} data-[state=open]:bg-selection`}>
         {label}
-        <span className="ml-auto pl-3 text-muted">{value}</span>
-        <span aria-hidden="true" className="text-muted">
+        <span className={`ml-auto pl-3 ${secondary}`}>{value}</span>
+        <span aria-hidden="true" className={secondary}>
           ›
         </span>
       </DropdownMenu.SubTrigger>

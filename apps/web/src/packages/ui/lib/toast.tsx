@@ -27,7 +27,8 @@ export function Toast({ open, onOpenChange, message, toastId, onUndo }: ToastPro
         key={toastId}
         open={open}
         onOpenChange={onOpenChange}
-        className={`flex items-center gap-3 py-1p5 pr-1p5 pl-4 text-body ${floating}`}
+        // The Undo button brings its own room on the right.
+        className={`flex items-center gap-3 py-1p5 pl-4 text-body ${onUndo ? "pr-1p5" : "pr-4"} ${floating}`}
       >
         <ToastPrimitive.Description>{message}</ToastPrimitive.Description>
         {onUndo ? (
