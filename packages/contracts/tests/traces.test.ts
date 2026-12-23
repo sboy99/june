@@ -1,4 +1,9 @@
-import { traceSchema, traceStepSchema } from "@june/contracts/traces";
+import {
+  tracedRunListSchema,
+  tracedRunSchema,
+  traceSchema,
+  traceStepSchema,
+} from "@june/contracts/traces";
 
 import { checkSchema } from "./fixtures.ts";
 
@@ -15,3 +20,12 @@ const step = {
 
 checkSchema("traceStep", traceStepSchema, step, { ...step, kind: "network" });
 checkSchema("trace", traceSchema, [step], [{ ...step, durationMs: -1 }]);
+
+const traced = {
+  id: "t-1",
+  sessionId: "s-1",
+  prompt: "count the noise",
+  startedAt: "2026-12-24T10:00:00.000Z",
+};
+checkSchema("tracedRun", tracedRunSchema, traced, { ...traced, startedAt: 0 });
+checkSchema("tracedRunList", tracedRunListSchema, [traced], traced);

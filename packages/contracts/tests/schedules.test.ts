@@ -1,9 +1,11 @@
 import {
   runListSchema,
   runSchema,
+  scheduleCreateRequestSchema,
   scheduleListSchema,
   schedulePatchRequestSchema,
   scheduleSchema,
+  scheduleUpdateRequestSchema,
 } from "@june/contracts/schedules";
 
 import { checkSchema } from "./fixtures.ts";
@@ -36,3 +38,17 @@ checkSchema("scheduleList", scheduleListSchema, [schedule], schedule);
 checkSchema("schedulePatchRequest", schedulePatchRequestSchema, { status: "active" }, {});
 checkSchema("run", runSchema, run, { ...run, status: "ok" });
 checkSchema("runList", runListSchema, [run], [{ ...run, startedAt: 0 }]);
+checkSchema(
+  "scheduleCreateRequest",
+  scheduleCreateRequestSchema,
+  { cron: "0 9 * * *", prompt: "look" },
+  { cron: "0 9 * * *" },
+);
+checkSchema(
+  "scheduleUpdateRequest",
+  scheduleUpdateRequestSchema,
+  { cron: "0 9 * * *" },
+  {
+    status: "off",
+  },
+);

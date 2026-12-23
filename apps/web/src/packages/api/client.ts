@@ -1,0 +1,170 @@
+import type { Approval, ApprovalRequest, ApprovalResponse } from "@june/contracts/approvals";
+import type { ApprovalId, MemoryId, ScheduleId, SessionId, TraceId } from "@june/contracts/ids";
+import type {
+  ForgetAllResponse,
+  Memory,
+  MemoryCreateRequest,
+  MemoryListQuery,
+} from "@june/contracts/memory";
+import type {
+  Run,
+  Schedule,
+  ScheduleCreateRequest,
+  ScheduleUpdateRequest,
+} from "@june/contracts/schedules";
+import type { StreamEvent } from "@june/contracts/stream";
+import {
+  type CreateSessionResponse,
+  createSessionResponseSchema,
+  type MessagePage,
+  messagePageSchema,
+  type ThreadPage,
+  threadPageSchema,
+} from "@june/contracts/threads";
+import type { TracedRun, TraceStep } from "@june/contracts/traces";
+import { JuneError } from "./errors.ts";
+import { createHttp } from "./lib/http.ts";
+import { createHttpTurns } from "./lib/http-turns.ts";
+import type { SendMessageInput, SendOptions, StreamOptions } from "./lib/turn-options.ts";
+
+export type { SendMessageInput, SendOptions, StreamOptions };
+
+export interface PageQuery {
+  /** The `nextCursor` of the page before. */
+  readonly cursor?: string;
+  /** 50 when absent, never more than 100. */
+  readonly limit?: number;
+}
+
+export interface ApprovalQuery {
+  readonly sessionId?: SessionId;
+  readonly status?: Approval["status"];
+}
+
+export interface TraceQuery {
+  readonly sessionId?: SessionId;
+}
+
+export interface RunQuery {
+  readonly scheduleId?: ScheduleId;
+  readonly status?: Run["status"];
+  /** Every run when absent. */
+  readonly limit?: number;
+}
+
+/**
+ * Everything the app can ask of June. Methods reject, and `stream` throws, with a `JuneError`.
+ * A thread is a Session on the server.
+ */
+export interface JuneClient {
+  readonly threads: {
+    /** Last activity first. */
+    list(query?: PageQuery): Promise<ThreadPage>;
+    create(): Promise<CreateSessionResponse>;
+  };
+  readonly messages: {
+    /** Newest first. */
+    list(threadId: SessionId, query?: PageQuery): Promise<MessagePage>;
+    /** Starts a Turn; read its events with `stream`. */
+    send(threadId: SessionId, input: SendMessageInput, options?: SendOptions): Promise<void>;
+  };
+  readonly approvals: {
+    /** Oldest first. */
+    list(query?: ApprovalQuery): Promise<Approval[]>;
+    /** Answers an ask; the Turn waiting on it goes on. The request names the ask's thread. */
+    decide(id: ApprovalId, request: ApprovalRequest): Promise<ApprovalResponse>;
+  };
+  readonly schedules: {
+    /** Oldest first. */
+    list(): Promise<Schedule[]>;
+    create(input: ScheduleCreateRequest): Promise<Schedule>;
+    update(id: ScheduleId, input: ScheduleUpdateRequest): Promise<Schedule>;
+    /** Its past runs stay. */
+    delete(id: ScheduleId): Promise<void>;
+    /** Answers with the running Run; `jobRuns.list` shows how it ended. */
+    runNow(id: ScheduleId): Promise<Run>;
+  };
+  readonly jobRuns: {
+    /** Newest first. */
+    list(query?: RunQuery): Promise<Run[]>;
+  };
+  readonly memory: {
+    /** Importance first, then newest. */
+    list(query?: MemoryListQuery): Promise<Memory[]>;
+    create(input: MemoryCreateRequest): Promise<Memory>;
+    /** Puts a forgotten Memory back as it was, id included. */
+    restore(memory: Memory): Promise<Memory>;
+    forget(id: MemoryId): Promise<void>;
+    forgetAll(): Promise<ForgetAllResponse>;
+  };
+  readonly traces: {
+    /** Newest first. */
+    list(query?: TraceQuery): Promise<TracedRun[]>;
+    /** The steps of one traced Turn; its id is the `traceId` of the Turn's messages. */
+    get(id: TraceId): Promise<TraceStep[]>;
+  };
+  /** The events of the Turn `send` last started on the thread. */
+  stream(threadId: SessionId, options?: StreamOptions): AsyncIterable<StreamEvent>;
+}
+
+export interface HttpClientOptions {
+  /** Where the API is, such as `http://localhost:3000`. */
+  readonly baseUrl: string;
+  /** The API token, sent as a bearer token. */
+  readonly token?: string;
+  readonly fetch?: typeof fetch;
+}
+
+function queryString({ cursor, limit }: PageQuery): string {
+  const params = new URLSearchParams();
+  if (cursor !== undefined) params.set("cursor", cursor);
+  if (limit !== undefined) params.set("limit", String(limit));
+  return params.size > 0 ? `?${params}` : "";
+}
+
+/** For the areas the server has no routes for yet. */
+const notImplemented = () => Promise.reject(new JuneError("server", "not implemented"));
+
+/** A `JuneClient` over the June API. So far the server has routes for threads and messages. */
+export function createHttpClient({
+  baseUrl,
+  token,
+  // Wrapped, because a browser's `fetch` throws when it is called as another object's method.
+  fetch: fetcher = (input, init) => fetch(input, init),
+}: HttpClientOptions): JuneClient {
+  const http = createHttp({ baseUrl, token, fetch: fetcher });
+  const turns = createHttpTurns(http);
+
+  return {
+    threads: {
+      list: async (query = {}) => http.json(threadPageSchema, `/sessions${queryString(query)}`),
+      create: () => http.json(createSessionResponseSchema, "/sessions", { method: "POST" }),
+    },
+    messages: {
+      list: async (threadId, query = {}) =>
+        http.json(
+          messagePageSchema,
+          `/sessions/${encodeURIComponent(threadId)}/messages${queryString(query)}`,
+        ),
+      send: turns.send,
+    },
+    approvals: { list: notImplemented, decide: notImplemented },
+    schedules: {
+      list: notImplemented,
+      create: notImplemented,
+      update: notImplemented,
+      delete: notImplemented,
+      runNow: notImplemented,
+    },
+    jobRuns: { list: notImplemented },
+    memory: {
+      list: notImplemented,
+      create: notImplemented,
+      restore: notImplemented,
+      forget: notImplemented,
+      forgetAll: notImplemented,
+    },
+    traces: { list: notImplemented, get: notImplemented },
+    stream: turns.stream,
+  };
+}

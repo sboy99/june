@@ -5,9 +5,12 @@ import {
   createSessionResponseSchema,
   feedbackRequestSchema,
   feedbackResponseSchema,
+  messagePageSchema,
   messageSchema,
   sendMessageRequestSchema,
+  threadPageSchema,
   threadSchema,
+  toolCallSchema,
 } from "@june/contracts/threads";
 
 import { checkSchema } from "./fixtures.ts";
@@ -79,3 +82,35 @@ checkSchema(
     createdAt: AT,
   },
 );
+
+checkSchema(
+  "threadPage",
+  threadPageSchema,
+  { items: [{ id: "s-1", title: "Untitled", lastActivityAt: AT }], nextCursor: null },
+  { items: [] },
+);
+
+checkSchema(
+  "toolCall",
+  toolCallSchema,
+  {
+    callId: "c-1",
+    parentCallId: null,
+    tool: "files.read",
+    args: { path: "a" },
+    verdict: "allow",
+    ok: null,
+    output: null,
+  },
+  {
+    callId: "c-1",
+    parentCallId: null,
+    tool: "files.read",
+    args: {},
+    verdict: "maybe",
+    ok: null,
+    output: null,
+  },
+);
+
+checkSchema("messagePage", messagePageSchema, { items: [], nextCursor: "m-1" }, { items: [] });

@@ -1,4 +1,5 @@
 import type { NewJob } from "./jobs.ts";
+import type { ToolCallRecord } from "./tool-calls.ts";
 
 export type Channel = "api" | "cli" | "scheduler";
 
@@ -47,6 +48,45 @@ export interface IMessageRepository {
    */
   insert(message: Message, job?: NewJob | readonly NewJob[]): Promise<void>;
   listBySession(userId: string, sessionId: string): Promise<readonly Message[]>;
+}
+
+/** Where a Session sits in the list ordered by last activity. */
+export interface SessionPosition {
+  /** The newest message's time, or the Session's creation time when it has none. */
+  readonly lastActivityAt: string;
+  readonly id: string;
+}
+
+/** One Session as the list reads it. */
+export interface SessionListing extends SessionPosition {
+  readonly firstUserMessage: string | null;
+}
+
+/** Paged reads of a user's Sessions and their messages. Scoped by `userId`. */
+export interface ISessionReader {
+  /** Sessions a user started (not a Run's), last activity first, those following `after`. */
+  listSessions(
+    userId: string,
+    page: { readonly after: SessionPosition | null; readonly limit: number },
+  ): Promise<readonly SessionListing[]>;
+  /** Newest first, those older than the message `beforeId`; null when the Session has no such message. */
+  listMessagesNewestFirst(
+    userId: string,
+    sessionId: string,
+    page: { readonly beforeId: string | null; readonly limit: number },
+  ): Promise<readonly Message[] | null>;
+  /** Every message of the Turns with these trace ids, oldest first. */
+  listMessagesByTrace(
+    userId: string,
+    sessionId: string,
+    traceIds: readonly string[],
+  ): Promise<readonly Message[]>;
+  /** The Tool calls of these Turns, oldest first. */
+  listToolCalls(
+    userId: string,
+    sessionId: string,
+    turnIds: readonly string[],
+  ): Promise<readonly ToolCallRecord[]>;
 }
 
 /** Read side over a user's chat history across Sessions, for Reflection. Scoped by `userId`. */
