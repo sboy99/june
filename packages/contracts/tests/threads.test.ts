@@ -1,0 +1,81 @@
+import { expect, test } from "bun:test";
+
+import {
+  attachmentSchema,
+  createSessionResponseSchema,
+  feedbackRequestSchema,
+  feedbackResponseSchema,
+  messageSchema,
+  sendMessageRequestSchema,
+  threadSchema,
+} from "@june/contracts/threads";
+
+import { checkSchema } from "./fixtures.ts";
+
+const AT = "2026-12-24T10:00:00.000Z";
+
+checkSchema(
+  "createSessionResponse",
+  createSessionResponseSchema,
+  { sessionId: "s-1" },
+  { sessionId: "" },
+);
+
+checkSchema(
+  "attachment",
+  attachmentSchema,
+  { type: "memory", memoryId: "m-1" },
+  { type: "file", memoryId: "m-1" },
+);
+
+checkSchema(
+  "sendMessageRequest",
+  sendMessageRequestSchema,
+  { content: "hello", attachments: [{ type: "memory", memoryId: "m-1" }] },
+  { content: "" },
+);
+
+test("sendMessageRequest needs no attachments", () => {
+  expect(sendMessageRequestSchema.parse({ content: "hi" })).toEqual({ content: "hi" });
+});
+
+checkSchema(
+  "feedbackRequest",
+  feedbackRequestSchema,
+  { sessionId: "s-1", turnId: "t-1", kind: "thumbs_up" },
+  { sessionId: "s-1", turnId: "t-1", kind: "correction" },
+);
+
+checkSchema("feedbackResponse", feedbackResponseSchema, { id: "f-1" }, {});
+
+checkSchema(
+  "thread",
+  threadSchema,
+  { id: "s-1", title: "Route to the depot", lastActivityAt: AT },
+  { id: "s-1", title: "Route to the depot", lastActivityAt: "yesterday" },
+);
+
+checkSchema(
+  "message",
+  messageSchema,
+  {
+    id: "t-1",
+    sessionId: "s-1",
+    role: "assistant",
+    kind: "scheduled_result",
+    content: "done",
+    partial: false,
+    traceId: "tr-1",
+    createdAt: AT,
+  },
+  {
+    id: "t-1",
+    sessionId: "s-1",
+    role: "system",
+    kind: "chat",
+    content: "x",
+    partial: false,
+    traceId: "tr-1",
+    createdAt: AT,
+  },
+);

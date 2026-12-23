@@ -22,8 +22,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun check
       - run: bun test
-      # The test root in bunfig.toml is src/, so workspace packages are run by path.
-      - run: bun test ./packages/
+      # bunfig.toml roots `bun test` at src/, so the workspace packages are run by path.
+      - run: bun test ./packages
       - run: bun evals/run.ts
       - run: bun run depcruise
 

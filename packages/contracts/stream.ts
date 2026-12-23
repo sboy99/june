@@ -1,0 +1,106 @@
+import { z } from "zod";
+
+import {
+  approvalIdSchema,
+  callIdSchema,
+  sessionIdSchema,
+  traceIdSchema,
+  turnIdSchema,
+} from "./ids.ts";
+
+// The events of one Turn. `type` is the SSE event name and the other fields are its JSON data, so a
+// client parses `{ type: frame.event, ...JSON.parse(frame.data) }`.
+
+/**
+ * Increases within a stream, so a client can resume after the last one it saw. Optional because the
+ * api does not send it yet.
+ */
+const base = z.object({ id: z.number().int().nonnegative().optional() });
+
+const count = z.number().int().nonnegative();
+
+const call = {
+  callId: callIdSchema,
+  tool: z.string().min(1),
+  /** Stored form: redacted and capped. */
+  args: z.record(z.string(), z.unknown()),
+};
+
+const metaEventSchema = base.extend({
+  type: z.literal("meta"),
+  sessionId: sessionIdSchema,
+  turnId: turnIdSchema,
+  traceId: traceIdSchema,
+  /** Names of the tools offered to the model; absent on a replay. */
+  tools: z.array(z.string()).readonly().optional(),
+});
+
+/** A piece of the reply. */
+const deltaEventSchema = base.extend({ type: z.literal("delta"), text: z.string() });
+
+/** The model is reasoning. Carries no text. */
+const thinkingEventSchema = base.extend({ type: z.literal("thinking") });
+
+const toolCallEventSchema = base.extend({ type: z.literal("tool_call"), ...call });
+
+const toolResultEventSchema = base.extend({
+  type: z.literal("tool_result"),
+  callId: callIdSchema,
+  ok: z.boolean(),
+  output: z.string(),
+});
+
+/** The ask: the Turn waits for `POST /approvals/:approvalId`. */
+const approvalRequiredEventSchema = base.extend({
+  type: z.literal("approval_required"),
+  approvalId: approvalIdSchema,
+  ...call,
+});
+
+/** A warning for the user. The api does not send it yet. */
+const warnEventSchema = base.extend({ type: z.literal("warn"), message: z.string().min(1) });
+
+const finishedEventSchema = base.extend({
+  type: z.literal("done"),
+  model: z.string(),
+  usage: z.object({ inputTokens: count, outputTokens: count }),
+  partial: z.literal(false),
+  stopReason: z.enum(["end", "budget_steps", "budget_tokens", "budget_cost", "budget_time"]),
+  steps: count,
+});
+
+/** Ends the replay of a stored Turn (a repeated `Idempotency-Key`). */
+const replayedEventSchema = base.extend({
+  type: z.literal("done"),
+  replayed: z.literal(true),
+  partial: z.boolean(),
+});
+
+const errorEventSchema = base.extend({
+  type: z.literal("error"),
+  code: z.enum(["model_unavailable", "gate4_blocked", "tool_failed", "internal"]),
+  /** Safe to show. */
+  message: z.string(),
+});
+
+const liveEventSchema = z.discriminatedUnion("type", [
+  metaEventSchema,
+  deltaEventSchema,
+  thinkingEventSchema,
+  toolCallEventSchema,
+  toolResultEventSchema,
+  approvalRequiredEventSchema,
+  warnEventSchema,
+  finishedEventSchema,
+  errorEventSchema,
+]);
+
+/**
+ * Discriminated on `type`. The replayed `done` sits beside the others because Zod allows one member
+ * per `type` value in a discriminated union.
+ */
+export const streamEventSchema = z.union([liveEventSchema, replayedEventSchema]);
+export type StreamEvent = z.infer<typeof streamEventSchema>;
+
+/** The same union before parsing, with plain strings for ids: what a sender builds. */
+export type StreamEventInput = z.input<typeof streamEventSchema>;

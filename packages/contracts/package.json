@@ -1,0 +1,19 @@
+{
+  "name": "@june/contracts",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "exports": {
+    "./approvals": "./approvals.ts",
+    "./errors": "./errors.ts",
+    "./ids": "./ids.ts",
+    "./memory": "./memory.ts",
+    "./schedules": "./schedules.ts",
+    "./stream": "./stream.ts",
+    "./threads": "./threads.ts",
+    "./traces": "./traces.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

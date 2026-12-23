@@ -42,6 +42,10 @@ Use `bun check` to type check the project. It reads `tsconfig.json` and reports 
 
 Folder structure and design live in `docs/architecture.md`. Detailed diagram explanations are in `docs/diagram.md`; read it only when working on the agent flow, memory, guardrails or scheduler. Update it whenever the folder structure or architecture changes.
 
+## Wire shapes
+
+Request, response and stream event shapes live in `packages/contracts` (Zod). Change a schema there first, then both apps. Import one entry point per domain area (`@june/contracts/stream`); there is no barrel. `bun test` is rooted at `src/`, so run the workspace packages' tests with `bun test ./packages` (`bun run test` runs both).
+
 ## Design tokens
 
 `packages/tokens/theme.css` and `tokens.ts` are generated: edit `docs/design-system/tokens.json` and run `bun run --cwd packages/tokens build`, never the CSS.

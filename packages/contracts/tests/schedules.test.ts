@@ -1,0 +1,38 @@
+import {
+  runListSchema,
+  runSchema,
+  scheduleListSchema,
+  schedulePatchRequestSchema,
+  scheduleSchema,
+} from "@june/contracts/schedules";
+
+import { checkSchema } from "./fixtures.ts";
+
+const AT = "2026-12-24T10:00:00.000Z";
+
+const schedule = {
+  id: "sc-1",
+  cron: "0 18 * * 1-5",
+  timezone: "Asia/Kolkata",
+  prompt: "check the depot",
+  status: "paused",
+  nextRunAt: AT,
+  createdAt: AT,
+};
+
+const run = {
+  id: "r-1",
+  scheduleId: "sc-1",
+  sessionId: "s-1",
+  fireTime: AT,
+  status: "running",
+  error: null,
+  startedAt: AT,
+  finishedAt: null,
+};
+
+checkSchema("schedule", scheduleSchema, schedule, { ...schedule, status: "off" });
+checkSchema("scheduleList", scheduleListSchema, [schedule], schedule);
+checkSchema("schedulePatchRequest", schedulePatchRequestSchema, { status: "active" }, {});
+checkSchema("run", runSchema, run, { ...run, status: "ok" });
+checkSchema("runList", runListSchema, [run], [{ ...run, startedAt: 0 }]);
