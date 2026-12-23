@@ -1,7 +1,7 @@
 import { Popover as PopoverPrimitive } from "radix-ui";
 import type { ReactElement, ReactNode } from "react";
 import type { MenuProps } from "./menu.tsx";
-import { floating } from "./recipes.ts";
+import { floating, floatingPosition } from "./recipes.ts";
 
 export type PopoverProps = Pick<MenuProps, "side" | "align"> & {
   /** The element that opens it: a `Button` or an `IconButton`. */
@@ -25,8 +25,8 @@ export function Popover({
           aria-label={label}
           side={side}
           align={align}
-          sideOffset={4}
-          className={`z-50 p-3 text-small ${floating}`}
+          {...floatingPosition}
+          className={`z-50 max-w-(--radix-popover-content-available-width) p-3 text-small ${floating}`}
         >
           {children}
         </PopoverPrimitive.Content>

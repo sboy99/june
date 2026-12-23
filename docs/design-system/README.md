@@ -22,7 +22,7 @@ Buttons are verbs in sentence case, two words at most: "Send", "Leave it", "Dele
 
 **Zed is the base.** Flat panels, 1px borders, no gradients, shadows only on things that float. Compact 13px text on a 20px line, a 4px grid, 4–6px corners.
 
-**Colour.** Five themes, all built on the same 27 semantic tokens, switched by `data-theme` on the root:
+**Colour.** Five themes, all built on the same 28 semantic tokens, switched by `data-theme` on the root:
 
 | Theme | id | Kind | Accent |
 | --- | --- | --- | --- |
@@ -35,11 +35,12 @@ Buttons are verbs in sentence case, two words at most: "Send", "Leave it", "Dele
 - Surfaces step up in this order: `bg` (the chat and the active tab), `panel` (sidebars, tab strip, your messages, the composer, menus), `chrome` (title bar and status bar).
 - Lines: `border` for edges and controls, `border-variant` for quiet dividers inside a panel and the outline of June's rows.
 - Text: `text`, `text-muted`, `text-subtle`, `text-disabled`, from must-read to decoration.
+- `scrim` dims the app behind a dialog. It is the same in every theme.
 - `accent` is June. Her label, the running step, the model dot, the Send fill. Use it sparingly so it still means her.
 - Signals: `green` done or live, `yellow` warning, `red` error or destructive, `orange` cost. WARN and ERROR rows add their own fill and text pairs (`warn-bg`/`warn-text`, `error-bg`/`error-text`).
 - Known weak pairs, kept from the screens and flagged in their notes: `text-subtle` on `panel` in the dark themes (3.6:1), `red` on `panel` in the dark themes (3.8:1), `yellow` on `panel` in the light themes (3.0–3.3:1). Each is only used at 11–12px semibold labels or with a stronger colour beside it.
 
-**Type.** IBM Plex Sans for the interface and IBM Plex Mono for anything June computes (tools, memory keys, the field report, model names, code). Plex stands in for Zed's own faces and loads from Google Fonts. Five sans styles (`body`, `chat`, `strong`, `small`, `label`) and three mono (`mono`, `mono-strong`, `kbd`). Message text gets 22px leading; everything else stays at 20.
+**Type.** IBM Plex Sans for the interface and IBM Plex Mono for anything June computes (tools, memory keys, the field report, model names, code). Plex stands in for Zed's own faces and loads from Google Fonts. Six sans styles (`body`, `chat`, `strong`, `small`, `label`, `glyph`) and three mono (`mono`, `mono-strong`, `kbd`). Message text gets 22px leading; everything else stays at 20.
 
 **Space.** A 4px grid with half steps (`space-0p5` 2px through `space-8` 32px). Chrome is tight (4–8px), chat rows breathe (12px by 16px, 16px apart), the chat column is 760px max with 32px sides.
 

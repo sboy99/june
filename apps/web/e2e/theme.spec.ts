@@ -26,3 +26,10 @@ test("paints the page in the active theme's colours", async ({ page }) => {
 
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(250, 250, 250)");
 });
+
+test("loads IBM Plex from Google Fonts", async ({ page }) => {
+  await page.goto("/");
+
+  const stylesheet = page.locator('link[rel="stylesheet"][href^="https://fonts.googleapis.com/"]');
+  await expect(stylesheet).toHaveAttribute("href", /IBM\+Plex\+Sans.*IBM\+Plex\+Mono/);
+});

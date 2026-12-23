@@ -1,6 +1,6 @@
 import { DropdownMenu } from "radix-ui";
 import type { ReactElement, ReactNode } from "react";
-import { floating } from "./recipes.ts";
+import { floating, floatingPosition, insetFocusRing } from "./recipes.ts";
 
 export type MenuProps = {
   /** The element that opens the menu and names it: a `Button` or an `IconButton`. */
@@ -14,12 +14,15 @@ export type MenuProps = {
 // 224px wide at least: the design's 220, on the spacing grid.
 const surface = `z-50 min-w-[calc(var(--space-8)*7)] py-1 text-small ${floating}`;
 
+// Where neither side of its row has room, as on a phone, the submenu slides back over its parent.
+const submenuSurface = `${surface} data-[side=left]:translate-x-[max(0%,calc(100%-var(--radix-dropdown-menu-content-available-width)))] data-[side=right]:translate-x-[min(0%,calc(var(--radix-dropdown-menu-content-available-width)-100%))]`;
+
 export function Menu({ trigger, side = "bottom", align = "start", children }: MenuProps) {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content side={side} align={align} sideOffset={4} className={surface}>
+        <DropdownMenu.Content side={side} align={align} {...floatingPosition} className={surface}>
           {children}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
@@ -27,8 +30,10 @@ export function Menu({ trigger, side = "bottom", align = "start", children }: Me
   );
 }
 
-const row =
-  "flex cursor-pointer items-center gap-2.5 px-2.5 py-0.5 outline-none select-none data-highlighted:bg-selection data-disabled:cursor-default data-disabled:text-disabled";
+// The design's row is padded 3px: halfway between the two smallest spacing tokens. No `outline-none`:
+// it would also unset the style of the focus ring. The pointer focuses the row it is over, which the
+// browser may count as visible focus, so a hovered row keeps only its fill.
+const row = `flex cursor-pointer items-center gap-2p5 px-2p5 py-[calc((var(--space-0p5)+var(--space-1))/2)] select-none data-highlighted:bg-selection data-disabled:cursor-default data-disabled:text-disabled ${insetFocusRing} hover:focus-visible:outline-transparent`;
 
 export type MenuItemProps = {
   readonly onSelect: () => void;
@@ -69,7 +74,12 @@ export function Submenu({ label, value, children }: SubmenuProps) {
         </span>
       </DropdownMenu.SubTrigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.SubContent className={surface}>{children}</DropdownMenu.SubContent>
+        <DropdownMenu.SubContent
+          collisionPadding={floatingPosition.collisionPadding}
+          className={submenuSurface}
+        >
+          {children}
+        </DropdownMenu.SubContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Sub>
   );

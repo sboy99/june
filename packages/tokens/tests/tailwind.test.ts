@@ -18,6 +18,7 @@ async function utilities(className: string): Promise<string> {
 
 test.each([
   ["bg-panel", "background-color: var(--panel)"],
+  ["bg-scrim", "background-color: var(--scrim)"],
   ["text-muted", "color: var(--text-muted)"],
   ["text-text", "color: var(--text)"],
   ["border-border-variant", "border-color: var(--border-variant)"],
@@ -29,6 +30,7 @@ test.each([
   ["shadow-popover", "var(--shadow-popover)"],
   ["font-mono", "font-family: var(--font-mono)"],
   ["text-label", "font-size: var(--text-label)"],
+  ["text-glyph", "font-size: var(--text-glyph)"],
   ["size-dot", "width: var(--size-dot)"],
   ["w-sidebar-left", "width: var(--size-sidebar-left)"],
   ["p-px", "padding: 1px"],
@@ -50,4 +52,9 @@ test("a breakpoint token is a variant", async () => {
   const compiler = await compile(`${themeCss}\n@tailwind utilities;`);
 
   expect(compiler.build(["wide:flex"])).toContain("@media (width >= 1100px)");
+});
+
+test("the glyph style is 16px with no leading, as the design's ⋯", () => {
+  expect(themeCss).toContain("--text-glyph: 16px;");
+  expect(themeCss).toContain("--text-glyph--line-height: 1;");
 });
