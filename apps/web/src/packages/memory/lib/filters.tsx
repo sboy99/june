@@ -1,10 +1,7 @@
 import type { KindFilter } from "./match.ts";
+import { field, pill } from "./recipes.ts";
 
 const KINDS = ["all", "semantic", "episodic"] as const;
-
-const focus = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent";
-const input = `h-control min-w-0 flex-1 rounded-md border border-border bg-panel px-2p5 text-text placeholder:text-subtle ${focus}`;
-const pill = `h-control cursor-pointer rounded-md border border-border px-2p5 text-muted hover:text-text aria-pressed:bg-selection aria-pressed:text-text ${focus}`;
 
 type FiltersProps = {
   readonly query: string;
@@ -23,7 +20,7 @@ export function Filters({ query, onQueryChange, kind, onKindChange }: FiltersPro
         placeholder="Search memories"
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}
-        className={input}
+        className={`flex-1 ${field}`}
       />
       <fieldset className="flex gap-1">
         <legend className="sr-only">Kind</legend>

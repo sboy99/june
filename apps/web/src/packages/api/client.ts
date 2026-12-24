@@ -12,6 +12,7 @@ import type {
   Memory,
   MemoryCreateRequest,
   MemoryListQuery,
+  MemoryUpdateRequest,
 } from "@june/contracts/memory";
 import type {
   Run,
@@ -44,6 +45,13 @@ export interface PageQuery {
   readonly cursor?: string;
   /** 50 when absent, never more than 100. */
   readonly limit?: number;
+}
+
+export interface ForgetOptions {
+  /** Aborting it inside the undo window of a deferring client keeps the Memory. */
+  readonly signal?: AbortSignal;
+  /** The page is being left: the request must outlive it. */
+  readonly keepalive?: boolean;
 }
 
 export interface ApprovalQuery {
@@ -102,9 +110,10 @@ export interface JuneClient {
     /** Importance first, then newest. */
     list(query?: MemoryListQuery): Promise<Memory[]>;
     create(input: MemoryCreateRequest): Promise<Memory>;
-    /** Puts a forgotten Memory back as it was, id included. */
-    restore(memory: Memory): Promise<Memory>;
-    forget(id: MemoryId): Promise<void>;
+    /** Supersedes the Memory with a corrected one, which has a new id. */
+    update(id: MemoryId, input: MemoryUpdateRequest): Promise<Memory>;
+    /** Deletes it for good. */
+    forget(id: MemoryId, options?: ForgetOptions): Promise<void>;
     forgetAll(): Promise<ForgetAllResponse>;
   };
   readonly traces: {
@@ -201,7 +210,7 @@ export function createHttpClient({
     memory: {
       list: notImplemented,
       create: notImplemented,
-      restore: notImplemented,
+      update: notImplemented,
       forget: notImplemented,
       forgetAll: notImplemented,
     },

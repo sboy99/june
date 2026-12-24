@@ -1,9 +1,10 @@
 import type { Memory } from "@june/contracts/memory";
+import { keyValue } from "../../api/key-value.ts";
 import { age } from "../../ui/age.ts";
-import { keyValue } from "./key-value.ts";
+import { Button } from "../../ui/index.ts";
 
 const row =
-  "grid grid-cols-[minmax(0,1fr)_minmax(0,3fr)_var(--space-8)_var(--size-label-col)] items-center gap-3 border-b border-border-variant px-3 py-1p5 last:border-b-0";
+  "grid grid-cols-[minmax(0,1fr)_minmax(0,3fr)_var(--space-8)_var(--size-label-col)_auto] items-center gap-3 border-b border-border-variant px-3 py-1p5 last:border-b-0";
 
 function Importance({ value }: { readonly value: number }) {
   const label = `Importance ${value}`;
@@ -17,9 +18,10 @@ function Importance({ value }: { readonly value: number }) {
 type MemoryRowProps = {
   readonly memory: Memory;
   readonly now: number;
+  readonly onForget: (memory: Memory) => void;
 };
 
-export function MemoryRow({ memory, now }: MemoryRowProps) {
+export function MemoryRow({ memory, now, onForget }: MemoryRowProps) {
   const { key, value } = keyValue(memory.content);
   return (
     <li className={row}>
@@ -33,6 +35,9 @@ export function MemoryRow({ memory, now }: MemoryRowProps) {
       <span className="text-right font-mono text-mono text-muted">
         {age(memory.createdAt, now)}
       </span>
+      <Button aria-label={`Forget ${key || value}`} onClick={() => onForget(memory)}>
+        Forget
+      </Button>
     </li>
   );
 }

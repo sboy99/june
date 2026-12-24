@@ -25,18 +25,18 @@ test("lists every memory as key, value, kind and age, importance then recency", 
   await screen.findByRole("list", { name: "Memories" });
 
   expect(rows()).toEqual([
-    ["mara", "left ankle, day 3 · semantic", "", "30m"],
-    ["overpass", "choir rooted · episodic", "", "15m"],
-    ["", "The east gate opens at dusk · semantic", "", "2m"],
-    ["kessel st", "water tap works · semantic", "", "2d"],
-    ["you", "walk point · semantic", "", "6d"],
-    ["depot cache", "3 routes · episodic", "", "3h"],
+    ["mara", "left ankle, day 3 · semantic", "", "30m", "Forget"],
+    ["overpass", "choir rooted · episodic", "", "15m", "Forget"],
+    ["", "The east gate opens at dusk · semantic", "", "2m", "Forget"],
+    ["kessel st", "water tap works · semantic", "", "2d", "Forget"],
+    ["you", "walk point · semantic", "", "6d", "Forget"],
+    ["depot cache", "3 routes · episodic", "", "3h", "Forget"],
   ]);
   expect(screen.getAllByRole("img", { name: /^Importance/ })[0]?.getAttribute("aria-label")).toBe(
     "Importance 0.9",
   );
   expect(screen.getByRole("heading", { name: "What June remembers" })).toBeDefined();
-  expect(screen.getByText("6 memories")).toBeDefined();
+  expect(screen.getByText("6 memories", { exact: false })).toBeDefined();
 });
 
 test("narrows the list to what is typed, 100 ms after the typing stops", async () => {
@@ -108,7 +108,7 @@ test("says June remembers nothing on a clean slate", async () => {
   renderMemory(<MemoryView />, { memories: [] });
 
   expect(await screen.findByText("June remembers nothing. Clean slate.")).toBeDefined();
-  expect(screen.getByText("0 memories")).toBeDefined();
+  expect(screen.getByText("0 memories", { exact: false })).toBeDefined();
 });
 
 test("says the memories did not load, and reads them again on Retry", async () => {
