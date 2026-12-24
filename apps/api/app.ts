@@ -98,6 +98,8 @@ export async function createApp({ config, env, platform, learning, agent, gatewa
     }),
     affect: learning.affect,
     admin: learning.admin,
+    writer: learning.writer,
+    gate3: learning.gate3,
     jobs: agent.jobStore,
     skills: learning.skillRepository,
     skillInjections: learning.skillRepository,
