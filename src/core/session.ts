@@ -3,8 +3,11 @@ import type { ToolCallRecord } from "./tool-calls.ts";
 
 export type Channel = "api" | "cli" | "scheduler";
 
-/** `scheduled_result` marks a Run's result delivered into the Session its Schedule was created in. */
-export type MessageKind = "chat" | "scheduled_result";
+/**
+ * `scheduled_result` marks a Run's result delivered into the Session its Schedule was created in;
+ * `warn` and `error` mark a Run's alert there.
+ */
+export type MessageKind = "chat" | "scheduled_result" | "warn" | "error";
 
 export interface Session {
   readonly id: string;

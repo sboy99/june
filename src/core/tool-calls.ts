@@ -65,3 +65,27 @@ export interface IApprovalRepository {
   /** Startup recovery, across users: every pending approval becomes `denied`, because a restart loses the waiting Loop. Returns what it denied. */
   denyAllPending(decidedAt: string): Promise<readonly ApprovalRecord[]>;
 }
+
+/** An ask with the call it is about, as a client shows it: a timeout reads as `denied`. */
+export interface ApprovalListing {
+  readonly id: string;
+  readonly sessionId: string;
+  readonly callId: string;
+  readonly tool: string;
+  /** Stored form: redacted and capped. */
+  readonly args: Readonly<Record<string, unknown>>;
+  readonly status: Exclude<ApprovalStatus, "timed_out">;
+  readonly createdAt: string;
+}
+
+export interface ApprovalListQuery {
+  readonly sessionId?: string | undefined;
+  readonly status?: ApprovalListing["status"] | undefined;
+  readonly limit: number;
+}
+
+/** Reads asks across Sessions, scoped by `userId`. */
+export interface IApprovalReader {
+  /** The newest `limit` that match, oldest first. */
+  list(userId: string, query: ApprovalListQuery): Promise<readonly ApprovalListing[]>;
+}

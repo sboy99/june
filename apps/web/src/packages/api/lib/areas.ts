@@ -2,6 +2,7 @@
 import { createApprovals } from "./approvals.ts";
 import type { FakeClock } from "./clock.ts";
 import { deliverResult } from "./deliver.ts";
+import { approvalChanged, jobChanged, type LiveFeed } from "./live.ts";
 import { createMemories } from "./memory.ts";
 import { sampleMemories, sampleRuns, sampleSchedules, sampleTraces } from "./sample.ts";
 import { createSchedules } from "./schedules.ts";
@@ -15,11 +16,19 @@ interface AreaDeps {
   readonly speed: number;
   readonly random: () => number;
   readonly nextId: (kind: string) => string;
+  readonly emit: LiveFeed["emit"];
 }
 
-export function createAreas(seed: FakeSeed, { store, clock, speed, random, nextId }: AreaDeps) {
+export function createAreas(
+  seed: FakeSeed,
+  { store, clock, speed, random, nextId, emit }: AreaDeps,
+) {
   const { now } = clock;
-  const memories = createMemories(seed.memories ?? sampleMemories(now()), { now, nextId });
+  const memories = createMemories(seed.memories ?? sampleMemories(now()), {
+    now,
+    nextId,
+    onChange: () => emit({ type: "memory_changed" }),
+  });
   const schedules = createSchedules(
     {
       schedules: seed.schedules ?? sampleSchedules(),
@@ -30,11 +39,16 @@ export function createAreas(seed: FakeSeed, { store, clock, speed, random, nextI
       wait: (ms) => clock.sleep(ms / speed),
       random,
       nextId,
+      onRun: (run) => run && emit(jobChanged(run)),
       deliver: (sessionId, runId, content) =>
         deliverResult(store, sessionId, runId, content, now()),
     },
   );
-  const approvals = createApprovals(seed.approvals ?? [], { now, nextId });
+  const approvals = createApprovals(seed.approvals ?? [], {
+    now,
+    nextId,
+    onChange: (approval) => approval && emit(approvalChanged(approval)),
+  });
   const traces = createTraces(seed.traces ?? (seed.threads ? [] : sampleTraces(now())), now);
   return { memories, schedules, approvals, traces };
 }

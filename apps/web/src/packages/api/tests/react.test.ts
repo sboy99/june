@@ -47,7 +47,7 @@ test("every area of the client has keys under its own prefix", () => {
   for (const [all, key] of keys) expect(key.slice(0, all.length)).toEqual(all);
   expect(Object.keys(queryKeys).toSorted()).toEqual(
     Object.keys(createFakeClient())
-      .filter((area) => area !== "stream" && area !== "cancel")
+      .filter((area) => !["stream", "cancel", "events"].includes(area))
       .toSorted(),
   );
   expect(queryKeys.jobRuns.list({ status: "failed" })).not.toEqual(queryKeys.jobRuns.list());

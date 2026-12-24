@@ -7,6 +7,7 @@ import type { JuneDb } from "@june/store";
 
 import { every } from "./every.ts";
 import { createLifecycle, createSkillLifecycle, LIFECYCLE_INTERVAL_MS } from "./lifecycle.ts";
+import { createLiveEventSweep } from "./live-events.ts";
 import { log, logCount } from "./worker-log.ts";
 import type { Worker } from "./worker-types.ts";
 
@@ -23,6 +24,7 @@ export function buildSweeps(
   const { scheduler, reflection, feedback, skills } = worker;
   const lifecycle = createLifecycle({ db, lock, clock, ids });
   const sweeps: Sweep[] = [
+    createLiveEventSweep(db, clock),
     every(
       LIFECYCLE_INTERVAL_MS,
       async () =>

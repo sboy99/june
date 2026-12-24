@@ -21,7 +21,7 @@ export interface AuditSessionAlerterDeps {
   readonly clock: IClock;
 }
 
-/** Tells the user a Run failed: an audit row and an assistant message in the Schedule's origin Session (D3). */
+/** Tells the user a Run failed: an audit row and an `warn` or `error` message in the Schedule's origin Session (D3). */
 export class AuditSessionAlerter implements IAlerter {
   private readonly clock: IClock;
 
@@ -47,12 +47,11 @@ export class AuditSessionAlerter implements IAlerter {
       ),
       occurredAt: this.clock.now().toISOString(),
     });
-    // Delivered as a scheduled result so no new Message kind is needed.
     await this.deps.sessions.appendAssistant(alert.userId, alert.originSessionId, {
       content: alert.summary,
       redactions: [],
       traceId: alert.traceId,
-      kind: "scheduled_result",
+      kind: alert.severity,
     });
   }
 }

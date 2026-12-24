@@ -13,9 +13,11 @@ import { SystemClock, UlidGenerator } from "@june/platform";
 import { SessionManager } from "@june/session";
 import {
   SqliteAffectRepository,
+  SqliteApprovalReader,
   SqliteAuditLog,
   SqliteFeedbackRepository,
   SqliteJobStore,
+  SqliteLiveEventLog,
   SqliteMessageRepository,
   SqliteSessionReader,
   SqliteSessionRepository,
@@ -150,6 +152,9 @@ export async function createEvalApp(options: EvalAppOptions): Promise<EvalApp> {
     schedules,
     runs,
     admin,
+    liveEvents: new SqliteLiveEventLog(db),
+    approvalReader: new SqliteApprovalReader(db),
+    ...options.events,
     audit,
     tracer,
     sessions,

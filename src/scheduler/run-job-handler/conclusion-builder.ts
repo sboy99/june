@@ -1,4 +1,4 @@
-import type { Redaction, StopReason } from "@june/core";
+import type { Redaction, RunAlert, StopReason } from "@june/core";
 
 import type { RunMessage } from "./types.ts";
 
@@ -12,12 +12,14 @@ export interface Outcome {
 
 export type Reply = Pick<RunMessage, "content" | "redactions" | "traceId">;
 
+export type Alert = Pick<RunAlert, "severity" | "summary">;
+
 /** What to do with a finished Loop: the reply to deliver, the alert to raise, how the Run ends. */
 export interface Conclusion {
   readonly status: "succeeded" | "failed";
   readonly error: string | null;
   readonly reply: Reply | null;
-  readonly alert: string | null;
+  readonly alert: Alert | null;
 }
 
 /** Turns a finished Loop into a `Conclusion`, and words the alert text. */
@@ -29,7 +31,7 @@ export class ConclusionBuilder {
   public build(outcome: Outcome, traceId: string): Conclusion {
     const denied = outcome.deniedCountsByTool;
     if (outcome.stopReason !== "end") {
-      const alert = this.alertSummary(`stopped on ${outcome.stopReason}`, denied);
+      const alert = this.failureAlert(`stopped on ${outcome.stopReason}`, denied);
       return { status: "failed", error: `run stopped: ${outcome.stopReason}`, reply: null, alert };
     }
     if (outcome.content.trim() === "") {
@@ -37,7 +39,7 @@ export class ConclusionBuilder {
         status: "failed",
         error: "run produced no result",
         reply: null,
-        alert: this.alertSummary("no result", denied),
+        alert: this.failureAlert("no result", denied),
       };
     }
     const reply = { content: outcome.content, redactions: outcome.redactions, traceId };
@@ -45,12 +47,17 @@ export class ConclusionBuilder {
       status: "succeeded",
       error: null,
       reply,
-      alert: denied.size > 0 ? this.alertSummary(null, denied) : null,
+      alert:
+        denied.size > 0 ? { severity: "warn", summary: this.alertSummary(null, denied) } : null,
     };
   }
 
+  public failureAlert(failure: string, denied: ReadonlyMap<string, number>): Alert {
+    return { severity: "error", summary: this.alertSummary(failure, denied) };
+  }
+
   /** One sentence for the user: what failed and which Tool calls were denied. Never args or output. */
-  public alertSummary(failure: string | null, denied: ReadonlyMap<string, number>): string {
+  private alertSummary(failure: string | null, denied: ReadonlyMap<string, number>): string {
     const parts = [
       failure
         ? `Scheduled run failed: ${failure}.`

@@ -19,7 +19,7 @@ import type {
   StopReason,
 } from "@june/core";
 
-import type { Conclusion, Outcome } from "./conclusion-builder.ts";
+import type { Alert, Conclusion, Outcome } from "./conclusion-builder.ts";
 import { createRunJobParts, type RunJobParts } from "./run-job-parts.ts";
 import type { RunJobHandlerDeps } from "./types.ts";
 
@@ -74,7 +74,7 @@ export class RunJobHandler {
           schedule,
           run,
           runEnvelope,
-          this.parts.conclusions.alertSummary(
+          this.parts.conclusions.failureAlert(
             `${errorName(error)} after ${job.attempts} attempts`,
             denied,
           ),
@@ -88,7 +88,7 @@ export class RunJobHandler {
     schedule: Schedule,
     run: Run,
     envelope: Envelope,
-    summary: string,
+    alert: Alert,
   ): Promise<void> {
     await this.deps.alerter.alert({
       userId: schedule.userId,
@@ -96,7 +96,7 @@ export class RunJobHandler {
       runId: run.id,
       originSessionId: schedule.originSessionId,
       traceId: envelope.traceId,
-      summary,
+      ...alert,
     });
   }
 

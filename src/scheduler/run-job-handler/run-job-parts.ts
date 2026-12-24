@@ -6,7 +6,7 @@ import type { RunJobHandlerDeps } from "./types.ts";
 /** The pieces `RunJobHandler` coordinates. */
 export interface RunJobParts {
   readonly payloads: Pick<RunPayloadParser, "parse" | "runIdFor">;
-  readonly conclusions: Pick<ConclusionBuilder, "build" | "alertSummary">;
+  readonly conclusions: Pick<ConclusionBuilder, "build" | "failureAlert">;
   readonly replies: Pick<ReplyDeliverer, "deliver">;
 }
 

@@ -10,6 +10,7 @@ import {
   feedback,
   idempotencyKeys,
   jobs,
+  liveEvents,
   messages,
   reflectionRuns,
   runs,
@@ -112,11 +113,16 @@ export const inboundDataSource = (db: JuneDb): IUserDataSource =>
     { table: apiTokens, owned: byColumn(apiTokens.userId), hide: ["tokenHash"] },
   ]);
 
-/** Messages and Session summaries, then the Sessions they belong to, then the user row. Everything else points at Sessions, so this goes last. */
+/**
+ * Messages, Session summaries and the change log, then the Sessions they belong to, then the user
+ * row. Everything else points at Sessions, so this goes last, which also removes the change log
+ * rows that deleting Memories wrote.
+ */
 export const conversationDataSource = (db: JuneDb): IUserDataSource =>
   new TableRowsSource("conversations", db, [
     { table: messages, owned: byColumn(messages.userId) },
     { table: sessionSummaries, owned: byColumn(sessionSummaries.userId) },
+    { table: liveEvents, owned: byColumn(liveEvents.userId) },
     { table: sessions, owned: byColumn(sessions.userId) },
     { table: users, owned: byColumn(users.id) },
   ]);

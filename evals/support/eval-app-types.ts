@@ -1,3 +1,4 @@
+import type { EventsDeps } from "@app/api/events";
 import type { HealthDeps } from "@app/api/health";
 import type { createHonoApp } from "@app/api/hono.ts";
 import type { TurnTiming } from "@app/api/sessions";
@@ -83,6 +84,8 @@ export interface EvalAppOptions {
   readonly turnTiming?: TurnTiming;
   /** Mounts `/healthz` and `/readyz`. */
   readonly health?: HealthDeps["health"];
+  /** How `/events` streams are timed and ended; the API's defaults when absent. */
+  readonly events?: Pick<EventsDeps, "eventTiming" | "closing">;
   /** Inbound protection, as `apps/api/main.ts` wires it: bearer tokens, the message rate limit and Idempotency keys. */
   readonly inbound?: InboundDeps;
   readonly memory?: EvalMemoryOptions;
