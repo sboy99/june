@@ -119,3 +119,20 @@ test("caps a page at 100 and gives every message a list of tool calls", async ()
   expect(page.items).toHaveLength(100);
   expect(page.items.every((m) => m.toolCalls?.length === 0)).toBe(true);
 });
+
+test("a thread keeps its live and failed marks", async () => {
+  const client = createFakeClient({
+    clock: manualClock(),
+    seed: {
+      threads: [
+        { id: "a", title: "East gate", live: true },
+        { id: "b", title: "Radio tower", failed: true },
+      ],
+    },
+  });
+
+  const { items } = threadPageSchema.parse(await client.threads.list());
+
+  expect(items.find((t) => t.id === "a")?.live).toBe(true);
+  expect(items.find((t) => t.id === "b")?.failed).toBe(true);
+});

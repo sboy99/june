@@ -114,3 +114,11 @@ checkSchema(
 );
 
 checkSchema("messagePage", messagePageSchema, { items: [], nextCursor: "m-1" }, { items: [] });
+
+test("a thread may say it is live or that its last job failed, and need not", () => {
+  const base = { id: "s1", title: "Mall", lastActivityAt: "2026-01-01T08:00:00.000Z" };
+
+  const marked = threadSchema.parse({ ...base, live: true, failed: false });
+  expect([marked.live, marked.failed]).toEqual([true, false]);
+  expect(Object.keys(threadSchema.parse(base))).toEqual(Object.keys(base));
+});

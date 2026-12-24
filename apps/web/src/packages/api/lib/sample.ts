@@ -9,6 +9,7 @@ export function sampleThreads(now: number): readonly SeedThread[] {
     {
       id: "sample-1",
       title: "Mall → east gate",
+      live: true,
       messages: [
         {
           role: "user",
@@ -48,6 +49,7 @@ export function sampleThreads(now: number): readonly SeedThread[] {
     {
       id: "sample-3",
       title: "Radio tower recon, night two",
+      failed: true,
       messages: [
         { role: "user", content: "Anything on the radio tonight?", createdAt: ago(8600) },
         {

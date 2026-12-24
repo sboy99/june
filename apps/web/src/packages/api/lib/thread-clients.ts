@@ -3,11 +3,7 @@ import type { JuneClient } from "../client.ts";
 import { paginate, paginateThreads } from "./page.ts";
 import type { ThreadRecord, ThreadStore } from "./store.ts";
 
-const summary = ({ id, title, lastActivityAt }: ThreadRecord): Thread => ({
-  id,
-  title,
-  lastActivityAt,
-});
+const summary = ({ messages: _, ...thread }: ThreadRecord): Thread => thread;
 
 interface Deps {
   readonly now: () => number;
