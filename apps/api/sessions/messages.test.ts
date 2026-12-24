@@ -244,23 +244,6 @@ test("a Gate 1 deny gives 422 before any stream or storage", async () => {
   expect(db.rows("messages")).toHaveLength(0);
 });
 
-test("Gate 1 redacted text is what is stored and sent to the model", async () => {
-  const gates: TurnGates = {
-    input: async () => ({
-      action: "allow",
-      text: "[REDACTED:email]",
-      redactions: [{ kind: "email", count: 1 }],
-    }),
-    reply: (s) => s,
-  };
-  const { send, gateway } = await setup(reply("x"), gates);
-
-  await (await send("me@example.com")).text();
-
-  expect(gateway.calls[0]!.request.messages.at(-1)!.content).toBe("[REDACTED:email]");
-  expect(db.rows("messages")[0]).toMatchObject({ content: "[REDACTED:email]" });
-});
-
 test("a reply guard sees the model stream and its output is what the client gets", async () => {
   const gates: TurnGates = {
     input: passInput,

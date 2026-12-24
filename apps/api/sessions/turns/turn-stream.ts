@@ -1,56 +1,31 @@
-import type { ContextBuilder, SkillMatch } from "@june/context";
-import {
-  CONTEXT_COMPONENTS,
-  type ContextBudget,
-  contextBudgetAttributes,
-  type Envelope,
-  type IMetrics,
-  type ITraceSpan,
-  type Message,
-  METRIC,
-  type ModelMessage,
-  safeErrorText,
-  SPAN_NAME,
-} from "@june/core";
+import { type Envelope, type LoopEvent, METRIC, safeErrorText } from "@june/core";
 import type { ActiveSpan } from "@june/obs";
+import type { TurnExecution } from "@june/turn";
 
 import type { TurnDeps } from "./deps.ts";
-import { SAFE_MESSAGES, toFailure } from "./errors.ts";
+import { SAFE_MESSAGES, toFailure, type TurnFailure } from "./errors.ts";
 import type { TurnEvent } from "./events.ts";
 import { TurnFinalizer } from "./finalizer.ts";
-import { LoopStreamer } from "./loop-streamer.ts";
 import type { Prepared } from "./preparer.ts";
-import { ReplyDraft } from "./reply-draft.ts";
-import { ToolQueryBuilder } from "./tool-query.ts";
-import { traced } from "./traced.ts";
+import { toTurnEvent } from "./turn-event.ts";
 
-type BuiltTools = NonNullable<Awaited<ReturnType<ContextBuilder["build"]>>["tools"]>;
+type DoneEvent = Extract<LoopEvent, { type: "done" }>;
 
-interface BuiltContext {
-  readonly messages: readonly ModelMessage[];
-  readonly tools: BuiltTools;
-}
-
-/** One Turn's event stream: builds the context, stores the user message, runs the Loop, then stores the reply. */
+/** Delivers one Turn as its event stream, then stores the reply. */
 export class TurnStream {
-  private readonly draft = new ReplyDraft();
-  private readonly streamer: LoopStreamer;
   private readonly finalizer: TurnFinalizer;
-  private readonly toolQueries: ToolQueryBuilder;
-  private userMessage: Message | undefined;
-  private summaryBudget = 0;
-  private skill: SkillMatch | undefined;
+  /** The Loop's `done`: the model, usage, stop reason and step count of the reply. */
+  private done: DoneEvent | undefined;
+  private failure: TurnFailure | undefined;
 
   constructor(
     private readonly deps: TurnDeps,
     private readonly envelope: Envelope,
     private readonly root: ActiveSpan,
     private readonly prepared: Prepared,
-    private readonly signal: AbortSignal,
+    private readonly execution: TurnExecution,
   ) {
-    this.streamer = new LoopStreamer(deps, envelope, root, this.draft);
     this.finalizer = new TurnFinalizer(deps, envelope, root);
-    this.toolQueries = new ToolQueryBuilder(deps.toolCalls, deps.logger);
   }
 
   public async *run(): AsyncGenerator<TurnEvent> {
@@ -61,146 +36,68 @@ export class TurnStream {
     });
     log?.info("turn.start");
     try {
-      const { messages, tools } = await this.buildContext();
-      const turnId = await this.storeUserMessage();
-      yield {
-        event: "meta",
-        data: {
-          sessionId: this.envelope.sessionId,
-          turnId,
-          traceId: this.envelope.traceId,
-          tools: tools.specs.map((s) => s.name),
-        },
-      };
-      await this.recordInjection(turnId);
-      yield* this.streamer.run({
-        messages,
-        turnId,
-        signal: this.signal,
-        policy: tools.policy,
-        selection: tools.selection,
-      });
+      for await (const output of this.execution.events) {
+        if (output.type === "done") this.done = output;
+        const event = toTurnEvent(this.envelope, output);
+        if (event) yield event;
+      }
     } catch (error) {
-      const failure = toFailure(error);
-      this.draft.fail(failure);
-      this.root.setError(failure.code);
+      this.failure = toFailure(error);
+      this.root.setError(this.failure.code);
       log?.error("turn.failed", {
-        code: failure.code,
+        code: this.failure.code,
         error: safeErrorText(error),
       });
     } finally {
       await this.conclude(startedAtMs);
     }
     log?.info("turn.end", {
-      completed: this.draft.completed,
-      steps: this.draft.steps,
+      completed: this.execution.report().completed,
+      steps: this.done?.steps ?? 0,
     });
     yield this.closingEvent();
   }
 
-  private buildContext(): Promise<BuiltContext> {
-    return traced(this.deps, this.root, "context.build", async (span) => {
-      const built = await this.deps.context.build(this.prepared.history, this.prepared.text, {
-        envelope: this.envelope,
-        parent: this.root,
-        policy: this.deps.policy,
-        toolQuery: await this.toolQueries.build(
-          this.envelope,
-          this.prepared.history,
-          this.prepared.text,
-        ),
-        toolsParent: span,
-      });
-      if (!built.tools)
-        throw new Error(
-          "context built without tools: the builder needs a toolOffer and narrowToCeiling",
-        );
-      this.skill = built.skill;
-      recordBudget(span, this.deps.metrics, built.budget);
-      span.setAttribute("context.window_tokens", built.window.windowTokens);
-      span.setAttribute("context.reserve_tokens", built.window.reserveTokens);
-      span.setAttribute("tools.selection", built.tools.selection.mode);
-      this.summaryBudget = built.nextHistoryBudget;
-      return { messages: built.messages, tools: built.tools };
-    });
-  }
-
-  /** Stores the user message and returns the Turn id (the message's id). */
-  private async storeUserMessage(): Promise<string> {
-    this.userMessage = await traced(this.deps, this.root, SPAN_NAME.messageStore, () =>
-      this.deps.sessions.appendUser(this.envelope.userId, this.envelope.sessionId, {
-        content: this.prepared.text,
-        redactions: this.prepared.redactions,
-        traceId: this.envelope.traceId,
-      }),
-    );
-    return this.userMessage.id;
-  }
-
-  private async recordInjection(turnId: string): Promise<void> {
-    const skill = this.skill;
-    if (!skill) return;
-    await this.deps.skillInjections?.record({
-      userId: this.envelope.userId,
-      turnId,
-      traceId: this.envelope.traceId,
-      skillName: skill.name,
-      version: skill.version,
-      similarity: skill.similarity,
-      injectedAt: this.deps.clock.now().toISOString(),
-    });
-  }
-
   /** Stores the reply when the user message was stored, else just ends the span; then records latency. */
   private async conclude(startedAtMs: number): Promise<void> {
-    if (this.userMessage) {
+    const report = this.execution.report();
+    if (report.userMessage) {
       await this.finalizer.finish(
         {
           history: this.prepared.history,
-          user: this.userMessage,
-          summaryBudget: this.summaryBudget,
+          user: report.userMessage,
+          summaryBudget: report.nextHistoryBudget,
         },
-        {
-          content: this.draft.content,
-          redactions: this.draft.mergedRedactions(),
-          partial: !this.draft.completed,
-        },
+        { content: report.content, redactions: report.redactions, partial: !report.completed },
       );
     } else {
       this.root.end();
     }
+    const outcome = this.failure ? "failed" : report.completed ? "completed" : "partial";
     this.deps.metrics?.histogram(
       METRIC.turnLatencyMs,
       this.deps.clock.now().getTime() - startedAtMs,
-      { outcome: this.draft.outcome },
+      { outcome },
     );
   }
 
   /** The last SSE event: `error` on failure, else `done`, marked cancelled when the Turn was cut short. */
   private closingEvent(): TurnEvent {
-    const { failure } = this.draft;
-    if (failure) {
-      return {
-        event: "error",
-        data: { code: failure.code, message: SAFE_MESSAGES[failure.code] },
-      };
+    if (this.failure) {
+      const { code } = this.failure;
+      return { event: "error", data: { code, message: SAFE_MESSAGES[code] } };
     }
-    if (this.draft.completed) return { event: "done", data: this.draft.doneData() };
-    return { event: "done", data: { partial: true, stopReason: "cancelled" } };
-  }
-}
-
-/** The Turn's context budget as `context.tokens.<component>` span attributes and one `context.tokens` observation per component. */
-function recordBudget(
-  span: ITraceSpan,
-  metrics: IMetrics | undefined,
-  budget: ContextBudget,
-): void {
-  for (const [key, value] of Object.entries(contextBudgetAttributes(budget)))
-    span.setAttribute(key, value);
-  for (const component of CONTEXT_COMPONENTS) {
-    metrics?.histogram(METRIC.contextTokens, budget.tokens[component], {
-      component,
-    });
+    if (!this.execution.report().completed)
+      return { event: "done", data: { partial: true, stopReason: "cancelled" } };
+    return {
+      event: "done",
+      data: {
+        model: this.done?.model ?? "",
+        usage: this.done?.usage ?? { inputTokens: 0, outputTokens: 0 },
+        partial: false,
+        stopReason: this.done?.stopReason ?? "end",
+        steps: this.done?.steps ?? 0,
+      },
+    };
   }
 }

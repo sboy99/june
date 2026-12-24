@@ -16,10 +16,11 @@ import type {
 import type { InFlight } from "@june/lifecycle";
 import type { Tracer } from "@june/obs";
 import { type SessionManager, SessionNotFound, type SessionSummaryTrigger } from "@june/session";
+import type { TurnRunner } from "@june/turn";
 
 import type { InboundDeps } from "../shared/inbound.ts";
 import type { TurnTiming } from "./live-turns.ts";
-import { type StartedTurn, startTurn, type TurnGates } from "./turns";
+import { createTurnRunner, type StartedTurn, startTurn, type TurnGates } from "./turns";
 import { type MessageView, type ThreadView, toMessageViews, toThreadView } from "./views.ts";
 
 export interface SessionsDeps extends Pick<InboundDeps, "limiter" | "deduper"> {
@@ -71,7 +72,10 @@ export type ListedMessages =
   | { readonly ok: false; readonly reason: "session_not_found" | "cursor_not_found" };
 
 export class SessionsService {
-  constructor(private readonly deps: SessionsDeps) {}
+  constructor(
+    private readonly deps: SessionsDeps,
+    private readonly turns: TurnRunner = createTurnRunner(deps),
+  ) {}
 
   /** Creates a session for the configured user and returns its id. */
   public async createSession(): Promise<string> {
@@ -134,6 +138,6 @@ export class SessionsService {
     content: string,
     signal: AbortSignal,
   ): Promise<StartedTurn> {
-    return startTurn(this.deps, sessionId, content, signal);
+    return startTurn(this.deps, this.turns, sessionId, content, signal);
   }
 }
