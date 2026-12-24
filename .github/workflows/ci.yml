@@ -31,18 +31,23 @@ jobs:
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # The screenshot baselines are only good for the system that drew them. Keep the tag at the
+    # @playwright/test version in bun.lock, and redraw them when it changes.
+    container: mcr.microsoft.com/playwright:v1.66.1-noble
     steps:
       - uses: actions/checkout@v7
+      # setup-bun unpacks a zip, which the image cannot.
+      - run: apt-get update && apt-get install -y unzip
       - uses: oven-sh/setup-bun@v2
       # Vite, Vitest and Playwright run on Node; jsdom sets the floor (see engines in apps/web/package.json).
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # The job runs as another user than the checkout's owner, so git (run by `prepare`) refuses it.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: bun install --frozen-lockfile
       # Includes the api contract suite, on the fake and on a local API started with the offline model.
       - run: bun run check
-        working-directory: apps/web
-      - run: bunx playwright install --with-deps chromium
         working-directory: apps/web
       - run: bun run test:e2e
         working-directory: apps/web

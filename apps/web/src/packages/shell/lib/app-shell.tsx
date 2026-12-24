@@ -60,7 +60,7 @@ export function AppShell(props: AppShellProps) {
           <span className={dot} />
         </span>
         <strong>june</strong>
-        <span className="min-w-0 truncate text-muted max-phone:hidden">{props.breadcrumb}</span>
+        <span className="min-w-0 truncate max-phone:hidden">{props.breadcrumb}</span>
         <span className="flex-1" />
         {props.titleActions}
       </header>
@@ -94,7 +94,7 @@ export function AppShell(props: AppShellProps) {
           />
         )}
       </div>
-      <footer className="flex h-statusbar shrink-0 items-center gap-3 border-t border-border bg-chrome px-1 text-small whitespace-nowrap text-muted">
+      <footer className="flex h-statusbar shrink-0 items-center gap-3 border-t border-border bg-chrome px-1 text-small whitespace-nowrap">
         <PanelToggle
           title={props.left.title}
           open={panels.left}

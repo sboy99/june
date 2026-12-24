@@ -2,6 +2,25 @@
 
 Repo-wide rules are in [`../../AGENTS.md`](../../AGENTS.md); its "Web app" section lists the commands. `bun run check` here is the gate.
 
+## Package map
+
+Under `src/packages/`. A new behaviour goes in the package that owns it; app wiring goes in `src/app/`.
+
+| Package     | Entry points                        | Owns                                                                     |
+| ----------- | ----------------------------------- | ------------------------------------------------------------------------ |
+| `api`       | `client`, `fake`, `react`, `errors` | Talking to June: `JuneClient`, its HTTP and fake adapters, `ApiProvider` |
+| `theme`     | `index`, `boot`                     | The five themes, the chosen one, and setting it before first paint       |
+| `ui`        | `index`, `icons`                    | Design-system controls: buttons, menus, dialog, tabs, toast              |
+| `shortcuts` | `index`                             | Key combos: `useShortcut`, `formatShortcut` and the shortcut sheet       |
+| `shell`     | `index`, `panels`                   | The frame around every view: title bar, sidebars, status bar, slots      |
+| `settings`  | `index`                             | The gear menu (themes, reset local data) and the model chip              |
+
+`src/app/`: `App` fills the shell's slots, `routes.ts` maps `#chat`, `#visualize`, `#schedules` and `#memory` to views, `view-switch.tsx` links them, and `placeholders.tsx` stands in for features not built yet.
+
+Layering (enforced, table in [`src/packages/README.md`](src/packages/README.md#layering)): `api`, `theme`, `ui` and `shortcuts` import no other package; `shell` and every feature package (`settings`) import only those four. So `shell` never knows a feature, and `app/` is the only place the two meet.
+
+## Rules
+
 - Code goes in deep modules under `src/packages/`; `src/main.tsx` and `src/app/` only wire them together. Read [`src/packages/README.md`](src/packages/README.md) before adding or importing one.
 - Import a package only through its entry points (its root files). Relative imports, no path aliases.
 - A package imports no local code outside `src/packages/<name>/`, so nothing from `src/app/`.
@@ -12,5 +31,6 @@ Repo-wide rules are in [`../../AGENTS.md`](../../AGENTS.md); its "Web app" secti
 - `src/packages/api/tests/contract.ts` runs against the fake and against a real API on the offline model, which the test starts with `bun`. A change to threads or messages keeps both passing.
 - Style with design tokens only, never a hex value or a raw px value.
 - Test through entry points, on the fake `api` adapter. No test reaches into `lib/`.
+- Screenshot baselines (`e2e/screens.spec.ts`) are Linux only and skip elsewhere. After a visual change, redraw them from the repo root, on a copy so the container's `node_modules` stay out of yours: `docker run --rm --platform linux/amd64 -v "$PWD":/src mcr.microsoft.com/playwright:v1.66.1-noble bash -c 'apt-get update -qq && apt-get install -yqq unzip >/dev/null && curl -fsSL https://bun.sh/install | bash && export PATH="$HOME/.bun/bin:$PATH" && mkdir /work && cd /src && tar --exclude=node_modules --exclude=.git -cf - . | tar -xf - -C /work && cd /work && bun install --frozen-lockfile && cd apps/web && bunx playwright test screens --update-snapshots && cp -r e2e/screens.spec.ts-snapshots /src/apps/web/e2e/'`
 - Modest Dark (`modest-dark`) is the default theme and the fallback.
 - UI copy follows the voice in [`../../docs/design-system/README.md`](../../docs/design-system/README.md#voice).

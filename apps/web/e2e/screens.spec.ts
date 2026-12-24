@@ -1,0 +1,30 @@
+import { themes } from "@june/tokens/names";
+import { expect, test } from "@playwright/test";
+import { VIEWS } from "../src/app/routes.ts";
+
+const WIDTHS = [1440, 1024, 760, 400];
+const HEIGHT = 800;
+
+// Text renders differently per system. The baselines are Linux ones, from the Playwright image CI runs.
+test.skip(process.platform !== "linux", "Screenshot baselines are Linux only.");
+
+for (const { id } of themes) {
+  for (const width of WIDTHS) {
+    for (const view of VIEWS) {
+      test(`${view} at ${width}px in ${id}`, async ({ page }) => {
+        await page.addInitScript((theme) => localStorage.setItem("june.theme", theme), id);
+        await page.setViewportSize({ width, height: HEIGHT });
+        await page.goto(`/#${view}`);
+        await expect(page.getByRole("navigation", { name: "View" })).toBeVisible();
+        // A missing web font would pass for a change in the layout.
+        const fonts = await page.evaluate(async () => {
+          await document.fonts.ready;
+          return (await document.fonts.load('13px "IBM Plex Sans"')).length;
+        });
+        expect(fonts, "IBM Plex did not load").toBeGreaterThan(0);
+
+        await expect(page).toHaveScreenshot(`${view}-${width}-${id}.png`);
+      });
+    }
+  }
+}

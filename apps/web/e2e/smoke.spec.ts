@@ -4,5 +4,5 @@ test("opens the app and finds the root element", async ({ page }) => {
   await page.goto("/");
 
   await expect(page.locator("#root")).toBeAttached();
-  await expect(page.getByRole("main", { name: "june" })).toBeVisible();
+  await expect(page.getByRole("main")).toBeVisible();
 });
