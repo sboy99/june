@@ -55,7 +55,7 @@ async function* askEvents(
 ): AsyncGenerator<StreamEventInput, string> {
   const { approvalId, decision } = script.ask(callId, planned);
   const { tool, args } = planned;
-  yield { type: "approval_required", approvalId, callId, tool, args: { ...args } };
+  yield { type: "approval_required", approvalId, callId, tool, args: { ...args }, ...args };
   const approved = await decision;
   const output = approved ? planned.output : "denied";
   yield { type: "tool_result", callId, ok: approved, output };

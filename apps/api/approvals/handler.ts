@@ -2,6 +2,7 @@ import type { approvalListSchema, approvalResponseSchema } from "@june/contracts
 import { Hono } from "hono";
 import type { z } from "zod";
 
+import { askWords } from "../shared/ask-words.ts";
 import { parseAnswer, parseListQuery } from "./parser.ts";
 import { answerApproval, type ApprovalsDeps, listApprovals } from "./service.ts";
 
@@ -21,7 +22,11 @@ export function approvalRoutes(deps: ApprovalsDeps): Hono {
       const input = parseListQuery(c.req.query());
       if (!input.ok) return c.json({ error: input.error }, 400);
       const listed = await listApprovals(reader, deps.userId, input.query);
-      const body = listed.map((approval) => ({ ...approval, args: { ...approval.args } }));
+      const body = listed.map((approval) => ({
+        ...approval,
+        args: { ...approval.args },
+        ...askWords(approval.tool, approval.args),
+      }));
       return c.json(body satisfies z.input<typeof approvalListSchema>);
     });
   }

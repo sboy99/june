@@ -1,6 +1,7 @@
 import type { Envelope, LoopEvent, ModelMessage, Policy, ToolSelection } from "@june/core";
 import type { ActiveSpan } from "@june/obs";
 
+import { askWords } from "../../shared/ask-words.ts";
 import type { TurnDeps } from "./deps.ts";
 import type { TurnEvent } from "./events.ts";
 import type { ReplyDraft } from "./reply-draft.ts";
@@ -79,6 +80,7 @@ export class LoopStreamer {
             callId: event.callId,
             tool: event.toolName,
             args: { ...event.args },
+            ...askWords(event.toolName, event.args),
           },
         };
       case "approval_decided":

@@ -100,7 +100,11 @@ test("an approved command runs in the Session's Sandbox and its output returns w
   });
 
   expect(evalApp.sandboxes.sandbox(USER_ID, sessionId).commands).toEqual(["echo hi"]);
-  expect(events.map((e) => e.event)).toContain("approval_required");
+  expect(events.find((e) => e.event === "approval_required")?.data).toMatchObject({
+    verb: "Run",
+    target: "echo hi",
+    scope: "(in the sandbox)",
+  });
   expect(events.find((e) => e.event === "tool_result")!.data).toMatchObject({ ok: true });
   expect(db.rows("tool_calls")).toMatchObject([{ tool: "shell", verdict: "ask" }]);
   expect(db.rows("approvals")).toMatchObject([{ status: "approved" }]);
