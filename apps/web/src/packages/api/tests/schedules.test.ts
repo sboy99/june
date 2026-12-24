@@ -73,7 +73,7 @@ test.each([
   { cron: "soon", prompt: "Look." },
   { cron: "0 0 30 2 *", prompt: "Look." },
   { cron: "0 9 * * *", prompt: "Look.", timezone: "Mars/Olympus" },
-  { cron: "0 9 * * *", prompt: "Say the password." },
+  { cron: "0 9 * * *", prompt: "Use AKIAABCDEFGHIJKLMNOP." },
   { cron: "0 9 * * *", prompt: "" },
 ])("refuses to create %o", async (input) => {
   await expect(fake().schedules.create(input)).rejects.toMatchObject({ kind: "validation" });
@@ -244,8 +244,8 @@ test("refuses a thread nobody has, on create and on update, and opens none", asy
 });
 
 test.each([
-  { prompt: "The door token is 5512." },
-  { name: "Password round" },
+  { prompt: "Use AKIAABCDEFGHIJKLMNOP." },
+  { name: "AKIAABCDEFGHIJKLMNOP" },
   { prompt: "Write to ada@example.com." },
 ])("refuses a secret or a personal detail on create and on update: %o", async (secret) => {
   const client = fake();
@@ -263,8 +263,8 @@ test.each([
   expect(await only(client, "wind")).toEqual(before);
 });
 
-test("checks only the fields changed, so a schedule that mentions a token can be re-timed", async () => {
-  const prompt = "Rotate the door token.";
+test("checks only the fields changed, so a schedule that holds a key can be re-timed", async () => {
+  const prompt = "Rotate AKIAABCDEFGHIJKLMNOP.";
   const client = createFakeClient({
     seed: { schedules: [{ id: "door", cron: "0 7 * * *", prompt }] },
     clock: manualClock(),

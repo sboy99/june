@@ -9,9 +9,9 @@ import {
   memorySchema,
   memorySupersedeRequestSchema,
 } from "@june/contracts/memory";
+import { isPrivateText } from "@june/contracts/private-text";
 import { JuneError } from "../errors.ts";
 import { keyValue } from "../key-value.ts";
-import { looksPrivate } from "../secrets.ts";
 import { check } from "./check.ts";
 import { type Collection, createCollection } from "./collection.ts";
 import { byImportance } from "./memory-order.ts";
@@ -30,8 +30,8 @@ export interface MemoryDeps {
 export const keyOf = (content: string): string =>
   (keyValue(content).key || content).trim().toLowerCase();
 
-const refuseSecret = (content: string) => {
-  if (looksPrivate(content)) {
+const refusePrivate = (content: string) => {
+  if (isPrivateText(content)) {
     throw new JuneError("validation", "June doesn't keep secrets or personal details.", {
       status: 422,
     });
@@ -53,7 +53,7 @@ function seedMemory(seed: SeedMemory, now: number): Memory {
 function createWriter(records: Collection<Memory>, { now, nextId }: MemoryDeps) {
   const create = (input: MemoryCreateRequest): Memory => {
     const request = check(memoryCreateRequestSchema, input, "invalid memory");
-    refuseSecret(request.content);
+    refusePrivate(request.content);
     const memory = check(
       memorySchema,
       {
@@ -71,7 +71,7 @@ function createWriter(records: Collection<Memory>, { now, nextId }: MemoryDeps) 
 
   const supersede = (id: Memory["id"], input: MemorySupersedeRequest): Memory => {
     const request = check(memorySupersedeRequestSchema, input, "invalid memory");
-    refuseSecret(request.content);
+    refusePrivate(request.content);
     const { importance } = records.get(id);
     const next = create({ importance, ...request });
     records.remove(id);

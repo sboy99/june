@@ -1,11 +1,11 @@
 import type { MemoryKind } from "@june/contracts/memory";
+import { isPrivateText } from "@june/contracts/private-text";
 import { type FormEvent, useState } from "react";
 import { JuneError } from "../../api/errors.ts";
 import { keyValue } from "../../api/key-value.ts";
-import { looksPrivate } from "../../api/secrets.ts";
 import { Button } from "../../ui/index.ts";
 import { field } from "./recipes.ts";
-import { type TeachInput, useTeach } from "./use-teach.ts";
+import { contentOf, type TeachInput, useTeach } from "./use-teach.ts";
 
 const EMPTY: TeachInput = { key: "", value: "", kind: "semantic" };
 
@@ -119,7 +119,7 @@ export function TeachForm() {
       </form>
       <Notes
         isSplit={isSplitKey(key)}
-        isPrivate={looksPrivate(`${key} ${value}`)}
+        isPrivate={isPrivateText(contentOf(key, value))}
         error={teach.error}
         done={teach.data}
       />

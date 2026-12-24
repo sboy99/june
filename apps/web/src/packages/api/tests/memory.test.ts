@@ -55,7 +55,7 @@ test("supersedes a memory: a new id, the importance kept", async () => {
   ).rejects.toMatchObject({ kind: "not_found" });
 });
 
-test.each(["door code password is 4411", "visa: 4111 1111 1111 1111", "key: sk-abc123def456"])(
+test.each(["door: AKIAABCDEFGHIJKLMNOP", "visa: 4111 1111 1111 1111", "mail: sam@june.test"])(
   "refuses to keep %j",
   async (content) => {
     const client = fake();
