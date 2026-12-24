@@ -1,4 +1,10 @@
-import { completeText, fillPrompt, truncateToTokens, turnsBetween } from "@june/core";
+import {
+  completeText,
+  fillPrompt,
+  SPAN_ATTRIBUTE,
+  truncateToTokens,
+  turnsBetween,
+} from "@june/core";
 import type {
   Envelope,
   IClock,
@@ -55,7 +61,7 @@ export class SessionSummarizer {
 
     const envelope: Envelope = { ...jobEnvelope, userId, sessionId };
     const draft = await this.summarize(previous?.content ?? null, turns, envelope, span);
-    const content = await this.redact(draft, envelope);
+    const content = await this.redact(draft, envelope, span);
     const summary: SessionSummary = {
       userId,
       sessionId,
@@ -95,8 +101,12 @@ export class SessionSummarizer {
   }
 
   /** Gate 3 over the summary: allowed as is, or redacted; anything else is not stored. */
-  private async redact(content: string, envelope: Envelope): Promise<string> {
+  private async redact(content: string, envelope: Envelope, span?: ITraceSpan): Promise<string> {
     const verdict = await this.deps.gate.check({ gate: 3, envelope, content });
+    span?.setAttribute(
+      SPAN_ATTRIBUTE.gate3Verdict,
+      verdict.action === "ask" ? "deny" : verdict.action,
+    );
     if (verdict.action === "allow") return content;
     if (verdict.action === "redact") return verdict.content;
     throw new Error(`Session summary: Gate 3 returned ${verdict.action}.`);

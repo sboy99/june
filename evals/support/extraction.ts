@@ -3,9 +3,9 @@ import { loadMemoryWriteConfig, loadRecallConfig } from "@june/config";
 import { fakePrompts } from "@june/core";
 import type { EmbeddingVersion, IClock, IModelGateway } from "@june/core";
 import { FakeEmbedder, type FakeStep } from "@june/gateway";
-import { InMemorySpanExporter } from "@june/obs";
+import { FanOutSpanExporter, InMemorySpanExporter } from "@june/obs";
 import { SystemClock, UlidGenerator } from "@june/platform";
-import type { JuneDb } from "@june/store";
+import { type JuneDb, SqliteTraceStore } from "@june/store";
 
 import { EVAL_EMBEDDING_VERSION, type EvalApp } from "./eval-app.ts";
 
@@ -20,6 +20,12 @@ export const extractorReply = (...operations: readonly unknown[]): readonly Fake
   { type: "delta", text: JSON.stringify({ operations }) },
   EXTRACT_USAGE,
 ];
+
+/** As in production: the worker's ended spans also reach the database. */
+export const storingSpans = (db: JuneDb, exporter: InMemorySpanExporter): FanOutSpanExporter =>
+  new FanOutSpanExporter([exporter, new SqliteTraceStore(db)], (error) => {
+    throw error;
+  });
 
 export interface ExtractionWorkerOptions {
   readonly db: JuneDb;
@@ -43,7 +49,7 @@ export function createExtractionWorker({
   const exporter = new InMemorySpanExporter();
   const worker = createWorker({
     db,
-    exporter,
+    exporter: storingSpans(db, exporter),
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
     clock,

@@ -1,4 +1,4 @@
-import { safeErrorText } from "@june/core";
+import { errorName, safeErrorText } from "@june/core";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 
@@ -57,7 +57,7 @@ export function createHonoApp(deps: HonoAppDeps): Hono {
     .onError((error, c) => {
       const mapped = toApiError(error);
       const span = deps.tracer.startSpan("api.error");
-      span.setError(safeErrorText(error));
+      span.setError(errorName(error));
       deps.logger
         ?.child({ traceId: span.traceId, spanId: span.spanId })
         .error("request.failed", { status: mapped.status, error: safeErrorText(error) });

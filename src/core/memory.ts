@@ -136,7 +136,12 @@ export interface IMemoryReader {
 
 /** Write side: every op passes Gate 3 alone; a denied op is recorded and skipped. */
 export interface IMemoryWriter {
-  apply(ops: readonly MemoryOp[], envelope: Envelope): Promise<readonly MemoryOpResult[]>;
+  apply(
+    ops: readonly MemoryOp[],
+    envelope: Envelope,
+    /** The step the write is, which gets the Gate 3 verdict. */
+    span?: ITraceSpan,
+  ): Promise<readonly MemoryOpResult[]>;
 }
 
 /** Visible and deletable memories (design rule 9). */

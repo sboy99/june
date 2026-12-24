@@ -1,5 +1,5 @@
 import type { IAuditLog, IClock, IEventBus, IGuard, IMetrics, ITracer } from "@june/core";
-import { safeErrorText } from "@june/core";
+import { errorName, SPAN_ATTRIBUTE, SPAN_NAME } from "@june/core";
 import {
   EmptyMemoryCheck,
   GuardPipeline,
@@ -33,18 +33,21 @@ export function inputGate(guard: IGuard): TurnGates["input"] {
 /** Adapts Gate 4 (`StreamGuard`) to the Turn's `reply` seam: a cut stream becomes `gate4_blocked`. */
 export function replyGate(streamGuard: StreamGuard, tracer: ITracer): TurnGates["reply"] {
   return async function* (stream, envelope, turn) {
-    const span = tracer.startSpan("gate4", { traceId: envelope.traceId, parent: turn.parent });
+    const span = tracer.startSpan(SPAN_NAME.gate4, {
+      traceId: envelope.traceId,
+      parent: turn.parent,
+    });
     try {
       let verdict = "allow";
       yield* streamGuard.guard(stream, envelope, (redactions) => {
         if (redactions.length > 0) verdict = "redact";
         turn.onRedactions(redactions);
       });
-      span.setAttribute("gate4.verdict", verdict);
+      span.setAttribute(SPAN_ATTRIBUTE.gate4Verdict, verdict);
     } catch (error) {
-      span.setError(safeErrorText(error));
+      span.setError(errorName(error));
       if (error instanceof StreamBlockedError) {
-        span.setAttribute("gate4.verdict", "deny");
+        span.setAttribute(SPAN_ATTRIBUTE.gate4Verdict, "deny");
         throw new TurnFailure("gate4_blocked", error.message);
       }
       throw error;

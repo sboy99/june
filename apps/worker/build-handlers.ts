@@ -1,9 +1,10 @@
 import {
+  errorName,
   FEEDBACK_CLASSIFY_JOB,
+  JOB_SPAN_PREFIX,
   REFLECTION_JOB,
   REINDEX_JOB,
   RUN_JOB,
-  safeErrorText,
   SESSION_SUMMARIZE_JOB,
   TURN_EXTRACT_JOB,
 } from "@june/core";
@@ -27,14 +28,14 @@ const noop: JobHandler = async () => {};
 const traced =
   (tracer: Tracer, kind: string, handler: SpannedJobHandler): JobHandler =>
   async (job, envelope) => {
-    const span = tracer.startSpan(`job.${kind}`, {
+    const span = tracer.startSpan(`${JOB_SPAN_PREFIX}${kind}`, {
       traceId: envelope.traceId,
       attributes: { "job.id": job.id, "job.attempt": job.attempts },
     });
     try {
       await handler(job, envelope, span);
     } catch (error) {
-      span.setError(safeErrorText(error));
+      span.setError(errorName(error));
       throw error;
     } finally {
       span.end();

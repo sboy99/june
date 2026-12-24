@@ -2,16 +2,12 @@ import type { Config } from "@june/config";
 import { safeErrorText } from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { redactSecretsAndPii } from "@june/guard";
-import {
-  FanOutSpanExporter,
-  FileSpanExporter,
-  InMemoryMetrics,
-  JsonLogger,
-  MetricsFlusher,
-  Tracer,
-} from "@june/obs";
+import { InMemoryMetrics, JsonLogger, MetricsFlusher, Tracer } from "@june/obs";
 import { SystemClock, UlidGenerator } from "@june/platform";
-import { JuneDb, SqliteAuditLog, SqliteTraceStore, SqliteUserRepository } from "@june/store";
+import { JuneDb, SqliteAuditLog, SqliteUserRepository } from "@june/store";
+
+import { createSpanExporter } from "./shared/span-exporter.ts";
+import { startTracePrune } from "./shared/trace-prune.ts";
 
 const METRICS_FLUSH_MS = 15_000;
 
@@ -27,10 +23,12 @@ export async function createPlatform(config: Config) {
     clock,
     redact: redactSecretsAndPii,
   });
-  const traces = new SqliteTraceStore(db);
-  const exporter = new FanOutSpanExporter(
-    [new FileSpanExporter(config.traceFile), traces],
-    (error) => logger.error("span.export_failed", { error: safeErrorText(error) }),
+  const { exporter, traces } = createSpanExporter(db, config.traceFile, (error) =>
+    logger.error("span.export_failed", { error }),
+  );
+  // The timer is unref'd and the database closes last, so shutdown needs no hook for it.
+  startTracePrune(traces, clock, (error) =>
+    logger.error("span.prune_failed", { error: safeErrorText(error) }),
   );
   const tracer = new Tracer(exporter, clock);
   await new SqliteUserRepository(db).upsert(config.userId, clock.now().toISOString());

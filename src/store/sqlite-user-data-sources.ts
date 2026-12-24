@@ -7,6 +7,7 @@ import {
   affect,
   apiTokens,
   approvals,
+  auditLog,
   feedback,
   idempotencyKeys,
   jobs,
@@ -24,6 +25,7 @@ import {
   traceSpans,
   users,
 } from "./schema.ts";
+import { blockedByGate1 } from "./trace-ownership.ts";
 
 /** One table of a source and how to find the user's rows in it. */
 interface TableSpec {
@@ -77,13 +79,19 @@ class TableRowsSource implements IUserDataSource {
   }
 }
 
-/** Spans have no `user_id`: a user's are those of the traces their messages carry (ADR-0017). */
-const byMessageTrace = (userId: string): SQL =>
-  sql`${traceSpans.traceId} IN (SELECT ${messages.traceId} FROM ${messages} WHERE ${messages.userId} = ${userId})`;
+/**
+ * Spans have no `user_id`: a user's are those of the traces their messages carry, and of their
+ * inputs Gate 1 blocked (ADR-0017).
+ */
+const byOwnedTrace =
+  (db: JuneDb) =>
+  (userId: string): SQL =>
+    sql`(${traceSpans.traceId} IN (SELECT ${messages.traceId} FROM ${messages} WHERE ${messages.userId} = ${userId})
+      OR ${traceSpans.traceId} IN (SELECT ${auditLog.traceId} FROM ${auditLog} WHERE ${blockedByGate1(db, userId)}))`;
 
 /** The stored spans of the user's Turns and Runs. It must run while their messages still exist. */
 export const traceDataSource = (db: JuneDb): IUserDataSource =>
-  new TableRowsSource("traces", db, [{ table: traceSpans, owned: byMessageTrace }]);
+  new TableRowsSource("traces", db, [{ table: traceSpans, owned: byOwnedTrace(db) }]);
 
 /** Approvals, then the Tool calls they point at. */
 export const toolCallDataSource = (db: JuneDb): IUserDataSource =>

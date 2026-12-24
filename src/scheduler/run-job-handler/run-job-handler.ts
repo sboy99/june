@@ -1,9 +1,11 @@
 import {
   createToolCallRecorder,
+  errorName,
   mergeRedactions,
   safeErrorText,
   sha256Hex,
   SKILL_TOOLS,
+  SPAN_ATTRIBUTE,
 } from "@june/core";
 import type {
   Channel,
@@ -137,6 +139,8 @@ export class RunJobHandler {
     denied: Map<string, number>,
   ): Promise<Outcome> {
     const verdict = await this.deps.gates.input(schedule.prompt, envelope);
+    // A Run has no Gate 1 span of its own; the verdict shows on the job's.
+    parent.setAttribute(SPAN_ATTRIBUTE.gate1Verdict, verdict.action);
     if (verdict.action === "deny")
       return { content: "", redactions: [], stopReason: "no_result", deniedCountsByTool: denied };
     const { messages, skill } = await this.deps.context.build([], verdict.text, {
@@ -256,6 +260,3 @@ export class RunJobHandler {
     });
   }
 }
-
-const errorName = (error: unknown): string =>
-  error instanceof Error ? error.name : "UnknownError";

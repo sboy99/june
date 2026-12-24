@@ -1,9 +1,12 @@
 import type { tracedRunSchema, traceSchema } from "@june/contracts/traces";
 import type { z } from "zod";
 
-import { readSteps, type StepsSource } from "./read-steps.ts";
+import { readTraceSteps, type TraceStepsSource } from "./read-trace-steps.ts";
 
-export type TracesDeps = StepsSource;
+export type TracesDeps = TraceStepsSource;
+
+/** How a blocked Turn is listed: nothing is stored of what the user sent. */
+const BLOCKED_PROMPT = "Message blocked at Gate 1.";
 
 /** The most Turns one list holds. */
 const LIST_LIMIT = 100;
@@ -21,14 +24,14 @@ export class TracesService {
     return turns.map(({ traceId, sessionId: id, prompt, startedAt }) => ({
       id: traceId,
       sessionId: id,
-      prompt,
+      prompt: prompt ?? BLOCKED_PROMPT,
       startedAt,
     }));
   }
 
   /** Null for an unknown trace and for another user's. */
   public async getTrace(traceId: string): Promise<z.input<typeof traceSchema> | null> {
-    const steps = await readSteps(this.deps, traceId);
-    return steps && [...steps];
+    const traceSteps = await readTraceSteps(this.deps, traceId);
+    return traceSteps && [...traceSteps];
   }
 }

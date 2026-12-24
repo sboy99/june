@@ -1,7 +1,7 @@
 import { cleanup, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { showInVisualize } from "../selection.ts";
-import { diagram, inspector, renderVisualize, step, trace } from "./load.tsx";
+import { diagram, inspector, renderVisualize, trace, traceStep } from "./load.tsx";
 
 afterEach(cleanup);
 
@@ -10,15 +10,15 @@ const older = trace({
   prompt: "Older one",
   startedAt: "2026-01-01T12:00:00.000Z",
   steps: [
-    step({ id: "s1", name: "chat.completion", kind: "llm" }),
-    step({ id: "s2", name: "route.plan", callId: "c-1" }),
-    step({ id: "s3", name: "route.plan", callId: "c-2" }),
+    traceStep({ id: "s1", name: "chat.completion", kind: "llm" }),
+    traceStep({ id: "s2", name: "route.plan", callId: "c-1" }),
+    traceStep({ id: "s3", name: "route.plan", callId: "c-2" }),
   ],
 });
 const newer = trace({
   id: "newer",
   prompt: "Newer one",
-  steps: [step({ id: "n1", name: "noise.count", kind: "llm" })],
+  steps: [traceStep({ id: "n1", name: "noise.count", kind: "llm" })],
 });
 
 const pressed = async () =>

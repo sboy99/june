@@ -5,9 +5,11 @@ import { createFakeClient, type FakeSeed, type SeedTrace } from "../../api/fake.
 import { ApiProvider } from "../../api/react.ts";
 import { VisualizeView } from "../index.ts";
 
-type Step = SeedTrace["steps"][number];
+type TraceStepSeed = SeedTrace["steps"][number];
 
-export const step = (fields: Partial<Step> & Pick<Step, "id" | "name">): Step => ({
+export const traceStep = (
+  fields: Partial<TraceStepSeed> & Pick<TraceStepSeed, "id" | "name">,
+): TraceStepSeed => ({
   kind: "tool",
   startMs: 0,
   durationMs: 100,
@@ -27,12 +29,18 @@ export const trace = (fields: Partial<SeedTrace> & Pick<SeedTrace, "id">): SeedT
 
 type Options = {
   readonly traces?: readonly SeedTrace[];
+  /** The one thread there is. */
+  readonly thread?: { readonly id: string; readonly title: string };
   /** Changes the fake before the view sees it. */
   readonly client?: (fake: JuneClient) => JuneClient;
 };
 
-export function renderVisualize({ traces = [], client = (fake) => fake }: Options = {}) {
-  const seed: FakeSeed = { threads: [{ id: "gate", title: "East gate" }], traces };
+export function renderVisualize({
+  traces = [],
+  client = (fake) => fake,
+  thread = { id: "gate", title: "East gate" },
+}: Options = {}) {
+  const seed: FakeSeed = { threads: [thread], traces };
   const june = client(createFakeClient({ seed }));
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -40,6 +48,7 @@ export function renderVisualize({ traces = [], client = (fake) => fake }: Option
       <VisualizeView />
     </ApiProvider>,
   );
+  return { june, queryClient };
 }
 
 export const diagram = async () => within(await screen.findByRole("list", { name: "Run steps" }));

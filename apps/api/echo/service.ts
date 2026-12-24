@@ -1,4 +1,4 @@
-import { safeErrorText, sha256Hex } from "@june/core";
+import { errorName, sha256Hex } from "@june/core";
 import type { Envelope, IAuditLog, IClock, IIdGenerator, ILogger } from "@june/core";
 import type { Tracer } from "@june/obs";
 
@@ -39,7 +39,7 @@ export class EchoService {
       });
       return body;
     } catch (error) {
-      span.setError(safeErrorText(error));
+      span.setError(errorName(error));
       throw error;
     } finally {
       span.end();

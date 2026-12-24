@@ -1,6 +1,6 @@
 import { safeErrorText } from "@june/core";
 
-import { readSteps } from "../../traces";
+import { readTraceSteps } from "../../traces";
 import type { TurnDeps } from "./deps.ts";
 import type { TurnEvent } from "./events.ts";
 
@@ -9,7 +9,7 @@ class TraceFeed {
   private stale = true;
   private wake = Promise.withResolvers<void>();
   /** Step id -> the step as it was last sent. */
-  private readonly sent = new Map<string, string>();
+  private sent: ReadonlyMap<string, string> = new Map();
   private readonly stop: () => void;
 
   constructor(
@@ -39,12 +39,15 @@ class TraceFeed {
     this.stale = false;
     this.wake = Promise.withResolvers();
     const changed = (await this.read()).filter(
-      (step) => this.sent.get(step.id) !== JSON.stringify(step),
+      (traceStep) => this.sent.get(traceStep.id) !== JSON.stringify(traceStep),
     );
-    for (const step of changed) this.sent.set(step.id, JSON.stringify(step));
-    return changed.map((step) => ({
+    this.sent = new Map([
+      ...this.sent,
+      ...changed.map((traceStep) => [traceStep.id, JSON.stringify(traceStep)] as const),
+    ]);
+    return changed.map((traceStep) => ({
       event: "trace_step",
-      data: { traceId: this.traceId, step },
+      data: { traceId: this.traceId, step: traceStep },
     }));
   }
 
@@ -55,7 +58,7 @@ class TraceFeed {
   /** A trace that cannot be read costs the view its steps, never the Turn. */
   private async read() {
     try {
-      return (await readSteps(this.deps, this.traceId)) ?? [];
+      return (await readTraceSteps(this.deps, this.traceId)) ?? [];
     } catch (error) {
       this.deps.logger?.warn("trace.stream_failed", { error: safeErrorText(error) });
       return [];

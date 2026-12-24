@@ -1,4 +1,4 @@
-import { withSpan } from "@june/core";
+import { SPAN_ATTRIBUTE, SPAN_NAME, withSpan } from "@june/core";
 import type {
   ApprovalDecision,
   IApprovalPause,
@@ -36,14 +36,25 @@ export class ApprovalGate {
       toolName,
       args: plan.storedArgs,
     };
-    const decision = await scope.budget.pausedDuring(() => this.awaitDecision(scope, pending));
+    const decision = await scope.budget.pausedDuring(() =>
+      this.awaitDecision(scope, pending, callId),
+    );
     yield { type: "approval_decided", approvalId: pending.approvalId, callId, decision };
     return decision;
   }
 
   /** The only place the Loop blocks on a person; callers wrap it in `budget.pausedDuring`. */
-  private awaitDecision(scope: RunScope, pending: PendingApproval): Promise<ApprovalDecision> {
-    const options = { traceId: scope.envelope.traceId, parent: scope.span };
-    return withSpan(this.tracer, "approval.wait", options, () => pending.decision);
+  private awaitDecision(
+    scope: RunScope,
+    pending: PendingApproval,
+    callId: string,
+  ): Promise<ApprovalDecision> {
+    const options = {
+      traceId: scope.envelope.traceId,
+      parent: scope.span,
+      // Until the call has a span of its own, this is the step its chat row opens.
+      attributes: { [SPAN_ATTRIBUTE.toolCallId]: callId },
+    };
+    return withSpan(this.tracer, SPAN_NAME.approvalWait, options, () => pending.decision);
   }
 }

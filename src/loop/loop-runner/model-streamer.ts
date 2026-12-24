@@ -1,4 +1,4 @@
-import { withSpanStream } from "@june/core";
+import { SPAN_ATTRIBUTE, SPAN_NAME, withSpanStream } from "@june/core";
 import type {
   IModelGateway,
   ITracer,
@@ -30,7 +30,7 @@ export class ModelStreamer {
     into: { outcome?: StepOutcome },
   ): AsyncGenerator<LoopEvent> {
     const options = { traceId: scope.envelope.traceId, parent: scope.span };
-    return withSpanStream(this.tracer, "step", options, (stepSpan) =>
+    return withSpanStream(this.tracer, SPAN_NAME.step, options, (stepSpan) =>
       this.consume(scope, messages, specs, stepSpan, into),
     );
   }
@@ -88,7 +88,7 @@ export class ModelStreamer {
       if (timedOut || scope.signal.aborted) abandon(Promise.resolve(iterator.return?.(undefined)));
     }
     // How the trace view tells which of the Loop's calls this Step's model asked for.
-    if (calls.length > 0) stepSpan.setAttribute("step.tool_calls", calls.length);
+    if (calls.length > 0) stepSpan.setAttribute(SPAN_ATTRIBUTE.stepToolCalls, calls.length);
     if (scope.signal.aborted) return;
     into.outcome = {
       text,

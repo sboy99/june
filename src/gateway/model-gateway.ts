@@ -1,3 +1,4 @@
+import { errorName, SPAN_ATTRIBUTE, SPAN_NAME } from "@june/core";
 import { ModelError } from "@june/errors";
 
 import {
@@ -197,12 +198,12 @@ export class ModelGateway implements IModelGateway {
         if (chunk.type === "tool_call") calledTool = true;
         if (chunk.type === "usage") {
           this.recordUsage(span, model, chunk.usage);
-          span.setAttribute("gen_ai.response.finish_reason", calledTool ? "tool_use" : "end_turn");
+          span.setAttribute(SPAN_ATTRIBUTE.finishReason, calledTool ? "tool_use" : "end_turn");
         }
         yield chunk;
       }
     } catch (error) {
-      span.setError(safeErrorText(error));
+      span.setError(errorName(error));
       if (deadline.hasExpired) {
         breaker.recordFailure();
         judged = true;
@@ -220,12 +221,12 @@ export class ModelGateway implements IModelGateway {
   }
 
   private startChatSpan(request: ModelRequest, model: string): ITraceSpan {
-    return this.tracer.startSpan("chat", {
+    return this.tracer.startSpan(SPAN_NAME.chat, {
       traceId: request.envelope.traceId,
       ...(request.parentSpan === undefined ? {} : { parent: request.parentSpan }),
       attributes: {
         "gen_ai.operation.name": "chat",
-        "gen_ai.request.model": model,
+        [SPAN_ATTRIBUTE.model]: model,
         ...(request.promptVersionId === undefined
           ? {}
           : { "prompt.version_id": request.promptVersionId }),
@@ -234,8 +235,8 @@ export class ModelGateway implements IModelGateway {
   }
 
   private recordUsage(span: ITraceSpan, model: string, usage: ModelUsage): void {
-    span.setAttribute("gen_ai.usage.input_tokens", usage.inputTokens);
-    span.setAttribute("gen_ai.usage.output_tokens", usage.outputTokens);
+    span.setAttribute(SPAN_ATTRIBUTE.inputTokens, usage.inputTokens);
+    span.setAttribute(SPAN_ATTRIBUTE.outputTokens, usage.outputTokens);
     this.options.metrics?.counter(
       METRIC.modelTokens,
       { model, direction: "input" },

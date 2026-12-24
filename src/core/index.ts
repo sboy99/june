@@ -90,6 +90,14 @@ export {
   type SandboxFailureKind,
 } from "./sandbox-failure.ts";
 export { withSpan, withSpanStream } from "./with-span.ts";
+export { errorName } from "./error-name.ts";
+export {
+  JOB_SPAN_PREFIX,
+  SPAN_ATTRIBUTE,
+  SPAN_NAME,
+  TOOL_SPAN_PREFIX,
+  UNKNOWN_TOOL_NAME,
+} from "./span-names.ts";
 export type * from "./live-events.ts";
 export type * from "./schedules.ts";
 export { RUN_JOB, runJobId } from "./schedules.ts";

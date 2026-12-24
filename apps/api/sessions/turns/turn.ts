@@ -1,4 +1,4 @@
-import { safeErrorText } from "@june/core";
+import { errorName, SPAN_NAME } from "@june/core";
 import type { Envelope } from "@june/core";
 
 import type { TurnDeps } from "./deps.ts";
@@ -17,7 +17,7 @@ export async function startTurn(
   content: string,
   signal: AbortSignal,
 ): Promise<StartedTurn> {
-  const root = deps.tracer.startSpan("turn");
+  const root = deps.tracer.startSpan(SPAN_NAME.turn);
   const envelope: Envelope = {
     userId: deps.userId,
     sessionId,
@@ -39,7 +39,7 @@ export async function startTurn(
       ),
     };
   } catch (error) {
-    root.setError(safeErrorText(error));
+    root.setError(errorName(error));
     root.end();
     throw error;
   }

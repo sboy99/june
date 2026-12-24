@@ -1,3 +1,4 @@
+import { SPAN_NAME } from "@june/core";
 import type {
   ITool,
   Policy,
@@ -11,7 +12,7 @@ import type {
 import { describeToolset, grantedToolsets, isGranted } from "./offered-tools.ts";
 
 /** The meta tool the Loop offers while a granted toolset is held back. The Loop runs it itself. */
-export const TOOLS_LOAD = "tools.load";
+export const TOOLS_LOAD = SPAN_NAME.toolsLoad;
 /** Loads one Loop may make; after that `tools.load` is no longer offered and a call is refused. */
 export const MAX_TOOL_LOADS = 3;
 

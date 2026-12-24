@@ -16,7 +16,7 @@ import type {
   Schedule,
 } from "@june/core";
 import { FakeEmbedder, type FakeStep } from "@june/gateway";
-import { InMemorySpanExporter } from "@june/obs";
+import { FanOutSpanExporter, InMemorySpanExporter } from "@june/obs";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { FakeSandboxFactory } from "@june/sandbox";
 import { SessionManager } from "@june/session";
@@ -25,8 +25,11 @@ import {
   SqliteMessageRepository,
   SqliteScheduleRepository,
   SqliteSessionRepository,
+  SqliteTraceStore,
   SqliteUserRepository,
 } from "@june/store";
+
+import { storingSpans } from "./extraction.ts";
 
 export const RUN_BUDGETS: Budgets = {
   maxSteps: 12,
@@ -74,7 +77,7 @@ export async function createRunWorker({
   await new SqliteUserRepository(db).upsert(userId, clock.now().toISOString());
   const worker = createWorker({
     db,
-    exporter: new InMemorySpanExporter(),
+    exporter: storingSpans(db, new InMemorySpanExporter()),
     jobLeaseMs: 30_000,
     lockLeaseMs: 30_000,
     clock,

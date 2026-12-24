@@ -7,7 +7,7 @@ const millis = z.number().nonnegative();
 /** One step of a traced Turn or Run: one span. `GET /traces/:traceId` sends them. */
 export const traceStepSchema = z.object({
   id: traceStepIdSchema,
-  /** The OTel span's name. */
+  /** The OTel span's name; a refused Tool call's is `tool.<name>`, as if it had run. */
   name: z.string().min(1),
   kind: z.enum(["input", "context", "llm", "tool", "state", "reply", "job"]),
   /** From the start of the trace. */

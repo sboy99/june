@@ -5,6 +5,7 @@ import {
   fillPrompt,
   isoAt,
   sha256Hex,
+  SPAN_NAME,
   withSpan,
 } from "@june/core";
 import type {
@@ -101,7 +102,9 @@ export class MemoryExtractor {
     );
     const ops = await this.unapplied(keyed, userId, traceId);
     if (ops.length === 0) return;
-    await this.span(trace("extract.apply"), () => this.deps.writer.apply(ops, envelope));
+    await this.span(trace(SPAN_NAME.extractApply), (span) =>
+      this.deps.writer.apply(ops, envelope, span),
+    );
   }
 
   /** Ops without a `memory_ops` row for their key, once each; a retry after a crash completes the remainder. */

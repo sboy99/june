@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { SpanData } from "@june/core";
 
 import { JuneDb } from "./june-db.ts";
+import { SqliteAuditLog } from "./sqlite-audit-log.ts";
 import { SqliteMessageRepository, SqliteSessionRepository } from "./sqlite-session-repositories.ts";
 import { SqliteTraceStore } from "./sqlite-trace-store.ts";
 import { traceDataSource } from "./sqlite-user-data-sources.ts";
@@ -79,4 +80,18 @@ test("pruning removes only the spans that ended before the cut", async () => {
   expect(await store.prune(5000)).toBe(1);
 
   expect((await store.getTrace("me", "mine"))?.spans.map((s) => s.spanId)).toEqual(["new"]);
+});
+
+test("a user's delete covers the spans of an input Gate 1 blocked", async () => {
+  await new SqliteAuditLog(db).append({
+    envelope: { userId: "me", sessionId: "s", traceId: "blocked", principal: "user" },
+    action: "gate.denied",
+    payloadHash: "hash",
+    occurredAt: "2030-01-01T08:00:00.000Z",
+  });
+  store.export({ ...span("g", "blocked"), name: "gate1", attributes: { "gate1.verdict": "deny" } });
+
+  expect(await store.getTrace("other", "blocked")).toBeNull();
+  expect(await traceDataSource(db).delete("me")).toBe(1);
+  expect(await store.getTrace("me", "blocked")).toBeNull();
 });

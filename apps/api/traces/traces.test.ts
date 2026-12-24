@@ -7,7 +7,7 @@ import {
   type TraceStep,
   traceStepSchema,
 } from "@june/contracts/traces";
-import type { IModelGateway } from "@june/core";
+import { fakeClock, type IModelGateway } from "@june/core";
 import {
   FakeModelGateway,
   type FakeStep,
@@ -20,6 +20,13 @@ import { SystemClock } from "@june/platform";
 import { JuneDb, SqliteTraceStore } from "@june/store";
 
 import { createEvalApp } from "../../../evals/support/eval-app.ts";
+import { createExtractionWorker, extractorReply } from "../../../evals/support/extraction.ts";
+import {
+  answer as runAnswer,
+  createRunWorker,
+  FIRE_MS,
+  seedSchedule,
+} from "../../../evals/support/runs.ts";
 import { type LocalLlmServer, startLocalLlmServer } from "../../../src/gateway/local-llm-server.ts";
 
 const USER_ID = "me";
@@ -134,7 +141,7 @@ test("an answered Turn has input, state, llm and reply steps with their content"
     "context.build": "context",
     "tools.select": "context",
     recall: "context",
-    "message.store": "state",
+    "message.store": "context",
     loop: "context",
     step: "context",
     chat: "llm",
@@ -187,7 +194,7 @@ test("a call Gate 2 refuses is a denied tool step with its callId", async () => 
   const steps = await stepsOf(trace!.id);
   const refused = steps.find((s) => s.callId !== undefined)!;
   expect([refused.name, refused.kind, refused.status]).toEqual([
-    "tool_call.refused",
+    "tool.no.such.tool",
     "tool",
     "denied",
   ]);
@@ -290,4 +297,132 @@ test("each llm step shows what the model put out: the calls it asked for, then t
   const llm = (await stepsOf(trace!.id)).filter((s) => s.kind === "llm");
   expect(llm.map((s) => s.code)).toEqual(['files.list {\n  "path": "."\n}', "two files"]);
   expect(JSON.stringify(exporter.spans)).not.toContain("two files");
+});
+
+const FACT = { op: "add", kind: "semantic", content: "The user likes tea", importance: 0.8 };
+
+test("the Turn's worker jobs and their state writes join its trace, with the Gate 3 verdict", async () => {
+  const { send, listTraces, stepsOf } = await setup([answer("noted")]);
+  await send("I like tea");
+  const worker = createExtractionWorker({
+    db,
+    gateway: FakeModelGateway.steps([extractorReply(FACT)]),
+  });
+
+  await worker.runner.drain();
+
+  const [trace] = await listTraces();
+  const byName = new Map((await stepsOf(trace!.id)).map((s) => [s.name, s]));
+  expect(byName.get("job.memory.extract")!.kind).toBe("job");
+  expect(byName.get("extract.apply")!.kind).toBe("state");
+  expect(byName.get("extract.apply")!.rows).toContainEqual({ key: "gate 3", value: "allow" });
+  expect(byName.get("message.store")!.kind).toBe("context");
+});
+
+test("a message Gate 1 denies is a trace of its own, without the text, and only its user's", async () => {
+  const owner = await setup([]);
+  const secretive = "x".repeat(100_000);
+  await owner.send(secretive);
+
+  const [trace] = await owner.listTraces();
+  const steps = await owner.stepsOf(trace!.id);
+
+  expect(trace!.prompt).toBe("Message blocked at Gate 1.");
+  const gate = steps.find((s) => s.name === "gate1")!;
+  expect(gate.status).toBe("denied");
+  expect(gate.rows).toContainEqual({ key: "gate 1", value: "deny" });
+  expect(JSON.stringify(steps)).not.toContain("xxxx");
+  const other = await setup([], "someone-else");
+  expect((await other.get(`/traces/${trace!.id}`)).status).toBe(404);
+  expect((await other.get(`/traces?sessionId=${owner.sessionId}`)).body).toEqual([]);
+});
+
+test("a scheduled Run's trace is listed in the thread it reported to", async () => {
+  const schedule = await seedSchedule(db, USER_ID);
+  const worker = await createRunWorker({
+    db,
+    gateway: FakeModelGateway.steps(runAnswer("inbox is quiet") as FakeStep[][]),
+    clock: fakeClock(FIRE_MS),
+    userId: USER_ID,
+  });
+  await worker.scheduler.tick();
+  await worker.worker.runner.drain();
+  const { get, stepsOf } = await setup([]);
+
+  const listed = tracedRunListSchema.parse(
+    (await get(`/traces?sessionId=${schedule.originSessionId}`)).body,
+  );
+
+  expect(listed.map((t) => [t.prompt, t.sessionId as string])).toEqual([
+    ["summarize my inbox", schedule.originSessionId],
+  ]);
+  const names = (await stepsOf(listed[0]!.id)).map((s) => s.name);
+  expect(names).toContain("job.schedule.run");
+});
+
+test("a model-invented tool name stays out of the spans and their errors", async () => {
+  const { send, listTraces, stepsOf, exporter } = await setup([
+    call("stolen.secret.name", {}),
+    answer("could not"),
+  ]);
+
+  await send("do it");
+
+  expect(JSON.stringify(exporter.spans)).not.toContain("stolen.secret.name");
+  const [trace] = await listTraces();
+  const refused = (await stepsOf(trace!.id)).find((s) => s.callId !== undefined)!;
+  expect(refused.name).toBe("tool.stolen.secret.name");
+});
+
+test("a call the user denies keeps Gate 2's ask, and shows the denial under the tool's name", async () => {
+  const { app, sessionId, listTraces, stepsOf } = await setup([
+    call("files.write", { path: "a.txt", content: "x" }),
+    answer("not written"),
+  ]);
+  const res = await app.request(`/sessions/${sessionId}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content: "write it" }),
+  });
+  const frames = framesOf(res);
+  let approvalId: string | undefined;
+  while (!approvalId) {
+    const next = await frames.next();
+    if (next.done) throw new Error("the Turn ended without an ask");
+    if (next.value.event !== "approval_required") continue;
+    ({ approvalId } = next.value.data as { approvalId: string });
+  }
+  const [running] = await listTraces();
+  const waiting = (await stepsOf(running!.id)).find((s) => s.callId !== undefined)!;
+  expect([waiting.name, waiting.kind]).toEqual(["approval.wait", "context"]);
+
+  await app.request(`/approvals/${approvalId}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ decision: "deny", sessionId }),
+  });
+  for await (const _ of frames);
+
+  const refused = (await stepsOf(running!.id)).find((s) => s.name === "tool.files.write")!;
+  expect(refused.status).toBe("denied");
+  expect(refused.rows).toContainEqual({ key: "gate 2", value: "ask" });
+  expect(refused.rows).toContainEqual({ key: "approval", value: "denied" });
+});
+
+test.each([
+  ["redact", "The user mails sam@example.com"],
+  ["deny", "x".repeat(100_000)],
+])("a write Gate 3 would %s says so on its step", async (verdict, content) => {
+  const { send, listTraces, stepsOf } = await setup([answer("noted")]);
+  await send("remember this");
+  const worker = createExtractionWorker({
+    db,
+    gateway: FakeModelGateway.steps([extractorReply({ ...FACT, content })]),
+  });
+
+  await worker.runner.drain();
+
+  const [trace] = await listTraces();
+  const apply = (await stepsOf(trace!.id)).find((s) => s.name === "extract.apply");
+  expect(apply?.rows).toContainEqual({ key: "gate 3", value: verdict });
 });

@@ -1,4 +1,4 @@
-import { ALL_TOOLS, withSpanStream } from "@june/core";
+import { ALL_TOOLS, SPAN_ATTRIBUTE, SPAN_NAME, withSpanStream } from "@june/core";
 import type {
   Envelope,
   IGuard,
@@ -60,7 +60,7 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
     selection?: ToolSelection,
   ): AsyncGenerator<LoopEvent> {
     const options = { traceId: envelope.traceId, ...(parentSpan ? { parent: parentSpan } : {}) };
-    return withSpanStream(this.tracer, "loop", options, (span) =>
+    return withSpanStream(this.tracer, SPAN_NAME.loop, options, (span) =>
       this.runSelected({ envelope, policy, signal, span }, context, selection),
     );
   }
@@ -110,7 +110,7 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
       context.length,
       start,
     );
-    scope.span.setAttribute("loop.stop_reason", stopReason);
+    scope.span.setAttribute(SPAN_ATTRIBUTE.loopStopReason, stopReason);
     if (stopReason === "aborted") return;
     if (stopReason !== "end")
       yield { type: "delta", text: this.parts.budgets.closingText(stopReason) };
