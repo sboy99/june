@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { errorResponseSchema } from "@june/contracts/errors";
-import { forgetAllResponseSchema, memoryListSchema } from "@june/contracts/memory";
+import { forgetAllResponseSchema, memoryListSchema, memorySchema } from "@june/contracts/memory";
 import { runListSchema, scheduleListSchema, scheduleSchema } from "@june/contracts/schedules";
 import { streamEventSchema } from "@june/contracts/stream";
 import {
@@ -156,6 +156,9 @@ test("Schedule, Run and Memory bodies match the contracts", async () => {
     await app.request("/schedules/a", json("PATCH", { status: "paused" }))
   ).json();
   const runList = await (await app.request("/runs")).json();
+  const taught = await (
+    await app.request("/memories", json("POST", { kind: "semantic", content: "tea: green" }))
+  ).json();
   const memories = await (await app.request("/memories")).json();
   const forgotten = await (await app.request("/memories", { method: "DELETE" })).json();
 
@@ -164,6 +167,7 @@ test("Schedule, Run and Memory bodies match the contracts", async () => {
   expectExactly(scheduleSchema, patched);
   expect(runList).toHaveLength(1);
   expectExactly(runListSchema, runList);
+  expectExactly(memorySchema, taught);
   expectExactly(memoryListSchema, memories);
   expectExactly(forgetAllResponseSchema, forgotten);
 });

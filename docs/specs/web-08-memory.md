@@ -6,7 +6,7 @@ June remembers things about people and places, and users must be able to see and
 
 ## Solution
 
-A Memory view lists everything June remembers, with search, a kind filter (semantic, episodic), importance, age, and a Forget button with undo. Users can teach June a fact directly. Anything that looks like a secret is refused in the form, matching Gate 3 on the server. A short peek in the left sidebar shows the most recent memories.
+A Memory view lists everything June remembers, with search, a kind filter (semantic, episodic), importance, age, and a Forget button with undo. Users can teach June a fact directly. Anything that looks like a secret or personal detail is refused: hinted in the form, enforced by Gate 3 on the server. A short peek in the left sidebar shows the most recent memories.
 
 ## User Stories
 
@@ -24,17 +24,20 @@ A Memory view lists everything June remembers, with search, a kind filter (seman
 
 ## Implementation Decisions
 
-- `memory` entry points: `index.ts` exports `MemoryView`, and `peek.ts` exports `MemoryPeek` (for the left slot).
-- Data comes from `api.memory.list / upsert / forget`. Forget is optimistic. Undo calls `upsert` with the original record (same id) within the toast window.
-- The client-side secret check reuses one pattern list in `memory/lib`. It is a hint only; the server's Gate 3 is the authority, and its rejection renders as a form error.
+- `memory` entry points: `index.ts` exports `MemoryView`, and `peek.ts` exports `MemoryPeek` (for the left slot). `memory` may not import `threads`: shared helpers (age, toast hooks) move to a foundation package.
+- The server Memory has no key, only `content`. The UI shows key and value by splitting `content` at the first ":" (no colon: value only).
+- Data comes from `api.memory.list / create / update / forget`. Create is `POST /memories`. An edit is `PUT /memories/:id`, which supersedes the Memory, so it comes back with a new id. Teaching an existing key edits that Memory.
+- Forget is optimistic, and its `DELETE` waits for a 5 s window of its own timer; Undo cancels it (ADR-0016). There is no restore route and no soft delete. In `api`, a `JuneClient` decorator queues the forget, `list` hides queued ids, `messages.send` sends the queued deletes first (and fails if one fails), `pagehide` sends them with `keepalive`, and a 404 counts as success. Each pending forget has its own Undo.
+- The client-side secret check in `memory/lib` (card numbers included) is a hint only. The server is the authority: it answers 422 with a plain reason whenever Gate 3 would redact anything, secret or personal detail, stores nothing, and the form shows the reason as an error. Chat and Extraction still redact.
 - Live updates: the `memory_changed` stream event invalidates the memory query.
 - Search and filter are client-side over the loaded list, debounced 100 ms. Server-side search comes later if lists grow past a few thousand.
-- The sort is importance first, then recency.
+- The view sorts by importance, then recency. The peek shows the five newest.
 
 ## Testing Decisions
 
-- On the fake client: seed memories; search narrows; the kind filter narrows; forget removes and Undo restores with the same id.
-- Secret test: "api key sk-…" is refused with a message and no call to `upsert`.
+- On the fake client: seed memories; search narrows; the kind filter narrows; forget removes, and Undo brings back the same id without a `DELETE`.
+- Secret test: "api key sk-…" is refused with a message and nothing is written.
+- Server: create, edit, rejection and unknown id over the HTTP routes.
 - Integration with chat: "remember mara's ankle is better" in chat updates `MemoryView` without a reload.
 - Recall test against HTTP once S3 is up: a forgotten memory is absent from the next turn's context (matches S3's exit criterion).
 

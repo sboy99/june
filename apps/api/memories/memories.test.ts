@@ -20,6 +20,14 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
+type App = Awaited<ReturnType<typeof createEvalApp>>["app"];
+interface ListedMemory {
+  readonly id: string;
+  readonly kind: string;
+  readonly content: string;
+  readonly importance: number;
+}
+
 const memory = (id: string, content: string, overrides: Partial<Memory> = {}): Memory => ({
   id,
   userId: USER_ID,
@@ -172,4 +180,105 @@ test("DELETE /memories forgets every Memory, live or expired, with the user's Fe
   expect(await affectRepository.get(USER_ID)).toBeNull();
   expect(await feedback.listSince("other", "1970-01-01T00:00:00.000Z")).toHaveLength(1);
   expect(await affectRepository.get("other")).not.toBeNull();
+});
+
+const send = (app: App, method: "POST" | "PUT", path: string, body: unknown) =>
+  app.request(path, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+
+const listed = async (app: App) =>
+  (await (await app.request("/memories")).json()) as ListedMemory[];
+
+test("POST /memories stores a Memory from the user and returns it", async () => {
+  const { app, memories } = await setup([]);
+
+  const res = await send(app, "POST", "/memories", { kind: "semantic", content: "tea: green" });
+
+  expect(res.status).toBe(201);
+  const created = (await res.json()) as ListedMemory;
+  expect(created).toMatchObject({ kind: "semantic", content: "tea: green", importance: 0.6 });
+  expect(await listed(app)).toEqual([created]);
+  expect((await memories.findById(USER_ID, created.id))?.provenance.source).toBe("user");
+});
+
+test("PUT /memories/:id supersedes the Memory: a new id, the old one gone, importance kept", async () => {
+  const { app, memories } = await setup([memory("m1", "tea: green", { importance: 0.9 })]);
+
+  const res = await send(app, "PUT", "/memories/m1", { kind: "semantic", content: "tea: black" });
+
+  expect(res.status).toBe(200);
+  const updated = (await res.json()) as ListedMemory;
+  expect(updated.id).not.toBe("m1");
+  expect(updated).toMatchObject({ content: "tea: black", importance: 0.9 });
+  expect(await listed(app)).toEqual([updated]);
+  expect((await memories.findById(USER_ID, "m1"))?.supersededBy).toBe(updated.id);
+});
+
+test("PUT /memories/:id takes a new kind and importance", async () => {
+  const { app } = await setup([memory("m1", "tea: green")]);
+
+  const res = await send(app, "PUT", "/memories/m1", {
+    kind: "episodic",
+    content: "drank tea",
+    importance: 0.2,
+  });
+
+  expect(await res.json()).toMatchObject({ kind: "episodic", importance: 0.2 });
+});
+
+test("PUT /memories/:id returns 404 for an unknown, foreign, superseded or expired Memory", async () => {
+  const { app } = await setup([
+    memory("m1", "theirs", { userId: "other" }),
+    memory("m2", "old", { supersededBy: "m1" }),
+    memory("m3", "gone", { expiresAt: new Date(NOW - 1000).toISOString() }),
+  ]);
+
+  for (const id of ["nope", "m1", "m2", "m3"]) {
+    const res = await send(app, "PUT", `/memories/${id}`, { kind: "semantic", content: "new" });
+    expect(res.status).toBe(404);
+  }
+  expect(await listed(app)).toEqual([]);
+});
+
+test.each([
+  ["a key", `api key sk-${"a1".repeat(12)}`, "a key or token"],
+  ["a card number", "card 4111 1111 1111 1111", "a card number"],
+  ["an email", "mail: mara@example.com", "an email address"],
+])("a write holding %s is refused with 422 and stores nothing", async (_, content, named) => {
+  const { app, memories } = await setup([memory("m1", "tea: green")]);
+  const body = { kind: "semantic", content };
+
+  const created = await send(app, "POST", "/memories", body);
+  const updated = await send(app, "PUT", "/memories/m1", body);
+
+  for (const res of [created, updated]) {
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { error: string }).error).toContain(named);
+  }
+  expect((await listed(app)).map((m) => m.content)).toEqual(["tea: green"]);
+  expect((await memories.findById(USER_ID, "m1"))?.supersededBy).toBeNull();
+});
+
+test("a write over the Memory size cap is refused with 422", async () => {
+  const { app } = await setup([]);
+
+  const res = await send(app, "POST", "/memories", {
+    kind: "semantic",
+    content: "long ".repeat(200),
+  });
+
+  expect(res.status).toBe(422);
+  expect(await listed(app)).toEqual([]);
+});
+
+test("a malformed write body is a 400", async () => {
+  const { app } = await setup([memory("m1", "tea: green")]);
+
+  for (const body of ["not json", { kind: "semantic", content: "  " }, { content: "x" }]) {
+    expect((await send(app, "POST", "/memories", body)).status).toBe(400);
+    expect((await send(app, "PUT", "/memories/m1", body)).status).toBe(400);
+  }
 });

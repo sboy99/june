@@ -35,8 +35,8 @@ export function createLearning({ config, platform, embedder, embedVersion }: Lea
   // Recall, Skill matching and toolset selection embed each Turn's message once and share it from here.
   const queryEmbedder = new QueryEmbeddingCache(embedder);
   const versions = createVersionCache(memoryRepository, clock);
-  // Forget goes through the same Gate 3 and writer the worker uses, so the viewer is audited like any write.
-  const { admin } = createMemoryWrite({
+  // The viewer goes through the same Gate 3 and writer the worker uses, so it is audited like any write.
+  const { admin, writer, gate3 } = createMemoryWrite({
     repo: memoryRepository,
     embedder,
     wantedVersion: embedVersion,
@@ -56,6 +56,8 @@ export function createLearning({ config, platform, embedder, embedVersion }: Lea
     queryEmbedder,
     versions,
     admin,
+    writer,
+    gate3,
   };
 }
 

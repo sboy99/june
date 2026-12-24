@@ -20,7 +20,7 @@ export interface EvalMemoryDeps {
 export function buildEvalMemory({ db, memory, audit, clock, ids }: EvalMemoryDeps) {
   const memories = new SqliteMemoryRepository(db);
   const embedder: IEmbedder = memory.embedder ?? new FakeEmbedder();
-  const { admin } = createMemoryWrite({
+  const { admin, writer, gate3 } = createMemoryWrite({
     repo: memories,
     embedder,
     wantedVersion: EVAL_EMBEDDING_VERSION,
@@ -33,5 +33,5 @@ export function buildEvalMemory({ db, memory, audit, clock, ids }: EvalMemoryDep
   // As in main.ts: Recall, Skill matching and toolset selection embed the query once and share it.
   const queryEmbedder = new QueryEmbeddingCache(embedder);
   const versions = createVersionCache(memories, clock, memory.versionTtlMs ?? 0);
-  return { memories, embedder, admin, queryEmbedder, versions };
+  return { memories, embedder, admin, writer, gate3, queryEmbedder, versions };
 }

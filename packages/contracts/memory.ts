@@ -16,14 +16,18 @@ export const memorySchema = z.object({
 });
 export type Memory = z.infer<typeof memorySchema>;
 
-/** Teaches June a Memory. No route takes it yet. */
+/** `POST /memories`: teaches June a Memory. */
 export const memoryCreateRequestSchema = z.object({
   kind: memoryKindSchema,
-  content: z.string().min(1),
+  content: z.string().trim().min(1),
   /** The server's choice when absent. */
   importance: z.number().min(0).max(1).optional(),
 });
 export type MemoryCreateRequest = z.infer<typeof memoryCreateRequestSchema>;
+
+/** `PUT /memories/:id`: supersedes that Memory, so the answer has a new id. Importance is kept when absent. */
+export const memoryUpdateRequestSchema = memoryCreateRequestSchema;
+export type MemoryUpdateRequest = z.infer<typeof memoryUpdateRequestSchema>;
 
 /** `GET /memories`. */
 export const memoryListSchema = z.array(memorySchema);

@@ -5,6 +5,7 @@ import type {
   IClock,
   IEmbedder,
   IEventBus,
+  IGuard,
   IIdGenerator,
   IMemoryRepository,
 } from "@june/core";
@@ -27,6 +28,8 @@ export interface MemoryWriteDeps {
 export interface MemoryWrite {
   readonly writer: MemoryWriter;
   readonly admin: MemoryAdmin;
+  /** The writer's own Gate 3, for a caller that refuses a write instead of storing it redacted. */
+  readonly gate3: IGuard;
 }
 
 /**
@@ -35,9 +38,10 @@ export interface MemoryWrite {
  */
 export function createMemoryWrite(deps: MemoryWriteDeps): MemoryWrite {
   const { repo, embedder, wantedVersion, audit, events, config, clock, ids } = deps;
+  const gate3 = createGate3({ audit, events, clock, maxChars: config.maxChars });
   const writer = new MemoryWriter({
     repo,
-    gate3: createGate3({ audit, events, clock, maxChars: config.maxChars }),
+    gate3,
     embedder,
     wantedVersion,
     ttl: new TtlPolicy(config.episodicTtlDays),
@@ -46,5 +50,5 @@ export function createMemoryWrite(deps: MemoryWriteDeps): MemoryWrite {
     clock,
     ids,
   });
-  return { writer, admin: new MemoryAdmin({ repo, writer, clock }) };
+  return { writer, gate3, admin: new MemoryAdmin({ repo, writer, clock }) };
 }
