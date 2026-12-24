@@ -35,8 +35,15 @@ const run = {
 };
 
 checkSchema("schedule", scheduleSchema, schedule, { ...schedule, status: "off" });
+checkSchema(
+  "schedule with no thread",
+  scheduleSchema,
+  { ...schedule, sessionId: null },
+  { ...schedule, sessionId: undefined },
+);
 checkSchema("scheduleList", scheduleListSchema, [schedule], schedule);
 checkSchema("run", runSchema, run, { ...run, status: "ok" });
+checkSchema("denied run", runSchema, { ...run, status: "denied" }, { ...run, status: "refused" });
 checkSchema("runList", runListSchema, [run], [{ ...run, startedAt: 0 }]);
 checkSchema(
   "scheduleCreateRequest",
