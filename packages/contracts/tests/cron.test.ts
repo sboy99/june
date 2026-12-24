@@ -26,6 +26,8 @@ test.each([
   ["30 2 * * *", "Europe/Berlin", "2027-10-31T00:30:00Z", "2027-10-31T01:30:00Z"],
   ["*/15 * * * *", "Europe/Berlin", "2027-10-31T00:45:00Z", "2027-10-31T01:00:00Z"],
   ["0 0 * * *", "America/Santiago", "2027-09-04T12:00:00Z", "2027-09-06T03:00:00Z"],
+  // Troll's two-hour change repeats the hour before the one the clock was in.
+  ["30 1 * * *", "Antarctica/Troll", "2025-10-25T23:30:00Z", "2025-10-26T01:30:00Z"],
 ])("%s in %s after %s fires at %s", (cron, timezone, after, next) => {
   expect(nextFireAfter(cron, timezone, at(after))).toBe(at(next));
 });
@@ -48,6 +50,17 @@ test("finds the gaps of a yearly Schedule without holding up the caller", () => 
 
   expect(fire).toBe(at("2087-01-01T06:00:00Z"));
   expect(performance.now() - started).toBeLessThan(2000);
+});
+
+test("previews a leap-day Schedule without holding up the caller", () => {
+  // Warm the formatter so the timing holds the search alone.
+  planCron("0 0 29 2 *", "Europe/Berlin", 0);
+  const started = performance.now();
+
+  const plan = planCron("0 0 29 2 *", "Europe/Berlin", at("2026-03-01T00:00:00Z"));
+
+  expect(plan).toEqual({ ok: true, nextRunAt: "2028-02-28T23:00:00.000Z" });
+  expect(performance.now() - started).toBeLessThan(60);
 });
 
 test("an acceptable cron names its next run", () => {
