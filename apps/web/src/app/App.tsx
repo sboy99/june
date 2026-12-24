@@ -1,5 +1,5 @@
 import { useLiveSync } from "../packages/api/sync.ts";
-import { type AskChannel, ChatView } from "../packages/chat/index.ts";
+import { type AskChannel, ChatView, useReattach } from "../packages/chat/index.ts";
 import { ModelChip, SettingsMenu } from "../packages/settings/index.ts";
 import { AppShell } from "../packages/shell/index.ts";
 import { RoutesList, ThreadTabs } from "../packages/threads/index.ts";
@@ -26,6 +26,7 @@ type AppProps = {
 export function App({ asks }: AppProps) {
   const view = useRoute();
   useLiveSync();
+  useReattach();
   return (
     <AppShell
       breadcrumb={`/ ${view}`}

@@ -116,6 +116,11 @@ export interface JuneClient {
   /** The events of the Turn `send` last started on the thread. */
   stream(threadId: SessionId, options?: StreamOptions): AsyncIterable<StreamEvent>;
   /**
+   * The events of the thread's latest Turn from its start, whichever page sent it, to read on one
+   * this page is not streaming. Throws `not_found` when June holds none.
+   */
+  attach(threadId: SessionId, options?: Pick<StreamOptions, "signal">): AsyncIterable<StreamEvent>;
+  /**
    * Stops the thread's running Turns. Each stores what it had replied and ends its stream with a
    * cancelled `done`.
    */
@@ -202,6 +207,7 @@ export function createHttpClient({
     },
     traces: { list: notImplemented, get: notImplemented },
     stream: turns.stream,
+    attach: turns.attach,
     events: (signal) => liveEvents(http, signal),
     cancel: async (threadId) =>
       http.json(cancelTurnResponseSchema, `/sessions/${encodeURIComponent(threadId)}/cancel`, {

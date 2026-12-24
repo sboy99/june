@@ -45,6 +45,14 @@ export function describeContract(client: () => JuneClient): void {
     expect(textOf(events)).not.toBe("");
   });
 
+  test("attaches to the latest Turn of a thread from its start", async () => {
+    const { sessionId, events } = await turn(client(), "help");
+
+    const again = await collect(client().attach(sessionId));
+
+    expect(again.map((event) => event.type)).toEqual(events.map((event) => event.type));
+  });
+
   test("stores both sides of a Turn, newest first, and titles the thread", async () => {
     const { sessionId, events } = await turn(client(), "help");
 
