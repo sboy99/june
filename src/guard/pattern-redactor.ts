@@ -1,14 +1,7 @@
+import type { RedactionRule } from "@june/contracts/private-text";
 import type { Redaction } from "@june/core";
 
 import type { CheckResult } from "./check.ts";
-
-export interface RedactionRule {
-  readonly kind: string;
-  /** Must carry the `g` flag. */
-  readonly pattern: RegExp;
-  /** Extra validation of a match, e.g. a Luhn check; a rejected match is left untouched. */
-  readonly accept?: (match: string) => boolean;
-}
 
 export const redactionMarker = (kind: string): string => `[REDACTED:${kind}]`;
 /** Matches any marker `redactionMarker` produces. */
