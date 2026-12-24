@@ -1,12 +1,14 @@
+import { z } from "zod";
 import { MODELS } from "./models.ts";
 
 const STORAGE_KEY = "june.model";
 
+const storedModel = z.enum(MODELS).catch(MODELS[0]);
+
 /** The stored choice, or the default when there is none, it is gone or storage is blocked. */
 export function readStoredModel(): string {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return MODELS.find((model) => model === stored) ?? MODELS[0];
+    return storedModel.parse(localStorage.getItem(STORAGE_KEY));
   } catch (error) {
     console.warn("Could not read the stored model.", error);
     return MODELS[0];

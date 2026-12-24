@@ -88,9 +88,10 @@ test("lays each sidebar over the content below its own width, as the window resi
   expect([shadowed(routes()), shadowed(report())]).toEqual([false, false]);
 
   viewport.resize(819);
-  expect([overlays(routes()), overlays(report())]).toEqual([true, true]);
-  // Only the left sidebar casts a shadow.
-  expect([shadowed(routes()), shadowed(report())]).toEqual([true, false]);
+  // Only the left sidebar casts a shadow. Below this width the two are open one at a time.
+  expect([overlays(routes()), shadowed(routes())]).toEqual([true, true]);
+  fireEvent.click(button("Toggle field report panel"));
+  expect([overlays(report()), shadowed(report())]).toEqual([true, false]);
 });
 
 test.each([
@@ -124,18 +125,105 @@ test("leaves the sidebars open on Escape", async () => {
   expect(routes()).not.toBeNull();
 });
 
-test("opens the way it was left, whatever the width", async () => {
+test("opens a toggled side the way it was left, whatever the width", async () => {
   await loadShell();
   fireEvent.click(button("Close routes panel"));
   cleanup();
 
   await loadShell();
   expect([routes() !== null, report() !== null]).toEqual([false, true]);
+});
+
+test("saves only the side that was toggled: the other keeps following the width", async () => {
+  await loadShell();
+  fireEvent.click(button("Close routes panel"));
   cleanup();
 
-  stubViewport(400);
+  stubViewport(1000);
+  await loadShell();
+  expect([routes() !== null, report() !== null]).toEqual([false, false]);
+  cleanup();
+
+  stubViewport(1440);
   await loadShell();
   expect([routes() !== null, report() !== null]).toEqual([false, true]);
+});
+
+test("below 820 opening one panel closes the other", async () => {
+  stubViewport(760);
+  await loadShell();
+
+  fireEvent.click(button("Toggle routes panel"));
+  fireEvent.click(button("Toggle field report panel"));
+  expect([routes() !== null, report() !== null]).toEqual([false, true]);
+
+  fireEvent.click(button("Toggle routes panel"));
+  expect([routes() !== null, report() !== null]).toEqual([true, false]);
+
+  fireEvent.click(button("Toggle routes panel"));
+  expect([routes() !== null, report() !== null]).toEqual([false, false]);
+});
+
+test("shrinking below 820 with both open closes the right panel, without saving that", async () => {
+  const viewport = stubViewport(1440);
+  await loadShell();
+
+  viewport.resize(819);
+  expect([routes() !== null, report() !== null]).toEqual([true, false]);
+  cleanup();
+
+  stubViewport(1440);
+  await loadShell();
+  expect([routes() !== null, report() !== null]).toEqual([true, true]);
+});
+
+test("loads with one panel below 820 when both were saved open", async () => {
+  localStorage.setItem("june.panels", JSON.stringify({ state: { left: true, right: true } }));
+  stubViewport(760);
+
+  await loadShell();
+
+  expect([routes() !== null, report() !== null]).toEqual([true, false]);
+});
+
+const focusedName = () => document.activeElement?.getAttribute("aria-label");
+
+test.each([
+  ["routes", "Close routes panel"],
+  ["field report", "Close field report panel"],
+])("closing the %s panel from inside it moves focus to its toggle", async (name, close) => {
+  await loadShell();
+  button(close).focus();
+
+  fireEvent.click(button(close));
+
+  expect(focusedName()).toBe(`Toggle ${name} panel`);
+});
+
+test("moves focus to the toggle when a shortcut closes the panel that holds it", async () => {
+  await loadShell();
+  button("Close routes panel").focus();
+
+  fireEvent.keyDown(document.activeElement as Element, { key: "b", code: "KeyB", ctrlKey: true });
+
+  expect(focusedName()).toBe("Toggle routes panel");
+});
+
+test("leaves focus where it is when the closing panel does not hold it", async () => {
+  await loadShell();
+  const input = screen.getByRole("textbox", { name: "Message" });
+  input.focus();
+
+  fireEvent.keyDown(input, { key: "b", code: "KeyB", ctrlKey: true });
+
+  expect(document.activeElement).toBe(input);
+});
+
+test("names each shortcut in its status bar toggle's tooltip", async () => {
+  await loadShell();
+
+  expect(button("Toggle routes panel").title).toBe("Toggle routes panel (Ctrl+B)");
+  expect(button("Toggle field report panel").title).toBe("Toggle field report panel (Ctrl+Alt+B)");
 });
 
 test.each([
