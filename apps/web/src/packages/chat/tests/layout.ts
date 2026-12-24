@@ -54,7 +54,8 @@ class Watcher {
 
   public observe(target: Element) {
     const { offsetWidth: inlineSize, offsetHeight: blockSize } = target as HTMLElement;
-    const entry = { target, borderBoxSize: [{ inlineSize, blockSize }] };
+    const contentRect = { width: inlineSize, height: blockSize };
+    const entry = { target, contentRect, borderBoxSize: [{ inlineSize, blockSize }] };
     setTimeout(() => this.report([entry as unknown as ResizeObserverEntry], this), 0);
   }
 

@@ -83,7 +83,12 @@ export async function runTurn(options: RunOptions) {
   const { client, threadId, turn, update, onAccepted } = options;
   const batch = createFrameBatch(update);
   try {
-    await client.messages.send(threadId, { text: turn.text, idempotencyKey: turn.id });
+    const { text, attachments, id: idempotencyKey } = turn;
+    await client.messages.send(threadId, {
+      text,
+      idempotencyKey,
+      ...(attachments?.length ? { attachments } : {}),
+    });
   } catch {
     // Shown on the Turn's own row, with Retry.
     update(failed(UNSENT, true));

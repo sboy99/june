@@ -35,8 +35,8 @@ The composer sends a message, which shows at once as an optimistic YOU row. The 
 - Resume uses the last stream event id stored per thread; the `api` package handles reconnect. `chat` deduplicates by event id.
 - Pinned scrolling: auto-scroll only when the user is within 80px of the bottom.
 - Memory chips are sent as structured `attachments` on the message (contract added in web-01), not as `@text`.
-- "Schedule this…" navigates to `#schedules` with the message prefilled (the form arrives in web-09; until then the item is hidden).
-- Shortcuts: ⌘M (attach), ⌘R (route.plan), ⌘N (count the noise), ⌘⇧V (visualize next send), all through `shortcuts`.
+- "Schedule this…" navigates to `#schedules` with the message prefilled (the form arrives in web-09; until then the item is disabled). "Visualize next send" is disabled until Visualize can show a run.
+- Shortcuts, all through `shortcuts` (Ctrl+Shift off a Mac): ⌘⇧E (attach memory), ⌘⇧L (route.plan), ⌘⇧X (count the noise), ⌘⇧K (schedule this), ⌘⇧Y (visualize next send). Browsers or macOS keep ⌘M, ⌘R, ⌘N and ⌘⇧V for themselves.
 
 ## Testing Decisions
 

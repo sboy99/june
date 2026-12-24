@@ -65,6 +65,29 @@ test("shows what you send at once, and June's reply as it streams", async ({ pag
   await expect(log.getByRole("article").last()).toBeInViewport({ ratio: 1 });
 });
 
+test("hands focus to the input from the composer menu, and takes its shortcuts", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const input = page.getByRole("textbox", { name: "Message June" });
+  const more = page.getByRole("button", { name: "Add context and tools" });
+
+  await more.click();
+  await page.getByRole("menuitem", { name: /route\.plan/ }).click();
+
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("Route to ");
+
+  await input.press("ControlOrMeta+Shift+E");
+
+  await expect(page.getByRole("list", { name: "Attached memories" })).toBeVisible();
+
+  await more.click();
+  await page.keyboard.press("Escape");
+
+  await expect(more).toBeFocused();
+});
+
 const log = (page: Page) => page.getByTestId("chat-log");
 
 /** How far the log is from showing its last line. */

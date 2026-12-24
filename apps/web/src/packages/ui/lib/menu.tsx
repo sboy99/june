@@ -9,6 +9,11 @@ export type MenuProps = {
   readonly side?: "top" | "bottom";
   readonly align?: "start" | "end";
   readonly children: ReactNode;
+  /** With `onOpenChange`, lets the caller open and close it. */
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
+  /** Runs as focus returns to the trigger. Prevent the default to put it elsewhere. */
+  readonly onCloseAutoFocus?: (event: Event) => void;
 };
 
 // 224px wide at least: the design's 220, on the spacing grid.
@@ -17,12 +22,25 @@ const surface = `z-50 min-w-[calc(var(--space-8)*7)] py-1 text-small ${floating}
 // Where neither side of its row has room, as on a phone, the submenu slides back over its parent.
 const submenuSurface = `${surface} data-[side=left]:translate-x-[max(0%,calc(100%-var(--radix-dropdown-menu-content-available-width)))] data-[side=right]:translate-x-[min(0%,calc(var(--radix-dropdown-menu-content-available-width)-100%))]`;
 
-export function Menu({ trigger, side = "bottom", align = "start", children }: MenuProps) {
+export function Menu({
+  trigger,
+  side = "bottom",
+  align = "start",
+  children,
+  onCloseAutoFocus,
+  ...state
+}: MenuProps) {
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root {...state}>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content side={side} align={align} {...floatingPosition} className={surface}>
+        <DropdownMenu.Content
+          side={side}
+          align={align}
+          {...floatingPosition}
+          {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
+          className={surface}
+        >
           {children}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

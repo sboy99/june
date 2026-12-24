@@ -1,3 +1,4 @@
+import type { Attachment } from "@june/contracts/threads";
 import type { ShownCall } from "./live-calls.ts";
 import type { ShownMessage } from "./rows.ts";
 import { createStopSwitch, type StopSwitch } from "./stop-switch.ts";
@@ -9,6 +10,7 @@ export type Turn = {
   /** The client's id for it, until the stored messages stand in for it. */
   readonly id: string;
   readonly text: string;
+  readonly attachments?: readonly Attachment[] | undefined;
   readonly sentAt: string;
   readonly status: "sending" | "streaming" | "done" | "failed" | "stopped";
   /** The server's id for the Turn, once it has acknowledged the message. */
@@ -33,10 +35,11 @@ export type Failure = {
 
 export const isBusy = (turn: Turn) => turn.status === "sending" || turn.status === "streaming";
 
-export function newTurn(text: string, id = newId()): Turn {
+export function newTurn(text: string, attachments?: readonly Attachment[], id = newId()): Turn {
   return {
     id,
     text,
+    attachments,
     sentAt: new Date().toISOString(),
     status: "sending",
     reply: "",
