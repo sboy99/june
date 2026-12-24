@@ -13,10 +13,6 @@ export function ViewPlaceholder({ view }: { readonly view: View }) {
   );
 }
 
-export function TabsPlaceholder() {
-  return <span className="flex h-full items-center truncate px-3 text-muted">new route</span>;
-}
-
 export function PanelPlaceholder() {
   return <p className="px-3 py-1 text-small text-muted">Nothing yet.</p>;
 }
