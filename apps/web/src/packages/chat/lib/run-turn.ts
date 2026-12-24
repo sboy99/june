@@ -29,9 +29,6 @@ const stopped: Change = (turn) => ({
   failure: { message: STOPPED, unsent: false, at: new Date().toISOString() },
 });
 
-const isCancelled = (event: StreamEvent) =>
-  event.type === "done" && "stopReason" in event && event.stopReason === "cancelled";
-
 /** The events, each once: one whose id has been seen is a repeat. */
 async function* onceEach(events: AsyncIterable<StreamEvent>) {
   let seen = 0;
@@ -63,7 +60,8 @@ function changeFor(event: StreamEvent, stopPressed: boolean): Change | undefined
     return (turn) => ({ ...turn, calls: withCall(turn.calls, event) });
   }
   if (event.type === "error") return failed(event.message);
-  if (!isCancelled(event)) return undefined;
+  // A `done` is partial when the Turn was cancelled, or a replayed one had been cut short.
+  if (event.type !== "done" || !event.partial) return undefined;
   // June also cancels on her own, as when she shuts down, and that is not the user's Stop.
   return stopPressed ? stopped : failed(ENDED_EARLY);
 }
@@ -119,7 +117,9 @@ export async function runTurn(options: RunOptions) {
     }
     batch.add(settle);
   } catch {
-    batch.add(failed(CUT_OFF));
+    // Without a `meta` the page cannot tell June's copy of the message from a new one, so Retry
+    // keeps the key and joins or replays the Turn it started.
+    batch.add((turn) => failed(CUT_OFF, turn.traceId === undefined)(turn));
   }
   await batch.applied();
 }

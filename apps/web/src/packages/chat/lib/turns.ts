@@ -29,7 +29,7 @@ export type Turn = {
 export type Failure = {
   readonly message: string;
   readonly at: string;
-  /** The message may never have arrived, so it is sent again under the same key. */
+  /** June was not heard to have the message, so it is sent again under the same key. */
   readonly unsent: boolean;
 };
 

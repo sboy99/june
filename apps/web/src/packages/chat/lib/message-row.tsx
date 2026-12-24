@@ -63,7 +63,11 @@ function NoticeRow({ message, kind, onRetry }: NoticeRowProps) {
     <div role={role} className={`${rowClass} ${row} px-4 py-2p5`}>
       <Who className={who}>{label}</Who>
       <div className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere">{message.content}</div>
-      {retryTurn ? <Button onClick={() => onRetry?.(retryTurn)}>Retry</Button> : null}
+      {retryTurn ? (
+        <Button disabled={!onRetry} onClick={() => onRetry?.(retryTurn)}>
+          Retry
+        </Button>
+      ) : null}
       <Stamp at={message.createdAt} className={stamp} />
     </div>
   );

@@ -101,9 +101,9 @@ export async function* replayedTurn(
   const { sessionId, turnId, traceId } = meta;
   yield { type: "meta", sessionId, turnId, traceId };
   const text = replyText(events);
-  if (!text) return;
-  yield { type: "delta", text };
-  yield { type: "done", replayed: true, partial };
+  if (text) yield { type: "delta", text };
+  // A Turn that left no reply was cut short, whatever cut it.
+  yield { type: "done", replayed: true, partial: partial || !text };
 }
 
 export function replyText(events: readonly StreamEventInput[]): string {

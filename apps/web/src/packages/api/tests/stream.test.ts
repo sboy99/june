@@ -287,3 +287,19 @@ test("a stream opened with an aborted signal yields nothing", async () => {
   expect(seen).toEqual([]);
   expect(types(await collect(client.stream(id))).at(-1)).toBe("done");
 });
+
+test("ends the replay of a Turn that stored no reply with a partial done", async () => {
+  const client = fake({
+    speed: Number.POSITIVE_INFINITY,
+    faults: { turnError: { code: "internal", message: "No." } },
+  });
+  const { sessionId } = await client.threads.create();
+  await client.messages.send(sessionId, { text: "help", idempotencyKey: "k1" });
+  await collect(client.stream(sessionId));
+
+  await client.messages.send(sessionId, { text: "help", idempotencyKey: "k1" });
+  const replay = await collect(client.stream(sessionId));
+
+  expect(replay.map((e) => e.type)).toEqual(["meta", "done"]);
+  expect(replay.at(-1)).toMatchObject({ replayed: true, partial: true });
+});

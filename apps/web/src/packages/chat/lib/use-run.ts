@@ -53,7 +53,8 @@ export function useRun(threadId: SessionId | undefined) {
     },
     retry: (turnId: string) => {
       const turn = turns.find(({ id }) => id === turnId);
-      if (!threadId || !turn) return;
+      // One message at a time: another may be on its way since this one failed.
+      if (!threadId || !turn || turns.some(isBusy)) return;
       // June answered an answered key with the same failure, so only an unsent one is reused.
       const key = turn.failure?.unsent ? turn.id : undefined;
       const again = newTurn(turn.text, turn.attachments, key);

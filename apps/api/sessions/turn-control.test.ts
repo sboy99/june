@@ -315,3 +315,16 @@ test("the stream of an Idempotency-Key is its own Turn, not a later one", async 
   expect(joined).toEqual(first);
   expect((await streamOf("nope")).status).toBe(404);
 });
+
+test("the replay of a Turn that stored no reply ends with a partial done", async () => {
+  const { send, cancel } = await setup([{ delayMs: 150 }, delta("late"), usage]);
+  const key = { "idempotency-key": "k1" };
+  const stream = await readUntil(await send(key), "event: meta");
+  await cancel();
+  await stream.rest();
+
+  const replay = parse(await (await send(key)).text());
+
+  expect(replay.map((frame) => frame.event)).toEqual(["meta", "done"]);
+  expect(replay.at(-1)).toMatchObject({ data: { replayed: true, partial: true } });
+});
