@@ -25,7 +25,7 @@ A Memory view lists everything June remembers, with search, a kind filter (seman
 ## Implementation Decisions
 
 - `memory` entry points: `index.ts` exports `MemoryView`, and `peek.ts` exports `MemoryPeek` (for the left slot). `memory` may not import `threads`: shared helpers (age, toast hooks) move to a foundation package.
-- The server Memory has no key, only `content`. The UI shows key and value by splitting `content` at the first ":" (no colon: value only).
+- The server Memory has no key, only `content`. The UI shows key and value by splitting `content` at the first colon followed by whitespace, so a time such as 17:00 splits nothing (no such colon: value only).
 - Data comes from `api.memory.list / create / update / forget`. Create is `POST /memories`. An edit is `PUT /memories/:id`, which supersedes the Memory, so it comes back with a new id. Teaching an existing key edits that Memory.
 - Forget is optimistic, and its `DELETE` waits for a 5 s window of its own timer; Undo cancels it (ADR-0016). There is no restore route and no soft delete. In `api`, a `JuneClient` decorator queues the forget, `list` hides queued ids, `messages.send` sends the queued deletes first (and fails if one fails), `pagehide` sends them with `keepalive`, and a 404 counts as success. Each pending forget has its own Undo.
 - The client-side secret check in `memory/lib` (card numbers included) is a hint only. The server is the authority: it answers 422 with a plain reason whenever Gate 3 would redact anything, secret or personal detail, stores nothing, and the form shows the reason as an error. Chat and Extraction still redact.

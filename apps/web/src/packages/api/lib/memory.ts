@@ -4,10 +4,13 @@ import {
   type Memory,
   type MemoryCreateRequest,
   type MemoryListQuery,
+  type MemoryUpdateRequest,
   memoryCreateRequestSchema,
   memorySchema,
+  memoryUpdateRequestSchema,
 } from "@june/contracts/memory";
 import { JuneError } from "../errors.ts";
+import { keyValue } from "../key-value.ts";
 import { check, looksSecret } from "./check.ts";
 import { type Collection, createCollection } from "./collection.ts";
 import type { SeedMemory } from "./seed.ts";
@@ -21,8 +24,9 @@ export interface MemoryDeps {
   readonly nextId: (kind: string) => string;
 }
 
-/** A memory's key is what stands before the colon of its content. */
-export const keyOf = (content: string): string => content.split(":")[0]?.trim().toLowerCase() ?? "";
+/** What a memory is known by: its key, or all of it when it has none. */
+export const keyOf = (content: string): string =>
+  (keyValue(content).key || content).trim().toLowerCase();
 
 const refuseSecret = (content: string) => {
   if (looksSecret(content)) {
@@ -61,6 +65,15 @@ function createWriter(records: Collection<Memory>, { now, nextId }: MemoryDeps) 
     return memory;
   };
 
+  const update = (id: Memory["id"], input: MemoryUpdateRequest): Memory => {
+    const request = check(memoryUpdateRequestSchema, input, "invalid memory");
+    refuseSecret(request.content);
+    const { importance } = records.get(id);
+    const next = create({ importance, ...request });
+    records.remove(id);
+    return next;
+  };
+
   /** Adds what June was told, or updates the memory that has the same key. */
   const remember = (content: string): void => {
     const known = records.list().find((memory) => keyOf(memory.content) === keyOf(content));
@@ -76,10 +89,12 @@ function createWriter(records: Collection<Memory>, { now, nextId }: MemoryDeps) 
     });
   };
 
-  return { create, remember };
+  return { create, update, remember };
 }
 
-function memoryClient(records: Collection<Memory>, create: (input: MemoryCreateRequest) => Memory) {
+type Writer = ReturnType<typeof createWriter>;
+
+function memoryClient(records: Collection<Memory>, { create, update }: Writer) {
   return {
     list: async ({ kind }: MemoryListQuery = {}): Promise<Memory[]> =>
       records
@@ -90,13 +105,7 @@ function memoryClient(records: Collection<Memory>, create: (input: MemoryCreateR
             b.importance - a.importance || Date.parse(b.createdAt) - Date.parse(a.createdAt),
         ),
     create: async (input: MemoryCreateRequest) => create(input),
-    restore: async (memory: Memory): Promise<Memory> => {
-      const original = check(memorySchema, memory, "invalid memory");
-      refuseSecret(original.content);
-      if (records.find(original.id)) records.replace(original);
-      else records.add(original);
-      return original;
-    },
+    update: async (id: Memory["id"], input: MemoryUpdateRequest) => update(id, input),
     forget: async (id: Memory["id"]): Promise<void> => records.remove(id),
     forgetAll: async (): Promise<ForgetAllResponse> => {
       const memoriesRemoved = records.list().length;
@@ -117,7 +126,8 @@ export function createMemories(seeds: readonly SeedMemory[], deps: MemoryDeps) {
     "memory",
     deps.onChange,
   );
-  const { create, remember } = createWriter(records, deps);
+  const writer = createWriter(records, deps);
+  const { remember } = writer;
 
   return {
     all: records.list,
@@ -126,6 +136,6 @@ export function createMemories(seeds: readonly SeedMemory[], deps: MemoryDeps) {
     drop(ids: readonly string[]): void {
       for (const id of ids) if (records.find(id)) records.remove(id);
     },
-    client: memoryClient(records, create),
+    client: memoryClient(records, writer),
   };
 }
