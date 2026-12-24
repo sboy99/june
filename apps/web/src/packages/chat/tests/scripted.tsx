@@ -21,19 +21,19 @@ export const pressEnter = (options: KeyboardEventInit = {}) =>
 function scripted() {
   const stream = manualStream();
   let stored: readonly string[] = [];
-  let signals: readonly (AbortSignal | undefined)[] = [];
+  const cancel = vi.fn(async () => ({ cancelled: true }));
   const client = (fake: JuneClient): JuneClient => ({
     ...fake,
     messages: {
       ...fake.messages,
-      send: async (_, { text }, options) => {
+      send: async (_, { text }) => {
         stored = [...stored, text];
-        signals = [...signals, options?.signal];
       },
     },
     stream: stream.read,
+    cancel,
   });
-  return { client, stream, sent: () => stored, signals: () => signals };
+  return { client, stream, sent: () => stored, cancel };
 }
 
 export const meta: StreamEventInput = {
@@ -41,6 +41,12 @@ export const meta: StreamEventInput = {
   sessionId: "mall",
   turnId: "t1",
   traceId: "t1-trace",
+};
+/** What June ends a cancelled Turn with. */
+export const cancelled: StreamEventInput = {
+  type: "done",
+  partial: true,
+  stopReason: "cancelled",
 };
 export const delta = (text: string): StreamEventInput => ({ type: "delta", text });
 

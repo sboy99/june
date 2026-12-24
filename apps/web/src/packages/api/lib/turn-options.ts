@@ -7,13 +7,13 @@ export interface SendMessageInput {
 }
 
 export interface SendOptions {
-  /** Aborting it aborts the Turn. */
+  /** Aborting it drops the request. `cancel` is what stops the Turn. */
   readonly signal?: AbortSignal;
 }
 
 export interface StreamOptions {
   /** Yield only the events after this id. */
   readonly lastEventId?: number;
-  /** Aborting it aborts the Turn and ends the iteration without an error. */
+  /** Aborting it ends the iteration without an error. `cancel` is what stops the Turn. */
   readonly signal?: AbortSignal;
 }

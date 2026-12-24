@@ -1,5 +1,8 @@
 import type { ShownCall } from "./live-calls.ts";
 import type { ShownMessage } from "./rows.ts";
+import { createStopSwitch, type StopSwitch } from "./stop-switch.ts";
+
+const STOP_LOST = "June didn't get the Stop. Press it again.";
 
 /** One message sent from this page and June's answer to it, as far as it has arrived. */
 export type Turn = {
@@ -7,13 +10,18 @@ export type Turn = {
   readonly id: string;
   readonly text: string;
   readonly sentAt: string;
-  readonly status: "sending" | "streaming" | "done" | "failed";
+  readonly status: "sending" | "streaming" | "done" | "failed" | "stopped";
   /** The server's id for the Turn, once it has acknowledged the message. */
   readonly traceId?: string;
   readonly reply: string;
   readonly calls: readonly ShownCall[];
   readonly repliedAt?: string;
+  /** Why it ended short: it failed, or the user stopped it. */
   readonly failure?: Failure;
+  /** Carries a press of Stop to the run. */
+  readonly stop: StopSwitch;
+  /** When a Stop last failed to reach June. */
+  readonly stopLostAt?: string;
 };
 
 export type Failure = {
@@ -26,7 +34,15 @@ export type Failure = {
 export const isBusy = (turn: Turn) => turn.status === "sending" || turn.status === "streaming";
 
 export function newTurn(text: string, id = newId()): Turn {
-  return { id, text, sentAt: new Date().toISOString(), status: "sending", reply: "", calls: [] };
+  return {
+    id,
+    text,
+    sentAt: new Date().toISOString(),
+    status: "sending",
+    reply: "",
+    calls: [],
+    stop: createStopSwitch(),
+  };
 }
 
 // Not `randomUUID`, which a page served over plain HTTP from another machine does not have.
@@ -41,7 +57,7 @@ function isStored(turn: Turn, stored: readonly ShownMessage[]) {
 }
 
 function messagesOf(turn: Turn): readonly ShownMessage[] {
-  const { id, text, sentAt, status, traceId = id, reply, repliedAt = sentAt, failure } = turn;
+  const { id, text, sentAt, status, traceId = id, reply, repliedAt = sentAt } = turn;
   const { calls } = turn;
   const chat = { kind: "chat", traceId } as const;
   const asked: ShownMessage = {
@@ -60,30 +76,54 @@ function messagesOf(turn: Turn): readonly ShownMessage[] {
     streaming: status === "streaming",
     toolCalls: calls,
   };
-  const error: ShownMessage | undefined = failure && {
+  const alert = alertOf(turn);
+  const error: ShownMessage | undefined = alert && {
     id: `${id}-error`,
     traceId,
     role: "assistant",
     kind: "error",
-    content: failure.message,
-    createdAt: failure.at,
-    retryTurn: id,
+    content: alert.message,
+    createdAt: alert.at,
+    ...(status === "failed" ? { retryTurn: id } : {}),
   };
   // With calls and no words yet, the reply is there to hang their rows on.
   const answered = reply !== "" || calls.length > 0;
   return [asked, ...(answered ? [answer] : []), ...(error ? [error] : [])];
 }
 
+/** What the Turn's ERROR row says, if it has one. */
+function alertOf({ failure, status, stopLostAt }: Turn) {
+  if (failure) return failure;
+  const lost = stopLostAt && (status === "sending" || status === "streaming");
+  return lost ? { message: STOP_LOST, at: stopLostAt } : undefined;
+}
+
 /**
- * The stored messages with this page's Turns after them. A Turn stands in for its stored messages
- * until the log holds all of them, so that no row shows twice.
+ * Where a Turn's rows go among `rows`, none of which are its own: at the end, unless it ended short
+ * before the log heard of it and later messages have been stored since.
+ */
+function placeOf(turn: Turn, rows: readonly ShownMessage[]) {
+  if (isBusy(turn)) return rows.length;
+  const later = rows.findIndex(({ createdAt }) => createdAt > turn.sentAt);
+  return later < 0 ? rows.length : later;
+}
+
+/** `rows` with the Turn's own in place of what the log holds of it. */
+function withTurn(rows: readonly ShownMessage[], turn: Turn): readonly ShownMessage[] {
+  const own = (row: ShownMessage) => row.traceId === (turn.traceId ?? turn.id);
+  const stored = rows.findIndex(own);
+  const others = rows.filter((row) => !own(row));
+  const at = stored < 0 ? placeOf(turn, others) : stored;
+  return [...others.slice(0, at), ...messagesOf(turn), ...others.slice(at)];
+}
+
+/**
+ * The stored messages with this page's Turns among them. A Turn stands in for its stored messages
+ * until the log holds all of them, so that no row shows twice. A stopped or failed one always does.
  */
 export function withTurns(
   stored: readonly ShownMessage[],
   turns: readonly Turn[],
 ): readonly ShownMessage[] {
-  const live = turns.filter((turn) => !isStored(turn, stored));
-  if (live.length === 0) return stored;
-  const replaced = new Set(live.map((turn) => turn.traceId));
-  return [...stored.filter(({ traceId }) => !replaced.has(traceId)), ...live.flatMap(messagesOf)];
+  return turns.filter((turn) => !isStored(turn, stored)).reduce(withTurn, stored);
 }

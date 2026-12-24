@@ -40,6 +40,9 @@ export function useRun(threadId: SessionId | undefined) {
   return {
     turns,
     busy: turns.some(isBusy),
+    stop: () => {
+      for (const turn of turns.filter(isBusy)) turn.stop.press();
+    },
     send: (text: string) => {
       if (threadId) start(threadId, newTurn(text));
     },

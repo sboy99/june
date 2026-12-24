@@ -1,17 +1,19 @@
-import type { FormEvent, KeyboardEvent } from "react";
+import { type FormEvent, type KeyboardEvent, useRef } from "react";
 import { Button } from "../../ui/index.ts";
 import { useDraftStore } from "./drafts.ts";
 
 type ComposerProps = {
   /** Undefined when there is no thread to send to. */
   readonly threadId: string | undefined;
-  /** June is still answering: the draft waits. */
+  /** June is still answering: the draft waits, and Send becomes Stop. */
   readonly busy: boolean;
   readonly onSend: (text: string) => void;
+  readonly onStop: () => void;
 };
 
 /** Where a message is written. Enter sends it, Shift+Enter starts a new line. */
-export function Composer({ threadId, busy, onSend }: ComposerProps) {
+export function Composer({ threadId, busy, onSend, onStop }: ComposerProps) {
+  const input = useRef<HTMLTextAreaElement>(null);
   const draft = useDraftStore((state) => (threadId ? (state.drafts[threadId] ?? "") : ""));
   const write = useDraftStore((state) => state.write);
   const text = draft.trim();
@@ -22,6 +24,12 @@ export function Composer({ threadId, busy, onSend }: ComposerProps) {
     if (!threadId || !ready) return;
     write(threadId, "");
     onSend(text);
+  };
+
+  const stop = () => {
+    onStop();
+    // Stop goes when June does: the focus goes back to where the next message is written.
+    input.current?.focus();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -38,6 +46,7 @@ export function Composer({ threadId, busy, onSend }: ComposerProps) {
         className="flex items-end gap-4 rounded-lg border border-border bg-panel py-2p5 pr-2p5 pl-4 focus-within:border-accent"
       >
         <textarea
+          ref={input}
           aria-label="Message June"
           placeholder="Tell June where you need to be…"
           rows={1}
@@ -46,9 +55,16 @@ export function Composer({ threadId, busy, onSend }: ComposerProps) {
           onKeyDown={onKeyDown}
           className="my-0p5 max-h-[5lh] min-w-0 flex-1 resize-none field-sizing-content bg-transparent text-chat outline-none placeholder:text-subtle"
         />
-        <Button type="submit" variant="primary" disabled={!ready}>
-          Send <span aria-hidden="true">⏎</span>
-        </Button>
+        {/* Keyed, so that a click on Stop can never submit the form as Send. */}
+        {busy ? (
+          <Button key="stop" onClick={stop}>
+            Stop
+          </Button>
+        ) : (
+          <Button key="send" type="submit" variant="primary" disabled={!ready}>
+            Send <span aria-hidden="true">⏎</span>
+          </Button>
+        )}
       </form>
     </div>
   );

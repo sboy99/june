@@ -10,18 +10,19 @@ export interface Outcome {
 export interface Turn {
   /** Set once the Turn has ended. */
   outcome(): Outcome | undefined;
-  abort(): void;
+  /** Cancels the Turn once its running tool, if any, has finished. False when it had ended. */
+  cancel(): boolean;
   /**
-   * The events after `lastEventId`, as the Turn emits them. An aborted `signal` stops the reading;
-   * `abort` is what ends the Turn, and stops every reader of a Turn that was still running.
+   * The events after `lastEventId`, as the Turn emits them. An aborted `signal` stops the reading,
+   * and the Turn runs on.
    */
   read(lastEventId?: number, signal?: AbortSignal): AsyncGenerator<StreamEvent>;
 }
 
-/** A Turn that was aborted before it began. */
+/** The Turn of a request that was aborted before it left. */
 export const unstartedTurn: Turn = {
   outcome: () => ({ events: [], partial: true }),
-  abort: () => {},
+  cancel: () => false,
   async *read() {},
 };
 
@@ -37,6 +38,14 @@ function createNotifier() {
   };
 }
 
+/** True while a tool has started and not answered. An ask waiting for its answer is not one. */
+const isToolRunning = (events: readonly StreamEvent[]) =>
+  events.some(
+    (call) =>
+      call.type === "tool_call" &&
+      !events.some((event) => event.type === "tool_result" && event.callId === call.callId),
+  );
+
 /**
  * A Turn that runs `script` from now on, read or not, and keeps every event it has emitted, so a
  * reader can come back for the rest. Ids count from 1.
@@ -48,7 +57,7 @@ export function createTurn(
   let events: readonly StreamEvent[] = [];
   let outcome: Outcome | undefined;
   let failure: JuneError | undefined;
-  let aborted = false;
+  let cancelled = false;
   const changes = createNotifier();
 
   const end = (partial: boolean) => {
@@ -57,22 +66,38 @@ export function createTurn(
     onEnd(outcome);
   };
 
+  const emit = (input: StreamEventInput) => {
+    const event = streamEventSchema.parse({ ...input, id: events.length + 1 });
+    events = [...events, event];
+    return event;
+  };
+
+  /** As the server does: a tool already running finishes first, and its result is kept. */
+  const finishCancel = () => {
+    if (!cancelled || outcome || isToolRunning(events)) return;
+    emit({ type: "done", partial: true, stopReason: "cancelled" });
+    end(true);
+    changes.notify();
+  };
+
   const run = async () => {
     while (!outcome) {
       const next = await script.next();
       if (outcome) return;
       if (next.done) end(false);
       else {
-        const event = streamEventSchema.parse({ ...next.value, id: events.length + 1 });
-        events = [...events, event];
+        const event = emit(next.value);
         if (event.type === "done" || event.type === "error") end(false);
+        finishCancel();
       }
       changes.notify();
     }
   };
 
   async function* read(lastEventId = 0, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
-    for (let index = lastEventId; !signal?.aborted && !aborted; ) {
+    // Wakes a reader that is waiting for the next event.
+    signal?.addEventListener("abort", changes.notify, { once: true });
+    for (let index = lastEventId; !signal?.aborted; ) {
       const event = events[index];
       if (event) {
         index += 1;
@@ -93,11 +118,11 @@ export function createTurn(
 
   return {
     outcome: () => outcome,
-    abort: () => {
-      if (outcome) return;
-      aborted = true;
-      end(true);
-      changes.notify();
+    cancel: () => {
+      if (outcome) return false;
+      cancelled = true;
+      finishCancel();
+      return true;
     },
     read,
   };

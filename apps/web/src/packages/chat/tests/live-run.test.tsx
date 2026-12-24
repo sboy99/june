@@ -1,8 +1,9 @@
 import type { StreamEventInput } from "@june/contracts/stream";
-import { act, cleanup, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { stubLayout } from "./layout.ts";
-import { delta, meta, sendScripted } from "./scripted.tsx";
+import { openChat, thread } from "./load.tsx";
+import { cancelled, delta, input, meta, pressEnter, sendScripted, type } from "./scripted.tsx";
 
 let restoreLayout: () => void;
 
@@ -64,3 +65,119 @@ test("keeps the tool rows above the reply as it arrives", async () => {
   expect(row.isConnected).toBe(true);
   expect(row.compareDocumentPosition(reply as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
+
+const STOPPED = "Stopped. Nothing after this point ran.";
+const stop = () => fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+const rows = () =>
+  [...screen.getByTestId("chat-log").querySelectorAll("article, [role=alert]")].map((row) =>
+    row.textContent?.replace(/\d\d:\d\d$/, ""),
+  );
+
+test("turns Send into Stop while June works, and Stop cancels the Turn", async () => {
+  const { emit, frames, stream, cancel } = await sendScripted();
+  expect(screen.queryByRole("button", { name: /Send/ })).toBeNull();
+  await emit(meta, delta("We go"));
+  await frames.next();
+
+  stop();
+  expect(cancel).toHaveBeenCalledExactlyOnceWith("mall");
+  // What June had already said when she heard the Stop.
+  await emit(delta(" left"), cancelled);
+  await act(async () => stream.end());
+  await frames.next();
+  await emit(delta(" and never right."), call("c9", "files.delete"));
+  await frames.next();
+
+  expect(rows()).toEqual(["YOUGo.", "JUNEWe go left", `ERROR${STOPPED}`]);
+  expect(document.querySelector("[data-caret]")).toBeNull();
+  expect(screen.queryByRole("list", { name: "Tool calls" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(screen.getByRole("button", { name: /Send/ })).toBeDefined();
+  expect(document.activeElement).toBe(input());
+});
+
+test("leaves no empty JUNE row when stopped before a word, and no tool running", async () => {
+  const { emit, frames } = await sendScripted();
+  await emit(meta, call("c1", "route.plan"));
+  await frames.next();
+
+  stop();
+  await emit(cancelled);
+  await frames.next();
+
+  expect(rows()).toEqual(["YOUGo.", `ERROR${STOPPED}`]);
+  expect(tools()).toEqual(["– toolroute.plan depot"]);
+});
+
+test("says so when the Stop does not reach June, and can be pressed again", async () => {
+  const { emit, frames, cancel } = await sendScripted();
+  cancel.mockRejectedValueOnce(new Error("offline"));
+  await emit(meta, delta("We go"));
+  await frames.next();
+
+  await act(async () => stop());
+
+  expect((await screen.findByRole("alert")).textContent).toContain("June didn't get the Stop.");
+
+  await act(async () => stop());
+  await emit(cancelled);
+  await frames.next();
+
+  expect(cancel).toHaveBeenCalledTimes(2);
+  expect(rows()).toEqual(["YOUGo.", "JUNEWe go", `ERROR${STOPPED}`]);
+});
+
+test("cancels a Turn stopped before June has the message once she has it", async () => {
+  let accept = () => {};
+  const cancel = vi.fn(async () => ({ cancelled: true }));
+  await openChat({
+    threads: [thread([])],
+    client: (fake) => ({
+      ...fake,
+      messages: {
+        ...fake.messages,
+        send: () =>
+          new Promise<void>((resolve) => {
+            accept = resolve;
+          }),
+      },
+      cancel,
+    }),
+  });
+  await type("Go.");
+  pressEnter();
+  await screen.findByRole("button", { name: "Stop" });
+
+  stop();
+  expect(cancel).not.toHaveBeenCalled();
+  await act(async () => accept());
+
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
+test("keeps a stopped exchange above the ones sent after it", async () => {
+  await openChat({ threads: [thread([])] });
+  await type("First.");
+  pressEnter();
+  await screen.findByText(/▍/, {}, { timeout: 3000 });
+  stop();
+  await screen.findByText(STOPPED);
+
+  fireEvent.change(input(), { target: { value: "help" } });
+  pressEnter();
+
+  await screen.findByRole("button", { name: "Stop" });
+  await vi.waitFor(() => expect(screen.getByRole("button", { name: /Send/ })).toBeDefined(), {
+    timeout: 8000,
+  });
+  // The stored log, read again, holds both exchanges.
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(rows().map((row) => /^(YOU|JUNE|ERROR)/.exec(row ?? "")?.[0])).toEqual([
+    "YOU",
+    "JUNE",
+    "ERROR",
+    "YOU",
+    "JUNE",
+  ]);
+  expect(rows()[0]).toBe("YOUFirst.");
+}, 20_000);
