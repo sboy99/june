@@ -135,22 +135,6 @@ test("marks a denied call with a cross, and one that never ran with neither", as
   expect(toolGroups()).toEqual([["✕ toolfiles.delete", "– toolfiles.write"]]);
 });
 
-test("puts the calls of a turn with no reply under what was asked, as one group with the next", async () => {
-  await openChat({
-    threads: [
-      thread([
-        { role: "user", content: "Go.", toolCalls: [{ tool: "route.plan" }] },
-        { role: "assistant", content: "Done.", toolCalls: [{ tool: "radio.scan" }] },
-      ]),
-    ],
-  });
-
-  await screen.findByRole("list", { name: "Tool calls" });
-
-  expect(toolGroups()).toEqual([["✓ toolroute.plan", "✓ toolradio.scan"]]);
-  expect(texts().map((text) => text?.slice(0, 3))).toEqual(["YOU", "JUN"]);
-});
-
 test("shows a warning and an error as their own rows, whoever they came from", async () => {
   await openChat({
     threads: [

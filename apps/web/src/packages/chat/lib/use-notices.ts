@@ -5,9 +5,10 @@ import { type InfiniteData, InfiniteQueryObserver, useQueryClient } from "@tanst
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { queryKeys, useJuneClient } from "../../api/react.ts";
 import type { GivenAnswers } from "./asks-view.ts";
-import { asksKey, shownLog } from "./thread-log.ts";
+import { shownLog } from "./thread-log.ts";
 import { oldestFirst, threadPages } from "./thread-pages.ts";
 import { isBusy, type Turn } from "./turns.ts";
+import { asksKey } from "./use-asks.ts";
 
 export type Notice = {
   readonly kind: AlertKind;
@@ -74,7 +75,8 @@ type Held = {
 
 function noticesOf(threadId: SessionId, held: Held): ThreadNotices {
   const { pages, turns = [], approvals, answers } = held;
-  const shown = shownLog(pages ? oldestFirst(pages) : [], turns, approvals, answers);
+  const messages = pages ? oldestFirst(pages) : [];
+  const shown = shownLog({ messages, turns, approvals, answers });
   const notices = shown.flatMap(({ kind, id, rowKey = id, createdAt }) =>
     kind === "warn" || kind === "error" ? [{ kind, threadId, rowKey, at: createdAt }] : [],
   );

@@ -7,7 +7,10 @@ import { answerAsk, holdAnswer } from "./answer-ask.ts";
 import { type AskChannel, takenAnswerSchema } from "./ask-channel.ts";
 import type { GivenAnswers } from "./asks-view.ts";
 import type { Decision } from "./live-calls.ts";
-import { asksKey } from "./thread-log.ts";
+
+/** Where a thread's asks are cached. */
+export const asksKey = (threadId: SessionId | undefined) =>
+  queryKeys.approvals.list(threadId ? { sessionId: threadId } : {});
 
 /** Keeps the answers other tabs say June has taken. */
 function useHeardAnswers(channel: AskChannel | undefined) {
