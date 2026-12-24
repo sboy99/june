@@ -55,7 +55,7 @@ exports[`matches the theme.css snapshot 1`] = `
   --on-accent: #1b1e23;
   --green: #a1c181;
   --yellow: #dec184;
-  --red: #d07277;
+  --red: #d6797e;
   --orange: #e0a370;
   --warn-bg: #3a3425;
   --warn-text: #f0dca6;
@@ -88,7 +88,7 @@ exports[`matches the theme.css snapshot 1`] = `
   --on-accent: #1d2021;
   --green: #b8bb26;
   --yellow: #fabd2f;
-  --red: #fb4934;
+  --red: #fb5441;
   --orange: #fe8019;
   --warn-bg: #3d3420;
   --warn-text: #f5dfa0;
@@ -152,7 +152,7 @@ exports[`matches the theme.css snapshot 1`] = `
   --accent: #076678;
   --accent-strong: #0b4f5e;
   --on-accent: #fbf1c7;
-  --green: #79740e;
+  --green: #726d0c;
   --yellow: #b57614;
   --red: #9d0006;
   --orange: #af3a03;
