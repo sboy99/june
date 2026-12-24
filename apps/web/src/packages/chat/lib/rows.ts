@@ -12,11 +12,15 @@ export type Row =
  * message while there is no reply; calls that end up side by side are one group.
  */
 export function toRows(messages: readonly Message[]): readonly Row[] {
-  return messages.flatMap(partsOf).reduce<readonly Row[]>((rows, row) => {
+  // Built in place: copying the list for every row costs too much on a long thread.
+  const rows: Row[] = [];
+  for (const row of messages.flatMap(partsOf)) {
     const last = rows.at(-1);
-    if (row.type !== "tools" || last?.type !== "tools") return rows.concat(row);
-    return rows.slice(0, -1).concat({ ...last, steps: last.steps.concat(row.steps) });
-  }, []);
+    if (row.type !== "tools" || last?.type !== "tools") rows.push(row);
+    // Named for its newest message: an older page can add calls above, never below.
+    else rows[rows.length - 1] = { ...row, steps: last.steps.concat(row.steps) };
+  }
+  return rows;
 }
 
 function partsOf(message: Message): readonly Row[] {

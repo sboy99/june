@@ -1,9 +1,17 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { stubLayout } from "./layout.ts";
 import { at, openChat, thread } from "./load.tsx";
+
+let restoreLayout: () => void;
+
+beforeEach(() => {
+  restoreLayout = stubLayout();
+});
 
 afterEach(() => {
   cleanup();
+  restoreLayout();
   localStorage.clear();
 });
 
