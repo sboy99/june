@@ -3,7 +3,11 @@ import { expect, test } from "bun:test";
 import { createHonoApp } from "@app/api/hono.ts";
 import { noAffect } from "@app/api/shared/empty-affect.ts";
 import { noFeedback } from "@app/api/shared/empty-feedback.ts";
-import { emptyMemoryAdmin, noLearning } from "@app/api/shared/empty-memory-admin.ts";
+import {
+  emptyMemoryAdmin,
+  noLearning,
+  noMemoryWrites,
+} from "@app/api/shared/empty-memory-admin.ts";
 import { emptySkills } from "@app/api/shared/empty-skills.ts";
 import { passThroughGates } from "@app/api/shared/pass-through-gates.ts";
 import { contextTools, createTestLoop } from "@app/api/shared/test-loop.ts";
@@ -73,6 +77,7 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
     const app = createHonoApp({
       history: new SqliteSessionReader(db),
       admin: emptyMemoryAdmin,
+      ...noMemoryWrites,
       feedback: noFeedback,
       affect: noAffect,
       learning: noLearning,
