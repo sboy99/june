@@ -1,3 +1,4 @@
+import type { SessionId } from "@june/contracts/ids";
 import { type RefObject, useRef, useState } from "react";
 import type { ComposerAction } from "./composer-menu.tsx";
 import { useDraftStore } from "./drafts.ts";
@@ -7,7 +8,7 @@ const ROUTE = "Route to ";
 const NOISE = "Count the noise";
 
 export type ComposerActionOptions = {
-  readonly threadId: string | undefined;
+  readonly threadId: SessionId | undefined;
   readonly busy: boolean;
   readonly draft: string;
   readonly input: RefObject<HTMLTextAreaElement | null>;
@@ -41,8 +42,8 @@ function useMenuFocus(input: RefObject<HTMLTextAreaElement | null>) {
 }
 
 type ActionDeps = ComposerActionOptions & {
-  readonly attach: (threadId: string) => void;
-  readonly write: (threadId: string, text: string) => void;
+  readonly attach: (threadId: SessionId) => void;
+  readonly write: (threadId: SessionId, text: string) => void;
   readonly visualizeNext: boolean;
   readonly setVisualizeNext: (on: boolean) => void;
   readonly focusInput: () => void;
@@ -54,7 +55,7 @@ function composerActions(deps: ActionDeps): readonly ComposerAction[] {
   const { threadId, busy, draft, onSend, onSchedule, canVisualize } = deps;
   const { attach, write, visualizeNext, setVisualizeNext, focusInput, closeMenu } = deps;
   /** For an item that needs a thread to act on. */
-  const inThread = (act: (id: string) => void) =>
+  const inThread = (act: (id: SessionId) => void) =>
     threadId === undefined
       ? undefined
       : () => {

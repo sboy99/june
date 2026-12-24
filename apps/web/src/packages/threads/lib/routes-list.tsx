@@ -1,5 +1,5 @@
 import type { Thread } from "@june/contracts/threads";
-import { Button, Dot, stateTones, Toast } from "../../ui/index.ts";
+import { Button, Dot, Toast, threadStates } from "../../ui/index.ts";
 import { age, useNow } from "./age.ts";
 import { useActiveThread } from "./use-active-thread.ts";
 import { useNewRoute } from "./use-new-route.ts";
@@ -16,7 +16,7 @@ function Right({ thread, now }: { readonly thread: Thread; readonly now: number 
   const state = stateOf(thread);
   return (
     <span className="flex shrink-0 items-center gap-1p5 text-small">
-      {state ? <Dot tone={stateTones[state]} /> : null}
+      {state ? <Dot tone={threadStates[state].tone} /> : null}
       {state ? words[state] : age(thread.lastActivityAt, now)}
     </span>
   );

@@ -26,13 +26,14 @@ const dropped = (cause?: unknown) =>
 /** The events of one Turn's response. A body that stops before the Turn's last event was dropped. */
 async function* turnEvents(response: Response): AsyncGenerator<StreamEvent> {
   // The replay of a Turn that stored no reply is its `meta` alone.
-  let ended = response.headers.get("Idempotent-Replay") === "true";
+  const ended = response.headers.get("Idempotent-Replay") === "true";
   try {
     if (!response.body) throw dropped();
     for await (const frame of sseFrames(response.body)) {
       const event = eventOf(frame);
-      ended ||= event.type === "done" || event.type === "error";
       yield event;
+      // Nothing follows a Turn's last event, so what becomes of the connection after it is no drop.
+      if (event.type === "done" || event.type === "error") return;
     }
   } catch (error) {
     throw error instanceof JuneError ? error : dropped(error);
@@ -44,14 +45,19 @@ const sessionPath = (threadId: SessionId) => `/sessions/${encodeURIComponent(thr
 
 const isNetwork = (error: unknown) => error instanceof JuneError && error.kind === "network";
 
-/** The Turn June holds a log of: the thread's latest, or `turnId`, after the event `after`. */
-function openStream(
-  http: Http,
-  threadId: SessionId,
-  { turnId, after, signal }: { turnId?: string; after?: number; signal: AbortSignal },
-) {
+interface LogQuery {
+  readonly turnId?: string | undefined;
+  /** The message's Idempotency key, which names its Turn before its id is known. */
+  readonly key?: string | undefined;
+  readonly after?: number | undefined;
+  readonly signal: AbortSignal;
+}
+
+/** The Turn June holds a log of: `turnId`, else the one sent under `key`, else the latest. */
+function openStream(http: Http, threadId: SessionId, { turnId, key, after, signal }: LogQuery) {
   const query = turnId === undefined ? "" : `?${new URLSearchParams({ turnId })}`;
   const headers = new Headers(after === undefined ? {} : { "Last-Event-ID": String(after) });
+  if (turnId === undefined && key) headers.set("Idempotency-Key", key);
   return http.request(`${sessionPath(threadId)}/stream${query}`, { headers, signal });
 }
 
@@ -92,23 +98,25 @@ async function postMessage({ http, threadId, input, signal }: Posting): Promise<
   } catch (error) {
     const running = error instanceof JuneError && error.status === 409;
     if (!running || !idempotencyKey) throw error;
-    return openStream(http, threadId, { signal });
+    return openStream(http, threadId, { key: idempotencyKey, signal });
   }
 }
 
+interface Answered {
+  readonly http: Http;
+  readonly threadId: SessionId;
+  readonly key: string | undefined;
+  readonly response: Response;
+  readonly signal: AbortSignal;
+}
+
 /** The events of a Turn from its response, reconnecting to its log when the connection drops. */
-function turnSource(http: Http, threadId: SessionId, response: Response, signal: AbortSignal) {
+function turnSource({ http, threadId, key, response, signal }: Answered) {
   let unread: Response | undefined = response;
   let turnId: string | undefined;
 
   async function* connect(after: number | undefined) {
-    const next =
-      unread ??
-      (await openStream(http, threadId, {
-        signal,
-        ...(turnId === undefined ? {} : { turnId }),
-        ...(after === undefined ? {} : { after }),
-      }));
+    const next = unread ?? (await openStream(http, threadId, { turnId, key, after, signal }));
     unread = undefined;
     for await (const event of turnEvents(next)) {
       if (event.type === "meta") turnId = event.turnId;
@@ -120,6 +128,7 @@ function turnSource(http: Http, threadId: SessionId, response: Response, signal:
     lastEventId: undefined,
     signal,
     sleep: (ms) => sleepUnlessAborted(ms, signal),
+    rejoinable: Boolean(key),
   });
 }
 
@@ -195,7 +204,8 @@ export function createHttpTurns(http: Http) {
       }
       // Nobody may come back for the superseded response, and `drain` never rejects.
       void latest.get(threadId)?.drain();
-      const source = response && turnSource(http, threadId, response, signal);
+      const key = input.idempotencyKey;
+      const source = response && turnSource({ http, threadId, key, response, signal });
       latest = new Map([...latest, [threadId, recordTurn(source, controller)]]);
     },
 

@@ -11,7 +11,8 @@ type OnOpenStep = ((step: StepRef) => void) | undefined;
 type RowBodyProps = {
   readonly row: Row;
   readonly onOpenStep: OnOpenStep;
-  readonly onRetry: (turnId: string) => void;
+  /** Undefined while a message cannot be asked again. */
+  readonly onRetry: ((turnId: string) => void) | undefined;
 };
 
 /** A row, in the log's column. */
@@ -32,7 +33,8 @@ type MessageLogProps = {
   readonly rows: readonly Row[];
   readonly older: OlderMessages;
   readonly onOpenStep: OnOpenStep;
-  readonly onRetry: (turnId: string) => void;
+  /** Undefined while a message cannot be asked again. */
+  readonly onRetry: ((turnId: string) => void) | undefined;
   /** The last Turn sent from this page, which the list goes to the end for. */
   readonly latestTurn: string | undefined;
 };

@@ -52,6 +52,8 @@ export class LiveTurn {
     private readonly deps: LiveTurnsDeps,
     private readonly timing: TurnTiming,
     private readonly forget: (turn: LiveTurn) => void,
+    /** The Idempotency key its message was sent under. */
+    public readonly key: string | undefined,
   ) {}
 
   /** Aborts the Turn's work; fires on cancel and on the end of the grace period. */
@@ -169,8 +171,9 @@ export class LiveTurns {
    * Registers a Turn before it starts, so that it can be cancelled from the first moment. Call `run`
    * or `discard` on it.
    */
-  public open(sessionId: string): LiveTurn {
-    const turn = new LiveTurn(this.deps, this.timing, (done) => this.remove(sessionId, done));
+  public open(sessionId: string, key?: string): LiveTurn {
+    const forget = (done: LiveTurn) => this.remove(sessionId, done);
+    const turn = new LiveTurn(this.deps, this.timing, forget, key);
     this.bySession = new Map([...this.bySession, [sessionId, [...this.turnsOf(sessionId), turn]]]);
     return turn;
   }
@@ -179,6 +182,11 @@ export class LiveTurns {
   public find(sessionId: string, turnId?: string): LiveTurn | undefined {
     const turns = this.turnsOf(sessionId);
     return turnId === undefined ? turns.at(-1) : turns.find((turn) => turn.turnId === turnId);
+  }
+
+  /** The Turn whose message was sent under `key`, if a log of it is held. */
+  public findByKey(sessionId: string, key: string): LiveTurn | undefined {
+    return this.turnsOf(sessionId).find((turn) => turn.key === key);
   }
 
   /** Cancels every running Turn of the Session; false when it had none. */

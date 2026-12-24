@@ -47,7 +47,7 @@ function Log({ log, run, onOpenStep }: LogProps) {
         rows={toRows(shown)}
         older={older}
         onOpenStep={onOpenStep}
-        onRetry={run.retry}
+        onRetry={run.busy ? undefined : run.retry}
         latestTurn={run.turns.at(-1)?.id}
       />
       <OlderNotice older={older} />

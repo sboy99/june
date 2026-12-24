@@ -2,7 +2,7 @@
 
 A Turn used to be pulled by the response of `POST /sessions/:id/messages`, so a dropped connection cancelled it and nothing could be read again. Now each Turn runs on its own into a log kept by `LiveTurns` (`apps/api/sessions/live-turns.ts`), and responses only read that log.
 
-- Every event of a live Turn has an SSE `id`, counting from 1 within the Turn. `GET /sessions/:id/stream` sends the events after `Last-Event-ID` for the Session's latest Turn, or for the Turn named by `?turnId=`. It answers 404 when no log is held.
+- Every event of a live Turn has an SSE `id`, counting from 1 within the Turn. `GET /sessions/:id/stream` sends the events after `Last-Event-ID` for the Session's latest Turn, or for the Turn named by `?turnId=`. With an `Idempotency-Key` header it streams the Turn whose message was sent under that key, so a client that never saw the Turn's id joins its own Turn and no newer one. It answers 404 when no log is held.
 - `POST /sessions/:id/cancel` cancels the Session's running Turns and answers `{ cancelled }`. A cancelled Turn stores its partial reply and ends with `done` `{ partial: true, stopReason: "cancelled" }`. A tool already running finishes first, and its result is kept.
 - A dropped connection no longer cancels at once. A Turn nobody has read for 30 seconds is cancelled. A finished Turn's log is kept for 5 minutes.
 

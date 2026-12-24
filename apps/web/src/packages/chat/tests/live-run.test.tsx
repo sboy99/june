@@ -220,3 +220,52 @@ test("keeps a Turn's rows in place when the stored messages take over", async ()
 
   expect(yours?.isConnected).toBe(true);
 });
+
+test("gives up on the stream when June never confirms a Stop", async () => {
+  const { emit, frames, cancel } = await sendScripted();
+  await emit(meta, delta("We go"));
+  await frames.next();
+
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    await act(async () => stop());
+    await act(() => vi.advanceTimersByTimeAsync(9_000));
+    expect(screen.getByRole("button", { name: "Stop" })).toBeDefined();
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+  } finally {
+    vi.useRealTimers();
+  }
+  await frames.next();
+
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(rows()).toEqual(["YOUGo.", "JUNEWe go", `ERROR${STOPPED}`]);
+  expect(screen.getByRole("button", { name: /Send/ })).toBeDefined();
+});
+
+test("cancels a Turn stopped before its message was lost on the way", async () => {
+  let lose = () => {};
+  const cancel = vi.fn(async () => ({ cancelled: true }));
+  await openChat({
+    threads: [thread([])],
+    client: (fake) => ({
+      ...fake,
+      messages: {
+        ...fake.messages,
+        send: () =>
+          new Promise<void>((_, reject) => {
+            lose = () => reject(new Error("offline"));
+          }),
+      },
+      cancel,
+    }),
+  });
+  await type("Go.");
+  pressEnter();
+  await screen.findByRole("button", { name: "Stop" });
+
+  stop();
+  await act(async () => lose());
+
+  expect(cancel).toHaveBeenCalledExactlyOnceWith("mall");
+  expect((await screen.findByRole("alert")).textContent).toContain(STOPPED);
+});

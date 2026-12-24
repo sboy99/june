@@ -131,7 +131,7 @@ test("says so when there is no memory left to attach, or memory does not load", 
   });
   await shortcut("E");
 
-  expect(await screen.findByText("Memory didn't load.")).toBeDefined();
+  expect(await screen.findByText("Memory didn't load. Attach it again to retry.")).toBeDefined();
   expect(chips()).toEqual([]);
 });
 

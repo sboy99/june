@@ -29,7 +29,7 @@ export type Turn = {
 export type Failure = {
   readonly message: string;
   readonly at: string;
-  /** The message may never have arrived, so it is sent again under the same key. */
+  /** June was not heard to have the message, so it is sent again under the same key. */
   readonly unsent: boolean;
 };
 
@@ -104,10 +104,10 @@ function messagesOf(turn: Turn): readonly ShownMessage[] {
 }
 
 /** What the Turn's ERROR row says, if it has one. */
-function alertOf({ failure, status, stopLostAt }: Turn) {
+function alertOf(turn: Turn) {
+  const { failure, stopLostAt } = turn;
   if (failure) return failure;
-  const lost = stopLostAt && (status === "sending" || status === "streaming");
-  return lost ? { message: STOP_LOST, at: stopLostAt } : undefined;
+  return stopLostAt && isBusy(turn) ? { message: STOP_LOST, at: stopLostAt } : undefined;
 }
 
 /**

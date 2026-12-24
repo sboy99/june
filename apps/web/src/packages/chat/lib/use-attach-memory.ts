@@ -1,3 +1,4 @@
+import type { SessionId } from "@june/contracts/ids";
 import type { Memory } from "@june/contracts/memory";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -7,13 +8,13 @@ import { useDraftStore } from "./drafts.ts";
 const newestFirst = (a: Memory, b: Memory) => b.createdAt.localeCompare(a.createdAt);
 
 /** Attaches the newest memory the thread's draft does not have yet. */
-export function useAttachMemory(threadId: string | undefined) {
+export function useAttachMemory(threadId: SessionId | undefined) {
   const client = useJuneClient();
   const queryClient = useQueryClient();
   // Why nothing was attached, and to which thread's draft.
-  const [problem, setProblem] = useState<{ threadId: string; text: string }>();
+  const [problem, setProblem] = useState<{ threadId: SessionId; text: string }>();
 
-  const attach = async (id: string) => {
+  const attach = async (id: SessionId) => {
     setProblem(undefined);
     let memories: readonly Memory[];
     try {
@@ -22,7 +23,7 @@ export function useAttachMemory(threadId: string | undefined) {
         queryFn: () => client.memory.list(),
       });
     } catch {
-      setProblem({ threadId: id, text: "Memory didn't load." });
+      setProblem({ threadId: id, text: "Memory didn't load. Attach it again to retry." });
       return;
     }
     // Read after the wait, so that asking twice attaches two.
@@ -35,7 +36,7 @@ export function useAttachMemory(threadId: string | undefined) {
   };
 
   return {
-    attach: (id: string) => void attach(id),
+    attach: (id: SessionId) => void attach(id),
     problem: problem && problem.threadId === threadId ? problem.text : undefined,
   };
 }

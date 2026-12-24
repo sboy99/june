@@ -247,3 +247,57 @@ test("shows the stored reply, not an ERROR, when June finished what the line dro
   await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   expect(texts()[1]).toMatch(/^JUNE./);
 });
+
+test("asks under the same key when the line dropped before June was heard from", async () => {
+  const send = vi.fn(async (_id: string, _input: { idempotencyKey?: string }) => {});
+  await openChat({
+    threads: [thread([])],
+    client: (fake) => ({
+      ...fake,
+      messages: { ...fake.messages, send },
+      async *stream() {
+        const { JuneError } = await import("../../api/errors.ts");
+        yield* [];
+        throw new JuneError("network", "the connection to June dropped");
+      },
+    }),
+  });
+  await type("Go.");
+  pressEnter();
+
+  await retry();
+
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(send.mock.calls[1]?.[1].idempotencyKey).toBe(send.mock.calls[0]?.[1].idempotencyKey);
+});
+
+test.each([
+  ["a part of the reply", [delta("We go")]],
+  ["nothing of it", []],
+])("shows ERROR with Retry on a replayed Turn that stored %s", async (_, replayed) => {
+  const { emit, frames, stream, sent } = await sendScripted();
+
+  await emit(meta, ...replayed, { type: "done", replayed: true, partial: true });
+  await act(async () => stream.end());
+  await frames.next();
+
+  expect((await errorRow()).textContent).toContain("She was cut off before she finished.");
+  await retry();
+  expect(sent()).toEqual(["Go.", "Go."]);
+});
+
+test("holds Retry while June is replying to another message", async () => {
+  const { emit, frames, stream, sent } = await sendScripted();
+  await emit(meta, { type: "error", code: "model_unavailable", message: "The model is down." });
+  await act(async () => stream.end());
+  await frames.next();
+  fireEvent.change(input(), { target: { value: "And then?" } });
+  await act(async () => pressEnter());
+  await frames.next();
+
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "Retry" });
+  fireEvent.click(button);
+
+  expect(button.disabled).toBe(true);
+  expect(sent()).toEqual(["Go.", "And then?"]);
+});
