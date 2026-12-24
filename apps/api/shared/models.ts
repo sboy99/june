@@ -21,11 +21,13 @@ import type {
 import {
   FakeEmbedder,
   FakeModelGateway,
+  type FakeStep,
   ModelGateway,
   OpenAiCompatEmbedder,
   OpenAiCompatProvider,
   ThrottledFetch,
 } from "@june/gateway";
+import { z } from "zod";
 
 /** What the fake gateway says to every request. */
 export const FAKE_MODEL_REPLY = "Offline mode: this is a canned reply from the fake model.";
@@ -34,6 +36,32 @@ export const FAKE_MODEL_NAME = "fake";
 const FAKE_USAGE = { inputTokens: 1, outputTokens: 1 };
 /** The Embedding version offline mode embeds with (`FakeEmbedder` serves any dimension). */
 export const FAKE_EMBEDDING_VERSION: EmbeddingVersion = { model: "fake-embed", dim: 32 };
+
+/** For each scripted message, the chunks of each Step the fake gateway takes on it. */
+export type FakeModelScript = ReadonlyMap<string, readonly (readonly FakeStep[])[]>;
+
+const scriptSchema = z.record(
+  z.string(),
+  z.array(
+    z.array(
+      z.discriminatedUnion("type", [
+        z.object({ type: z.literal("delta"), text: z.string() }),
+        z.object({
+          type: z.literal("tool_call"),
+          callId: z.string(),
+          toolName: z.string(),
+          args: z.record(z.string(), z.unknown()),
+        }),
+      ]),
+    ),
+  ),
+);
+
+/** Reads `JUNE_FAKE_MODEL_SCRIPT`, a JSON file of Steps by user message. Throws on a bad one. */
+export async function loadFakeModelScript(path: string): Promise<FakeModelScript> {
+  const script = scriptSchema.parse(await Bun.file(path).json());
+  return new Map(Object.entries(script));
+}
 
 export interface ModelsDeps {
   readonly config: Config;
@@ -44,6 +72,8 @@ export interface ModelsDeps {
   readonly audit: IAuditLog;
   readonly logger?: ILogger;
   readonly metrics?: IMetrics;
+  /** What the fake gateway says to its messages, instead of the canned reply. */
+  readonly fakeScript?: FakeModelScript;
 }
 
 export interface Models {
@@ -66,13 +96,17 @@ export function createModels({
   audit,
   logger,
   metrics,
+  fakeScript,
 }: ModelsDeps): Models {
   if (config.fakeModel) {
+    const canned = [
+      { type: "delta", text: FAKE_MODEL_REPLY },
+      { type: "usage", usage: FAKE_USAGE, model: FAKE_MODEL_NAME },
+    ] as const;
     return {
-      gateway: new FakeModelGateway([
-        { type: "delta", text: FAKE_MODEL_REPLY },
-        { type: "usage", usage: FAKE_USAGE, model: FAKE_MODEL_NAME },
-      ]),
+      gateway: fakeScript
+        ? FakeModelGateway.byMessage(fakeScript, canned)
+        : new FakeModelGateway(canned),
       embedder: new FakeEmbedder(),
       embedVersion: FAKE_EMBEDDING_VERSION,
     };

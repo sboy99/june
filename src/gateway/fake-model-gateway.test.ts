@@ -49,3 +49,20 @@ test("fails mid-stream after earlier chunks were delivered", async () => {
   await expect(run()).rejects.toBeInstanceOf(ModelProviderError);
   expect(seen).toEqual(["a"]);
 });
+
+test("plays the Step a scripted message has reached, and the fallback for any other", async () => {
+  const fake = FakeModelGateway.byMessage(
+    new Map([["go", [[{ type: "delta", text: "one" }], [{ type: "delta", text: "two" }]]]]),
+    [{ type: "delta", text: "canned" }],
+  );
+  const asked = (...messages: ModelRequest["messages"]) =>
+    completeText(fake, { ...request, messages }, "main").then((response) => response.content);
+  const go = { role: "user", content: "go" } as const;
+  const called = { role: "assistant", content: "" } as const;
+
+  expect(await asked(go)).toBe("one");
+  expect(await asked(go, called)).toBe("two");
+  expect(await asked({ role: "user", content: "hi" })).toBe("canned");
+  // Past its script, a message is answered like any other.
+  expect(await asked(go, called, called)).toBe("canned");
+});
