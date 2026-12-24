@@ -3,8 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 
+import { createDockerSandboxes } from "@app/api/shared/sandboxes.ts";
 import { loadConfig } from "@june/config";
-import { BunDockerCli, DockerSandboxFactory } from "@june/sandbox";
+import { BunDockerCli } from "@june/sandbox";
 
 // Exit criterion 10: the Sandbox cannot see `.june/skills` or `june.db`. ADR-0003 holds because only
 // `workspaces/` is mounted. Two checks: the default layout never puts either under the workspace root (always
@@ -41,22 +42,17 @@ test("criterion 10: with the default layout neither the Skills repo nor june.db 
 dockerTest(
   "criterion 10: a real Sandbox finds neither a SKILL.md nor a june.db anywhere in its filesystem",
   async () => {
-    const config = loadConfig({ JUNE_HOME: mkdtempSync(join(tmpdir(), "june-home-")) });
+    const config = loadConfig({
+      JUNE_HOME: mkdtempSync(join(tmpdir(), "june-home-")),
+      JUNE_SANDBOX_IMAGE: IMAGE,
+    });
     homes.push(config.home);
     mkdirSync(join(config.skillsDir, "local", "weekly"), { recursive: true });
     writeFileSync(join(config.skillsDir, "local", "weekly", "SKILL.md"), "secret procedure");
     mkdirSync(join(config.home, "data"), { recursive: true });
     writeFileSync(config.dbPath, "sqlite");
-    const factory = new DockerSandboxFactory(
-      {
-        workspaceRoot: config.workspaceRoot,
-        image: IMAGE,
-        idleMs: 60_000,
-        cpus: "1",
-        memory: "128m",
-      },
-      docker,
-    );
+    // The app's own factory: its `--user` is what lets the Sandbox write its workspace on Linux.
+    const factory = createDockerSandboxes(config, () => {});
     const sandbox = factory.forSession({
       userId: "local",
       sessionId: `iso${suffix.replaceAll("-", "")}`,
