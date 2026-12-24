@@ -15,7 +15,7 @@ Under `src/packages/`. A new behaviour goes in the package that owns it; app wir
 | `shell`     | `index`, `panels`                   | The frame around every view: title bar, sidebars, status bar, slots      |
 | `settings`  | `index`                             | The gear menu (themes, reset local data) and the model chip              |
 | `threads`   | `index`                             | Thread tabs, the Routes list, the open thread and close with undo        |
-| `chat`      | `index`                             | `ChatView`: the open thread's rows, with tool calls grouped              |
+| `chat`      | `index`                             | `ChatView`: the open thread's rows, virtualized, paged and kept in place |
 
 `src/app/`: `App` fills the shell's slots, `routes.ts` maps `#chat`, `#visualize`, `#schedules` and `#memory` to views, `view-switch.tsx` links them, and `placeholders.tsx` stands in for features not built yet.
 
@@ -30,6 +30,7 @@ Layering (enforced, table in [`src/packages/README.md`](src/packages/README.md#l
 - Only the `api` package touches the network (`fetch`, SSE). Everything else asks its `JuneClient`, from `useJuneClient`.
 - A new endpoint gets its fake implementation in `api` in the same change.
 - `VITE_JUNE_API` picks the adapter: unset or `fake`, else the API's base URL (`http://127.0.0.1:3000`), with `VITE_JUNE_TOKEN` once the server has a token. Set them in `apps/web/.env.local`. The server allows one origin, `JUNE_WEB_ORIGIN`.
+- A dev server on the fake opened with `?seed=long` holds a 2,000-message thread (`src/app/long-seed.ts`).
 - `src/packages/api/tests/contract.ts` runs against the fake and against a real API on the offline model, which the test starts with `bun`. A change to threads or messages keeps both passing.
 - Style with design tokens only, never a hex value or a raw px value.
 - Test through entry points, on the fake `api` adapter. No test reaches into `lib/`.
