@@ -36,8 +36,8 @@ export function useThreads() {
   };
 }
 
-/** The one dot or word a thread gets. A live thread says so even after a failed job. */
+/** The one dot or word a thread gets. A failed job shows even while the thread is live. */
 export function stateOf({ live, failed }: Thread): "live" | "failed" | undefined {
-  if (live) return "live";
-  return failed ? "failed" : undefined;
+  if (failed) return "failed";
+  return live ? "live" : undefined;
 }

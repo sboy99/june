@@ -19,6 +19,7 @@ import {
   ModelProviderError,
   type ModelStreamProvider,
 } from "@june/gateway";
+import { ArgsRedactionCheck } from "@june/guard";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
 import {
@@ -83,6 +84,7 @@ test("primary failing before the first chunk: the Turn succeeds on the Fallback 
       learning: noLearning,
       ...emptySkills,
       schedules: new InMemoryScheduleRepository(),
+      scheduleTextCheck: new ArgsRedactionCheck(),
       runs: new InMemoryRunRepository(),
       audit,
       tracer,

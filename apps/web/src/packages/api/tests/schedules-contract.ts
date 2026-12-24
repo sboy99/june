@@ -1,8 +1,12 @@
 import { type ScheduleId, scheduleIdSchema, sessionIdSchema } from "@june/contracts/ids";
-import type { Schedule, ScheduleCreateRequest } from "@june/contracts/schedules";
+import {
+  MAX_ACTIVE_SCHEDULES,
+  type Schedule,
+  type ScheduleCreateRequest,
+} from "@june/contracts/schedules";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { JuneClient } from "../client.ts";
-import { MAX_ACTIVE_SCHEDULES, nextFire } from "../cron.ts";
+import { nextFire } from "../cron.ts";
 
 const notFound = { kind: "not_found" };
 const refused = { kind: "validation", status: 422 };
@@ -77,6 +81,7 @@ export function describeSchedulesContract(client: () => JuneClient): void {
       await expect(make({ cron: "every day" })).rejects.toMatchObject(refused);
       await expect(make({ cron: "* * * * *" })).rejects.toMatchObject(refused);
       await expect(make({ prompt: secret })).rejects.toMatchObject(refused);
+      await expect(make({ prompt: "Write to ada@example.com." })).rejects.toMatchObject(refused);
       await expect(make({ sessionId: sessionIdSchema.parse("nobody") })).rejects.toMatchObject(
         notFound,
       );

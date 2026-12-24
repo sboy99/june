@@ -40,10 +40,10 @@ test("puts a dot on the live thread and the one with a failed job", async () => 
   expect(dot(/Kessel/)).toBeUndefined();
 });
 
-test("says live, not failed, of a thread that is both", async () => {
+test("shows the failed job of a thread that is also live", async () => {
   await open({ threads: [{ id: "a", title: "Both", live: true, failed: true }] });
 
-  expect(screen.getByRole("img").getAttribute("aria-label")).toBe("June is working");
+  expect(screen.getByRole("img").getAttribute("aria-label")).toBe("A job failed");
 });
 
 test("opens a clicked tab and says so", async () => {

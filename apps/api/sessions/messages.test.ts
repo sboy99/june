@@ -7,6 +7,7 @@ import { ContextBuilder, SoulProvider } from "@june/context";
 import { fakeClock, fakeIds } from "@june/core";
 import type { LoopEvent } from "@june/core";
 import { FakeModelGateway, type FakeStep, ModelProviderError } from "@june/gateway";
+import { ArgsRedactionCheck } from "@june/guard";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
 import {
@@ -71,6 +72,7 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
     learning: noLearning,
     ...emptySkills,
     schedules: new InMemoryScheduleRepository(),
+    scheduleTextCheck: new ArgsRedactionCheck(),
     runs: new InMemoryRunRepository(),
     ...testLoop,
     context: new ContextBuilder({

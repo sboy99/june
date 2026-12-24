@@ -154,8 +154,9 @@ test.each([
 test.each([
   ["", "Look.", "Give it a name."],
   ["North road", "  ", "Say what June should do."],
-  ["North road", "The door token is 5512.", "Schedules can't carry secrets."],
-  ["Password round", "Look.", "Schedules can't carry secrets."],
+  ["North road", "The door token is 5512.", "Schedules can't carry secrets or personal details."],
+  ["Password round", "Look.", "Schedules can't carry secrets or personal details."],
+  ["North road", "Write to ada@example.com.", "Schedules can't carry secrets or personal details."],
 ])("does not save the name %j with the prompt %j", async (name, prompt, problem) => {
   const { june } = renderSchedules();
   await row("Wind watch");
@@ -267,4 +268,20 @@ test("runs a schedule now: running, then how it ended", async () => {
   await waitFor(() => expect(wind.getByText("last ok")).toBeDefined());
   expect(button.disabled).toBe(false);
   expect(log.queryByText("running")).toBeNull();
+});
+
+test("still renames a schedule whose prompt mentions a secret", async () => {
+  const prompt = "Rotate the door token.";
+  const { june } = renderSchedules({
+    seeded: { ...seed, schedules: [{ id: "door", name: "Door", cron: "0 7 * * *", prompt }] },
+  });
+  const door = await row("Door");
+
+  fireEvent.click(door.getByRole("button", { name: "Edit Door" }));
+  expect(form().queryByRole("alert")).toBeNull();
+  type("Name", "Door round");
+  await submit("Save");
+
+  await row("Door round");
+  expect((await june.schedules.list())[0]).toMatchObject({ name: "Door round", prompt });
 });

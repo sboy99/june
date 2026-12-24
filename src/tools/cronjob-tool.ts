@@ -1,4 +1,9 @@
-import { isoAt, isUnattended, scheduleName } from "@june/core";
+import {
+  MAX_ACTIVE_SCHEDULES,
+  SCHEDULE_LIMIT_MESSAGE,
+  scheduleName,
+} from "@june/contracts/schedules";
+import { isoAt, isUnattended } from "@june/core";
 import type {
   Envelope,
   IClock,
@@ -10,13 +15,7 @@ import type {
 import { z } from "zod";
 
 import { BaseTool } from "./base-tool.ts";
-import {
-  DEFAULT_TIMEZONE,
-  MAX_ACTIVE_SCHEDULES,
-  type NextFireAfter,
-  planCron,
-  SCHEDULE_LIMIT_MESSAGE,
-} from "./schedule-rules.ts";
+import { DEFAULT_TIMEZONE, type NextFireAfter, planCron } from "./schedule-rules.ts";
 import { ToolError } from "./tool-error.ts";
 import { TOOLSET } from "./toolsets.ts";
 

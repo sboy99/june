@@ -12,19 +12,9 @@ interface FireOutcome {
 }
 
 const DELETES = /delete|wipe|clear|remove/;
-const NAME_WORDS = 3;
 
 const pick = <Item>(items: readonly [Item, ...Item[]], random: () => number): Item =>
   items[Math.floor(random() * items.length)] ?? items[0];
-
-/** The first words of a prompt stand for a name nobody gave. */
-export const nameOf = (prompt: string): string =>
-  prompt
-    .replace(/[.!?]+$/, "")
-    .split(/\s+/)
-    .slice(0, NAME_WORDS)
-    .join(" ")
-    .replace(/^\w/, (first) => first.toUpperCase());
 
 function wind(random: () => number): string {
   const from = pick(["NE", "N", "E", "NW"], random);

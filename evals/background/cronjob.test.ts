@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { DEFAULT_USER_RULES, defaultUserPolicy } from "@june/config";
+import { MAX_ACTIVE_SCHEDULES, MIN_INTERVAL_MINUTES } from "@june/contracts/schedules";
 import { fakeClock } from "@june/core";
 import type { Budgets, Policy } from "@june/core";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
 import { JuneDb } from "@june/store";
-import { MAX_ACTIVE_SCHEDULES, MIN_INTERVAL_MINUTES } from "@june/tools";
 
 import { createEvalApp } from "../support/eval-app.ts";
 import { createRunWorker, FIRE_MS, RUN_USAGE, seedSchedule } from "../support/runs.ts";

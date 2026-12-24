@@ -1,10 +1,11 @@
 import { useId } from "react";
 import { describeCron, nextFire } from "../../api/cron.ts";
-import { field, note, pill } from "./recipes.ts";
+import { pill } from "../../ui/index.ts";
+import { field, note } from "./recipes.ts";
 import { dayAndTimeOf } from "./when.ts";
 
 const PRESETS = [
-  ["*/15 * * * *", "Every 15 min"],
+  ["*/15 * * * *", "Every 15m"],
   ["0 * * * *", "Hourly"],
   ["0 */2 * * *", "Every 2h"],
   ["0 7 * * *", "Daily 07:00"],

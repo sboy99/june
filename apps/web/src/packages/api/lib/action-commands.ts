@@ -1,8 +1,8 @@
 /** The prototype's commands that change something: remember, schedule, delete. */
+import { scheduleName } from "@june/contracts/schedules";
 import { cronProblem, describeCron, nextFire } from "../cron.ts";
 import { looksSecret } from "../secrets.ts";
 
-import { nameOf } from "./fire.ts";
 import { keyOf } from "./memory.ts";
 import { cronOf, taskOf } from "./natural-cron.ts";
 import type { Command, Plan } from "./plan.ts";
@@ -78,7 +78,7 @@ export const schedule: Command = (text, world, message) => {
   const next = nextFire(cron, "UTC", world.now()) ?? world.now();
   const prompt = `${task.replace(/^\w/, (first) => first.toUpperCase())}.`;
   const first = new Date(next).toISOString().slice(11, 16);
-  const name = nameOf(prompt);
+  const name = scheduleName(prompt);
   return {
     tools: [
       {

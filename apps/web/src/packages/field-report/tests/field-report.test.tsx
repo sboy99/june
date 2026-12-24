@@ -97,3 +97,16 @@ test("has empty threat and legs from a server, which has no source for them", as
   expect(await section("Threat").findByText("Nothing yet.")).toBeDefined();
   expect(await section("Legs").findByText("Nothing yet.")).toBeDefined();
 });
+
+test("says what to do when threat and legs did not load", async () => {
+  const fake = createFakeClient({ seed });
+  const june: JuneClient = {
+    ...fake,
+    threads: { ...fake.threads, state: () => Promise.reject(new Error("down")) },
+  };
+
+  renderReport(june, GATE);
+
+  expect(await section("Threat").findByText("Didn't load. Reload to retry.")).toBeDefined();
+  expect(await section("Legs").findByText("Didn't load. Reload to retry.")).toBeDefined();
+});

@@ -243,21 +243,38 @@ test("refuses a thread nobody has, on create and on update, and opens none", asy
   expect(await only(client, "wind")).toMatchObject({ sessionId: "gate" });
 });
 
-test.each([{ prompt: "The door token is 5512." }, { name: "Password round" }])(
-  "refuses a secret on create and on update: %o",
-  async (secret) => {
-    const client = fake();
-    const before = await only(client, "wind");
+test.each([
+  { prompt: "The door token is 5512." },
+  { name: "Password round" },
+  { prompt: "Write to ada@example.com." },
+])("refuses a secret or a personal detail on create and on update: %o", async (secret) => {
+  const client = fake();
+  const before = await only(client, "wind");
 
-    await expect(
-      client.schedules.create({ cron: "0 9 * * *", prompt: "Look.", ...secret }),
-    ).rejects.toMatchObject({ kind: "validation", message: "Schedules can't carry secrets." });
-    await expect(client.schedules.update(before.id, secret)).rejects.toMatchObject({
-      kind: "validation",
-    });
-    expect(await only(client, "wind")).toEqual(before);
-  },
-);
+  await expect(
+    client.schedules.create({ cron: "0 9 * * *", prompt: "Look.", ...secret }),
+  ).rejects.toMatchObject({
+    kind: "validation",
+    message: "Schedules can't carry secrets or personal details.",
+  });
+  await expect(client.schedules.update(before.id, secret)).rejects.toMatchObject({
+    kind: "validation",
+  });
+  expect(await only(client, "wind")).toEqual(before);
+});
+
+test("checks only the fields changed, so a schedule that mentions a token can be re-timed", async () => {
+  const prompt = "Rotate the door token.";
+  const client = createFakeClient({
+    seed: { schedules: [{ id: "door", cron: "0 7 * * *", prompt }] },
+    clock: manualClock(),
+  });
+  const { id, name } = await only(client, "door");
+
+  await expect(
+    client.schedules.update(id, { name, prompt, cron: "0 9 * * *" }),
+  ).resolves.toMatchObject({ cron: "0 9 * * *", prompt });
+});
 
 test.each(["* * * * *", "*/5 * * * *", "0,10 * * * *"])(
   "refuses %s, which fires within 15 minutes, on create and on a cron edit",

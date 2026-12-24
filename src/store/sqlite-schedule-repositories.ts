@@ -1,3 +1,4 @@
+import { scheduleName } from "@june/contracts/schedules";
 import type {
   IRunRepository,
   IScheduleRepository,
@@ -9,7 +10,6 @@ import type {
   ScheduleStatus,
   ScheduleUpdateResult,
 } from "@june/core";
-import { scheduleName } from "@june/core";
 import { and, desc, eq, lte, sql } from "drizzle-orm";
 
 import type { JuneDb } from "./june-db.ts";

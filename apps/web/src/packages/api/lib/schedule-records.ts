@@ -1,16 +1,19 @@
 /** Turning seeds and requests into the fake's Schedule and Run records. */
 import {
+  MAX_ACTIVE_SCHEDULES,
   type Run,
   runSchema,
+  SCHEDULE_LIMIT_MESSAGE,
+  SCHEDULE_PRIVATE_MESSAGE,
   type Schedule,
   type ScheduleCreateRequest,
+  scheduleName,
   scheduleSchema,
 } from "@june/contracts/schedules";
-import { cronProblem, MAX_ACTIVE_SCHEDULES, nextFire } from "../cron.ts";
+import { cronProblem, nextFire } from "../cron.ts";
 import { JuneError } from "../errors.ts";
-import { looksSecret } from "../secrets.ts";
+import { looksPrivate } from "../secrets.ts";
 import { check } from "./check.ts";
-import { nameOf } from "./fire.ts";
 import type { SeedRun, SeedSchedule } from "./seed.ts";
 
 export const iso = (at: number) => new Date(at).toISOString();
@@ -29,7 +32,7 @@ export function seededSchedule(seed: SeedSchedule, now: number): Schedule {
   const { sessionId = null, timezone = "UTC", status = "active" } = seed;
   return checkedSchedule({
     ...seed,
-    name: seed.name ?? nameOf(seed.prompt),
+    name: seed.name ?? scheduleName(seed.prompt),
     sessionId,
     timezone,
     status,
@@ -53,11 +56,18 @@ export function seededRun(seed: SeedRun, now: number): Run {
 
 const refused = (reason: string) => new JuneError("validation", reason, { status: 422 });
 
-/** A Schedule posts what it carries on its own, so it carries no secret. */
-export function refuseSecrets({ name, prompt }: { name?: string; prompt?: string }): void {
-  if (looksSecret(name ?? "") || looksSecret(prompt ?? "")) {
-    throw refused("Schedules can't carry secrets.");
-  }
+type ScheduleText = { readonly name?: string | undefined; readonly prompt?: string | undefined };
+
+/**
+ * A Schedule posts what it carries on its own, so it takes no secret or personal detail. Only what
+ * differs from `stored` is checked, so a stored Schedule can always be renamed or re-timed.
+ */
+export function refusePrivate(next: ScheduleText, stored?: Schedule): void {
+  const brings = (field: "name" | "prompt") => {
+    const text = next[field];
+    return text !== undefined && text.trim() !== stored?.[field].trim() && looksPrivate(text);
+  };
+  if (brings("name") || brings("prompt")) throw refused(SCHEDULE_PRIVATE_MESSAGE);
 }
 
 export function refuseCron(cron: string, timezone: string, now: number): void {
@@ -68,11 +78,7 @@ export function refuseCron(cron: string, timezone: string, now: number): void {
 /** Holds the cap on active Schedules before one more is made active. */
 export function refuseOverLimit(schedules: readonly Schedule[]): void {
   const active = schedules.filter((schedule) => schedule.status === "active").length;
-  if (active >= MAX_ACTIVE_SCHEDULES) {
-    throw refused(
-      `Schedule limit reached: ${MAX_ACTIVE_SCHEDULES} active Schedules. Delete or pause one first.`,
-    );
-  }
+  if (active >= MAX_ACTIVE_SCHEDULES) throw refused(SCHEDULE_LIMIT_MESSAGE);
 }
 
 export function newSchedule(
@@ -84,7 +90,7 @@ export function newSchedule(
   const fields = {
     ...request,
     id,
-    name: request.name ?? nameOf(request.prompt),
+    name: request.name ?? scheduleName(request.prompt),
     sessionId,
     timezone,
     status: "active",

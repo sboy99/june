@@ -8,6 +8,7 @@ import { loadAffectConfig } from "@june/config";
 import { SoulProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
 import { FeedbackRecorder } from "@june/feedback";
+import { ArgsRedactionCheck } from "@june/guard";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { SessionManager } from "@june/session";
@@ -150,6 +151,7 @@ export async function createEvalApp(options: EvalAppOptions): Promise<EvalApp> {
     affect,
     learning: { feedback, affect: affectRepository },
     schedules,
+    scheduleTextCheck: new ArgsRedactionCheck(),
     runs,
     admin,
     writer,

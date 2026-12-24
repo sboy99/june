@@ -92,6 +92,8 @@ test.each([
   ["a secret in the prompt", { prompt: "log in with sk-abcdefghijklmnopqrstuv" }, "secrets"],
   ["a card number in the prompt", { prompt: "pay with 4111 1111 1111 1111" }, "secrets"],
   ["a secret in the name", { name: "ghp_abcdefghijklmnopqrstuv" }, "secrets"],
+  ["an email in the prompt", { prompt: "write to ada@example.com" }, "personal details"],
+  ["a phone number in the name", { name: "call 415-555-0134" }, "personal details"],
 ])("POST with %s is 422 and stores nothing", async (_, fields, reason) => {
   const { create, schedules } = await setup();
 
@@ -102,12 +104,35 @@ test.each([
   expect(await schedules.listByUser(USER_ID)).toEqual([]);
 });
 
-test("POST redacts personal details from the stored prompt, as the cronjob tool does", async () => {
-  const { created } = await setup();
+test("PATCH checks only the fields changed, so an old Schedule can still be renamed or re-timed", async () => {
+  const { created, send, schedules } = await setup();
+  const before = await created();
+  const prompt = "write to ada@example.com";
+  await schedules.update(USER_ID, before.id, { prompt }, 20);
 
-  const body = await created({ prompt: "write to ada@example.com" });
+  const res = await send("PATCH", `/schedules/${before.id}`, {
+    name: "Renamed",
+    cron: "30 7 * * *",
+    prompt,
+  });
 
-  expect(body.prompt).not.toContain("ada@example.com");
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ name: "Renamed", cron: "30 7 * * *", prompt });
+});
+
+test.each([
+  [{ cron: "0 9 * * *" }, "prompt is required"],
+  [{ prompt: "look" }, "cron is required"],
+  [{ cron: "0 9 * * *", prompt: "look", sessionId: 7 }, "sessionId: "],
+  [{ cron: "0 9 * * *", prompt: "look", name: "  " }, "name: "],
+  [["look"], "send a JSON object"],
+])("POST %o is 400 and says what is wrong", async (body, reason) => {
+  const { send } = await setup();
+
+  const res = await send("POST", "/schedules", body);
+
+  expect(res.status).toBe(400);
+  expect(((await res.json()) as { error: string }).error).toContain(reason);
 });
 
 test("POST with a missing prompt or a body that is not JSON is 400", async () => {
@@ -171,6 +196,7 @@ test.each([
   ["an unreadable cron", { cron: "nope" }, 422],
   ["an unknown timezone", { timezone: "Moon/Base" }, 422],
   ["a secret", { prompt: "use sk-abcdefghijklmnopqrstuv" }, 422],
+  ["an email", { prompt: "write to ada@example.com" }, 422],
   ["another user's thread", { sessionId: "theirs" }, 404],
   ["an empty body", {}, 400],
   ["an unknown status", { status: "off" }, 400],

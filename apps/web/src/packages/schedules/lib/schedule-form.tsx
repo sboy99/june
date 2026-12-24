@@ -1,28 +1,29 @@
 import type { SessionId } from "@june/contracts/ids";
-import type { Schedule } from "@june/contracts/schedules";
+import { SCHEDULE_PRIVATE_MESSAGE, type Schedule } from "@june/contracts/schedules";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { cronProblem } from "../../api/cron.ts";
-import { JuneError } from "../../api/errors.ts";
-import { looksSecret } from "../../api/secrets.ts";
+import { looksPrivate } from "../../api/secrets.ts";
 import { Button } from "../../ui/index.ts";
 import { CronField } from "./cron-field.tsx";
 import { type Draft, draftOf, type FormSource, zoneOf } from "./draft.ts";
 import { FormFields } from "./form-fields.tsx";
+import { reason } from "./reason.ts";
 import { note } from "./recipes.ts";
 import { useSecond } from "./tick.ts";
 import { useSaveSchedule } from "./use-save-schedule.ts";
 
 const MINUTE_MS = 60_000;
 
-/** A refusal says why in June's words; anything else is only worth another try. */
-const reason = (error: Error) =>
-  error instanceof JuneError && (error.kind === "validation" || error.kind === "not_found")
-    ? error.message
-    : "Couldn't save that. Try again.";
-
 function missingFrom({ name, prompt }: Draft): string | null {
   if (!name.trim()) return "Give it a name.";
   return prompt.trim() ? null : "Say what June should do.";
+}
+
+/** Only what was changed is checked, so a stored Schedule can always be renamed or re-timed. */
+function bringsPrivate(draft: Draft, stored: Schedule | undefined): boolean {
+  return (["name", "prompt"] as const).some(
+    (field) => draft[field].trim() !== stored?.[field].trim() && looksPrivate(draft[field]),
+  );
 }
 
 type ScheduleFormProps = FormSource & {
@@ -43,11 +44,11 @@ function useScheduleDraft({ threadId, onSaved, ...source }: Omit<ScheduleFormPro
   const zone = zoneOf(draft.cron, schedule);
   const problem = cronProblem(draft.cron, zone, now);
   const sessionId = draft.sessionId ?? (schedule ? schedule.sessionId : threadId) ?? "";
-  const secret = looksSecret(draft.name) || looksSecret(draft.prompt);
+  const isPrivate = bringsPrivate(draft, schedule);
   const refusal =
-    (secret ? "Schedules can't carry secrets." : null) ??
+    (isPrivate ? SCHEDULE_PRIVATE_MESSAGE : null) ??
     (tried ? missingFrom(draft) : null) ??
-    (save.error ? reason(save.error) : null);
+    (save.error ? reason(save.error, "Couldn't save that. Try again.") : null);
 
   return {
     draft,
@@ -62,7 +63,7 @@ function useScheduleDraft({ threadId, onSaved, ...source }: Omit<ScheduleFormPro
     submit: (event: FormEvent) => {
       event.preventDefault();
       setTried(true);
-      if (missingFrom(draft) || secret || problem || save.isPending) return;
+      if (missingFrom(draft) || isPrivate || problem || save.isPending) return;
       save.mutate({ ...draft, sessionId }, { onSuccess: onSaved });
     },
   };

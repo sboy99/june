@@ -1,10 +1,8 @@
 /** The limits every Schedule write obeys, whether the `cronjob` tool or the HTTP API asked. */
+import { MIN_INTERVAL_MINUTES, SCHEDULE_TOO_FREQUENT_MESSAGE } from "@june/contracts/schedules";
 import { isoAt } from "@june/core";
 
-export const MAX_ACTIVE_SCHEDULES = 20;
-export const MIN_INTERVAL_MINUTES = 15;
 export const DEFAULT_TIMEZONE = "UTC";
-export const SCHEDULE_LIMIT_MESSAGE = `Schedule limit reached: ${MAX_ACTIVE_SCHEDULES} active Schedules. Delete or pause one first.`;
 const MIN_INTERVAL_MS = MIN_INTERVAL_MINUTES * 60_000;
 /** Consecutive fires inspected for a too-short gap; uneven crons (`0,10 * * * *`) show it within a few. */
 const GAPS_CHECKED = 60;
@@ -62,10 +60,7 @@ export function planCron(
     };
   }
   if (firesTooOften(next, cron, timezone, nextFireAfter)) {
-    return {
-      ok: false,
-      error: `Too frequent: Schedules must be at least ${MIN_INTERVAL_MINUTES} minutes apart.`,
-    };
+    return { ok: false, error: SCHEDULE_TOO_FREQUENT_MESSAGE };
   }
   return { ok: true, nextRunAt: isoAt(next) };
 }

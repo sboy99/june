@@ -34,6 +34,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 COPY tsconfig.json ./
 COPY src ./src
 COPY apps ./apps
+COPY packages/contracts ./packages/contracts
 # sqlite-vec stays external: it loads a platform .so. Migrations sit beside the bundle, where
 # `import.meta.dir/migrations` finds them.
 RUN bun build apps/worker/main.ts --target=bun --minify --external sqlite-vec --outfile /out/main.js \

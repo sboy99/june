@@ -50,3 +50,28 @@ test("offers to read the list again when it did not load", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("Schedules didn't load.");
   expect(screen.getByRole("button", { name: "Retry" })).toBeDefined();
 });
+
+test("reads an overdue schedule less and less often", async () => {
+  const list = vi.fn();
+  renderSchedules({
+    client: (fake) => ({
+      ...fake,
+      schedules: {
+        ...fake.schedules,
+        // A stopped worker leaves the next run in the past.
+        list: async () => {
+          list();
+          const [first] = await fake.schedules.list();
+          return first ? [{ ...first, nextRunAt: "2026-01-02T11:59:00.000Z" }] : [];
+        },
+      },
+    }),
+  });
+  await row("Wind watch");
+
+  await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
+
+  // Once a second would be 600 reads.
+  expect(list.mock.calls.length).toBeGreaterThan(5);
+  expect(list.mock.calls.length).toBeLessThan(30);
+});

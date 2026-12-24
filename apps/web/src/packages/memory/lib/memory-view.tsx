@@ -1,9 +1,9 @@
 import type { Memory } from "@june/contracts/memory";
 import { useState } from "react";
 import { useNow } from "../../ui/age.ts";
+import { LoadFailed } from "../../ui/index.ts";
 import { Filters } from "./filters.tsx";
 import { useForget } from "./forgets.ts";
-import { LoadFailed } from "./load-failed.tsx";
 import { type KindFilter, matching } from "./match.ts";
 import { MemoryRow } from "./memory-row.tsx";
 import { TeachForm } from "./teach-form.tsx";
@@ -67,7 +67,12 @@ export function MemoryView() {
         ) : null}
       </div>
       {memories ? <Browser memories={memories} onForget={forget} /> : null}
-      {!memories && isError ? <LoadFailed onRetry={() => void refetch()} /> : null}
+      {!memories && isError ? (
+        <LoadFailed
+          message="Memories didn't load. Retry to read them."
+          onRetry={() => void refetch()}
+        />
+      ) : null}
       {!memories && !isError ? <p className={note}>Reading memory.</p> : null}
       {memories ? <TeachForm /> : null}
     </section>
