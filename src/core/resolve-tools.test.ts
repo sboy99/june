@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 
-import { SKILL_TOOLS } from "@june/core";
-import type { Policy, SkillMatch, ToolRule, ToolSelection } from "@june/core";
-
+import type { SkillMatch } from "./matchers.ts";
+import type { Policy, ToolRule } from "./policy.ts";
 import { resolveTools } from "./resolve-tools.ts";
+import { SKILL_TOOLS } from "./toolset.ts";
+import type { ToolSelection } from "./toolset.ts";
 
 const policy: Policy = {
   principal: "user",
@@ -37,4 +38,10 @@ test("with a Skill the Grant narrows to its Tool ceiling and the ceiling decides
   expect(resolved.policy.grant).toEqual([{ tool: "files.read", verdict: "allow" }]);
   expect(resolved.policy.budgets).toEqual(policy.budgets);
   expect(policy.grant).toHaveLength(2);
+});
+
+test("without a Skill or a matched selection the Loop gets no selection", () => {
+  const resolved = resolveTools(policy, undefined, undefined, narrow);
+
+  expect(resolved.selection).toBeUndefined();
 });
