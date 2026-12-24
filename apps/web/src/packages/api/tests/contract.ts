@@ -1,4 +1,5 @@
-import { approvalIdSchema, sessionIdSchema } from "@june/contracts/ids";
+import { approvalIdSchema, memoryIdSchema, sessionIdSchema } from "@june/contracts/ids";
+import type { Memory, MemoryCreateRequest } from "@june/contracts/memory";
 import type { StreamEvent } from "@june/contracts/stream";
 import { MAX_PAGE_SIZE } from "@june/contracts/threads";
 import { expect, test, vi } from "vitest";
@@ -23,7 +24,7 @@ async function turn(client: JuneClient, text: string) {
 const unknown = sessionIdSchema.parse("no-such-thread");
 
 /**
- * What both adapters promise for threads and messages. It assumes only what the server's offline
+ * What both adapters promise for threads, messages and memory. It assumes only what the server's offline
  * model and the fake share: a plain reply to "help", with no Tool call, ask or error.
  */
 export function describeContract(client: () => JuneClient): void {
@@ -231,5 +232,111 @@ export function describeContract(client: () => JuneClient): void {
     await expect(client().messages.list(sessionId, { cursor: "nope" })).rejects.toMatchObject(
       invalid,
     );
+  });
+
+  describeMemoryContract(client);
+}
+
+/** The memories among `ids`, in the order `list` gives them. */
+async function listed(client: JuneClient, ...ids: Memory["id"][]) {
+  return (await client.memory.list()).filter((memory) => ids.includes(memory.id));
+}
+
+/** Each test makes its own memories, since both adapters keep them from one test to the next. */
+function describeMemoryContract(client: () => JuneClient): void {
+  const teach = (content: string, rest: Partial<MemoryCreateRequest> = {}) =>
+    client().memory.create({ kind: "semantic", content, ...rest });
+
+  test("lists a taught memory, as it answered it", async () => {
+    const taught = await teach("harbour: closes at nine");
+
+    expect(taught).toMatchObject({ kind: "semantic", content: "harbour: closes at nine" });
+    expect(await listed(client(), taught.id)).toEqual([taught]);
+  });
+
+  test("lists memories by importance, then newest", async () => {
+    const minor = await teach("order: minor", { importance: 0.2 });
+    const major = await teach("order: major", { importance: 0.9 });
+    // A Turn moves both clocks on, the fake's too, so that "newest" means something.
+    await turn(client(), "help");
+    const later = await teach("order: later", { importance: 0.2 });
+
+    const order = await listed(client(), minor.id, major.id, later.id);
+
+    expect(order.map((memory) => memory.id)).toEqual([major.id, later.id, minor.id]);
+  });
+
+  test("filters memories by kind", async () => {
+    const fact = await teach("kind: a fact");
+    const event = await teach("kind: an event", { kind: "episodic" });
+
+    const episodic = (await client().memory.list({ kind: "episodic" })).map((memory) => memory.id);
+
+    expect(episodic).toContain(event.id);
+    expect(episodic).not.toContain(fact.id);
+  });
+
+  test("edits a memory into a new one, keeping its importance", async () => {
+    const old = await teach("tea: green", { importance: 0.3 });
+
+    const next = await client().memory.update(old.id, { kind: "semantic", content: "tea: black" });
+
+    expect(next.id).not.toBe(old.id);
+    expect(next).toMatchObject({ content: "tea: black", importance: 0.3 });
+    expect(await listed(client(), old.id, next.id)).toEqual([next]);
+  });
+
+  test("forgets a memory for good, once", async () => {
+    const taught = await teach("forget: me");
+
+    await client().memory.forget(taught.id);
+
+    expect(await listed(client(), taught.id)).toEqual([]);
+    await expect(client().memory.forget(taught.id)).rejects.toMatchObject({ kind: "not_found" });
+  });
+
+  test("rejects an edit of a memory it does not know as not_found", async () => {
+    const none = memoryIdSchema.parse("no-such-memory");
+
+    const edited = client().memory.update(none, { kind: "semantic", content: "anything" });
+
+    await expect(edited).rejects.toMatchObject({ kind: "not_found" });
+  });
+
+  test("refuses a secret as validation, and stores nothing", async () => {
+    const kept = await teach("guard: none yet");
+    const secret = `key: sk-proj-${"a1B2c3D4".repeat(5)}`;
+    const before = await client().memory.list();
+    const refused = { kind: "validation", status: 422 };
+
+    await expect(teach(secret)).rejects.toMatchObject(refused);
+    await expect(
+      client().memory.update(kept.id, { kind: "semantic", content: secret }),
+    ).rejects.toMatchObject(refused);
+
+    expect(await client().memory.list()).toEqual(before);
+  });
+
+  test("says memory_changed when a memory is taught and when it is forgotten", async () => {
+    const controller = new AbortController();
+    const events = client().events(controller.signal)[Symbol.asyncIterator]();
+    const next = async () => (await events.next()).value?.type;
+    expect(await next()).toBe("ready");
+
+    const taught = await teach("live: one");
+    expect(await next()).toBe("memory_changed");
+    await client().memory.forget(taught.id);
+    expect(await next()).toBe("memory_changed");
+
+    controller.abort();
+  });
+
+  test("forgets every memory", async () => {
+    await teach("all: gone");
+
+    const { memoriesRemoved } = await client().memory.forgetAll();
+
+    expect(memoriesRemoved).toBeGreaterThan(0);
+    expect(await client().memory.list()).toEqual([]);
   });
 }
