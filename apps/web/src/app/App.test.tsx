@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { deferForgets } from "../packages/api/deferred.ts";
 import { createFakeClient } from "../packages/api/fake.ts";
@@ -202,4 +202,30 @@ test("lists June's schedules on #schedules", async () => {
 
   const view = within(screen.getByRole("region", { name: "Schedules" }));
   expect(await view.findByRole("heading", { name: "Wind watch" })).toBeDefined();
+});
+
+test("shows the open thread's field report on the right, and follows the thread", async () => {
+  open("#chat");
+  const report = within(screen.getByRole("complementary", { name: "Field report" }));
+  expect(await report.findByText(/drainage line/)).toBeDefined();
+  expect(await report.findByText("wind.watch")).toBeDefined();
+
+  const routes = within(await screen.findByRole("list", { name: "Routes" }));
+  fireEvent.click(routes.getByRole("button", { name: /Depot cache audit/ }));
+
+  await waitFor(() => expect(report.queryByText(/drainage line/)).toBeNull());
+});
+
+test("links to the schedules view from the status bar, naming what runs next", async () => {
+  const june = createFakeClient({
+    seed: {
+      schedules: [{ id: "w", name: "Wind watch", cron: "*/15 * * * *", prompt: "Check." }],
+    },
+  });
+  open("#chat", june);
+  const statusBar = within(screen.getByRole("contentinfo"));
+
+  const next = await statusBar.findByRole("link", { name: /next: Wind watch \d+[ms]/ });
+
+  expect(next.getAttribute("href")).toBe("#schedules");
 });
