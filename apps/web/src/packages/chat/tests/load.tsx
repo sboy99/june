@@ -3,7 +3,7 @@ import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { vi } from "vitest";
 import type { JuneClient } from "../../api/client.ts";
-import type { SeedMessage, SeedThread } from "../../api/fake.ts";
+import type { SeedMemory, SeedMessage, SeedThread } from "../../api/fake.ts";
 
 /** A local time, so that the row shows it in any zone. */
 export const at = (hours: number, minutes: number) =>
@@ -17,6 +17,10 @@ export const thread = (messages: readonly SeedMessage[]): SeedThread => ({
 
 type Options = {
   readonly threads?: readonly SeedThread[];
+  readonly memories?: readonly SeedMemory[];
+  /** Given when the app has a view to schedule in, or to visualize in. */
+  readonly onSchedule?: (prompt: string) => void;
+  readonly onVisualize?: () => void;
   /** Puts the thread tabs above the chat, to move between threads with. */
   readonly tabs?: boolean;
   readonly onOpenStep?: (step: { traceId: string; callId: string }) => void;
@@ -31,8 +35,11 @@ type Options = {
 /** Renders the chat on a fresh page load. */
 export async function openChat({
   threads,
+  memories,
   tabs,
   onOpenStep,
+  onSchedule,
+  onVisualize,
   client = (fake) => fake,
   speed,
   wrap = (chat) => chat,
@@ -43,13 +50,22 @@ export async function openChat({
   const { ChatView } = await import("../index.ts");
   const { ThreadTabs } = await import("../../threads/index.ts");
   const june = client(
-    createFakeClient({ ...(threads ? { seed: { threads } } : {}), ...(speed ? { speed } : {}) }),
+    createFakeClient({
+      ...(threads ? { seed: { threads, ...(memories ? { memories } : {}) } } : {}),
+      ...(speed ? { speed } : {}),
+    }),
   );
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <ApiProvider client={june} queryClient={queryClient}>
       {tabs ? <ThreadTabs /> : null}
-      {wrap(<ChatView {...(onOpenStep ? { onOpenStep } : {})} />)}
+      {wrap(
+        <ChatView
+          {...(onOpenStep ? { onOpenStep } : {})}
+          {...(onSchedule ? { onSchedule } : {})}
+          {...(onVisualize ? { onVisualize } : {})}
+        />,
+      )}
     </ApiProvider>,
   );
 }

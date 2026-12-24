@@ -1,4 +1,5 @@
 import type { SessionId } from "@june/contracts/ids";
+import type { Attachment } from "@june/contracts/threads";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys, useJuneClient } from "../../api/react.ts";
 import { runTurn } from "./run-turn.ts";
@@ -40,14 +41,15 @@ export function useRun(threadId: SessionId | undefined) {
   return {
     turns,
     busy: turns.some(isBusy),
-    send: (text: string) => {
-      if (threadId) start(threadId, newTurn(text));
+    send: (text: string, attachments?: readonly Attachment[]) => {
+      if (threadId) start(threadId, newTurn(text, attachments));
     },
     retry: (turnId: string) => {
       const turn = turns.find(({ id }) => id === turnId);
       if (!threadId || !turn) return;
       // June answered an answered key with the same failure, so only an unsent one is reused.
-      const again = newTurn(turn.text, turn.failure?.unsent ? turn.id : undefined);
+      const key = turn.failure?.unsent ? turn.id : undefined;
+      const again = newTurn(turn.text, turn.attachments, key);
       queryClient.setQueryData<readonly Turn[]>(queryKeys.messages.sent(threadId), (all = NONE) =>
         all.filter((other) => other.id !== turnId),
       );

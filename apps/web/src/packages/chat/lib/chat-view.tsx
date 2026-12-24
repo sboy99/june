@@ -1,5 +1,5 @@
 import { Button } from "../../ui/index.ts";
-import { Composer } from "./composer.tsx";
+import { Composer, type ComposerViews } from "./composer.tsx";
 import { MessageLog } from "./message-log.tsx";
 import { OlderNotice } from "./older-notice.tsx";
 import { toRows } from "./rows.ts";
@@ -8,7 +8,7 @@ import { withTurns } from "./turns.ts";
 import { useMessages } from "./use-messages.ts";
 import { useRun } from "./use-run.ts";
 
-export type ChatViewProps = {
+export type ChatViewProps = ComposerViews & {
   /** Called when the user picks a tool row. */
   readonly onOpenStep?: (step: StepRef) => void;
 };
@@ -17,7 +17,7 @@ const note = "py-2 text-center text-muted";
 /** Where the log's column stands, when there is no log to put in it. */
 const column = "mx-auto flex max-w-chat-max flex-col items-center gap-2 px-8 pt-6 max-phone:px-3";
 
-type LogProps = ChatViewProps & {
+type LogProps = Pick<ChatViewProps, "onOpenStep"> & {
   readonly log: ReturnType<typeof useMessages>;
   readonly run: ReturnType<typeof useRun>;
 };
@@ -56,7 +56,7 @@ function Log({ log, run, onOpenStep }: LogProps) {
 }
 
 /** The open thread as June's log, with the composer under it. */
-export function ChatView({ onOpenStep }: ChatViewProps) {
+export function ChatView({ onOpenStep, ...views }: ChatViewProps) {
   const log = useMessages();
   const run = useRun(log.threadId);
   return (
@@ -64,7 +64,7 @@ export function ChatView({ onOpenStep }: ChatViewProps) {
       <div className="relative min-h-0 flex-1">
         <Log log={log} run={run} {...(onOpenStep ? { onOpenStep } : {})} />
       </div>
-      <Composer threadId={log.threadId} busy={run.busy} onSend={run.send} />
+      <Composer threadId={log.threadId} busy={run.busy} onSend={run.send} {...views} />
     </section>
   );
 }

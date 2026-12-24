@@ -1,3 +1,4 @@
+import type { Attachment } from "@june/contracts/threads";
 import type { ShownMessage } from "./rows.ts";
 
 /** One message sent from this page and June's answer to it, as far as it has arrived. */
@@ -5,6 +6,7 @@ export type Turn = {
   /** The client's id for it, until the stored messages stand in for it. */
   readonly id: string;
   readonly text: string;
+  readonly attachments?: readonly Attachment[] | undefined;
   readonly sentAt: string;
   readonly status: "sending" | "streaming" | "done" | "failed";
   /** The server's id for the Turn, once it has acknowledged the message. */
@@ -23,8 +25,8 @@ export type Failure = {
 
 export const isBusy = (turn: Turn) => turn.status === "sending" || turn.status === "streaming";
 
-export function newTurn(text: string, id = newId()): Turn {
-  return { id, text, sentAt: new Date().toISOString(), status: "sending", reply: "" };
+export function newTurn(text: string, attachments?: readonly Attachment[], id = newId()): Turn {
+  return { id, text, attachments, sentAt: new Date().toISOString(), status: "sending", reply: "" };
 }
 
 // Not `randomUUID`, which a page served over plain HTTP from another machine does not have.
