@@ -20,6 +20,8 @@ export type Turn = {
   readonly reply: string;
   readonly calls: readonly ShownCall[];
   readonly repliedAt?: string;
+  /** What June warned of while answering. */
+  readonly warnings: readonly Warning[];
   /** Why it ended short: it failed, or the user stopped it. */
   readonly failure?: Failure;
   /** Carries a press of Stop to the run. */
@@ -29,6 +31,8 @@ export type Turn = {
   /** When an answer to an ask last failed to reach June. */
   readonly answerLostAt?: string;
 };
+
+export type Warning = { readonly message: string; readonly at: string };
 
 export type Failure = {
   readonly message: string;
@@ -48,6 +52,7 @@ export function newTurn(text: string, attachments?: readonly Attachment[], id = 
     status: "sending",
     reply: "",
     calls: [],
+    warnings: [],
     stop: createStopSwitch(),
   };
 }
@@ -107,20 +112,39 @@ function messagesOf(turn: Turn): readonly ShownMessage[] {
   return [asked, ...(answered ? [answer] : []), ...warningsOf(turn), ...(error ? [error] : [])];
 }
 
-/** A WARN row for each call a scheduled run was refused because it could not ask. */
-function warningsOf({ id, traceId = id, calls }: Turn): readonly ShownMessage[] {
+/** What June warned of on the stream. */
+function heardOf({ id, warnings }: Turn) {
+  return warnings.map(({ message, at }, index) => ({
+    key: `${id}-warn-${index}`,
+    content: message,
+    at,
+  }));
+}
+
+/** A warning for each call a scheduled run was refused because it could not ask. */
+function refusedOf({ id, calls }: Turn) {
   return calls.flatMap((call) => {
     if (call.unattendedAt === undefined) return [];
     const { verb, target } = askedOf(call);
     return {
-      id: `${id}-warn-${call.callId}`,
-      traceId,
-      role: "assistant",
-      kind: "warn",
+      key: `${id}-warn-${call.callId}`,
       content: `A scheduled run wanted to ${verb.toLowerCase()} ${target}. It can't ask you, so it was denied.`,
-      createdAt: call.unattendedAt,
+      at: call.unattendedAt,
     };
   });
+}
+
+/** The Turn's WARN rows. */
+function warningsOf(turn: Turn): readonly ShownMessage[] {
+  const { id, traceId = id } = turn;
+  return [...heardOf(turn), ...refusedOf(turn)].map(({ key, content, at }) => ({
+    id: key,
+    traceId,
+    role: "assistant",
+    kind: "warn",
+    content,
+    createdAt: at,
+  }));
 }
 
 /** What the Turn's ERROR row says, if it has one. */
@@ -143,7 +167,10 @@ function placeOf(turn: Turn, rows: readonly ShownMessage[]) {
 
 /** `rows` with the Turn's own in place of what the log holds of it. */
 function withTurn(rows: readonly ShownMessage[], turn: Turn): readonly ShownMessage[] {
-  const own = (row: ShownMessage) => row.traceId === (turn.traceId ?? turn.id);
+  // A warning the log holds stays, unless this page heard the Turn's warnings itself.
+  const own = (row: ShownMessage) =>
+    row.traceId === (turn.traceId ?? turn.id) &&
+    (row.kind !== "warn" || warningsOf(turn).length > 0);
   const stored = rows.findIndex(own);
   const others = rows.filter((row) => !own(row));
   const at = stored < 0 ? placeOf(turn, others) : stored;
@@ -163,6 +190,14 @@ function withLiveKeys(rows: readonly ShownMessage[], turns: readonly Turn[]) {
   });
 }
 
+/** `rows` with a settled Turn's warnings after its messages, where the log holds none of its own. */
+function withWarnings(rows: readonly ShownMessage[], turn: Turn): readonly ShownMessage[] {
+  const own = (row: ShownMessage) => row.traceId === turn.traceId;
+  if (rows.some((row) => own(row) && row.kind === "warn")) return rows;
+  const end = rows.findLastIndex(own) + 1;
+  return [...rows.slice(0, end), ...warningsOf(turn), ...rows.slice(end)];
+}
+
 /**
  * The stored messages with this page's Turns among them. A Turn stands in for its stored messages
  * until the log holds all of them, so that no row shows twice. A stopped one always does.
@@ -173,5 +208,5 @@ export function withTurns(
 ): readonly ShownMessage[] {
   const settled = turns.filter((turn) => isStored(turn, stored));
   const live = turns.filter((turn) => !settled.includes(turn));
-  return live.reduce(withTurn, withLiveKeys(stored, settled));
+  return live.reduce(withTurn, settled.reduce(withWarnings, withLiveKeys(stored, settled)));
 }

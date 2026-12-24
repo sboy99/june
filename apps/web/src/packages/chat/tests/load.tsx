@@ -23,6 +23,8 @@ type Options = {
   readonly onVisualize?: () => void;
   /** Puts the thread tabs above the chat, to move between threads with. */
   readonly tabs?: boolean;
+  /** Puts the warning and error counts above the chat, as the app's status bar does. */
+  readonly status?: boolean;
   readonly onOpenStep?: (step: { traceId: string; callId: string }) => void;
   /** Changes the fake before the app sees it. */
   readonly client?: (fake: JuneClient) => JuneClient;
@@ -37,6 +39,7 @@ export async function openChat({
   threads,
   memories,
   tabs,
+  status,
   onOpenStep,
   onSchedule,
   onVisualize,
@@ -49,6 +52,7 @@ export async function openChat({
   const { createFakeClient } = await import("../../api/fake.ts");
   const { ChatView } = await import("../index.ts");
   const { ThreadTabs } = await import("../../threads/index.ts");
+  const { Status } = await import("./status-counts.tsx");
   const june = client(
     createFakeClient({
       ...(threads ? { seed: { threads, ...(memories ? { memories } : {}) } } : {}),
@@ -59,6 +63,7 @@ export async function openChat({
   return render(
     <ApiProvider client={june} queryClient={queryClient}>
       {tabs ? <ThreadTabs /> : null}
+      {status ? <Status /> : null}
       {wrap(
         <ChatView
           {...(onOpenStep ? { onOpenStep } : {})}

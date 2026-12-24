@@ -2,11 +2,12 @@ import { ChatView } from "../packages/chat/index.ts";
 import { ModelChip, SettingsMenu } from "../packages/settings/index.ts";
 import { AppShell } from "../packages/shell/index.ts";
 import { RoutesList, ThreadTabs } from "../packages/threads/index.ts";
+import { NoticeCounts } from "./notice-counts.tsx";
 import { PanelPlaceholder, StatusPlaceholder, ViewPlaceholder } from "./placeholders.tsx";
 import { useRoute } from "./routes.ts";
 import { ViewSwitch } from "./view-switch.tsx";
 
-/** Picking a thread is asking to read it. */
+/** Picking a thread, or a row, is asking to read it. */
 const openChat = () => {
   window.location.hash = "chat";
 };
@@ -27,7 +28,12 @@ export function App() {
       view={view === "chat" ? <ChatView onOpenStep={openStep} /> : <ViewPlaceholder view={view} />}
       left={{ title: "Routes", content: <RoutesList onOpen={openChat} /> }}
       right={{ title: "Field report", content: <PanelPlaceholder /> }}
-      statusLeft={<StatusPlaceholder />}
+      statusLeft={
+        <>
+          <StatusPlaceholder />
+          <NoticeCounts onJump={openChat} />
+        </>
+      }
       statusRight={<ModelChip />}
     />
   );

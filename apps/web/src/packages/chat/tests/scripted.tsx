@@ -50,7 +50,7 @@ export const cancelled: StreamEventInput = {
 };
 export const delta = (text: string): StreamEventInput => ({ type: "delta", text });
 
-type Options = Pick<NonNullable<Parameters<typeof openChat>[0]>, "tabs" | "threads">;
+type Options = Pick<NonNullable<Parameters<typeof openChat>[0]>, "status" | "tabs" | "threads">;
 
 export async function sendScripted(text = "Go.", options: Options = {}) {
   const june = scripted();
