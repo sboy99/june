@@ -103,7 +103,7 @@ const WRITE_THEN_ANSWER = (content = "hello"): readonly (readonly FakeStep[])[] 
 
 async function start(
   steps: readonly (readonly FakeStep[])[],
-  options: { approvalTimeoutMs?: number; evalApp?: EvalApp } = {},
+  options: { approvalTimeoutMs?: number; disconnectGraceMs?: number; evalApp?: EvalApp } = {},
 ) {
   const gateway = FakeModelGateway.steps(steps);
   const evalApp =
@@ -112,6 +112,9 @@ async function start(
       db,
       userId: USER_ID,
       gateway,
+      ...(options.disconnectGraceMs
+        ? { turnTiming: { disconnectGraceMs: options.disconnectGraceMs, retentionMs: 1_000 } }
+        : {}),
       ...(options.approvalTimeoutMs
         ? { budgets: { ...BUDGETS, approvalTimeoutMs: options.approvalTimeoutMs } }
         : {}),
@@ -245,8 +248,10 @@ test("another user's approval is 404", async () => {
   void evalApp;
 });
 
-test("a client that disconnects while an approval is pending denies it and no further model request is made", async () => {
-  const { stream, fileWritten, gateway } = await start(WRITE_THEN_ANSWER());
+test("a client that stays away past the grace period has its pending approval denied, and no further model request is made", async () => {
+  const { stream, fileWritten, gateway } = await start(WRITE_THEN_ANSWER(), {
+    disconnectGraceMs: 20,
+  });
   await stream.until("approval_required");
 
   await stream.cancel();

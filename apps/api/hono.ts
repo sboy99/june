@@ -41,7 +41,7 @@ export function createHonoApp(deps: HonoAppDeps): Hono {
       "*",
       cors({
         origin: deps.webOrigin,
-        allowHeaders: ["Authorization", "Content-Type", "Idempotency-Key"],
+        allowHeaders: ["Authorization", "Content-Type", "Idempotency-Key", "Last-Event-ID"],
         exposeHeaders: ["Retry-After", "Idempotent-Replay"],
         maxAge: PREFLIGHT_MAX_AGE_S,
       }),

@@ -1,5 +1,6 @@
 import type { HealthDeps } from "@app/api/health";
 import type { createHonoApp } from "@app/api/hono.ts";
+import type { TurnTiming } from "@app/api/sessions";
 import type { InboundDeps } from "@app/api/shared/inbound.ts";
 import type { ApprovalPause } from "@june/approvals";
 import type { RecallConfig, ToolsetConfig } from "@june/config";
@@ -78,6 +79,8 @@ export interface EvalAppOptions {
   readonly metrics?: IMetrics;
   /** Tracks running Turns, as the API does, so a shutdown can drain them. */
   readonly inFlight?: InFlight;
+  /** How long a dropped Turn waits for a reader, and a finished one is kept; the API's defaults when absent. */
+  readonly turnTiming?: TurnTiming;
   /** Mounts `/healthz` and `/readyz`. */
   readonly health?: HealthDeps["health"];
   /** Inbound protection, as `apps/api/main.ts` wires it: bearer tokens, the message rate limit and Idempotency keys. */
