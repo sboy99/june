@@ -64,6 +64,8 @@ function createWaiting(approvals: Collection<Approval>, { now, nextId }: Deps) {
 
   return {
     settle,
+    /** True while a Turn still waits for this ask's answer. */
+    isPending: (approvalId: string): boolean => waiting.has(approvalId),
     /** Records an ask. `decision` resolves with whether it was approved. */
     open({ turnId, apply, words, ...ask }: OpenAsk) {
       const fields = { ...words, ...ask, id: nextId("approval"), status: "pending" };
@@ -118,6 +120,6 @@ export function createApprovals(seeds: readonly SeedApproval[], deps: Deps) {
     "approval",
     deps.onChange,
   );
-  const { settle, open, closeTurn } = createWaiting(approvals, deps);
-  return { open, closeTurn, client: approvalsClient(approvals, settle) };
+  const { settle, open, closeTurn, isPending } = createWaiting(approvals, deps);
+  return { open, closeTurn, isPending, client: approvalsClient(approvals, settle) };
 }

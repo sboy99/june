@@ -100,14 +100,13 @@ async function* callEvents(
   yield { type: "tool_call", callId, tool, args: { ...args } };
   let approved = true;
   if (question) {
-    // An approved call runs at once, so that a Stop never finds it between answer and result.
     const asked = { tool, args: { ...args }, ...question };
     approved = yield* approvalEvents(step, callId, asked, script);
   } else {
     // After the call, so that a Stop from here on lets the tool finish.
     yield moved(script, trace.run(step));
-    if (durationMs !== undefined) await wait(durationMs);
   }
+  if (approved && durationMs !== undefined) await wait(durationMs);
   if (approved && !stopped()) call.apply?.();
   // Before the result, as a stopped Turn ends on it.
   const done = trace.finish(step, approved ? call.ended : refused(step));

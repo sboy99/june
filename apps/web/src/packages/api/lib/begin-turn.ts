@@ -10,7 +10,7 @@ import { type FakeTurn, scriptedPlan } from "./scripted.ts";
 import type { ThreadStore } from "./store.ts";
 import { planTraceSteps } from "./trace-steps.ts";
 import type { createTraces } from "./traces.ts";
-import { createTurn, type Turn } from "./turn.ts";
+import { createTurn, type Outcome, type Turn } from "./turn.ts";
 import { storeOutcome, turnMessage } from "./turn-record.ts";
 
 export interface BeginDeps {
@@ -56,11 +56,12 @@ export function createTurnStarter(deps: BeginDeps) {
       stopped: () => turn.outcome() !== undefined,
       ask: (callId, ask) => approvals.open({ sessionId, turnId, callId, ...ask }),
     });
-    const turn: Turn = createTurn(script, (outcome) => {
+    const end = (outcome: Outcome) => {
       approvals.closeTurn(turnId);
       storeOutcome(store, ids(), outcome, log.calls());
       trace.close();
-    });
+    };
+    const turn: Turn = createTurn(script, end, approvals.isPending);
     return turn;
   };
 }
