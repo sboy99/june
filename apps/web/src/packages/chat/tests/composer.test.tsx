@@ -33,7 +33,10 @@ test("shows your row the moment you press Enter, and empties the input", async (
   pressEnter();
 
   expect(await screen.findByText("Get me to the east gate.")).toBeDefined();
-  expect(texts()).toEqual([expect.stringMatching(/^YOUGet me to the east gate\./)]);
+  expect(texts()).toEqual([
+    expect.stringMatching(/^YOUGet me to the east gate\./),
+    expect.stringMatching(/^JUNEThinking…/),
+  ]);
   expect(input().value).toBe("");
 });
 

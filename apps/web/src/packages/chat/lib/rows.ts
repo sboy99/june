@@ -19,6 +19,8 @@ export type ShownMessage = Pick<
   readonly partial?: boolean;
   /** June is still writing it. */
   readonly streaming?: boolean;
+  /** June is at work on it and has nothing to show yet. */
+  readonly thinking?: boolean;
   /** On an error: the Turn that Retry sends again. */
   readonly retryTurn?: string;
 };
@@ -74,5 +76,5 @@ const askParts =
   };
 
 /** A reply with nothing to read, as one stopped before its first word is: it gets no row. */
-const isSilent = ({ role, kind, content, diff }: ShownMessage) =>
-  role === "assistant" && kind === "chat" && !content && !diff?.length;
+const isSilent = ({ role, kind, content, diff, thinking }: ShownMessage) =>
+  role === "assistant" && kind === "chat" && !content && !diff?.length && !thinking;

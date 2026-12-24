@@ -158,7 +158,7 @@ test("counts the noise at once, leaving the draft, and not while June is replyin
 
   expect(sent().map(({ text }) => text)).toEqual(["Count the noise"]);
   expect(input().value).toBe("Later.");
-  await screen.findByRole("article");
+  await screen.findAllByRole("article");
   await shortcut("X");
   await openMenu();
   expect(off(/Count the noise/)).toBe(true);
@@ -199,6 +199,7 @@ test("opens Visualize with the next send only, once turned on", async () => {
     type(text);
     await act(async () => pressEnter());
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(rows));
+    await waitFor(() => expect(screen.queryByText("Thinking…")).toBeNull());
     await waitFor(() => expect(document.querySelector("[data-caret]")).toBeNull());
   };
 

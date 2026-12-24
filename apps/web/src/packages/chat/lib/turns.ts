@@ -40,6 +40,10 @@ export type Failure = {
 
 export const isBusy = (turn: Turn) => turn.status === "sending" || turn.status === "streaming";
 
+/** Busy with no words yet and no tool running: what is left is the model at work. */
+const isThinking = (turn: Turn) =>
+  isBusy(turn) && !turn.reply && !turn.calls.some(({ running }) => running);
+
 export function newTurn(text: string, attachments?: readonly Attachment[], id = newId()): Turn {
   return {
     id,
@@ -92,6 +96,7 @@ function messagesOf(turn: Turn): readonly ShownMessage[] {
     content: reply,
     createdAt: repliedAt,
     streaming: status === "streaming",
+    thinking: isThinking(turn),
     toolCalls: calls,
   };
   const alert = alertOf(turn);
@@ -104,8 +109,8 @@ function messagesOf(turn: Turn): readonly ShownMessage[] {
     createdAt: alert.at,
     ...(status === "failed" ? { retryTurn: id } : {}),
   };
-  // With calls and no words yet, the reply is there to hang their rows on.
-  const answered = reply !== "" || calls.length > 0;
+  // With no words yet, the reply is there to say she is thinking or to hang her calls' rows on.
+  const answered = reply !== "" || calls.length > 0 || isThinking(turn);
   return [asked, ...(answered ? [answer] : []), ...warningsOf(turn), ...(error ? [error] : [])];
 }
 
