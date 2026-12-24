@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { createSafeStorage } from "../../storage/index.ts";
 import { overlayQuery, type Side } from "./breakpoints.ts";
-import { safeStorage } from "./safe-storage.ts";
 
 type Sides = Readonly<Record<Side, boolean>>;
 
@@ -55,7 +55,7 @@ function createPanelStore(): UseBoundStore<StoreApi<PanelState>> {
       }),
       {
         name: STORAGE_KEY,
-        storage: createJSONStorage(() => safeStorage),
+        storage: createJSONStorage(() => createSafeStorage("panels")),
         partialize: ({ chosen }) => chosen,
         merge: (saved, current) => {
           const chosen = savedSides.parse(saved);

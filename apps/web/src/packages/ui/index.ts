@@ -1,6 +1,6 @@
 export { Button, type ButtonProps } from "./lib/button.tsx";
 export { Dialog, type DialogProps } from "./lib/dialog.tsx";
-export { Dot, type DotProps, type DotTone } from "./lib/dot.tsx";
+export { Dot, type DotProps, type DotTone, stateTones } from "./lib/dot.tsx";
 export { IconButton, type IconButtonProps } from "./lib/icon-button.tsx";
 export { Kbd, type KbdProps } from "./lib/kbd.tsx";
 export {

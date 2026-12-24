@@ -1,4 +1,5 @@
 import type { VirtualItem } from "@tanstack/react-virtual";
+import { create, type StoreApi, type UseBoundStore } from "zustand";
 
 /** Where a thread was left: the row at the top of the screen, and how far into it. */
 export type Place = {
@@ -8,15 +9,21 @@ export type Place = {
   readonly measured: VirtualItem[];
 };
 
-/** By thread id, until the page is closed. A thread left at its newest line has none. */
-const places = new Map<string, Place>();
+type PlaceState = {
+  /** By thread id, until the page is closed. A thread left at its newest line has none. */
+  readonly places: Readonly<Record<string, Place>>;
+  /** `null` forgets the thread's place. */
+  readonly keep: (threadId: string, place: Place | null) => void;
+};
 
-export const placeOf = (threadId: string) => places.get(threadId);
-
-export function keepPlace(threadId: string, place: Place | null) {
-  if (place) places.set(threadId, place);
-  else places.delete(threadId);
-}
+export const usePlaceStore: UseBoundStore<StoreApi<PlaceState>> = create<PlaceState>()((set) => ({
+  places: {},
+  keep: (threadId, place) =>
+    set(({ places }) => {
+      const { [threadId]: _, ...others } = places;
+      return { places: place ? { ...others, [threadId]: place } : others };
+    }),
+}));
 
 /** How far down `place` is among rows with these keys, or null when its row is not there. */
 export function offsetOf(
