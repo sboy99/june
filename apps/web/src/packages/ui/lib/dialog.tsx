@@ -14,6 +14,16 @@ export type DialogProps = {
 // 384px wide at most: the design's 380, on the spacing grid.
 const panel = `fixed top-1/2 left-1/2 z-40 w-[calc(100%-var(--space-8))] max-w-[calc(var(--space-8)*12)] -translate-x-1/2 -translate-y-1/2 p-4 text-body ${floating}`;
 
+/**
+ * What focus should go back to. A menu item is gone once its menu closes, so for one this is what
+ * opened the menu, which names it. A submenu's opener is itself a menu item: hence the loop.
+ */
+function lasting(element: Element | null): Element | null {
+  const menu = element?.closest('[role="menu"]');
+  if (!menu) return element;
+  return lasting(document.getElementById(menu.getAttribute("aria-labelledby") ?? ""));
+}
+
 export function Dialog({ open, onOpenChange, title, description, children }: DialogProps) {
   // Radix returns focus to its own Trigger, and this dialog has none: it can be opened from
   // anywhere, a menu item included. So it remembers where focus was.
@@ -26,7 +36,7 @@ export function Dialog({ open, onOpenChange, title, description, children }: Dia
         <DialogPrimitive.Content
           {...(description ? {} : { "aria-describedby": undefined })}
           onOpenAutoFocus={() => {
-            opener.current = document.activeElement;
+            opener.current = lasting(document.activeElement);
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
