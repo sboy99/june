@@ -203,3 +203,32 @@ test("lists June's schedules on #schedules", async () => {
   const view = within(screen.getByRole("region", { name: "Schedules" }));
   expect(await view.findByRole("heading", { name: "Wind watch" })).toBeDefined();
 });
+
+test("takes a composer message to the schedule form", async () => {
+  open("#chat");
+  const chat = within(screen.getByRole("region", { name: "Chat" }));
+  await chat.findAllByRole("article");
+  fireEvent.change(chat.getByRole("textbox"), { target: { value: "Count the noise" } });
+  fireEvent.keyDown(chat.getByRole("button", { name: "Add context and tools" }), { key: "Enter" });
+
+  await act(async () => {
+    const changed = new Promise((resolve) =>
+      window.addEventListener("hashchange", resolve, { once: true }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Schedule this/ }));
+    await changed;
+  });
+
+  const form = within(screen.getByRole("form", { name: "New schedule" }));
+  expect(form.getByLabelText<HTMLTextAreaElement>("What June does").value).toBe("Count the noise");
+  // It delivers into the thread that was open.
+  const picked = form.getByLabelText<HTMLSelectElement>("Deliver to route");
+  await form.findByRole("option", { name: /east gate/i });
+  expect(picked.selectedOptions[0]?.textContent).toBe(
+    screen.getByRole("tab", { selected: true }).textContent?.trim(),
+  );
+
+  await go("#chat");
+  await go("#schedules");
+  expect(screen.queryByRole("form")).toBeNull();
+});

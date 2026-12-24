@@ -1,4 +1,4 @@
-import { runListSchema, scheduleListSchema } from "@june/contracts/schedules";
+import { runListSchema, type Schedule, scheduleListSchema } from "@june/contracts/schedules";
 import { expect, test, vi } from "vitest";
 import { createFakeClient, type FakeSeed } from "../fake.ts";
 import { manualClock, steppingClock } from "./manual-clock.ts";
@@ -204,9 +204,92 @@ test("names a schedule, or derives the name from the prompt, and names its threa
     sessionId: thread.id,
   });
 
-  expect(derived).toMatchObject({ name: "Look at the", sessionId: null });
+  expect(derived).toMatchObject({ name: "Look at the" });
   expect(named).toMatchObject({ name: "Road", sessionId: "gate" });
   expect(renamed).toMatchObject({ name: "North", sessionId: "gate" });
+});
+
+test("opens a new thread for a schedule created without one, and delivers into it", async () => {
+  const client = fake();
+
+  const created = await client.schedules.create({ cron: "0 9 * * *", prompt: "Check the wind." });
+
+  const { items } = await client.threads.list();
+  expect(items.map((thread) => thread.id)).toContain(created.sessionId);
+  expect(created.sessionId).not.toBe("gate");
+  await client.schedules.runNow(created.id);
+  await vi.waitFor(async () => {
+    const posted = await client.messages.list(
+      created.sessionId as NonNullable<Schedule["sessionId"]>,
+    );
+    expect(posted.items.map((message) => message.kind)).toEqual(["scheduled_result"]);
+  });
+});
+
+test("refuses a thread nobody has, on create and on update, and opens none", async () => {
+  const client = fake();
+  const { id } = await only(client, "wind");
+  const sessionId = "nowhere" as NonNullable<Schedule["sessionId"]>;
+  const before = (await client.threads.list()).items.length;
+
+  await expect(
+    client.schedules.create({ cron: "0 9 * * *", prompt: "Look.", sessionId }),
+  ).rejects.toMatchObject({ kind: "not_found" });
+  await expect(client.schedules.update(id, { sessionId })).rejects.toMatchObject({
+    kind: "not_found",
+  });
+
+  expect((await client.threads.list()).items).toHaveLength(before);
+  expect(await only(client, "wind")).toMatchObject({ sessionId: "gate" });
+});
+
+test.each([{ prompt: "The door token is 5512." }, { name: "Password round" }])(
+  "refuses a secret on create and on update: %o",
+  async (secret) => {
+    const client = fake();
+    const before = await only(client, "wind");
+
+    await expect(
+      client.schedules.create({ cron: "0 9 * * *", prompt: "Look.", ...secret }),
+    ).rejects.toMatchObject({ kind: "validation", message: "Schedules can't carry secrets." });
+    await expect(client.schedules.update(before.id, secret)).rejects.toMatchObject({
+      kind: "validation",
+    });
+    expect(await only(client, "wind")).toEqual(before);
+  },
+);
+
+test.each(["* * * * *", "*/5 * * * *", "0,10 * * * *"])(
+  "refuses %s, which fires within 15 minutes, on create and on a cron edit",
+  async (cron) => {
+    const client = fake();
+    const { id } = await only(client, "wind");
+    const refusal = {
+      kind: "validation",
+      message: "Too frequent: Schedules must be at least 15 minutes apart.",
+    };
+
+    await expect(client.schedules.create({ cron, prompt: "Look." })).rejects.toMatchObject(refusal);
+    await expect(client.schedules.update(id, { cron })).rejects.toMatchObject(refusal);
+  },
+);
+
+test("holds 20 active schedules at most, when creating and when resuming", async () => {
+  const client = fake();
+  const input = { cron: "0 9 * * *", prompt: "Look." };
+  // Two of the seeded three are active.
+  for (let count = 2; count < 20; count += 1) await client.schedules.create(input);
+  const { id } = await only(client, "compact");
+  const full = {
+    kind: "validation",
+    message: "Schedule limit reached: 20 active Schedules. Delete or pause one first.",
+  };
+
+  await expect(client.schedules.create(input)).rejects.toMatchObject(full);
+  await expect(client.schedules.update(id, { status: "active" })).rejects.toMatchObject(full);
+  await expect(
+    client.schedules.update((await only(client, "wind")).id, { name: "Wind" }),
+  ).resolves.toBeDefined();
 });
 
 test("has the prototype's schedules and runs when none are seeded", async () => {

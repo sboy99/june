@@ -1,5 +1,6 @@
 import type { ScheduleId } from "@june/contracts/ids";
 import type { Run, Schedule } from "@june/contracts/schedules";
+import type { Thread } from "@june/contracts/threads";
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys, useJuneClient } from "../../api/react.ts";
 
@@ -50,16 +51,22 @@ export function useRuns(status: Run["status"] | undefined) {
   });
 }
 
-/** What to call the thread a Schedule posts in. */
-export function useThreadTitle(): (sessionId: Schedule["sessionId"]) => string {
+/** The threads a Schedule can post in, the newest first. */
+export function useThreadList(): readonly Thread[] {
   const client = useJuneClient();
   const query = { limit: THREADS_READ };
   const { data } = useQuery({
     queryKey: queryKeys.threads.list(query),
     queryFn: () => client.threads.list(query),
   });
+  return data?.items ?? [];
+}
+
+/** What to call the thread a Schedule posts in. */
+export function useThreadTitle(): (sessionId: Schedule["sessionId"]) => string {
+  const threads = useThreadList();
   return (sessionId) => {
     if (!sessionId) return "no thread";
-    return data?.items.find((thread) => thread.id === sessionId)?.title ?? "another thread";
+    return threads.find((thread) => thread.id === sessionId)?.title ?? "another thread";
   };
 }

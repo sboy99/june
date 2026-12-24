@@ -200,3 +200,13 @@ test("an ask waits for its answer while nothing reads the stream", async () => {
     expect(await contents(client)).toEqual(["east gate: opens at dusk"]),
   );
 });
+
+test("refuses a schedule that would fire within 15 minutes", async () => {
+  const june = fake();
+  const before = (await june.schedules.list()).length;
+
+  const { reply } = await run(june, "check the wind every 5 minutes");
+
+  expect(reply).toContain("at least 15 minutes apart");
+  expect(await june.schedules.list()).toHaveLength(before);
+});

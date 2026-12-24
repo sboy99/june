@@ -1,1 +1,1 @@
-export { SchedulesView } from "./lib/schedules-view.tsx";
+export { SchedulesView, type SchedulesViewProps } from "./lib/schedules-view.tsx";

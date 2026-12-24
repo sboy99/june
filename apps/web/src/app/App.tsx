@@ -1,15 +1,16 @@
+import { useState } from "react";
 import { useLiveSync } from "../packages/api/sync.ts";
 import { type AskChannel, ChatView, useReattach } from "../packages/chat/index.ts";
 import { MemoryView } from "../packages/memory/index.ts";
 import { ForgetNotices } from "../packages/memory/notices.ts";
 import { MemoryPeek } from "../packages/memory/peek.ts";
-import { SchedulesView } from "../packages/schedules/index.ts";
 import { ModelChip, SettingsMenu } from "../packages/settings/index.ts";
 import { AppShell } from "../packages/shell/index.ts";
 import { RoutesList, ThreadTabs } from "../packages/threads/index.ts";
 import { NoticeCounts } from "./notice-counts.tsx";
 import { PanelPlaceholder, StatusPlaceholder, ViewPlaceholder } from "./placeholders.tsx";
 import { useRoute } from "./routes.ts";
+import { SchedulesSlot } from "./schedules-slot.tsx";
 import { ViewSwitch } from "./view-switch.tsx";
 
 /** Picking a thread, or a row, is asking to read it. */
@@ -27,10 +28,24 @@ type AppProps = {
   readonly asks?: AskChannel;
 };
 
+/** "Schedule this…": the message waits here until the Schedules view takes it into its form. */
+function useScheduling() {
+  const [prefill, setPrefill] = useState<string>();
+  return {
+    prefill,
+    onSchedule: (prompt: string) => {
+      setPrefill(prompt);
+      window.location.hash = "schedules";
+    },
+    onPrefillTaken: () => setPrefill(undefined),
+  };
+}
+
 export function App({ asks }: AppProps) {
   const view = useRoute();
   useLiveSync();
   useReattach();
+  const { onSchedule, ...scheduled } = useScheduling();
   return (
     <>
       <AppShell
@@ -40,11 +55,15 @@ export function App({ asks }: AppProps) {
         viewSwitch={<ViewSwitch current={view} />}
         view={
           view === "chat" ? (
-            <ChatView onOpenStep={openStep} {...(asks ? { channel: asks } : {})} />
+            <ChatView
+              onOpenStep={openStep}
+              onSchedule={onSchedule}
+              {...(asks ? { channel: asks } : {})}
+            />
           ) : view === "memory" ? (
             <MemoryView />
           ) : view === "schedules" ? (
-            <SchedulesView />
+            <SchedulesSlot {...scheduled} />
           ) : (
             <ViewPlaceholder view={view} />
           )

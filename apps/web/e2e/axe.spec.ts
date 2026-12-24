@@ -53,6 +53,12 @@ for (const { id } of themes) {
 
       expect(await seriousIssues(page)).toEqual([]);
 
+      await page.getByRole("button", { name: "New schedule" }).click();
+      await expect(page.getByRole("form", { name: "New schedule" })).toBeVisible();
+
+      expect(await seriousIssues(page)).toEqual([]);
+      await page.getByRole("button", { name: "Cancel" }).click();
+
       await page
         .getByRole("button", { name: /^Delete / })
         .first()
