@@ -54,3 +54,13 @@ test("a cancelled done event parses, and only as a partial one", () => {
   expect(streamEventSchema.parse(cancelled)).toEqual(cancelled);
   expect(streamEventSchema.safeParse({ ...cancelled, partial: false }).success).toBe(false);
 });
+
+test("an ask may say who it is for, a person or the scheduler", () => {
+  const ask = { type: "approval_required", approvalId: "a-1", ...call } as const;
+
+  expect(streamEventSchema.parse({ ...ask, principal: "scheduler" })).toHaveProperty(
+    "principal",
+    "scheduler",
+  );
+  expect(streamEventSchema.safeParse({ ...ask, principal: "nobody" }).success).toBe(false);
+});
