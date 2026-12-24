@@ -9,6 +9,7 @@ import type { StreamEvent } from "@june/contracts/stream";
 import { MAX_PAGE_SIZE } from "@june/contracts/threads";
 import { expect, test, vi } from "vitest";
 import type { JuneClient } from "../client.ts";
+import { describePrivateTextContract } from "./private-text-contract.ts";
 import { describeSchedulesContract } from "./schedules-contract.ts";
 
 async function collect(events: AsyncIterable<StreamEvent>) {
@@ -243,6 +244,7 @@ export function describeContract(client: () => JuneClient): void {
   describeTraceContract(client);
   describeMemoryContract(client);
   describeSchedulesContract(client);
+  describePrivateTextContract(client);
 }
 
 /** Each step as the stream last had it. */

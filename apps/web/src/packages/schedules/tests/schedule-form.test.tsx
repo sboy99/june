@@ -154,8 +154,8 @@ test.each([
 test.each([
   ["", "Look.", "Give it a name."],
   ["North road", "  ", "Say what June should do."],
-  ["North road", "The door token is 5512.", "Schedules can't carry secrets or personal details."],
-  ["Password round", "Look.", "Schedules can't carry secrets or personal details."],
+  ["North road", "Use AKIAABCDEFGHIJKLMNOP.", "Schedules can't carry secrets or personal details."],
+  ["AKIAABCDEFGHIJKLMNOP", "Look.", "Schedules can't carry secrets or personal details."],
   ["North road", "Write to ada@example.com.", "Schedules can't carry secrets or personal details."],
 ])("does not save the name %j with the prompt %j", async (name, prompt, problem) => {
   const { june } = renderSchedules();
@@ -168,6 +168,21 @@ test.each([
 
   expect(form().getByRole("alert").textContent).toBe(problem);
   expect(await june.schedules.list()).toHaveLength(3);
+});
+
+test("saves a prompt that mentions a password in plain words", async () => {
+  const { june } = renderSchedules();
+  await row("Wind watch");
+  await openNew();
+  type("Name", "Reset");
+  type("What June does", "Remind me reset my password");
+
+  await submit();
+
+  await row("Reset");
+  expect((await june.schedules.list()).at(-1)).toMatchObject({
+    prompt: "Remind me reset my password",
+  });
 });
 
 test("says that scheduled runs cannot ask and risky tools are off", async () => {
@@ -271,7 +286,7 @@ test("runs a schedule now: running, then how it ended", async () => {
 });
 
 test("still renames a schedule whose prompt mentions a secret", async () => {
-  const prompt = "Rotate the door token.";
+  const prompt = "Rotate AKIAABCDEFGHIJKLMNOP.";
   const { june } = renderSchedules({
     seeded: { ...seed, schedules: [{ id: "door", name: "Door", cron: "0 7 * * *", prompt }] },
   });

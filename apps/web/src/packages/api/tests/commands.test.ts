@@ -60,12 +60,25 @@ test("remember adds a memory, and updates it the second time", async () => {
 test("refuses to remember a secret", async () => {
   const client = fake();
 
-  const { reply, stored, events } = await run(client, "remember the door password is 4411");
+  const { reply, stored, events } = await run(
+    client,
+    "remember the door key is AKIAABCDEFGHIJKLMNOP",
+  );
 
   expect(reply).toMatch(/^No\. I don't keep secrets\./);
   expect(events.find((e) => e.type === "tool_result")).toMatchObject({ ok: false });
   expect(stored?.toolCalls).toMatchObject([{ verdict: "deny", ok: null }]);
   expect(await contents(client)).toHaveLength(2);
+});
+
+test("schedules a reminder that mentions a password in plain words", async () => {
+  const client = fake();
+
+  await run(client, "remind me to reset my password daily at 7");
+
+  expect((await client.schedules.list()).map((schedule) => schedule.prompt)).toContain(
+    "Reset my password.",
+  );
 });
 
 test.each([

@@ -10,6 +10,9 @@ export interface TeachInput {
   readonly kind: MemoryKind;
 }
 
+/** What June is sent, and so what the form checks. */
+export const contentOf = (key: string, value: string) => `${key}: ${value}`;
+
 /**
  * Teaches June `key: value`, superseding the Memory that already has the key. One that is being
  * forgotten is deleted first, so that its Undo cannot bring back a second Memory with the key.
@@ -20,7 +23,7 @@ export function useTeach() {
   const { settle } = useForget();
   return useMutation({
     mutationFn: async ({ key, value, kind }: TeachInput) => {
-      const input = { kind, content: `${key}: ${value}` };
+      const input = { kind, content: contentOf(key, value) };
       await settle(key);
       const memories = await client.memory.list();
       const known = memories.find((memory) => keyValue(memory.content).key.toLowerCase() === key);
