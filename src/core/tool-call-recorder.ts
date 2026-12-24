@@ -14,6 +14,17 @@ export interface ToolCallScope {
   readonly parentToolCallId: string | null;
 }
 
+/**
+ * The stored `ok` and `output` of a call's result, both null when it never ran. June passes
+ * `recordedOutcome` of `@june/contracts/tool-calls`, which core cannot import.
+ */
+export type OutcomeRule = (result: {
+  readonly ran: boolean;
+  readonly ok: boolean;
+  readonly output: string;
+}) =>
+  { readonly ok: boolean; readonly output: string } | { readonly ok: null; readonly output: null };
+
 /** Stores the `tool_call` and `tool_result` events of one Loop as `tool_calls` rows. */
 export interface ToolCallRecorder {
   record(event: LoopEvent): Promise<void>;
@@ -24,6 +35,7 @@ export function createToolCallRecorder(
   toolCalls: IToolCallRepository,
   clock: IClock,
   { envelope, messageId, parentToolCallId }: ToolCallScope,
+  outcomeOf: OutcomeRule,
 ): ToolCallRecorder {
   const rowIds = new Map<string, string>();
   return {
@@ -46,11 +58,12 @@ export function createToolCallRecorder(
           traceId: envelope.traceId,
           createdAt: clock.now().toISOString(),
         });
-      } else if (event.type === "tool_result" && event.ran) {
+      } else if (event.type === "tool_result") {
+        const outcome = outcomeOf({ ran: event.ran, ...event.result });
         const rowId = rowIds.get(event.callId);
-        if (rowId)
+        if (rowId && outcome.ok !== null)
           await toolCalls.recordOutcome(envelope.userId, rowId, {
-            ...event.result,
+            ...outcome,
             costUsd: event.costUsd ?? 0,
           });
       }

@@ -1,0 +1,30 @@
+/**
+ * How a Turn's Tool calls are stored, applied by June and by the web app's fake. Pure and without
+ * imports: `src/core` uses it.
+ */
+
+export type ToolVerdict = "allow" | "ask" | "deny";
+
+/** A stored call's `ok` and `output`: both null until it has run, or when it never ran. */
+export type ToolOutcome =
+  { readonly ok: boolean; readonly output: string } | { readonly ok: null; readonly output: null };
+
+export const UNRUN_OUTCOME = { ok: null, output: null } as const satisfies ToolOutcome;
+
+/** The verdict a call is stored with: Gate 2's decision, never how the call went. */
+export function recordedVerdict(gate2: ToolVerdict | "redact"): ToolVerdict {
+  return gate2 === "allow" || gate2 === "ask" ? gate2 : "deny";
+}
+
+/** The outcome a call is stored with, from its result. `ran` is false when it never reached the tool. */
+export function recordedOutcome({
+  ran,
+  ok,
+  output,
+}: {
+  readonly ran: boolean;
+  readonly ok: boolean;
+  readonly output: string;
+}): ToolOutcome {
+  return ran ? { ok, output } : UNRUN_OUTCOME;
+}

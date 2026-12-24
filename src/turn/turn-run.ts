@@ -1,3 +1,4 @@
+import { recordedOutcome } from "@june/contracts/tool-calls";
 import { createToolCallRecorder, mergeRedactions, resolveTools } from "@june/core";
 import type {
   Message,
@@ -98,11 +99,16 @@ export class TurnRun {
         this.redactionBatches = [...this.redactionBatches, redactions];
       },
     });
-    const recorder = createToolCallRecorder(this.deps.toolCalls, this.deps.clock, {
-      envelope,
-      messageId: turnId,
-      parentToolCallId: null,
-    });
+    const recorder = createToolCallRecorder(
+      this.deps.toolCalls,
+      this.deps.clock,
+      {
+        envelope,
+        messageId: turnId,
+        parentToolCallId: null,
+      },
+      recordedOutcome,
+    );
     for await (const event of events) {
       // A tool already running when the Turn was cancelled still ran: its outcome is kept.
       if (signal.aborted && event.type !== "tool_result") break;

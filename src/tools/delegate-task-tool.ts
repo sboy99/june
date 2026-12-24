@@ -1,3 +1,4 @@
+import { recordedOutcome } from "@june/contracts/tool-calls";
 import { createToolCallRecorder, isUnattended } from "@june/core";
 import type {
   ChildSpend,
@@ -89,11 +90,16 @@ export class DelegateTaskTool extends BaseTool<DelegateTaskArgs> {
     const signal = ctx.signal ?? new AbortController().signal;
     const events = this.deps.loop().run(child, context, policy, signal, delegation.span);
 
-    const recorder = createToolCallRecorder(this.deps.toolCalls, this.deps.clock, {
-      envelope: child,
-      messageId: parentRow.messageId,
-      parentToolCallId: delegation.toolCallId,
-    });
+    const recorder = createToolCallRecorder(
+      this.deps.toolCalls,
+      this.deps.clock,
+      {
+        envelope: child,
+        messageId: parentRow.messageId,
+        parentToolCallId: delegation.toolCallId,
+      },
+      recordedOutcome,
+    );
     let answer = "";
     let stopReason: StopReason = "end";
     // `done` is the full spend; a Loop cut off before it leaves only the cost of the Tool calls it finished.

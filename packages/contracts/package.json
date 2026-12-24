@@ -14,6 +14,7 @@
     "./schedules": "./schedules.ts",
     "./stream": "./stream.ts",
     "./threads": "./threads.ts",
+    "./tool-calls": "./tool-calls.ts",
     "./traces": "./traces.ts"
   },
   "dependencies": {

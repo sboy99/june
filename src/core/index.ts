@@ -80,6 +80,7 @@ export {
 export {
   createToolCallRecorder,
   type ToolCallRecorder,
+  type OutcomeRule,
   type ToolCallScope,
 } from "./tool-call-recorder.ts";
 export { canonicalJson, canonicalToolCall } from "./canonical-json.ts";
