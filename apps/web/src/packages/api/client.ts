@@ -35,6 +35,7 @@ import type { TracedRun, TraceStep } from "@june/contracts/traces";
 import { JuneError } from "./errors.ts";
 import { createHttp } from "./lib/http.ts";
 import { liveEvents } from "./lib/http-events.ts";
+import { createHttpMemory } from "./lib/http-memory.ts";
 import { createHttpTurns } from "./lib/http-turns.ts";
 import type { SendMessageInput, SendOptions, StreamOptions } from "./lib/turn-options.ts";
 
@@ -166,7 +167,7 @@ function approvalSearch({ sessionId, status }: ApprovalQuery): string {
 /** For the areas the server has no routes for yet. */
 const notImplemented = () => Promise.reject(new JuneError("server", "not implemented"));
 
-/** A `JuneClient` over the June API. So far the server has routes for threads, messages, Turns, asks and events. */
+/** A `JuneClient` over the June API. So far the server has routes for threads, messages, Turns, asks, memory and events. */
 export function createHttpClient({
   baseUrl,
   token,
@@ -207,13 +208,7 @@ export function createHttpClient({
       runNow: notImplemented,
     },
     jobRuns: { list: notImplemented },
-    memory: {
-      list: notImplemented,
-      create: notImplemented,
-      update: notImplemented,
-      forget: notImplemented,
-      forgetAll: notImplemented,
-    },
+    memory: createHttpMemory(http),
     traces: { list: notImplemented, get: notImplemented },
     stream: turns.stream,
     attach: turns.attach,
