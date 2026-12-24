@@ -1,16 +1,9 @@
-import { useState } from "react";
 import { Tabs, Toast } from "../../ui/index.ts";
 import { useActiveThread } from "./use-active-thread.ts";
+import { useCloseToast } from "./use-close-toast.ts";
 import { useNewRoute } from "./use-new-route.ts";
 import { useThreadActions } from "./use-thread-actions.ts";
 import { stateOf, useThreads } from "./use-threads.ts";
-
-type Notice = {
-  readonly id: number;
-  readonly open: boolean;
-  readonly message: string;
-  readonly undo?: () => void;
-};
 
 type ThreadTabsProps = {
   /** Called when the user picks or starts a thread here. */
@@ -23,22 +16,21 @@ export function ThreadTabs({ onOpen }: ThreadTabsProps) {
   const { thread, setActive } = useActiveThread();
   const { close } = useThreadActions();
   const newRoute = useNewRoute(onOpen);
-  const [notice, setNotice] = useState<Notice>({ id: 0, open: false, message: "" });
+  const closeToast = useCloseToast();
 
+  const tabOf = (value: string) => open.find(({ id }) => id === value);
   const pick = (value: string) => {
-    const picked = open.find(({ id }) => id === value);
+    const picked = tabOf(value);
     if (!picked) return;
     setActive(picked.id);
     onOpen?.();
   };
-  const say = (message: string, undo?: () => void) =>
-    setNotice(({ id }) => ({ id: id + 1, open: true, message, undo }));
   const shut = (value: string) => {
-    const shutting = open.find(({ id }) => id === value);
+    const shutting = tabOf(value);
     if (!shutting) return;
     const undo = close(shutting.id);
-    if (undo) say(`Closed ${shutting.title}.`, undo);
-    else say("Last route stays open.");
+    if (undo) closeToast.add({ title: shutting.title, undo });
+    else closeToast.refuse();
   };
 
   return (
@@ -55,20 +47,7 @@ export function ThreadTabs({ onOpen }: ThreadTabsProps) {
           state: stateOf(each),
         }))}
       />
-      <Toast
-        open={notice.open}
-        toastId={notice.id}
-        message={notice.message}
-        onOpenChange={(shown) => setNotice((last) => ({ ...last, open: shown }))}
-        onUndo={
-          notice.undo
-            ? () => {
-                notice.undo?.();
-                setNotice((last) => ({ ...last, open: false }));
-              }
-            : undefined
-        }
-      />
+      <Toast {...closeToast.props} />
       <Toast {...newRoute.failure} />
     </>
   );
