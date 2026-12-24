@@ -1,17 +1,14 @@
 import { expect, test } from "vitest";
 import { threadLog } from "../log.ts";
-import { at, june, turn, you } from "./log-fixtures.ts";
+import { at, june, ran, turn, you } from "./log-fixtures.ts";
 
-const scheduled = {
-  callId: "a" as never,
-  parentCallId: null,
+const scheduled = ran("a", {
   tool: "files.delete",
-  args: {},
-  verdict: "deny" as const,
+  verdict: "deny",
   ok: false,
   output: "denied",
   unattendedAt: at(31),
-};
+});
 
 test("lists the warning and error rows, in the order of their rows", () => {
   const { notices } = threadLog({

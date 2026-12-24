@@ -1,10 +1,10 @@
 import type { StreamEvent } from "@june/contracts/stream";
 import { expect, test } from "vitest";
 import { applyEvent } from "../log.ts";
-import { at, ran, running, type Turn, turn } from "./log-fixtures.ts";
+import { at, ran, running, type TurnState, turn } from "./log-fixtures.ts";
 
-const apply = (before: Turn, events: readonly object[], stopPressed = false) =>
-  events.reduce<Turn>(
+const apply = (before: TurnState, events: readonly object[], stopPressed = false) =>
+  events.reduce<TurnState>(
     (next, event) => applyEvent(next, event as StreamEvent, { at: at(40), stopPressed }),
     before,
   );
@@ -15,7 +15,12 @@ const streaming = turn({ status: "streaming" });
 const cut = (message: string) => ({ message, unsent: false, at: at(40) });
 const ENDED_EARLY = "She was cut off before she finished. Retry to ask again.";
 
-type Case = readonly [name: string, before: Turn, events: readonly object[], after: Partial<Turn>];
+type Case = readonly [
+  name: string,
+  before: TurnState,
+  events: readonly object[],
+  after: Partial<TurnState>,
+];
 
 const cases: readonly Case[] = [
   [

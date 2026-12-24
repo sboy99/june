@@ -2,7 +2,7 @@ import type { SessionId } from "@june/contracts/ids";
 import type { StreamEvent } from "@june/contracts/stream";
 import type { JuneClient } from "../../api/client.ts";
 import { JuneError } from "../../api/errors.ts";
-import { changeFor, failed, stopped } from "./apply-event.ts";
+import { applyEvent, changesTurn, failed, stopped } from "./apply-event.ts";
 import { createFrameBatch } from "./frame-batch.ts";
 import { stopRunningCalls } from "./live-calls.ts";
 import type { StopSwitch } from "./stop-switch.ts";
@@ -14,7 +14,7 @@ const CUT_OFF = "The line dropped before she finished. Retry to ask again.";
 /** How long June has to end a stopped Turn before the page stops listening to her. */
 const STOP_TIMEOUT_MS = 10_000;
 
-type Change = (turn: Turn) => Turn;
+type TurnChange = (turn: Turn) => Turn;
 
 const now = () => new Date().toISOString();
 
@@ -33,7 +33,7 @@ type RunOptions = {
   readonly threadId: SessionId;
   readonly turn: Turn;
   /** Applies a change to the Turn on screen. */
-  readonly update: (change: Change) => void;
+  readonly update: (change: TurnChange) => void;
   /** Given every event of the answer, as it comes. */
   readonly onEvent: (event: StreamEvent) => void;
   /** Called once the server has the message. */
@@ -42,7 +42,7 @@ type RunOptions = {
 
 /** The end of a stream: the Turn is done, or stopped, unless it has already ended another way. */
 const settle =
-  (gaveUp: boolean): Change =>
+  (gaveUp: boolean): TurnChange =>
   (turn) => {
     if (!isBusy(turn)) return turn;
     return gaveUp
@@ -109,8 +109,11 @@ async function readReply(options: RunOptions, signal: AbortSignal) {
   try {
     for await (const event of onceEach(client.stream(threadId, { signal }))) {
       onEvent(event);
-      const change = changeFor(event, { at: now(), stopPressed: turn.stop.isPressed() });
-      if (change) batch.add(change);
+      // Nothing to wait a frame for, as on each `trace_step`.
+      if (!changesTurn(event)) continue;
+      // Read as the event is heard, not when its frame comes.
+      const context = { at: now(), stopPressed: turn.stop.isPressed() };
+      batch.add((latest) => applyEvent(latest, event, context));
     }
     batch.add(settle(signal.aborted));
   } catch {

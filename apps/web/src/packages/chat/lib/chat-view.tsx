@@ -77,13 +77,12 @@ export function ChatView({ channel, openInVisualize, ...views }: ChatViewProps) 
   const { messages, ...read } = log;
   const run = useRun(log.threadId);
   const asks = useAsks(log.threadId, channel);
-  const { rows } = threadLog({
+  const { rows, asking } = threadLog({
     messages,
     turns: run.turns,
     approvals: asks.approvals,
     answers: asks.answers,
   });
-  const asking = rows.some(({ type }) => type === "ask");
   return (
     <section aria-label="Chat" className="flex h-full flex-col">
       <div className="relative min-h-0 flex-1">

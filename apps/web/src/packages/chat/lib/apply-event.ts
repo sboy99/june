@@ -13,9 +13,6 @@ export type EventContext = {
   readonly stopPressed: boolean;
 };
 
-/** A change that leaves whatever else its Turn holds as it was. */
-type Change = <T extends TurnState>(turn: T) => T;
-
 /** The Turn ended short. */
 export const failed = <T extends TurnState>(turn: T, failure: Failure): T => ({
   ...turn,
@@ -32,41 +29,39 @@ export const stopped = <T extends TurnState>(turn: T, at: string): T => ({
   failure: { message: STOPPED, at, unsent: false },
 });
 
-/** What an event changes in its Turn, when it changes anything. */
-export function changeFor(event: StreamEvent, context: EventContext): Change | undefined {
+/** False for an event that leaves every Turn as it is. */
+export const changesTurn = (event: StreamEvent) =>
+  !(
+    event.type === "thinking" ||
+    event.type === "trace_step" ||
+    (event.type === "done" && !event.partial)
+  );
+
+/** The Turn with this event in it: the same one when the event changes nothing. */
+export function applyEvent<T extends TurnState>(
+  turn: T,
+  event: StreamEvent,
+  context: EventContext,
+): T {
+  if (!changesTurn(event)) return turn;
   const { at, stopPressed } = context;
-  if (event.type === "meta") {
-    return (turn) => ({ ...turn, status: "streaming", traceId: event.traceId });
-  }
+  if (event.type === "meta") return { ...turn, status: "streaming", traceId: event.traceId };
   if (event.type === "delta") {
-    return (turn) => ({
-      ...turn,
-      reply: turn.reply + event.text,
-      repliedAt: turn.repliedAt ?? at,
-    });
+    return { ...turn, reply: turn.reply + event.text, repliedAt: turn.repliedAt ?? at };
   }
   if (
     event.type === "tool_call" ||
     event.type === "tool_result" ||
     event.type === "approval_required"
   ) {
-    return (turn) => ({ ...turn, calls: withCall(turn.calls, event, at) });
+    return { ...turn, calls: withCall(turn.calls, event, at) };
   }
   if (event.type === "warn") {
-    const warning = { message: event.message, at };
-    return (turn) => ({ ...turn, warnings: [...turn.warnings, warning] });
+    return { ...turn, warnings: [...turn.warnings, { message: event.message, at }] };
   }
   const failure = (message: string) => ({ message, at, unsent: false });
-  if (event.type === "error") return (turn) => failed(turn, failure(event.message));
-  // A `done` is partial when the Turn was cancelled, or a replayed one had been cut short.
-  if (event.type !== "done" || !event.partial) return undefined;
+  if (event.type === "error") return failed(turn, failure(event.message));
+  // What is left is a partial `done`: the Turn was cancelled, or a replayed one had been cut short.
   // June also cancels on her own, as when she shuts down, and that is not the user's Stop.
-  return stopPressed ? (turn) => stopped(turn, at) : (turn) => failed(turn, failure(ENDED_EARLY));
+  return stopPressed ? stopped(turn, at) : failed(turn, failure(ENDED_EARLY));
 }
-
-/** The Turn with this event in it: the same one when the event changes nothing. */
-export const applyEvent = <T extends TurnState>(
-  turn: T,
-  event: StreamEvent,
-  context: EventContext,
-): T => changeFor(event, context)?.(turn) ?? turn;

@@ -24,15 +24,8 @@ const asked = ran("a", { verdict: "ask", ok: null, output: null });
 const stored = [you("m30", "Go.", { toolCalls: [ran("b")] }), june("m31", "May I?")];
 const withAsked = [...stored.slice(0, 1), june("m31", "May I?", { toolCalls: [asked] })];
 
-/** A row in one line, and how an ask on a tool row was answered. */
-const lines = (input: Partial<ThreadLogInput>) =>
-  threadLog({ messages: [], turns: [], ...input }).rows.map((row) => {
-    if (row.type !== "tools") return line(row);
-    const calls = row.steps.map(({ call }) =>
-      call.answer ? `${call.callId}=${call.answer}` : call.callId,
-    );
-    return `tools ${calls.join(" ")}`;
-  });
+const logOf = (input: Partial<ThreadLogInput>) => threadLog({ messages: [], turns: [], ...input });
+const lines = (input: Partial<ThreadLogInput>) => logOf(input).rows.map(line);
 
 type Case = readonly [name: string, input: Partial<ThreadLogInput>, rows: readonly string[]];
 
@@ -98,6 +91,16 @@ const cases: readonly Case[] = [
 ];
 
 test.each(cases)("an ask: %s", (_, input, rows) => expect(lines(input)).toEqual(rows));
+
+const askingCases: readonly (readonly [string, Partial<ThreadLogInput>, boolean])[] = [
+  ["while one is open", { messages: withAsked, approvals: [approval()] }, true],
+  ["not once it is answered", { approvals: [approval({ status: "approved" })] }, false],
+  ["not in a log with none", { messages: stored }, false],
+];
+
+test.each(askingCases)("the thread is asking: %s", (_, input, asking) => {
+  expect(logOf(input).asking).toBe(asking);
+});
 
 test("points the lost answer's notice at its row", () => {
   const { notices } = threadLog({

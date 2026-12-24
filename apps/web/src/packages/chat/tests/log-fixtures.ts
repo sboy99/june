@@ -2,8 +2,8 @@
 import type { Row, ThreadLogInput } from "../log.ts";
 
 export type Stored = ThreadLogInput["messages"][number];
-export type Turn = ThreadLogInput["turns"][number];
-export type Call = Turn["calls"][number];
+export type TurnState = ThreadLogInput["turns"][number];
+export type Call = TurnState["calls"][number];
 
 export const at = (minute: number) => `2026-07-27T09:${String(minute).padStart(2, "0")}:00.000Z`;
 
@@ -28,7 +28,7 @@ export const june = (id: string, content: string, more?: Partial<Stored>) =>
   stored(id, "assistant", content, more);
 
 /** A Turn sent from this page, just sent. */
-export const turn = (more?: Partial<Turn>): Turn => ({
+export const turn = (more?: Partial<TurnState>): TurnState => ({
   id: "c1",
   text: "Now?",
   sentAt: at(30),
@@ -53,9 +53,14 @@ export const running = (callId: string) => ran(callId, { ok: null, output: null,
 
 export const failure = { message: "The line dropped.", at: at(31), unsent: false };
 
-/** A row in one line: what it is, and what it says. */
+/** A row in one line: what it is, what it says, and how an ask on a tool row was answered. */
 export function line(row: Row) {
-  if (row.type === "tools") return `tools ${row.steps.map(({ call }) => call.callId).join(" ")}`;
+  if (row.type === "tools") {
+    const calls = row.steps.map(({ call }) =>
+      call.answer ? `${call.callId}=${call.answer}` : call.callId,
+    );
+    return `tools ${calls.join(" ")}`;
+  }
   if (row.type === "ask") return `ask ${row.step.call.callId}`;
   const { kind, role, content, thinking } = row.message;
   const who = kind === "chat" ? (role === "user" ? "you" : "june") : kind;

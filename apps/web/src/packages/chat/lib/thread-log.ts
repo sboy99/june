@@ -26,6 +26,8 @@ export type ThreadLog = {
   readonly rows: readonly Row[];
   /** In the order of their rows. */
   readonly notices: readonly Notice[];
+  /** An ask of this thread waits for the user. */
+  readonly asking: boolean;
 };
 
 function noticeOf(row: Row): readonly Notice[] {
@@ -37,5 +39,6 @@ function noticeOf(row: Row): readonly Notice[] {
 /** The stored messages with this page's Turns among them, and the asks as they stand. */
 export function threadLog({ messages, turns, approvals, answers }: ThreadLogInput): ThreadLog {
   const rows = toRows(withAsks(withTurns(messages, turns), approvals, answers));
-  return { rows, notices: rows.flatMap(noticeOf) };
+  const asking = rows.some(({ type }) => type === "ask");
+  return { rows, notices: rows.flatMap(noticeOf), asking };
 }
