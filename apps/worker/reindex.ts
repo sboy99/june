@@ -37,9 +37,6 @@ export function createReindex(
     reindexer,
     schedule: (envelope) =>
       scheduleReindex({ repo, queue, reindexer, clock }, deps.wantedVersion, envelope),
-    backfill: async () => {
-      const active = await repo.getActiveVersion();
-      return active ? reindexer.embedBatch(active) : 0;
-    },
+    backfill: () => reindexer.backfill(),
   };
 }

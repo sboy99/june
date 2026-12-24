@@ -225,6 +225,11 @@ export interface IMemoryRepository {
   listMissingVectors(version: EmbeddingVersion, limit: number): Promise<readonly Memory[]>;
   /** Adds or replaces the vector of one Memory under one version. False when the row is not the user's. */
   putVector(userId: string, memoryId: string, vector: MemoryVector): Promise<boolean>;
+  /**
+   * `putVector`, only while `vector.version` is the active one, checked in the same transaction as
+   * the write. False otherwise too (backfill racing a re-index).
+   */
+  putActiveVector(userId: string, memoryId: string, vector: MemoryVector): Promise<boolean>;
   /** Removes the vectors of every version except `keep`. */
   deleteVectorsExcept(keep: EmbeddingVersion): Promise<void>;
   getActiveVersion(): Promise<EmbeddingVersion | null>;
