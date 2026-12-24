@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 
-import { parseListQuery, parseWriteBody } from "./parser.ts";
+import { parseListQuery, parseMemoryId, parseWriteBody } from "./parser.ts";
 import type { MemoriesService } from "./service.ts";
 
 const NOT_FOUND = { error: "memory not found" };
@@ -26,7 +26,7 @@ export function memoryRoutes(service: MemoriesService): Hono {
   routes.put("/:id", async (c) => {
     const body = parseWriteBody(await c.req.json().catch(() => undefined));
     if (!body.ok) return c.json({ error: body.error }, 400);
-    const outcome = await service.update(c.req.param("id"), body.input);
+    const outcome = await service.supersede(parseMemoryId(c.req.param("id")), body.input);
     if (outcome.status === "not_found") return c.json(NOT_FOUND, 404);
     if (outcome.status === "rejected") return c.json({ error: outcome.reason }, 422);
     return c.json(outcome.memory);
@@ -35,7 +35,7 @@ export function memoryRoutes(service: MemoriesService): Hono {
   routes.delete("/", async (c) => c.json(await service.forgetAll()));
 
   routes.delete("/:id", async (c) => {
-    const outcome = await service.forget(c.req.param("id"));
+    const outcome = await service.forget(parseMemoryId(c.req.param("id")));
     if (outcome === "not_found") return c.json(NOT_FOUND, 404);
     return c.body(null, 204);
   });

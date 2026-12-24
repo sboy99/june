@@ -39,5 +39,7 @@ test("says the memories did not load", async () => {
     }),
   });
 
-  expect((await screen.findByRole("alert")).textContent).toBe("Memories didn't load.");
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Memories didn't load. Retry to read them.",
+  );
 });

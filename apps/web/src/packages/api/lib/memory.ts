@@ -4,15 +4,17 @@ import {
   type Memory,
   type MemoryCreateRequest,
   type MemoryListQuery,
-  type MemoryUpdateRequest,
+  type MemorySupersedeRequest,
   memoryCreateRequestSchema,
   memorySchema,
-  memoryUpdateRequestSchema,
+  memorySupersedeRequestSchema,
 } from "@june/contracts/memory";
 import { JuneError } from "../errors.ts";
 import { keyValue } from "../key-value.ts";
-import { check, looksSecret } from "./check.ts";
+import { looksPrivate } from "../secrets.ts";
+import { check } from "./check.ts";
 import { type Collection, createCollection } from "./collection.ts";
+import { byImportance } from "./memory-order.ts";
 import type { SeedMemory } from "./seed.ts";
 
 const TAUGHT_IMPORTANCE = 0.6;
@@ -29,8 +31,10 @@ export const keyOf = (content: string): string =>
   (keyValue(content).key || content).trim().toLowerCase();
 
 const refuseSecret = (content: string) => {
-  if (looksSecret(content)) {
-    throw new JuneError("validation", "June doesn't keep secrets.", { status: 422 });
+  if (looksPrivate(content)) {
+    throw new JuneError("validation", "June doesn't keep secrets or personal details.", {
+      status: 422,
+    });
   }
 };
 
@@ -65,8 +69,8 @@ function createWriter(records: Collection<Memory>, { now, nextId }: MemoryDeps) 
     return memory;
   };
 
-  const update = (id: Memory["id"], input: MemoryUpdateRequest): Memory => {
-    const request = check(memoryUpdateRequestSchema, input, "invalid memory");
+  const supersede = (id: Memory["id"], input: MemorySupersedeRequest): Memory => {
+    const request = check(memorySupersedeRequestSchema, input, "invalid memory");
     refuseSecret(request.content);
     const { importance } = records.get(id);
     const next = create({ importance, ...request });
@@ -74,7 +78,7 @@ function createWriter(records: Collection<Memory>, { now, nextId }: MemoryDeps) 
     return next;
   };
 
-  /** Adds what June was told, or updates the memory that has the same key. */
+  /** Adds what June was told, or replaces the text of the memory that has the same key. */
   const remember = (content: string): void => {
     const known = records.list().find((memory) => keyOf(memory.content) === keyOf(content));
     if (!known) {
@@ -89,23 +93,17 @@ function createWriter(records: Collection<Memory>, { now, nextId }: MemoryDeps) 
     });
   };
 
-  return { create, update, remember };
+  return { create, supersede, remember };
 }
 
 type Writer = ReturnType<typeof createWriter>;
 
-function memoryClient(records: Collection<Memory>, { create, update }: Writer) {
+function memoryClient(records: Collection<Memory>, { create, supersede }: Writer) {
   return {
     list: async ({ kind }: MemoryListQuery = {}): Promise<Memory[]> =>
-      records
-        .list()
-        .filter((memory) => !kind || memory.kind === kind)
-        .toSorted(
-          (a, b) =>
-            b.importance - a.importance || Date.parse(b.createdAt) - Date.parse(a.createdAt),
-        ),
+      byImportance(records.list().filter((memory) => !kind || memory.kind === kind)),
     create: async (input: MemoryCreateRequest) => create(input),
-    update: async (id: Memory["id"], input: MemoryUpdateRequest) => update(id, input),
+    supersede: async (id: Memory["id"], input: MemorySupersedeRequest) => supersede(id, input),
     forget: async (id: Memory["id"]): Promise<void> => records.remove(id),
     forgetAll: async (): Promise<ForgetAllResponse> => {
       const memoriesRemoved = records.list().length;
