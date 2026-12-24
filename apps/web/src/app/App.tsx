@@ -1,5 +1,7 @@
 import { useLiveSync } from "../packages/api/sync.ts";
 import { type AskChannel, ChatView, useReattach } from "../packages/chat/index.ts";
+import { MemoryView } from "../packages/memory/index.ts";
+import { MemoryPeek } from "../packages/memory/peek.ts";
 import { ModelChip, SettingsMenu } from "../packages/settings/index.ts";
 import { AppShell } from "../packages/shell/index.ts";
 import { RoutesList, ThreadTabs } from "../packages/threads/index.ts";
@@ -36,11 +38,21 @@ export function App({ asks }: AppProps) {
       view={
         view === "chat" ? (
           <ChatView onOpenStep={openStep} {...(asks ? { channel: asks } : {})} />
+        ) : view === "memory" ? (
+          <MemoryView />
         ) : (
           <ViewPlaceholder view={view} />
         )
       }
-      left={{ title: "Routes", content: <RoutesList onOpen={openChat} /> }}
+      left={{
+        title: "Routes",
+        content: (
+          <>
+            <RoutesList onOpen={openChat} />
+            <MemoryPeek />
+          </>
+        ),
+      }}
       right={{ title: "Field report", content: <PanelPlaceholder /> }}
       statusLeft={
         <>

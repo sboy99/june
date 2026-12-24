@@ -40,6 +40,13 @@ for (const { id } of themes) {
       expect(await seriousIssues(page)).toEqual([]);
     });
 
+    test("has no serious issues on the memory view", async ({ page }) => {
+      await page.goto("/#memory");
+      await expect(page.getByRole("list", { name: "Memories" })).toBeVisible();
+
+      expect(await seriousIssues(page)).toEqual([]);
+    });
+
     test("has no serious issues with the settings menu open", async ({ page }) => {
       await openSettings(page);
       await page.getByRole("menuitem", { name: "Reset local data" }).hover();
