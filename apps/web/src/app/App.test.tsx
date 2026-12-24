@@ -1,5 +1,8 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { createFakeClient } from "../packages/api/fake.ts";
+import { ApiProvider } from "../packages/api/react.ts";
 import { ThemeProvider } from "../packages/theme/index.ts";
 import { App } from "./App.tsx";
 
@@ -22,9 +25,11 @@ afterEach(() => {
 const open = (hash: string) => {
   window.history.replaceState(null, "", `/${hash}`);
   return render(
-    <ThemeProvider>
-      <App />
-    </ThemeProvider>,
+    <ApiProvider client={createFakeClient()} queryClient={new QueryClient()}>
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>
+    </ApiProvider>,
   );
 };
 
@@ -93,4 +98,21 @@ test("puts the settings gear in the title bar and the model in the status bar", 
   expect(titleBar.getByRole("button", { name: "Settings" })).toBeDefined();
   const statusBar = within(screen.getByRole("contentinfo"));
   expect(statusBar.getByRole("button", { name: "Model: claude-sonnet-5-5" })).toBeDefined();
+});
+
+test("puts the threads in the tab strip and the Routes panel, and opens one in Chat", async () => {
+  open("#memory");
+  const routes = within(await screen.findByRole("list", { name: "Routes" }));
+  expect(screen.getByRole("tablist", { name: "Routes" })).toBeDefined();
+
+  await act(async () => {
+    const changed = new Promise((resolve) =>
+      window.addEventListener("hashchange", resolve, { once: true }),
+    );
+    fireEvent.click(routes.getByRole("button", { name: /Depot cache audit/ }));
+    await changed;
+  });
+
+  expect(screen.getByRole("region", { name: "Chat" })).toBeDefined();
+  expect(screen.getByRole("tab", { selected: true }).textContent).toContain("Depot cache audit");
 });

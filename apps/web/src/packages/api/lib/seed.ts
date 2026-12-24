@@ -23,6 +23,8 @@ export interface SeedMessage {
 export interface SeedThread {
   readonly id: string;
   readonly title: string;
+  readonly live?: boolean;
+  readonly failed?: boolean;
   /** Oldest first. */
   readonly messages?: readonly SeedMessage[];
 }
@@ -134,6 +136,8 @@ function toRecord(thread: SeedThread, now: number): ThreadRecord {
       id: thread.id,
       title: thread.title,
       lastActivityAt: messages.at(-1)?.createdAt ?? at,
+      live: thread.live,
+      failed: thread.failed,
     },
     "invalid seed",
   );

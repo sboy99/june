@@ -14,10 +14,11 @@ Under `src/packages/`. A new behaviour goes in the package that owns it; app wir
 | `shortcuts` | `index`                             | Key combos: `useShortcut`, `formatShortcut` and the shortcut sheet       |
 | `shell`     | `index`, `panels`                   | The frame around every view: title bar, sidebars, status bar, slots      |
 | `settings`  | `index`                             | The gear menu (themes, reset local data) and the model chip              |
+| `threads`   | `index`                             | Thread tabs, the Routes list, the open thread and close with undo        |
 
 `src/app/`: `App` fills the shell's slots, `routes.ts` maps `#chat`, `#visualize`, `#schedules` and `#memory` to views, `view-switch.tsx` links them, and `placeholders.tsx` stands in for features not built yet.
 
-Layering (enforced, table in [`src/packages/README.md`](src/packages/README.md#layering)): `api`, `theme`, `ui` and `shortcuts` import no other package; `shell` and every feature package (`settings`) import only those four. So `shell` never knows a feature, and `app/` is the only place the two meet.
+Layering (enforced, table in [`src/packages/README.md`](src/packages/README.md#layering)): `api`, `theme`, `ui` and `shortcuts` import no other package; `shell` and every feature package (`settings`, `threads`) import only those four. So `shell` never knows a feature, and `app/` is the only place the two meet.
 
 ## Rules
 

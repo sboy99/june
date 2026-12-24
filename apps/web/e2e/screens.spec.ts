@@ -4,6 +4,9 @@ import { VIEWS } from "../src/app/routes.ts";
 
 const WIDTHS = [1440, 1024, 760, 400];
 const HEIGHT = 800;
+// The sample threads are dated from now, and rows show their age: the clock and zone stand still.
+const NOW = new Date("2026-01-15T14:00:00Z");
+test.use({ timezoneId: "UTC" });
 
 // Text renders differently per system. The baselines are Linux ones, from the Playwright image CI runs.
 test.skip(process.platform !== "linux", "Screenshot baselines are Linux only.");
@@ -13,9 +16,11 @@ for (const { id } of themes) {
     for (const view of VIEWS) {
       test(`${view} at ${width}px in ${id}`, async ({ page }) => {
         await page.addInitScript((theme) => localStorage.setItem("june.theme", theme), id);
+        await page.clock.setFixedTime(NOW);
         await page.setViewportSize({ width, height: HEIGHT });
         await page.goto(`/#${view}`);
         await expect(page.getByRole("navigation", { name: "View" })).toBeVisible();
+        await expect(page.getByRole("tab").first()).toBeVisible();
         // A missing web font would pass for a change in the layout.
         const fonts = await page.evaluate(async () => {
           await document.fonts.ready;

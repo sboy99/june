@@ -1,5 +1,5 @@
 import { Tabs as TabsPrimitive } from "radix-ui";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { Dot } from "./dot.tsx";
 import { focusRing, insetFocusRing } from "./recipes.ts";
 
@@ -24,33 +24,89 @@ export type TabsProps = {
   readonly value: string;
   readonly onValueChange: (value: string) => void;
   readonly tabs: readonly TabItem[];
+  /** Makes the tabs closable: a × on each, and Delete or Backspace on the focused one. */
+  readonly onClose?: (value: string) => void;
+  /** A `+` after the last tab, named by `label`. */
+  readonly add?: { readonly label: string; readonly onAdd: () => void };
 };
 
 // The ring sits inside the tab: the strip scrolls, so one outside it would be clipped.
-const trigger = `flex max-w-tab-max shrink-0 cursor-pointer items-center gap-1p5 border-r border-border px-3 text-muted data-[state=active]:bg-bg data-[state=active]:text-text ${insetFocusRing}`;
+const trigger = `flex min-w-0 cursor-pointer items-center gap-1p5 px-3 ${insetFocusRing}`;
+const frame =
+  "group flex max-w-tab-max shrink-0 items-stretch border-r border-border text-muted has-data-[state=active]:bg-bg has-data-[state=active]:text-text";
+// Seen on the open tab and under the pointer.
+const closer =
+  "invisible mr-1p5 -ml-1p5 size-4 shrink-0 cursor-pointer self-center rounded-sm text-muted group-hover:visible group-has-data-[state=active]:visible hover:bg-selection hover:text-text";
+const adder = `w-control shrink-0 cursor-pointer text-muted hover:bg-selection hover:text-text ${insetFocusRing}`;
 
-export function Tabs({ label, value, onValueChange, tabs }: TabsProps) {
+/** The tab beside this one, the one before first: where the focus goes when it closes. */
+function neighbour(tab: HTMLElement): HTMLElement | null {
+  const own = tab.parentElement;
+  const beside = own?.previousElementSibling ?? own?.nextElementSibling;
+  return beside?.querySelector<HTMLElement>('[role="tab"]') ?? null;
+}
+
+export function Tabs({ label, value, onValueChange, tabs, onClose, add }: TabsProps) {
+  const closeByKey = (event: KeyboardEvent<HTMLButtonElement>, closed: string) => {
+    if (!onClose || (event.key !== "Delete" && event.key !== "Backspace")) return;
+    event.preventDefault();
+    // Focused first: that opens it, so the tab that goes is no longer the open one.
+    neighbour(event.currentTarget)?.focus();
+    onClose(closed);
+  };
   return (
     <TabsPrimitive.Root value={value} onValueChange={onValueChange} className="min-w-0 text-body">
-      <TabsPrimitive.List
-        aria-label={label}
-        className="flex h-titlebar [scrollbar-width:none] overflow-x-auto border-b border-border bg-panel"
-      >
-        {tabs.map((tab) => (
-          <TabsPrimitive.Trigger
-            key={tab.value}
-            value={tab.value}
-            title={tab.label}
-            className={trigger}
+      <div className="flex h-titlebar [scrollbar-width:none] overflow-x-auto border-b border-border bg-panel">
+        <TabsPrimitive.List aria-label={label} className="flex shrink-0">
+          {tabs.map((tab) => (
+            <div key={tab.value} role="presentation" className={frame}>
+              <TabsPrimitive.Trigger
+                value={tab.value}
+                title={tab.label}
+                aria-keyshortcuts={onClose ? "Delete" : undefined}
+                onKeyDown={(event) => closeByKey(event, tab.value)}
+                className={trigger}
+              >
+                <span className="truncate">{tab.label}</span>
+                {tab.state ? <Dot {...states[tab.state]} /> : null}
+              </TabsPrimitive.Trigger>
+              {onClose ? (
+                // A tab list may hold only tabs, so this one is for the pointer alone.
+                <button
+                  type="button"
+                  aria-hidden="true"
+                  tabIndex={-1}
+                  title={`Close ${tab.label}`}
+                  onClick={() => onClose(tab.value)}
+                  className={closer}
+                >
+                  ×
+                </button>
+              ) : null}
+            </div>
+          ))}
+        </TabsPrimitive.List>
+        {add ? (
+          <button
+            type="button"
+            aria-label={add.label}
+            title={add.label}
+            onClick={add.onAdd}
+            className={adder}
           >
-            <span className="truncate">{tab.label}</span>
-            {tab.state ? <Dot {...states[tab.state]} /> : null}
-          </TabsPrimitive.Trigger>
-        ))}
-      </TabsPrimitive.List>
+            +
+          </button>
+        ) : null}
+      </div>
       {/* Every tab has its panel element, so no tab points at a missing one. */}
       {tabs.map((tab) => (
-        <TabsPrimitive.Content key={tab.value} value={tab.value} className={focusRing}>
+        <TabsPrimitive.Content
+          key={tab.value}
+          value={tab.value}
+          // With nothing in it there is nothing to tab to.
+          {...(tab.panel === undefined ? { tabIndex: -1 } : {})}
+          className={focusRing}
+        >
           {tab.panel}
         </TabsPrimitive.Content>
       ))}

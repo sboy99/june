@@ -59,6 +59,10 @@ export const threadSchema = z.object({
   id: sessionIdSchema,
   title: z.string(),
   lastActivityAt: z.iso.datetime(),
+  /** June is working in it. The server does not say yet. */
+  live: z.boolean().optional(),
+  /** The latest job run for it failed. The server does not say yet. */
+  failed: z.boolean().optional(),
 });
 export type Thread = z.infer<typeof threadSchema>;
 
