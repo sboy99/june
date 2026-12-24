@@ -60,12 +60,25 @@ test("remember adds a memory, and updates it the second time", async () => {
 test("refuses to remember a secret", async () => {
   const client = fake();
 
-  const { reply, stored, events } = await run(client, "remember the door password is 4411");
+  const { reply, stored, events } = await run(
+    client,
+    "remember the door key is AKIAABCDEFGHIJKLMNOP",
+  );
 
   expect(reply).toMatch(/^No\. I don't keep secrets\./);
   expect(events.find((e) => e.type === "tool_result")).toMatchObject({ ok: false });
   expect(stored?.toolCalls).toMatchObject([{ verdict: "deny", ok: null }]);
   expect(await contents(client)).toHaveLength(2);
+});
+
+test("schedules a reminder that mentions a password in plain words", async () => {
+  const client = fake();
+
+  await run(client, "remind me to reset my password daily at 7");
+
+  expect((await client.schedules.list()).map((schedule) => schedule.prompt)).toContain(
+    "Reset my password.",
+  );
 });
 
 test.each([
@@ -209,4 +222,17 @@ test("refuses a schedule that would fire within 15 minutes", async () => {
 
   expect(reply).toContain("at least 15 minutes apart");
   expect(await june.schedules.list()).toHaveLength(before);
+});
+
+test("schedules private text redacted, as June's cronjob Tool does", async () => {
+  const june = fake();
+
+  const { reply, stored } = await run(june, "remind me to mail ada@example.com daily at 7");
+
+  expect((await june.schedules.list()).map(({ name, prompt }) => ({ name, prompt }))).toEqual([
+    { name: "Mail [REDACTED:email]", prompt: "Mail [REDACTED:email]." },
+  ]);
+  expect(stored?.toolCalls).toMatchObject([{ tool: "cronjob", ok: true }]);
+  expect(JSON.stringify(stored?.toolCalls)).not.toContain("ada@example.com");
+  expect(reply).not.toContain("ada@example.com");
 });

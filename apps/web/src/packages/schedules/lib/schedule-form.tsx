@@ -1,8 +1,8 @@
+import { planCron } from "@june/contracts/cron";
 import type { SessionId } from "@june/contracts/ids";
+import { isPrivateText } from "@june/contracts/private-text";
 import { SCHEDULE_PRIVATE_MESSAGE, type Schedule } from "@june/contracts/schedules";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { cronProblem } from "../../api/cron.ts";
-import { looksPrivate } from "../../api/secrets.ts";
 import { Button } from "../../ui/index.ts";
 import { CronField } from "./cron-field.tsx";
 import { type Draft, draftOf, type FormSource, zoneOf } from "./draft.ts";
@@ -22,7 +22,7 @@ function missingFrom({ name, prompt }: Draft): string | null {
 /** Only what was changed is checked, so a stored Schedule can always be renamed or re-timed. */
 function bringsPrivate(draft: Draft, stored: Schedule | undefined): boolean {
   return (["name", "prompt"] as const).some(
-    (field) => draft[field].trim() !== stored?.[field].trim() && looksPrivate(draft[field]),
+    (field) => draft[field].trim() !== stored?.[field].trim() && isPrivateText(draft[field]),
   );
 }
 
@@ -42,7 +42,8 @@ function useScheduleDraft({ threadId, onSaved, ...source }: Omit<ScheduleFormPro
 
   const now = Math.floor(useSecond() / MINUTE_MS) * MINUTE_MS;
   const zone = zoneOf(draft.cron, schedule);
-  const problem = cronProblem(draft.cron, zone, now);
+  const plan = planCron(draft.cron.trim(), zone, now);
+  const problem = plan.ok ? null : plan.error;
   const sessionId = draft.sessionId ?? (schedule ? schedule.sessionId : threadId) ?? "";
   const isPrivate = bringsPrivate(draft, schedule);
   const refusal =

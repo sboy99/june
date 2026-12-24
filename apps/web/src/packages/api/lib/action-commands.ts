@@ -1,7 +1,8 @@
 /** The prototype's commands that change something: remember, schedule, delete. */
+import { DEFAULT_TIMEZONE, planCron } from "@june/contracts/cron";
+import { isPrivateText, redactPrivateText } from "@june/contracts/private-text";
 import { scheduleName } from "@june/contracts/schedules";
-import { cronProblem, describeCron, nextFire } from "../cron.ts";
-import { looksSecret } from "../secrets.ts";
+import { describeCron } from "../describe-cron.ts";
 
 import { keyOf } from "./memory.ts";
 import { cronOf, taskOf } from "./natural-cron.ts";
@@ -20,7 +21,7 @@ const refusal = (tool: string): Plan => ({
     {
       tool,
       args: { gate: 3 },
-      output: "denied: looks like a secret",
+      output: "denied: looks private",
       durationMs: 100,
       denied: true,
     },
@@ -49,7 +50,7 @@ export const remember: Command = (text, world, message) => {
     .trim()
     .replace(/[.!]$/, "");
   if (!body) return { tools: [], reply: "Remember what?" };
-  if (looksSecret(body)) return refusal("memory.write");
+  if (isPrivateText(body)) return refusal("memory.write");
   const { key, value } = split(body);
   const known = world.memories.some((memory) => keyOf(memory.content) === key);
   const writes = `${known ? "UPDATE" : "ADD"} ${key}`;
@@ -71,13 +72,12 @@ export const remember: Command = (text, world, message) => {
 export const schedule: Command = (text, world, message) => {
   if (!SCHEDULE.test(text)) return null;
   const cron = cronOf(text);
-  const task = taskOf(message);
-  if (looksSecret(task)) return refusal("cronjob");
-  const problem = cronProblem(cron, "UTC", world.now());
-  if (problem) return { tools: [], reply: `${problem} Try every 15 minutes, or daily at 7.` };
-  const next = nextFire(cron, "UTC", world.now()) ?? world.now();
+  // June's cronjob Tool does not refuse private text: it stores the Schedule redacted.
+  const task = redactPrivateText(taskOf(message));
+  const plan = planCron(cron, DEFAULT_TIMEZONE, world.now());
+  if (!plan.ok) return { tools: [], reply: `${plan.error} Try every 15 minutes, or daily at 7.` };
   const prompt = `${task.replace(/^\w/, (first) => first.toUpperCase())}.`;
-  const first = new Date(next).toISOString().slice(11, 16);
+  const first = plan.nextRunAt.slice(11, 16);
   const name = scheduleName(prompt);
   return {
     tools: [

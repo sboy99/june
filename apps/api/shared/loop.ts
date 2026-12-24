@@ -40,7 +40,6 @@ import {
   PriceTable,
   ToolsetSelector,
 } from "@june/loop";
-import { nextFireAfter } from "@june/scheduler";
 import {
   BrowserTool,
   CronjobTool,
@@ -169,7 +168,6 @@ export function createLoop(deps: LoopDeps): ILoopRunner & IToolOffer & IToolMatc
     ? [
         new CronjobTool({
           schedules: deps.schedules,
-          nextFireAfter,
           redact: redactSecretsAndPii,
           clock: deps.clock,
           ids: deps.ids,
