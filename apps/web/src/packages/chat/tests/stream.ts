@@ -8,10 +8,12 @@ export function manualStream() {
   let state: { done: boolean; error?: Error } = { done: false };
   let wake = () => {};
 
-  async function* read(): AsyncGenerator<StreamEvent> {
+  async function* read(_?: unknown, options: { signal?: AbortSignal } = {}) {
     state = { done: false };
     queue = [];
-    while (true) {
+    // As the client's streams do: an aborted signal ends the reading.
+    options.signal?.addEventListener("abort", () => wake());
+    while (!options.signal?.aborted) {
       const event = queue.shift();
       if (event) yield event;
       else if (state.error) throw state.error;
