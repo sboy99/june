@@ -39,15 +39,15 @@ class TraceFeed {
     this.stale = false;
     this.wake = Promise.withResolvers();
     const changed = (await this.read()).filter(
-      (step) => this.sent.get(step.id) !== JSON.stringify(step),
+      (traceStep) => this.sent.get(traceStep.id) !== JSON.stringify(traceStep),
     );
     this.sent = new Map([
       ...this.sent,
-      ...changed.map((step) => [step.id, JSON.stringify(step)] as const),
+      ...changed.map((traceStep) => [traceStep.id, JSON.stringify(traceStep)] as const),
     ]);
-    return changed.map((step) => ({
+    return changed.map((traceStep) => ({
       event: "trace_step",
-      data: { traceId: this.traceId, step },
+      data: { traceId: this.traceId, step: traceStep },
     }));
   }
 

@@ -12,8 +12,8 @@ export function traceRoutes(service: TracesService): Hono {
     return c.json(await service.listTraces(query.data.sessionId));
   });
   routes.get("/:traceId", async (c) => {
-    const steps = await service.getTrace(c.req.param("traceId"));
-    return steps ? c.json(steps) : c.json({ error: "trace not found" }, 404);
+    const traceSteps = await service.getTrace(c.req.param("traceId"));
+    return traceSteps ? c.json(traceSteps) : c.json({ error: "trace not found" }, 404);
   });
   return routes;
 }

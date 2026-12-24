@@ -408,3 +408,21 @@ test("a call the user denies keeps Gate 2's ask, and shows the denial under the 
   expect(refused.rows).toContainEqual({ key: "gate 2", value: "ask" });
   expect(refused.rows).toContainEqual({ key: "approval", value: "denied" });
 });
+
+test.each([
+  ["redact", "The user mails sam@example.com"],
+  ["deny", "x".repeat(100_000)],
+])("a write Gate 3 would %s says so on its step", async (verdict, content) => {
+  const { send, listTraces, stepsOf } = await setup([answer("noted")]);
+  await send("remember this");
+  const worker = createExtractionWorker({
+    db,
+    gateway: FakeModelGateway.steps([extractorReply({ ...FACT, content })]),
+  });
+
+  await worker.runner.drain();
+
+  const [trace] = await listTraces();
+  const apply = (await stepsOf(trace!.id)).find((s) => s.name === "extract.apply");
+  expect(apply?.rows).toContainEqual({ key: "gate 3", value: verdict });
+});
