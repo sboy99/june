@@ -241,15 +241,14 @@ test("during a re-index a write embeds with the active and the wanted version", 
   }
 });
 
-test("an embedder failure writes and records nothing", async () => {
+test("an embedder failure still writes the Memory, without a vector", async () => {
   const failing: IEmbedder = { embed: async () => Promise.reject(new Error("down")) };
-  const { repo, writer, audits } = setup({ embedder: failing });
+  const { repo, writer } = setup({ embedder: failing });
 
-  await expect(writer.apply([add("likes tea"), forget("x")], me)).rejects.toThrow("down");
+  await writer.apply([add("likes tea")], me);
 
-  expect(await repo.listLive("u1", NOW)).toEqual([]);
-  expect(await ops(repo)).toEqual([]);
-  expect(audits).toEqual([]);
+  expect((await repo.listLive("u1", NOW)).map((m) => m.content)).toEqual(["likes tea"]);
+  expect((await repo.listMissingVectors(OLD, 10)).map((m) => m.content)).toEqual(["likes tea"]);
 });
 
 test("admin lists the user's live Memories, optionally by kind", async () => {

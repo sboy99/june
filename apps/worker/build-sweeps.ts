@@ -1,6 +1,6 @@
 import { createInboundDeduper } from "@app/api/shared/idempotency.ts";
 import { loadInboundConfig, loadSkillLifecycleConfig } from "@june/config";
-import type { IClock, IIdGenerator } from "@june/core";
+import { type IClock, type IIdGenerator, safeErrorText } from "@june/core";
 import type { LeaseLock } from "@june/jobs";
 import { TICK_INTERVAL_MS } from "@june/scheduler";
 import type { JuneDb } from "@june/store";
@@ -14,15 +14,17 @@ import type { Worker } from "./worker-types.ts";
 
 export type Sweep = () => Promise<void>;
 
+const BACKFILL_INTERVAL_MS = 60_000;
+
 /** The periodic sweeps this worker runs, each at most once per its interval; features that are off have none. */
 export function buildSweeps(
-  worker: Pick<Worker, "scheduler" | "reflection" | "feedback" | "skills">,
+  worker: Pick<Worker, "scheduler" | "reflection" | "feedback" | "skills" | "reindex">,
   db: JuneDb,
   lock: LeaseLock,
   clock: IClock,
   ids: IIdGenerator,
 ): readonly Sweep[] {
-  const { scheduler, reflection, feedback, skills } = worker;
+  const { scheduler, reflection, feedback, skills, reindex } = worker;
   const lifecycle = createLifecycle({ db, lock, clock, ids });
   const sweeps: Sweep[] = [
     createLiveEventSweep(db, clock),
@@ -43,6 +45,7 @@ export function buildSweeps(
       { clock, firstAfterMs: LIFECYCLE_INTERVAL_MS },
     ),
   );
+  if (reindex) sweeps.push(every(BACKFILL_INTERVAL_MS, backfillVectors(reindex), { clock }));
   if (skills) {
     const skillLifecycle = createSkillLifecycle({
       db,
@@ -93,4 +96,15 @@ export function buildSweeps(
     );
   }
   return sweeps;
+}
+
+/** A failure (the embedder is still down) is logged and retried next interval; it must not stop the poll loop. */
+function backfillVectors(reindex: NonNullable<Worker["reindex"]>): Sweep {
+  return async () => {
+    try {
+      logCount("memory vectors backfilled:", await reindex.backfill());
+    } catch (error) {
+      log(`memory vector backfill failed: ${safeErrorText(error)}`);
+    }
+  };
 }

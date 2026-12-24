@@ -118,7 +118,7 @@ test("a Memory holding a closing tag cannot end the block or pose as instruction
   expect(block.endsWith("</memories>")).toBe(true);
 });
 
-test("with the embedder down the Turn still answers, without Memories or a user-visible error, and the span records it", async () => {
+test("with the embedder down the Turn still answers with fallback Memories and no user-visible error, and the span records it", async () => {
   await seed([memory("m1", "the user drinks green tea")]);
   const down: IEmbedder = {
     embed: async () => Promise.reject(new Error("Embedding provider timed out")),
@@ -126,11 +126,11 @@ test("with the embedder down the Turn still answers, without Memories or a user-
 
   const { messages, raw, exporter } = await chat("tea?", { embedder: down });
 
-  expect(systemTexts(messages)).toEqual(["soul"]);
+  expect(systemTexts(messages).find((t) => t.startsWith("<memories"))).toContain("green tea");
   expect(raw).toContain("event: done");
   expect(raw).not.toContain("event: error");
   const recall = exporter.spans.find((s) => s.name === "recall")!;
-  expect(recall.status).toMatchObject({ code: "error" });
+  expect(recall.attributes).toMatchObject({ "recall.degraded": true });
 });
 
 test("with no Memories there is no block", async () => {

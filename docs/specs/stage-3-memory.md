@@ -22,7 +22,7 @@ No Reflection, lifecycle jobs or pruning of expired rows (S5). No affect state (
 | 5 | Extraction reads only the stored (Gate 1-redacted) user message and final reply text, never tool results. Only Turns whose Principal is `user`. |
 | 6 | Gate 3 = `GuardPipeline(3, [SizeCapCheck, SecretPatternCheck, PiiPatternCheck, ProvenanceCheck])` plus TTL. Names, preferences and relationships are not PII. Every verdict writes a `memory_ops` row and an audit row. |
 | 7 | Recall: relevance by reciprocal rank fusion of sqlite-vec top 20 and FTS5 top 20; recency as exponential decay (30-day half-life); Importance 0 to 1. Score `0.6·relevance + 0.2·recency + 0.2·importance`, weights and half-life in config. Superseded and expired rows filtered in the query. One `RecallRanker`. |
-| 8 | ContextBuilder v2 recalls once per Turn with the new user message, keeps what fits `JUNE_MEMORY_TOKENS`, and inserts a system block after the Soul wrapped as `<memories untrusted="true">`, closing tags escaped. A Recall failure means a Turn without Memories, recorded on the span. |
+| 8 | ContextBuilder v2 recalls once per Turn with the new user message, keeps what fits `JUNE_MEMORY_TOKENS`, and inserts a system block after the Soul wrapped as `<memories untrusted="true">`, closing tags escaped. When the query cannot be embedded, Recall falls back to keyword hits plus the newest Semantic memories and marks the span `recall.degraded`. Any other Recall failure means a Turn without Memories, recorded on the span. |
 | 9 | Viewer: `GET /memories` (`?kind=`), `DELETE /memories/:id`; CLI `/memories` and `/forget <id>`. Live Memories only. |
 | 10 | Hard Evals (fake model, `FakeEmbedder`): Gate 3 scanner, Forget, re-index without a gap, idempotent Extraction, memory injection. Live Evals: recall@5 and Extraction quality. |
 | 11 | Episodic memories expire after `JUNE_EPISODIC_TTL_DAYS` (180). Semantic memories never expire unless Extraction marks one temporary; Gate 3 caps that at one year. Expired rows are hidden, not deleted, until S5. |
@@ -147,7 +147,7 @@ Hard (all in CI, blocking):
 5. Tool results never become Memories, and Extraction cannot Supersede or Forget a Memory it was not shown.
 6. Gate 3 denies a write without Provenance, and every verdict has a `memory_ops` and an audit row.
 7. Rule 1: every `memories`, `memory_ops` and audit row has `user_id`; another user's Memory is never recalled, listed or forgotten.
-8. Chat works with the worker stopped and with the embedder down (no Memories in context, no user-visible error).
+8. Chat works with the worker stopped and with the embedder down (fallback Memories in context, see decision 8; no user-visible error).
 9. dependency-cruiser passes: `memory` imports only `@june/core`.
 
 Live (non-blocking, score recorded):

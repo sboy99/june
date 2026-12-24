@@ -68,6 +68,7 @@ interface Setup {
   active?: EmbeddingVersion | null;
   embedder?: IEmbedder;
   ranking?: typeof ranking;
+  recent?: readonly Memory[];
   markRecalled?: IMemoryRepository["markRecalled"];
 }
 
@@ -78,6 +79,7 @@ function setup({
   embedder,
   ranking: rank = ranking,
   markRecalled,
+  recent = [],
 }: Setup = {}) {
   const calls: { method: string; args: unknown[] }[] = [];
   const repo = {
@@ -89,10 +91,11 @@ function setup({
       calls.push({ method: "keywordSearch", args }),
       keyword
     ),
+    listLive: async () => recent,
     markRecalled:
       markRecalled ??
       (async (...args: unknown[]) => void calls.push({ method: "markRecalled", args })),
-  } as Pick<IMemoryRepository, "vectorSearch" | "keywordSearch" | "markRecalled">;
+  } as Pick<IMemoryRepository, "vectorSearch" | "keywordSearch" | "listLive" | "markRecalled">;
   const embedded: { texts: readonly string[]; version: EmbeddingVersion }[] = [];
   const { spans, tracer } = recordingTracer();
   const recall = new MemoryRecall({
@@ -273,9 +276,15 @@ test("records a `recall` span under the given parent with hits and version, and 
   expect(JSON.stringify(s.spans)).not.toContain("secret query");
 });
 
-test("an embedder failure rejects and marks the span failed", async () => {
-  const s = setup({ embedder: { embed: async () => Promise.reject(new TypeError("down")) } });
+test("an embedder failure falls back to keyword hits and recent Semantic memories", async () => {
+  const s = setup({
+    embedder: { embed: async () => Promise.reject(new TypeError("down")) },
+    keyword: [memory("k")],
+    recent: [memory("r")],
+  });
 
-  await expect(s.recall.recall({ text: "q", limit: 5 }, envelope)).rejects.toThrow("down");
-  expect(s.spans[0]!.error).toBe("TypeError");
+  const hits = await s.recall.recall({ text: "q", limit: 5 }, envelope);
+
+  expect(hits.map((h) => h.memory.id).toSorted()).toEqual(["k", "r"]);
+  expect(s.spans[0]!.attributes["recall.degraded"]).toBe(true);
 });

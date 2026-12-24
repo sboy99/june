@@ -77,7 +77,10 @@ export class OpenAiCompatEmbedder implements IEmbedder {
     role: EmbedRole,
   ): Promise<Float32Array[]> {
     const response = await this.post(batch, version.model, role);
-    if (!response.ok) throw embedderErrorForStatus(response.status);
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      throw embedderErrorForStatus(response.status, body);
+    }
     const parsed = responseSchema.safeParse(await readJson(response));
     if (!parsed.success) throw new EmbedderError("Embedding provider sent an unreadable response");
     return toOrderedVectors(parsed.data.data, batch.length, version.dim);
