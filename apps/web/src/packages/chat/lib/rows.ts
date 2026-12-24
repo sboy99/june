@@ -12,6 +12,8 @@ export type ShownMessage = Pick<
   readonly toolCalls?: readonly ShownCall[] | undefined;
   readonly id: string;
   readonly traceId: string;
+  /** Names its row, when that is not by its id. */
+  readonly rowKey?: string;
   /** June is still writing it. */
   readonly streaming?: boolean;
   /** On an error: the Turn that Retry sends again. */
@@ -39,10 +41,11 @@ export function toRows(messages: readonly ShownMessage[]): readonly Row[] {
 }
 
 function partsOf(message: ShownMessage): readonly Row[] {
-  const row: Row = { type: "message", key: message.id, message };
+  const { rowKey = message.id } = message;
+  const row: Row = { type: "message", key: rowKey, message };
   const steps = message.toolCalls?.map((call) => ({ traceId: message.traceId, call })) ?? [];
   if (steps.length === 0) return isSilent(message) ? [] : [row];
-  const tools: Row = { type: "tools", key: `tools-${message.id}`, steps };
+  const tools: Row = { type: "tools", key: `tools-${rowKey}`, steps };
   if (message.role === "user") return [row, tools];
   return isSilent(message) ? [tools] : [tools, row];
 }

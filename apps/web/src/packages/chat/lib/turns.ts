@@ -118,6 +118,19 @@ function withTurn(rows: readonly ShownMessage[], turn: Turn): readonly ShownMess
 }
 
 /**
+ * The stored messages of these Turns under the keys their rows had while live, so that no row is
+ * taken down and put up again, which would move the reader.
+ */
+function withLiveKeys(rows: readonly ShownMessage[], turns: readonly Turn[]) {
+  if (turns.length === 0) return rows;
+  const ids = new Map(turns.map((turn) => [turn.traceId, turn.id]));
+  return rows.map((row) => {
+    const id = row.kind === "chat" ? ids.get(row.traceId) : undefined;
+    return id ? { ...row, rowKey: `${id}-${row.role === "user" ? "you" : "reply"}` } : row;
+  });
+}
+
+/**
  * The stored messages with this page's Turns among them. A Turn stands in for its stored messages
  * until the log holds all of them, so that no row shows twice. A stopped or failed one always does.
  */
@@ -125,5 +138,7 @@ export function withTurns(
   stored: readonly ShownMessage[],
   turns: readonly Turn[],
 ): readonly ShownMessage[] {
-  return turns.filter((turn) => !isStored(turn, stored)).reduce(withTurn, stored);
+  const settled = turns.filter((turn) => isStored(turn, stored));
+  const live = turns.filter((turn) => !settled.includes(turn));
+  return live.reduce(withTurn, withLiveKeys(stored, settled));
 }

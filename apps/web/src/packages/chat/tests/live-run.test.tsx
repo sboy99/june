@@ -206,3 +206,17 @@ test("marks a thread's tab while June works in it, from whichever thread is open
 
   expect(dotOf("Mall")).toBeNull();
 });
+
+test("keeps a Turn's rows in place when the stored messages take over", async () => {
+  await openChat({ threads: [thread([])], speed: Number.POSITIVE_INFINITY });
+  await type("Where is the depot?");
+  pressEnter();
+  const yours = (await screen.findByText("Where is the depot?")).closest("article");
+
+  await vi.waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(2), {
+    timeout: 3000,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  expect(yours?.isConnected).toBe(true);
+});
