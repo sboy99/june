@@ -1,5 +1,6 @@
+import { nextFireAfter } from "@june/contracts/cron";
 import { useId } from "react";
-import { describeCron, nextFire } from "../../api/cron.ts";
+import { describeCron } from "../../api/describe-cron.ts";
 import { pill } from "../../ui/index.ts";
 import { field, note } from "./recipes.ts";
 import { dayAndTimeOf } from "./when.ts";
@@ -16,10 +17,10 @@ const RUNS_PREVIEWED = 3;
 
 function nextRuns(cron: string, zone: string, after: number): readonly number[] {
   let runs: readonly number[] = [];
-  let at = nextFire(cron, zone, after);
+  let at = nextFireAfter(cron, zone, after);
   while (at !== null && runs.length < RUNS_PREVIEWED) {
     runs = [...runs, at];
-    at = nextFire(cron, zone, at);
+    at = nextFireAfter(cron, zone, at);
   }
   return runs;
 }

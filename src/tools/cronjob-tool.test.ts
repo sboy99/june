@@ -7,7 +7,6 @@ import { type CronjobDeps, CronjobTool } from "./cronjob-tool.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s1", traceId: "t", principal: "user" };
 const NOW = Date.parse("2026-01-01T00:00:00Z");
-const HOUR = 3_600_000;
 
 function memoryRepo(): IScheduleRepository & { rows: Schedule[] } {
   const rows: Schedule[] = [];
@@ -38,9 +37,6 @@ function build(overrides: Partial<CronjobDeps> = {}) {
   let n = 0;
   const tool = new CronjobTool({
     schedules,
-    // Fires on the hour in UTC, whatever the expression; the interval check is tested separately.
-    nextFireAfter: (cron, _tz, after) =>
-      cron === "bad" ? null : (Math.floor(after / HOUR) + 1) * HOUR,
     redact: (text) => text.replaceAll("sk-secret", "[REDACTED]"),
     clock: fakeClock(NOW),
     ids: fakeIds(() => `id${++n}`),
@@ -82,14 +78,15 @@ test("a secret in the prompt is redacted before storage", async () => {
   expect(schedules.rows[0]?.prompt).toBe("use [REDACTED] to deploy");
 });
 
-test("an invalid cron or timezone is a failed result", async () => {
+test("an invalid cron or timezone fails in the words the API uses", async () => {
   const { tool, schedules } = build();
 
   const cron = await tool.execute({ ...create, cron: "bad" }, envelope);
   const zone = await tool.execute({ ...create, timezone: "Mars/Base" }, envelope);
 
-  expect(cron.ok).toBe(false);
-  expect(zone.ok).toBe(false);
+  expect([cron.ok, zone.ok]).toEqual([false, false]);
+  expect(cron.output).toContain('Invalid cron expression "bad"');
+  expect(zone.output).toContain('Invalid timezone "Mars/Base"');
   expect(schedules.rows).toHaveLength(0);
 });
 
@@ -100,26 +97,13 @@ test("a missing create field is a failed result", async () => {
 });
 
 test("an interval under 15 minutes is rejected", async () => {
-  const { tool, schedules } = build({
-    nextFireAfter: (_c, _z, after) => (Math.floor(after / 600_000) + 1) * 600_000,
-  });
+  const { tool, schedules } = build();
 
-  const result = await tool.execute(create, envelope);
+  const result = await tool.execute({ ...create, cron: "*/10 * * * *" }, envelope);
 
   expect(result.ok).toBe(false);
   expect(result.output).toContain("15 minutes");
   expect(schedules.rows).toHaveLength(0);
-});
-
-test("an uneven cron whose later gap is short is rejected", async () => {
-  // Fires at :00 and :10 of each hour; the first gap after midnight is 10 minutes.
-  const next = (_c: string, _z: string, after: number) => {
-    const hour = Math.floor(after / HOUR) * HOUR;
-    return [hour, hour + 600_000, hour + HOUR].find((t) => t > after) ?? null;
-  };
-  const { tool } = build({ nextFireAfter: next });
-
-  expect((await tool.execute(create, envelope)).ok).toBe(false);
 });
 
 test("the 21st active Schedule is rejected", async () => {

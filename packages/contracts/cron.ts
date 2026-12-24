@@ -1,3 +1,12 @@
+/**
+ * The cron rules of a Schedule, written once: parsing, the next fire time, the minimum interval and
+ * the words for each refusal. June's scheduler, its API, the `cronjob` tool and the web app all ask.
+ */
+import { MIN_INTERVAL_MINUTES, SCHEDULE_TOO_FREQUENT_MESSAGE } from "./schedules.ts";
+
+/** The timezone a cron is read in when none is named. */
+export const DEFAULT_TIMEZONE = "UTC";
+
 const MINUTE_MS = 60_000;
 /** Longest search: a Feb 29 Schedule needs up to 8 years across a missing leap day. */
 const MAX_SEARCH_MS = 9 * 366 * 24 * 60 * MINUTE_MS;
@@ -180,4 +189,48 @@ export function nextFireAfter(
     }
   }
   return null;
+}
+
+const MIN_INTERVAL_MS = MIN_INTERVAL_MINUTES * MINUTE_MS;
+/** Consecutive fires inspected for a too-short gap; uneven crons (`0,10 * * * *`) show it within a few. */
+const GAPS_CHECKED = 60;
+
+export type CronPlan =
+  | { readonly ok: true; readonly nextRunAt: string }
+  | { readonly ok: false; readonly error: string };
+
+function isValidTimezone(timezone: string): boolean {
+  return localTimeReader(timezone) !== null;
+}
+
+function firesTooOften(cron: string, timezone: string, first: number): boolean {
+  let previous = first;
+  for (let i = 0; i < GAPS_CHECKED; i++) {
+    const next = nextFireAfter(cron, timezone, previous);
+    if (next === null) return false;
+    if (next - previous < MIN_INTERVAL_MS) return true;
+    previous = next;
+  }
+  return false;
+}
+
+/** Checks a cron and timezone and names the first fire after `nowMs`, or says why it is refused. */
+export function planCron(cron: string, timezone: string, nowMs: number): CronPlan {
+  if (!isValidTimezone(timezone)) {
+    return {
+      ok: false,
+      error: `Invalid timezone "${timezone}": use an IANA name such as Europe/Paris.`,
+    };
+  }
+  const next = nextFireAfter(cron, timezone, nowMs);
+  if (next === null) {
+    return {
+      ok: false,
+      error: `Invalid cron expression "${cron}": use 5 fields, minute hour day month weekday.`,
+    };
+  }
+  if (firesTooOften(cron, timezone, next)) {
+    return { ok: false, error: SCHEDULE_TOO_FREQUENT_MESSAGE };
+  }
+  return { ok: true, nextRunAt: new Date(next).toISOString() };
 }

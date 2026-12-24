@@ -3,7 +3,6 @@ export {
   type AlertSessions,
   type AuditSessionAlerterDeps,
 } from "./audit-session-alerter.ts";
-export { nextFireAfter } from "./next-fire.ts";
 export {
   RunJobHandler,
   type RunContext,

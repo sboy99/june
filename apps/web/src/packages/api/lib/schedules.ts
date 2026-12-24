@@ -1,3 +1,4 @@
+import { DEFAULT_TIMEZONE } from "@june/contracts/cron";
 import type { ScheduleId } from "@june/contracts/ids";
 import {
   type Run,
@@ -111,7 +112,7 @@ export function createSchedules(
 
   const create = (input: ScheduleCreateRequest, originSessionId?: string): Schedule => {
     const request = check(scheduleCreateRequestSchema, input, "invalid schedule");
-    refuseCron(request.cron, request.timezone ?? "UTC", now());
+    refuseCron(request.cron, request.timezone ?? DEFAULT_TIMEZONE, now());
     refuseUnknownThread(threads, request.sessionId);
     refuseOverLimit(schedules.list());
     // Opened last, so that a refusal leaves no thread behind.

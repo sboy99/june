@@ -1,5 +1,5 @@
 import type { Run, Schedule } from "@june/contracts/schedules";
-import { describeCron } from "../../api/cron.ts";
+import { describeCron } from "../../api/describe-cron.ts";
 import { Dot, type DotTone } from "../../ui/index.ts";
 import { countdown } from "./countdown.ts";
 import { reason } from "./reason.ts";

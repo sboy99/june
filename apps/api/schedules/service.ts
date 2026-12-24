@@ -1,3 +1,4 @@
+import { DEFAULT_TIMEZONE, planCron } from "@june/contracts/cron";
 import {
   MAX_ACTIVE_SCHEDULES,
   SCHEDULE_LIMIT_MESSAGE,
@@ -19,9 +20,8 @@ import {
   type ScheduleChanges,
 } from "@june/core";
 import type { Check } from "@june/guard";
-import { nextFireAfter, RUN_MAX_ATTEMPTS } from "@june/scheduler";
+import { RUN_MAX_ATTEMPTS } from "@june/scheduler";
 import { type SessionManager, SessionNotFound } from "@june/session";
-import { DEFAULT_TIMEZONE, planCron } from "@june/tools";
 import type { z } from "zod";
 
 export interface SchedulesDeps {
@@ -92,7 +92,7 @@ export class SchedulesService {
     const { cron, timezone = DEFAULT_TIMEZONE, sessionId, prompt, name } = request;
     if (this.isPrivate(prompt) || this.isPrivate(name ?? "")) return PRIVATE_REFUSAL;
     const now = clock.now().getTime();
-    const plan = planCron(cron, timezone, now, nextFireAfter);
+    const plan = planCron(cron, timezone, now);
     if (!plan.ok) return invalid(plan.error);
     if (sessionId !== undefined && !(await this.ownsSession(sessionId))) return UNKNOWN_SESSION;
     // Checked before a thread is opened, so a refusal leaves none behind.
@@ -173,7 +173,7 @@ export class SchedulesService {
     const resumed = status === "active" && current.status !== "active";
     let nextRunAt: string | undefined;
     if (retimed || resumed) {
-      const plan = planCron(cron, timezone, this.deps.clock.now().getTime(), nextFireAfter);
+      const plan = planCron(cron, timezone, this.deps.clock.now().getTime());
       if (!plan.ok) return invalid(plan.error);
       nextRunAt = plan.nextRunAt;
     }
