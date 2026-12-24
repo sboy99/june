@@ -1,7 +1,7 @@
 import { runListSchema, scheduleListSchema } from "@june/contracts/schedules";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createFakeClient, type FakeSeed } from "../fake.ts";
-import { manualClock } from "./manual-clock.ts";
+import { manualClock, steppingClock } from "./manual-clock.ts";
 
 // The manual clock starts on Friday 2026-01-02 at 12:00 UTC.
 
@@ -28,10 +28,19 @@ const only = async (client: Fake, id: string) => {
   return found;
 };
 
+/** Fires a Schedule, and reads its Run once it has ended: the manual clock never waits. */
 const runNow = async (client: Fake, id: string) => {
-  const started = await client.schedules.runNow((await only(client, id)).id);
-  const [settled] = await client.jobRuns.list({ scheduleId: started.scheduleId });
-  return { started, settled };
+  const { id: scheduleId } = await only(client, id);
+  await client.schedules.runNow(scheduleId);
+  const [run] = await client.jobRuns.list({ scheduleId, limit: 1 });
+  return run;
+};
+
+/** The thread and what has been posted in it, oldest first. */
+const gate = async (client: Fake) => {
+  const thread = (await client.threads.list()).items.find((item) => item.id === "gate");
+  if (!thread) throw new Error("no thread");
+  return { thread, posted: (await client.messages.list(thread.id)).items.toReversed() };
 };
 
 test("lists seeded schedules with their next run", async () => {
@@ -115,38 +124,89 @@ test("lists runs newest first, by status and limit", async () => {
 });
 
 test("runs now: running, then succeeded, with the result posted in its thread", async () => {
-  const client = fake();
+  const client = createFakeClient({ seed: SEED, clock: steppingClock() });
+  const { id, nextRunAt } = await only(client, "wind");
 
-  const { started, settled } = await runNow(client, "wind");
+  await client.schedules.runNow(id);
+  const [started] = await client.jobRuns.list({ scheduleId: id, limit: 1 });
 
   expect(started).toMatchObject({ status: "running", finishedAt: null });
-  expect(settled).toMatchObject({ id: started.id, status: "succeeded", error: null });
-  expect(settled?.finishedAt).not.toBeNull();
-  const [thread] = (await client.threads.list()).items;
-  const [result] = thread ? (await client.messages.list(thread.id)).items : [];
-  expect(result).toMatchObject({ role: "assistant", kind: "scheduled_result" });
-  expect(result?.content).toMatch(/^Scheduled · Check the wind\n\nWind from /);
+  await vi.waitFor(async () => {
+    const [settled] = await client.jobRuns.list({ scheduleId: id, limit: 1 });
+    expect(settled).toMatchObject({ id: started?.id, status: "succeeded", error: null });
+    expect(settled?.finishedAt).not.toBeNull();
+  });
+  const { posted } = await gate(client);
+  expect(posted).toMatchObject([{ role: "assistant", kind: "scheduled_result" }]);
+  expect(posted[0]?.content).toMatch(/^Scheduled · Check the wind\n\nWind from /);
+  expect((await only(client, "wind")).nextRunAt).toBe(nextRunAt);
 });
 
-test("the radio scan fails every other time", async () => {
+test("runs a paused schedule too", async () => {
   const client = fake();
 
-  const first = await runNow(client, "radio");
+  const run = await runNow(client, "compact");
+
+  expect(run?.scheduleId).toBe("compact");
+  expect((await only(client, "compact")).status).toBe("paused");
+});
+
+test("a failed run posts exactly one error, and its thread reads failed", async () => {
+  const client = fake();
+
+  const run = await runNow(client, "radio");
+
+  expect(run).toMatchObject({ status: "failed", error: "No signal on 104.7." });
+  const { thread, posted } = await gate(client);
+  expect(posted.map((message) => message.kind)).toEqual(["error"]);
+  expect(thread.failed).toBe(true);
+});
+
+test("the radio scan fails every other time, and a good run clears the thread", async () => {
+  const client = fake();
+
+  await runNow(client, "radio");
   const second = await runNow(client, "radio");
 
-  expect(first.settled).toMatchObject({ status: "failed", error: "No signal on 104.7." });
-  expect(second.settled?.status).toBe("succeeded");
+  expect(second?.status).toBe("succeeded");
+  expect((await gate(client)).thread.failed).toBe(false);
 });
 
-test("a run that wants to delete is denied, since nobody can be asked", async () => {
+test("a run that wants to delete is denied, since nobody can be asked, and warns once", async () => {
   const client = fake();
+  const { id } = await client.schedules.create({
+    cron: "0 9 * * *",
+    prompt: "Delete old memories.",
+    sessionId: (await gate(client)).thread.id,
+  });
 
-  const { settled } = await runNow(client, "compact");
+  await client.schedules.runNow(id);
 
-  expect(settled).toMatchObject({
-    status: "failed",
+  const [run] = await client.jobRuns.list({ scheduleId: id });
+  expect(run).toMatchObject({
+    status: "denied",
     error: "Wanted to delete; asks are denied when unattended.",
   });
+  const { thread, posted } = await gate(client);
+  expect(posted.map((message) => message.kind)).toEqual(["warn"]);
+  expect(thread.failed).toBeFalsy();
+});
+
+test("names a schedule, or derives the name from the prompt, and names its thread", async () => {
+  const client = fake();
+  const { thread } = await gate(client);
+  const input = { cron: "0 9 * * *", prompt: "Look at the north road." };
+
+  const derived = await client.schedules.create(input);
+  const named = await client.schedules.create({ ...input, name: "Road", sessionId: thread.id });
+  const renamed = await client.schedules.update(derived.id, {
+    name: "North",
+    sessionId: thread.id,
+  });
+
+  expect(derived).toMatchObject({ name: "Look at the", sessionId: null });
+  expect(named).toMatchObject({ name: "Road", sessionId: "gate" });
+  expect(renamed).toMatchObject({ name: "North", sessionId: "gate" });
 });
 
 test("has the prototype's schedules and runs when none are seeded", async () => {

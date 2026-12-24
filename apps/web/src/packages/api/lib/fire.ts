@@ -1,8 +1,12 @@
 /** What the prototype's simulated job does when a Schedule fires. */
+import type { Run, Schedule } from "@june/contracts/schedules";
+import type { Message } from "@june/contracts/threads";
 
 interface FireOutcome {
-  /** Why the Run failed; null when it succeeded. */
+  readonly status: Exclude<Run["status"], "running">;
+  /** Why the Run failed or had a call denied; null when it succeeded. */
   readonly error: string | null;
+  readonly kind: Extract<Message["kind"], "scheduled_result" | "warn" | "error">;
   /** What is posted in the thread. */
   readonly message: string;
 }
@@ -13,7 +17,7 @@ const NAME_WORDS = 3;
 const pick = <Item>(items: readonly [Item, ...Item[]], random: () => number): Item =>
   items[Math.floor(random() * items.length)] ?? items[0];
 
-/** A Schedule has no name in `contracts`, so its first words stand for one. */
+/** The first words of a prompt stand for a name nobody gave. */
 export const nameOf = (prompt: string): string =>
   prompt
     .replace(/[.!?]+$/, "")
@@ -44,21 +48,29 @@ function report(prompt: string, random: () => number): string {
 }
 
 /** `attempt` counts this Schedule's firings from 1: the radio scan fails on the odd ones. */
-export function fireOutcome(prompt: string, attempt: number, random: () => number): FireOutcome {
-  const name = nameOf(prompt);
+export function fireOutcome(
+  { name, prompt }: Schedule,
+  attempt: number,
+  random: () => number,
+): FireOutcome {
   const text = prompt.toLowerCase();
   const verb = text.match(DELETES)?.[0];
   if (verb) {
     return {
+      status: "denied",
+      kind: "warn",
       error: "Wanted to delete; asks are denied when unattended.",
       message: `Scheduled "${name}" wanted to ${verb} something. Nobody was here to ask, so it was denied. Ask me in chat.`,
     };
   }
   if (/radio|signal|voice/.test(text) && attempt % 2 === 1) {
     return {
+      status: "failed",
+      kind: "error",
       error: "No signal on 104.7.",
       message: `${name} failed. radio.scan found no signal on 104.7.`,
     };
   }
-  return { error: null, message: `Scheduled · ${name}\n\n${report(prompt, random)}` };
+  const message = `Scheduled · ${name}\n\n${report(prompt, random)}`;
+  return { status: "succeeded", kind: "scheduled_result", error: null, message };
 }

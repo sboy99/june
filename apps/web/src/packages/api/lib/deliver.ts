@@ -1,13 +1,13 @@
 import { sessionIdSchema } from "@june/contracts/ids";
-import { messageSchema } from "@june/contracts/threads";
+import { type Message, messageSchema } from "@june/contracts/threads";
 import type { ThreadStore } from "./store.ts";
 
-/** A Run's result, delivered into the thread its Schedule was made in. */
+/** What a Run has to say, posted in its Schedule's thread. */
 export function deliverResult(
   store: ThreadStore,
   sessionId: string,
   runId: string,
-  content: string,
+  { kind, content }: Pick<Message, "kind" | "content">,
   now: number,
 ): void {
   if (!store.has(sessionId)) return;
@@ -15,7 +15,7 @@ export function deliverResult(
     id: `${runId}-result`,
     sessionId,
     role: "assistant",
-    kind: "scheduled_result",
+    kind,
     content,
     partial: false,
     traceId: `${runId}-trace`,

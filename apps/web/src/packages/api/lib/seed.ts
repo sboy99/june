@@ -50,6 +50,8 @@ export interface SeedMemory {
 
 export interface SeedSchedule {
   readonly id: string;
+  /** Derived from the prompt when absent. */
+  readonly name?: string;
   readonly cron: string;
   readonly prompt: string;
   /** UTC when absent. */
@@ -148,7 +150,7 @@ function toRecord(thread: SeedThread, now: number): ThreadRecord {
       title: thread.title,
       lastActivityAt: messages.at(-1)?.createdAt ?? at,
       live: thread.live,
-      failed: thread.failed,
+      failed: thread.failed ?? (messages.at(-1)?.kind === "error" || undefined),
     },
     "invalid seed",
   );

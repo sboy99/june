@@ -20,11 +20,23 @@ export interface SchedulesDeps {
 /** What the viewer shows for one Schedule. */
 export type ScheduleView = Readonly<z.input<typeof scheduleSchema>>;
 
+const NAME_WORDS = 3;
+
+/** A Schedule's first words stand for a name until one is stored. */
+const nameOf = (prompt: string): string =>
+  prompt
+    .replace(/[.!?]+$/, "")
+    .split(/\s+/)
+    .slice(0, NAME_WORDS)
+    .join(" ")
+    .replace(/^\w/, (first) => first.toUpperCase());
+
 const toView = ({
   id,
   cron,
   timezone,
   prompt,
+  originSessionId,
   status,
   nextRunAt,
   createdAt,
@@ -32,7 +44,9 @@ const toView = ({
   id,
   cron,
   timezone,
+  name: nameOf(prompt),
   prompt,
+  sessionId: originSessionId,
   status,
   nextRunAt,
   createdAt,

@@ -7,21 +7,14 @@ import {
   scheduleCreateRequestSchema,
   scheduleSchema,
 } from "@june/contracts/schedules";
+import { nextFire } from "../cron.ts";
 import { JuneError } from "../errors.ts";
 import { looksSecret } from "../secrets.ts";
 import { check } from "./check.ts";
-import { nextFire } from "./cron.ts";
+import { nameOf } from "./fire.ts";
 import type { SeedRun, SeedSchedule } from "./seed.ts";
 
-/** A Schedule, and the Session its results are delivered into. */
-export interface ScheduleRecord extends Schedule {
-  readonly originSessionId: string | undefined;
-}
-
 export const iso = (at: number) => new Date(at).toISOString();
-
-export const toSchedule = ({ originSessionId: _, ...schedule }: ScheduleRecord): Schedule =>
-  schedule;
 
 export function nextRunAt(cron: string, timezone: string, now: number): string {
   const next = nextFire(cron, timezone, now);
@@ -29,18 +22,21 @@ export function nextRunAt(cron: string, timezone: string, now: number): string {
   return iso(next);
 }
 
-export function scheduleRecord(
-  fields: Record<string, unknown>,
-  originSessionId: string | undefined,
-): ScheduleRecord {
-  return { ...check(scheduleSchema, fields, "invalid schedule"), originSessionId };
+export function checkedSchedule(fields: Record<string, unknown>): Schedule {
+  return check(scheduleSchema, fields, "invalid schedule");
 }
 
-export function seededSchedule(seed: SeedSchedule, now: number): ScheduleRecord {
-  const { sessionId, timezone = "UTC", status = "active", ...rest } = seed;
-  const next = nextRunAt(seed.cron, timezone, now);
-  const fields = { ...rest, timezone, status, nextRunAt: next, createdAt: iso(now) };
-  return scheduleRecord(fields, sessionId);
+export function seededSchedule(seed: SeedSchedule, now: number): Schedule {
+  const { sessionId = null, timezone = "UTC", status = "active" } = seed;
+  return checkedSchedule({
+    ...seed,
+    name: seed.name ?? nameOf(seed.prompt),
+    sessionId,
+    timezone,
+    status,
+    nextRunAt: nextRunAt(seed.cron, timezone, now),
+    createdAt: iso(now),
+  });
 }
 
 export function seededRun(seed: SeedRun, now: number): Run {
@@ -60,7 +56,7 @@ export function newSchedule(
   input: ScheduleCreateRequest,
   { id, now }: { readonly id: string; readonly now: number },
   originSessionId: string | undefined,
-): ScheduleRecord {
+): Schedule {
   const request = check(scheduleCreateRequestSchema, input, "invalid schedule");
   if (looksSecret(request.prompt)) {
     throw new JuneError("validation", "Schedules can't carry secrets.", { status: 422 });
@@ -69,10 +65,12 @@ export function newSchedule(
   const fields = {
     ...request,
     id,
+    name: request.name ?? nameOf(request.prompt),
+    sessionId: request.sessionId ?? originSessionId ?? null,
     timezone,
     status: "active",
     nextRunAt: nextRunAt(request.cron, timezone, now),
     createdAt: iso(now),
   };
-  return scheduleRecord(fields, originSessionId);
+  return checkedSchedule(fields);
 }

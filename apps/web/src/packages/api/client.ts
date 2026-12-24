@@ -102,8 +102,8 @@ export interface JuneClient {
     update(id: ScheduleId, input: ScheduleUpdateRequest): Promise<Schedule>;
     /** Its past runs stay. */
     delete(id: ScheduleId): Promise<void>;
-    /** Answers with the running Run; `jobRuns.list` shows how it ended. */
-    runNow(id: ScheduleId): Promise<Run>;
+    /** Starts a Run, a paused Schedule's too; `jobRuns.list` shows it and how it ends. */
+    runNow(id: ScheduleId): Promise<void>;
   };
   readonly jobRuns: {
     /** Newest first. */

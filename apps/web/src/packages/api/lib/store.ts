@@ -15,6 +15,7 @@ export interface ThreadStore {
   list(): readonly ThreadRecord[];
   get(id: SessionId): ThreadRecord;
   add(record: ThreadRecord): void;
+  /** The thread reads `failed` while its last message is an error. */
   append(id: SessionId, message: Message): void;
   setToolCalls(id: SessionId, messageId: string, toolCalls: Message["toolCalls"]): void;
 }
@@ -50,6 +51,7 @@ export function createThreadStore(
         ...thread,
         title: titled ? titleOf(message.content) : thread.title,
         lastActivityAt: message.createdAt,
+        failed: message.kind === "error",
         messages: [...thread.messages, message],
       };
       replace(next);

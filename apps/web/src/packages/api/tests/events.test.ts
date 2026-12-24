@@ -148,8 +148,12 @@ test("the fake tells of an ask and its answer, a Memory and a Run", async () => 
   }
 
   const made = await client.schedules.create({ cron: "0 9 * * *", prompt: "report" });
-  const run = await client.schedules.runNow(made.id);
-  expect(await next()).toMatchObject({ type: "job_changed", runId: run.id, status: "running" });
+  await client.schedules.runNow(made.id);
+  expect(await next()).toMatchObject({
+    type: "job_changed",
+    scheduleId: made.id,
+    status: "running",
+  });
 
   controller.abort();
   expect(await events.next()).toMatchObject({ done: true });

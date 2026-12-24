@@ -10,7 +10,10 @@ export const scheduleSchema = z.object({
   cron: z.string().min(1),
   /** IANA timezone the cron expression is read in. */
   timezone: z.string().min(1),
+  name: z.string(),
   prompt: z.string(),
+  /** The thread its results are posted in; null when it has none. */
+  sessionId: sessionIdSchema.nullable(),
   status: scheduleStatusSchema,
   nextRunAt: z.iso.datetime(),
   createdAt: z.iso.datetime(),
@@ -30,6 +33,10 @@ export const scheduleCreateRequestSchema = z.object({
   /** UTC when absent. */
   timezone: z.string().min(1).optional(),
   prompt: z.string().min(1),
+  /** Derived from the prompt when absent. */
+  name: z.string().min(1).optional(),
+  /** The thread to post results in. */
+  sessionId: sessionIdSchema.optional(),
 });
 export type ScheduleCreateRequest = z.infer<typeof scheduleCreateRequestSchema>;
 
@@ -45,7 +52,9 @@ export const runSchema = z.object({
   scheduleId: scheduleIdSchema,
   sessionId: sessionIdSchema,
   fireTime: z.iso.datetime(),
-  status: z.enum(["running", "succeeded", "failed"]),
+  /** `denied`: it succeeded, but some of its Tool calls were denied. */
+  status: z.enum(["running", "succeeded", "failed", "denied"]),
+  /** A one-line note on why, for `failed` and `denied`. */
   error: z.string().nullable(),
   startedAt: z.iso.datetime(),
   finishedAt: z.iso.datetime().nullable(),
