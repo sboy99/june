@@ -13,8 +13,7 @@ import type {
 } from "@june/core";
 import type { Tracer } from "@june/obs";
 import type { SessionManager, SessionSummaryTrigger } from "@june/session";
-
-import type { TurnGates } from "./gates.ts";
+import type { TurnGates } from "@june/turn";
 
 export interface TurnDeps {
   readonly userId: string;

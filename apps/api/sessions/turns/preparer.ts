@@ -1,15 +1,15 @@
 import { SPAN_ATTRIBUTE, SPAN_NAME } from "@june/core";
-import type { Envelope, Message, Redaction } from "@june/core";
+import type { Envelope, Message } from "@june/core";
 import type { ActiveSpan } from "@june/obs";
 import { SessionNotFound } from "@june/session";
+import type { AdmittedInput, TurnRunner } from "@june/turn";
 
 import type { TurnDeps } from "./deps.ts";
 import { traced } from "./traced.ts";
 
 export interface Prepared {
   readonly ok: true;
-  readonly text: string;
-  readonly redactions: readonly Redaction[];
+  readonly input: AdmittedInput;
   readonly history: readonly Message[];
 }
 
@@ -23,6 +23,7 @@ export interface Rejected {
 export class TurnPreparer {
   constructor(
     private readonly deps: TurnDeps,
+    private readonly runner: TurnRunner,
     private readonly envelope: Envelope,
     private readonly root: ActiveSpan,
   ) {}
@@ -33,17 +34,12 @@ export class TurnPreparer {
     ).catch((error: unknown) => (error instanceof SessionNotFound ? null : Promise.reject(error)));
     if (history === null) return { ok: false, reason: "not_found", error: "session not found" };
     const verdict = await traced(this.deps, this.root, SPAN_NAME.gate1, async (span) => {
-      const judged = await this.deps.gates.input(content, this.envelope);
-      const redacted = judged.action === "allow" && judged.redactions.length > 0;
-      span.setAttribute(SPAN_ATTRIBUTE.gate1Verdict, redacted ? "redact" : judged.action);
-      return judged;
+      const admission = await this.runner.admit(content, this.envelope);
+      const redacted = admission.action === "allow" && admission.input.redactions.length > 0;
+      span.setAttribute(SPAN_ATTRIBUTE.gate1Verdict, redacted ? "redact" : admission.action);
+      return admission;
     });
     if (verdict.action === "deny") return { ok: false, reason: "denied", error: verdict.message };
-    return {
-      ok: true,
-      text: verdict.text,
-      redactions: verdict.redactions,
-      history,
-    };
+    return { ok: true, input: verdict.input, history };
   }
 }
