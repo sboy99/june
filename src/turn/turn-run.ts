@@ -1,13 +1,15 @@
 import { createToolCallRecorder, mergeRedactions, resolveTools } from "@june/core";
-import type { Message, Redaction, SkillMatch, StopReason } from "@june/core";
-
 import type {
-  TurnContextResult,
+  Message,
+  Redaction,
+  SkillMatch,
+  StopReason,
   TurnInput,
   TurnOutput,
   TurnReport,
-  TurnRunnerDeps,
-} from "./types.ts";
+} from "@june/core";
+
+import type { TurnContextResult, TurnRunnerDeps } from "./types.ts";
 
 /** One Turn: builds the context, stores the user message, then runs the Loop. */
 export class TurnRun {

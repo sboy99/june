@@ -8,10 +8,11 @@ import type {
   SkillInjection,
   ToolCallRecord,
   ToolSelection,
+  TurnOutput,
 } from "@june/core";
 
 import { TurnRunner } from "./turn-runner.ts";
-import type { TurnContextResult, TurnOutput, TurnRunnerDeps } from "./types.ts";
+import type { TurnContextResult, TurnRunnerDeps } from "./types.ts";
 
 export const envelope: Envelope = {
   userId: "local",

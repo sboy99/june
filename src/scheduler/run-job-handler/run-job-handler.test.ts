@@ -1,21 +1,22 @@
 import { expect, test } from "bun:test";
 
-import { fakeClock, SKILL_TOOLS } from "@june/core";
+import { fakeClock, SPAN_ATTRIBUTE } from "@june/core";
 import type {
+  AdmittedInput,
   Envelope,
-  ILoopRunner,
   ITracer,
   ITraceSpan,
+  ITurnRunner,
   JobRecord,
   LoopEvent,
   Message,
   Policy,
+  Redaction,
   Run,
   RunAlert,
   Schedule,
-  SkillInjection,
-  SkillMatch,
-  ToolSelection,
+  StopReason,
+  TurnInput,
 } from "@june/core";
 
 import { RunJobHandler, type RunSessions } from ".";
@@ -48,6 +49,7 @@ const job = (attempts: number): JobRecord => ({
   lastError: null,
 });
 const span = { setAttribute: () => {} } as unknown as ITraceSpan;
+const policy = { principal: "scheduler" } as unknown as Policy;
 
 const deniedCall = (id: string): LoopEvent => ({
   type: "tool_call",
@@ -70,7 +72,8 @@ interface Options {
   readonly failFinishOnce?: boolean;
   readonly failAlertOnce?: boolean;
   readonly existingRun?: Run;
-  readonly skill?: SkillMatch;
+  readonly denyInput?: boolean;
+  readonly redactions?: readonly Redaction[];
 }
 
 function build({
@@ -79,7 +82,8 @@ function build({
   failFinishOnce = false,
   failAlertOnce = false,
   existingRun,
-  skill,
+  denyInput = false,
+  redactions = [],
 }: Options) {
   const messages: Message[] = [];
   const alerts: RunAlert[] = [];
@@ -89,7 +93,6 @@ function build({
   let nextId = 0;
   const sessions: RunSessions = {
     create: async (userId, channel) => ({ id: "run-session", userId, channel, createdAt: FIRE }),
-    appendUser: async (userId, sessionId, m) => append(userId, sessionId, "user", m),
     appendAssistant: async (userId, sessionId, m) => append(userId, sessionId, "assistant", m),
     history: async (_userId, sessionId) => messages.filter((m) => m.sessionId === sessionId),
   };
@@ -97,7 +100,7 @@ function build({
     userId: string,
     sessionId: string,
     role: Message["role"],
-    m: { content: string; kind?: Message["kind"] },
+    m: { content: string; kind?: Message["kind"]; redactions: readonly Redaction[] },
   ): Promise<Message> {
     const message = {
       id: `m${nextId++}`,
@@ -106,7 +109,7 @@ function build({
       role,
       kind: m.kind ?? "chat",
       content: m.content,
-      redactions: [],
+      redactions: m.redactions,
       partial: false,
       traceId: "t",
       createdAt: new Date(NOW).toISOString(),
@@ -114,13 +117,40 @@ function build({
     messages.push(message);
     return message;
   }
-  const loopCalls: { policy: Policy; selection: ToolSelection | undefined }[] = [];
-  const injections: SkillInjection[] = [];
-  const loop: ILoopRunner = {
-    run: async function* (_envelope, _context, policy, _signal, _parent, selection) {
-      loopCalls.push({ policy, selection });
-      yield* events;
-      if (failLoopAfter) throw new Error("model down");
+  const executed: TurnInput[] = [];
+  const turns: ITurnRunner = {
+    admit: async (content) =>
+      denyInput
+        ? { action: "deny", message: "too big" }
+        : {
+            action: "allow",
+            input: { text: `admitted ${content}`, redactions: [] } as unknown as AdmittedInput,
+          },
+    execute: (turn) => {
+      executed.push(turn);
+      let content = "";
+      let stopReason: StopReason = "end";
+      async function* run() {
+        yield { type: "turn_started" as const, turnId: "turn", tools: [] };
+        for (const event of events) {
+          if (event.type === "delta") content += event.text;
+          if (event.type === "done") stopReason = event.stopReason;
+          yield event;
+        }
+        if (failLoopAfter) throw new Error("model down");
+      }
+      return {
+        events: run(),
+        report: () => ({
+          userMessage: undefined,
+          content,
+          redactions,
+          stopReason,
+          nextHistoryBudget: 0,
+          completed: true,
+          aborted: false,
+        }),
+      };
     },
   };
   const handler = new RunJobHandler({
@@ -139,7 +169,6 @@ function build({
       },
     } as never,
     sessions,
-    toolCalls: { insert: async () => {}, recordOutcome: async () => true } as never,
     audit: { append: async () => {} } as never,
     alerter: {
       alert: async (a: RunAlert) => {
@@ -151,25 +180,11 @@ function build({
       },
     },
     tracer: {} as ITracer,
-    loop,
-    policy: {
-      grant: [
-        { tool: "web.search", verdict: "allow" },
-        { tool: "fs.write", verdict: "allow" },
-      ],
-    } as unknown as Policy,
-    context: { build: async () => ({ messages: [], ...(skill ? { skill } : {}) }) },
-    narrowToCeiling: (grant, ceiling) => grant.filter((rule) => ceiling.includes(rule.tool)),
-    skillInjections: {
-      record: async (injection: SkillInjection) => void injections.push(injection),
-    } as never,
-    gates: {
-      input: async (content) => ({ action: "allow", text: content, redactions: [] }),
-      reply: (stream) => stream,
-    },
+    turns,
+    policy,
     clock: fakeClock(NOW),
   });
-  return { handler, messages, alerts, runs, loopCalls, injections };
+  return { handler, messages, alerts, runs, executed };
 }
 
 test("a retry after a failed finish does not deliver the result twice", async () => {
@@ -228,42 +243,45 @@ test("a failed finish on the last attempt, after the alert, posts no second aler
   expect(runs[0]?.status).toBe("denied");
 });
 
-test("a Run with a matched Skill runs under the Grant narrowed to its Tool ceiling and records the injection", async () => {
-  const skill: SkillMatch = {
-    name: "digest",
-    version: 3,
-    similarity: 0.8,
-    toolCeiling: ["web.search"],
-  } as SkillMatch;
-  const { handler, loopCalls, injections, messages } = build({
-    events: [{ type: "delta", text: "ok" }, done],
-    skill,
-  });
+test("the admitted Schedule prompt runs as a Turn with no history under the scheduler Policy", async () => {
+  const { handler, executed } = build({ events: [{ type: "delta", text: "ok" }, done] });
 
   await handler.handle(job(1), envelope, span);
 
-  expect(loopCalls[0]?.policy.grant.map((r) => r.tool)).toEqual(["web.search"]);
-  expect(loopCalls[0]?.selection).toEqual(SKILL_TOOLS);
-  const userTurn = messages.find((m) => m.role === "user");
-  expect(injections).toEqual([
+  expect(executed).toEqual([
     expect.objectContaining({
-      userId: USER,
-      turnId: userTurn?.id,
-      skillName: "digest",
-      version: 3,
-      similarity: 0.8,
+      envelope: { userId: USER, sessionId: "run-session", traceId: "t", principal: "scheduler" },
+      input: { text: "admitted go", redactions: [] },
+      history: [],
+      policy,
+      parent: span,
     }),
   ]);
 });
 
-test("a Run with no matched Skill keeps the whole Grant and records nothing", async () => {
-  const { handler, loopCalls, injections } = build({
+test("a prompt Gate 1 denies is not executed and fails the Run with one alert", async () => {
+  const verdicts: unknown[] = [];
+  const parent = {
+    setAttribute: (name: string, value: unknown) => void verdicts.push([name, value]),
+  } as unknown as ITraceSpan;
+  const { handler, executed, runs, alerts } = build({ events: [done], denyInput: true });
+
+  await handler.handle(job(1), envelope, parent);
+
+  expect(executed).toEqual([]);
+  expect(verdicts).toContainEqual([SPAN_ATTRIBUTE.gate1Verdict, "deny"]);
+  expect(runs[0]).toMatchObject({ status: "failed", error: "run stopped: no_result" });
+  expect(alerts).toHaveLength(1);
+});
+
+test("the delivered result carries what the Turn redacted from the reply", async () => {
+  const redactions = [{ kind: "openai_key", count: 1 }] as const;
+  const { handler, messages } = build({
     events: [{ type: "delta", text: "ok" }, done],
+    redactions,
   });
 
   await handler.handle(job(1), envelope, span);
 
-  expect(loopCalls[0]?.policy.grant).toHaveLength(2);
-  expect(loopCalls[0]?.selection).toBeUndefined();
-  expect(injections).toHaveLength(0);
+  expect(messages.find((m) => m.kind === "scheduled_result")?.redactions).toEqual(redactions);
 });

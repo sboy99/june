@@ -16,9 +16,6 @@ function build(history: Record<string, readonly Partial<Message>[]> = {}) {
     create: async () => {
       throw new Error("unused");
     },
-    appendUser: async () => {
-      throw new Error("unused");
-    },
     appendAssistant: async (_user, sessionId, message) => {
       appended.push({ sessionId, message });
       return {} as Message;

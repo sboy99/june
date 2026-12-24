@@ -3,16 +3,18 @@ export { TurnRunner } from "./turn-runner.ts";
 export type {
   Admission,
   AdmittedInput,
+  TurnExecution,
+  TurnInput,
+  TurnOutput,
+  TurnReport,
+} from "@june/core";
+export type {
   InputGateResult,
   ReplyTurn,
   SelectedTools,
   TurnContext,
   TurnContextResult,
-  TurnExecution,
   TurnGates,
-  TurnInput,
-  TurnOutput,
-  TurnReport,
   TurnRunnerDeps,
   TurnSessions,
 } from "./types.ts";

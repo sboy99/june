@@ -12,7 +12,6 @@ import type {
   Policy,
   Redaction,
   SkillMatch,
-  StopReason,
   ToolSelection,
   ToolSpec,
 } from "@june/core";
@@ -40,19 +39,6 @@ export interface TurnGates {
     turn: ReplyTurn,
   ): AsyncIterable<LoopEvent>;
 }
-
-declare const passedGate1: unique symbol;
-
-/** Text Gate 1 passed, with what it redacted. Only `admit` makes one. */
-export interface AdmittedInput {
-  readonly text: string;
-  readonly redactions: readonly Redaction[];
-  readonly [passedGate1]: true;
-}
-
-export type Admission =
-  | { readonly action: "allow"; readonly input: AdmittedInput }
-  | { readonly action: "deny"; readonly message: string };
 
 /** The tools a context build selected, with "Skill wins" already applied. */
 export interface SelectedTools {
@@ -105,47 +91,4 @@ export interface TurnRunnerDeps {
   /** Narrows a Grant to a Skill's Tool ceiling, when the context build selected no tools. */
   readonly narrowToCeiling: NarrowToCeiling;
   readonly clock: IClock;
-}
-
-export interface TurnInput {
-  readonly envelope: Envelope;
-  readonly input: AdmittedInput;
-  /** The Session before this Turn, oldest first. */
-  readonly history: readonly Message[];
-  /** The Policy of the Turn's Principal. */
-  readonly policy: Policy;
-  readonly signal: AbortSignal;
-  /** The span the Turn's work nests under. */
-  readonly parent: ITraceSpan;
-}
-
-/** What a Turn produces: its id and offered tools once, before every Loop event. */
-export type TurnOutput =
-  | {
-      readonly type: "turn_started";
-      readonly turnId: string;
-      /** Empty when the context build selected no tools. */
-      readonly tools: readonly ToolSpec[];
-    }
-  | LoopEvent;
-
-/** What the Turn has done so far; final once its events are drained or have thrown. */
-export interface TurnReport {
-  /** The stored user message; absent when the Turn ended before storing it. */
-  readonly userMessage: Message | undefined;
-  /** The reply text as Gate 4 let it through. */
-  readonly content: string;
-  /** What Gate 4 redacted from the reply, summed per kind. */
-  readonly redactions: readonly Redaction[];
-  readonly stopReason: StopReason;
-  readonly nextHistoryBudget: number;
-  /** The Loop ran to its end. */
-  readonly completed: boolean;
-  readonly aborted: boolean;
-}
-
-export interface TurnExecution {
-  /** Rethrows whatever ends the Turn early; what is stored by then stays. */
-  readonly events: AsyncGenerator<TurnOutput>;
-  report(): TurnReport;
 }

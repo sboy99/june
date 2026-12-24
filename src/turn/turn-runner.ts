@@ -1,22 +1,19 @@
-import type { Envelope } from "@june/core";
-
-import { TurnRun } from "./turn-run.ts";
 import type {
   Admission,
   AdmittedInput,
+  Envelope,
+  ITurnRunner,
   TurnExecution,
   TurnInput,
-  TurnRunnerDeps,
-} from "./types.ts";
+} from "@june/core";
 
-/**
- * How a Turn runs, in two ordered steps: `admit` applies Gate 1 to the incoming text, and `execute`
- * runs the Turn on the admitted text only. The caller delivers the events and ends the Turn.
- */
-export class TurnRunner {
+import { TurnRun } from "./turn-run.ts";
+import type { TurnRunnerDeps } from "./types.ts";
+
+/** The one `ITurnRunner`: how a Turn runs, for chat and Runs. */
+export class TurnRunner implements ITurnRunner {
   constructor(private readonly deps: TurnRunnerDeps) {}
 
-  /** Gate 1. Nothing is stored; a caller can still reject its request. */
   public async admit(content: string, envelope: Envelope): Promise<Admission> {
     const verdict = await this.deps.gates.input(content, envelope);
     if (verdict.action === "deny") return verdict;
@@ -25,7 +22,6 @@ export class TurnRunner {
     return { action: "allow", input };
   }
 
-  /** Nothing runs until the events are read. */
   public execute(turn: TurnInput): TurnExecution {
     const run = new TurnRun(this.deps, turn);
     return { events: run.events(), report: () => run.report() };

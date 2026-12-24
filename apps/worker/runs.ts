@@ -36,6 +36,7 @@ import {
   SqliteSkillRepository,
   SqliteToolCallRepository,
 } from "@june/store";
+import { TurnRunner } from "@june/turn";
 
 import { UnattendedApprovalPause } from "./unattended-approvals.ts";
 
@@ -158,15 +159,19 @@ export class RunsFactory {
       runs: new SqliteRunRepository(db),
       sessions,
       alerter: new AuditSessionAlerter({ audit, sessions, clock }),
-      toolCalls: new SqliteToolCallRepository(db),
       audit,
       tracer,
-      loop,
+      turns: new TurnRunner({
+        context,
+        sessions,
+        gates: createGates({ audit, events, clock, tracer, inputMaxChars: deps.inputMaxChars }),
+        loop,
+        toolCalls: new SqliteToolCallRepository(db),
+        skillInjections: new SqliteSkillRepository(db),
+        narrowToCeiling,
+        clock,
+      }),
       policy,
-      context,
-      narrowToCeiling,
-      skillInjections: new SqliteSkillRepository(db),
-      gates: createGates({ audit, events, clock, tracer, inputMaxChars: deps.inputMaxChars }),
       clock,
     });
     const scheduler = new Scheduler({

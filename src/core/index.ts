@@ -64,6 +64,7 @@ export type * from "./sandbox.ts";
 export type * from "./policy.ts";
 export { isUnattended } from "./unattended.ts";
 export type * from "./loop.ts";
+export type * from "./turn.ts";
 export type * from "./matchers.ts";
 export type * from "./tool-calls.ts";
 export { sha256Hex, toHex } from "./hash.ts";
