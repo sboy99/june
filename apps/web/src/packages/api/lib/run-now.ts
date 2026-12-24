@@ -9,6 +9,7 @@ export interface RunnerDeps {
   readonly wait: (ms: number) => Promise<void>;
   readonly random: () => number;
   readonly nextId: (kind: string) => string;
+  readonly onRun?: (run?: Run) => void;
   /** Posts a Run's result into a Session, if the Session is there. */
   readonly deliver: (sessionId: string, runId: string, content: string) => void;
 }

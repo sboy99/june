@@ -16,6 +16,8 @@ export interface Collection<Item> {
 export function createCollection<Item extends { readonly id: string }>(
   initial: readonly Item[],
   noun: string,
+  /** Told of each change after it, with the record it wrote; nothing for a removal. */
+  onChange: (written?: Item) => void = () => undefined,
 ): Collection<Item> {
   let items = initial;
   const find = (id: string) => items.find((item) => item.id === id);
@@ -31,16 +33,20 @@ export function createCollection<Item extends { readonly id: string }>(
     get,
     add: (item) => {
       items = [...items, item];
+      onChange(item);
     },
     replace: (next) => {
       items = items.map((item) => (item.id === next.id ? next : item));
+      onChange(next);
     },
     remove: (id) => {
       get(id);
       items = items.filter((item) => item.id !== id);
+      onChange();
     },
     clear: () => {
       items = [];
+      onChange();
     },
   };
 }

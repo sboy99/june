@@ -23,9 +23,11 @@ test("succeeds with an alert naming denied Tools and counts", () => {
   const result = builder.build(outcome({ deniedCountsByTool: new Map([["shell", 2]]) }), "t");
 
   expect(result.status).toBe("succeeded");
-  expect(result.alert).toBe(
-    "Scheduled run finished, but some tool calls were denied. Denied tool calls: shell x2.",
-  );
+  expect(result.alert).toEqual({
+    severity: "warn",
+    summary:
+      "Scheduled run finished, but some tool calls were denied. Denied tool calls: shell x2.",
+  });
 });
 
 test("fails without a reply when the Loop stopped on a budget", () => {
@@ -34,12 +36,15 @@ test("fails without a reply when the Loop stopped on a budget", () => {
   expect(result.status).toBe("failed");
   expect(result.error).toBe("run stopped: max_steps");
   expect(result.reply).toBeNull();
-  expect(result.alert).toBe("Scheduled run failed: stopped on max_steps.");
+  expect(result.alert).toEqual({
+    severity: "error",
+    summary: "Scheduled run failed: stopped on max_steps.",
+  });
 });
 
 test("fails when the result is blank", () => {
   const result = builder.build(outcome({ content: "  \n" }), "t");
 
   expect(result.error).toBe("run produced no result");
-  expect(result.alert).toBe("Scheduled run failed: no result.");
+  expect(result.alert).toEqual({ severity: "error", summary: "Scheduled run failed: no result." });
 });

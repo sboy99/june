@@ -97,11 +97,14 @@ test("the conversation source deletes messages, sessions and the user row last, 
   const db = seededDb();
 
   await toolCallDataSource(db).delete("me");
+  // The seeded ask is in the change log too: deleted with the user, but not counted.
+  expect(db.rows("live_events").filter((r) => r.user_id === "me")).not.toEqual([]);
   expect(await conversationDataSource(db).delete("me")).toBe(4);
 
   expect(db.rows("messages").map((r) => r.id)).toEqual(["m-you"]);
   expect(db.rows("session_summaries").map((r) => r.user_id)).toEqual(["you"]);
   expect(db.rows("users").map((r) => r.id)).toEqual(["you"]);
+  expect(db.rows("live_events").map((r) => r.user_id)).toEqual(["you"]);
 });
 
 test("the conversation source exports the user's Session summary and not another user's", async () => {
@@ -145,6 +148,7 @@ test("every source claims the tables it touches by name", () => {
   expect(conversationDataSource(db).tables).toEqual([
     "messages",
     "session_summaries",
+    "live_events",
     "sessions",
     "users",
   ]);

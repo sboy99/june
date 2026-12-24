@@ -16,6 +16,7 @@ const TAUGHT_IMPORTANCE = 0.6;
 const REPEATED_IMPORTANCE_STEP = 0.1;
 
 export interface MemoryDeps {
+  readonly onChange?: () => void;
   readonly now: () => number;
   readonly nextId: (kind: string) => string;
 }
@@ -114,6 +115,7 @@ export function createMemories(seeds: readonly SeedMemory[], deps: MemoryDeps) {
   const records: Collection<Memory> = createCollection(
     seeds.map((seed) => seedMemory(seed, deps.now())),
     "memory",
+    deps.onChange,
   );
   const { create, remember } = createWriter(records, deps);
 

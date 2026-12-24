@@ -11,6 +11,7 @@ const ALERT: RunAlert = {
   runId: "run1",
   originSessionId: "origin",
   traceId: "trace1",
+  severity: "error",
   summary: "Run failed: stopped on budget_steps. Denied tool calls: shell x2.",
 };
 
@@ -45,7 +46,7 @@ test("an alert is one audit row and one assistant message in the origin Session"
   await alerter.alert(ALERT);
 
   expect(messages).toEqual([
-    { userId: "u1", sessionId: "origin", content: ALERT.summary, kind: "scheduled_result" },
+    { userId: "u1", sessionId: "origin", content: ALERT.summary, kind: "error" },
   ]);
   expect(audits).toHaveLength(1);
   expect(audits[0]).toMatchObject({
@@ -54,4 +55,12 @@ test("an alert is one audit row and one assistant message in the origin Session"
     occurredAt: "2026-03-01T10:00:00.000Z",
   });
   expect(audits[0]!.payloadHash).toMatch(/^[0-9a-f]{64}$/);
+});
+
+test("a warning alert is stored as a warn message", async () => {
+  const { alerter, messages } = setup();
+
+  await alerter.alert({ ...ALERT, severity: "warn" });
+
+  expect(messages.map((message) => message.kind)).toEqual(["warn"]);
 });

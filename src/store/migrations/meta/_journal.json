@@ -127,6 +127,13 @@
       "when": 1796847142369,
       "tag": "0017_context_session_summaries",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798097691059,
+      "tag": "0018_live_events",
+      "breakpoints": true
     }
   ]
 }

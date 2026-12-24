@@ -98,7 +98,7 @@ export const messageSchema = z.object({
   id: messageIdSchema,
   sessionId: sessionIdSchema,
   role: z.enum(["user", "assistant"]),
-  /** The server stores no warnings or errors yet. */
+  /** `warn` and `error` come from scheduled Run alerts. */
   kind: z.enum(["chat", "scheduled_result", "warn", "error"]),
   content: z.string(),
   /** True when the reply was cut short or aborted. */

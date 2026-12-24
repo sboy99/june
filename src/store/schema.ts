@@ -73,7 +73,7 @@ export const messages = sqliteTable(
       .references(() => sessions.id),
     userId: text("user_id").notNull(),
     role: text("role", { enum: ["user", "assistant"] }).notNull(),
-    kind: text("kind", { enum: ["chat", "scheduled_result"] })
+    kind: text("kind", { enum: ["chat", "scheduled_result", "warn", "error"] })
       .notNull()
       .default("chat"),
     content: text("content").notNull(),
@@ -370,4 +370,20 @@ export const skillInjections = sqliteTable(
     index("skill_injections_turn_idx").on(t.userId, t.turnId),
     index("skill_injections_skill_idx").on(t.userId, t.skillName, t.injectedAt),
   ],
+);
+
+/**
+ * The change log behind `GET /events` (ADR-0015). Only triggers write it (the `live_events`
+ * migration), so a later migration that rebuilds a watched table must create its triggers again.
+ */
+export const liveEvents = sqliteTable(
+  "live_events",
+  {
+    seq: integer("seq").primaryKey({ autoIncrement: true }),
+    userId: text("user_id").notNull(),
+    type: text("type").notNull(),
+    payload: text("payload", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [index("live_events_user_seq_idx").on(t.userId, t.seq)],
 );

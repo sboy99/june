@@ -84,6 +84,7 @@ async function startTurn(options: { turnMs: number; graceMs: number }) {
   const order: string[] = [];
   registerApiShutdown(lifecycle, {
     server: { stop: () => order.push("stop-accepting") },
+    eventStreams: { abort: () => order.push("end-event-streams") },
     inFlight,
     sandboxes: { disposeAll: async () => void order.push("dispose-sandboxes") },
     db: recordedDb(db, order),
@@ -108,7 +109,13 @@ test("SIGTERM mid-turn lets the turn finish, stops accepting first, and leaves a
 
   expect(body).toContain("event: done");
   expect(body).toContain("partial answer");
-  expect(run.order).toEqual(["stop-accepting", "dispose-sandboxes", "checkpoint", "close"]);
+  expect(run.order).toEqual([
+    "stop-accepting",
+    "end-event-streams",
+    "dispose-sandboxes",
+    "checkpoint",
+    "close",
+  ]);
   expect(run.exits).toEqual([0]);
   expect(walBytes(run.dbPath)).toBe(0);
   const reopened = JuneDb.open(run.dbPath);
@@ -132,7 +139,13 @@ test("a turn that outlives the grace period is paused (aborted), the stream ends
   await run.lifecycle.shutdown("wait");
 
   expect(body).toContain('"stopReason":"cancelled"');
-  expect(run.order).toEqual(["stop-accepting", "dispose-sandboxes", "checkpoint", "close"]);
+  expect(run.order).toEqual([
+    "stop-accepting",
+    "end-event-streams",
+    "dispose-sandboxes",
+    "checkpoint",
+    "close",
+  ]);
   expect(run.exits).toEqual([0]);
   expect(walBytes(run.dbPath)).toBe(0);
   const reopened = JuneDb.open(run.dbPath);

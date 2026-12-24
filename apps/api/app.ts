@@ -7,6 +7,8 @@ import { InFlight } from "@june/lifecycle";
 import { SessionManager } from "@june/session";
 import {
   SqliteApiTokenRepository,
+  SqliteApprovalReader,
+  SqliteLiveEventLog,
   SqliteMessageRepository,
   SqliteRunRepository,
   SqliteSessionReader,
@@ -41,6 +43,8 @@ export async function createApp({ config, env, platform, learning, agent, gatewa
     clock,
   );
   const inFlight = new InFlight();
+  // Aborted at shutdown, which ends the open `/events` streams.
+  const eventStreams = new AbortController();
   const health = new HealthService({
     clock,
     ids,
@@ -81,6 +85,9 @@ export async function createApp({ config, env, platform, learning, agent, gatewa
     deduper: createInboundDeduper(db, clock, inboundConfig.idempotencyTtlMs),
     webOrigin: inboundConfig.webOrigin,
     inFlight,
+    liveEvents: new SqliteLiveEventLog(db),
+    closing: eventStreams.signal,
+    approvalReader: new SqliteApprovalReader(db),
     feedback: new FeedbackRecorder({
       sessions: new SqliteSessionRepository(db),
       messages: new SqliteMessageRepository(db),
@@ -120,5 +127,5 @@ export async function createApp({ config, env, platform, learning, agent, gatewa
       metrics,
     }),
   });
-  return { app, inFlight };
+  return { app, inFlight, eventStreams };
 }
