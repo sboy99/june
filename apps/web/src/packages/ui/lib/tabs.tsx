@@ -1,21 +1,14 @@
 import { Tabs as TabsPrimitive } from "radix-ui";
 import type { KeyboardEvent, ReactNode } from "react";
-import { Dot, stateTones } from "./dot.tsx";
+import { Dot, threadStates } from "./dot.tsx";
 import { focusRing, insetFocusRing } from "./recipes.ts";
-
-// A tab's states, in words a screen reader can say.
-const stateLabels = {
-  busy: "June is replying",
-  live: "June is working",
-  failed: "A job failed",
-} as const;
 
 export type TabItem = {
   readonly value: string;
   /** Truncated at the tab's widest, and shown in full as the tooltip. */
   readonly label: string;
   /** Shown as a dot after the label, and read out as part of the tab's name. */
-  readonly state?: keyof typeof stateTones;
+  readonly state?: keyof typeof threadStates;
   readonly panel?: ReactNode;
 };
 
@@ -71,7 +64,7 @@ function Tab({ tab, onClose }: TabProps) {
         className={trigger}
       >
         <span className="truncate">{tab.label}</span>
-        {tab.state ? <Dot tone={stateTones[tab.state]} label={stateLabels[tab.state]} /> : null}
+        {tab.state ? <Dot {...threadStates[tab.state]} /> : null}
       </TabsPrimitive.Trigger>
       {onClose ? (
         // A tab list may hold only tabs, so this one is for the pointer alone.

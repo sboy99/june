@@ -33,5 +33,5 @@ export function withCall(calls: readonly ShownCall[], event: CallEvent): readonl
 }
 
 /** Once the Turn has ended, no call of it is still running. */
-export const ended = (calls: readonly ShownCall[]): readonly ShownCall[] =>
+export const stopRunningCalls = (calls: readonly ShownCall[]): readonly ShownCall[] =>
   calls.map((call) => (call.running ? { ...call, running: false } : call));

@@ -3,7 +3,7 @@ import type { StreamEvent } from "@june/contracts/stream";
 import type { JuneClient } from "../../api/client.ts";
 import { JuneError } from "../../api/errors.ts";
 import { createFrameBatch } from "./frame-batch.ts";
-import { ended, withCall } from "./live-calls.ts";
+import { stopRunningCalls, withCall } from "./live-calls.ts";
 import type { StopSwitch } from "./stop-switch.ts";
 import { isBusy, type Turn } from "./turns.ts";
 
@@ -22,14 +22,14 @@ const failed =
   (turn) => ({
     ...turn,
     status: "failed",
-    calls: ended(turn.calls),
+    calls: stopRunningCalls(turn.calls),
     failure: { message, unsent, at: new Date().toISOString() },
   });
 
 const stopped: Change = (turn) => ({
   ...turn,
   status: "stopped",
-  calls: ended(turn.calls),
+  calls: stopRunningCalls(turn.calls),
   failure: { message: STOPPED, unsent: false, at: new Date().toISOString() },
 });
 
@@ -85,7 +85,9 @@ const settle =
   (gaveUp: boolean): Change =>
   (turn) => {
     if (!isBusy(turn)) return turn;
-    return gaveUp ? stopped(turn) : { ...turn, status: "done", calls: ended(turn.calls) };
+    return gaveUp
+      ? stopped(turn)
+      : { ...turn, status: "done", calls: stopRunningCalls(turn.calls) };
   };
 
 /** Aborts `signal` when a Turn is still running too long after a Stop. */

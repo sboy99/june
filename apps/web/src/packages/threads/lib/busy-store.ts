@@ -1,9 +1,10 @@
+import type { SessionId } from "@june/contracts/ids";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 
 type BusyState = {
   /** The threads June is answering a message from this page in. */
-  readonly busyIds: readonly string[];
-  readonly mark: (threadId: string, busy: boolean) => void;
+  readonly busyIds: readonly SessionId[];
+  readonly mark: (threadId: SessionId, busy: boolean) => void;
 };
 
 export const useBusyStore: UseBoundStore<StoreApi<BusyState>> = create<BusyState>()((set) => ({
@@ -18,5 +19,5 @@ export const useBusyStore: UseBoundStore<StoreApi<BusyState>> = create<BusyState
 }));
 
 /** Says whether June is at work in a thread, which its tab shows. */
-export const markThreadBusy = (threadId: string, busy: boolean) =>
+export const markThreadBusy = (threadId: SessionId, busy: boolean) =>
   useBusyStore.getState().mark(threadId, busy);
