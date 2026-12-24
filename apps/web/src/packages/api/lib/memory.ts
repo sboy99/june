@@ -78,18 +78,17 @@ function createWriter(records: Collection<Memory>, { now, nextId }: MemoryDeps) 
     return next;
   };
 
-  /** Adds what June was told, or replaces the text of the memory that has the same key. */
+  /** Adds what June was told, or supersedes the memory that has the same key. */
   const remember = (content: string): void => {
     const known = records.list().find((memory) => keyOf(memory.content) === keyOf(content));
     if (!known) {
       create({ kind: "semantic", content });
       return;
     }
-    records.replace({
-      ...known,
+    supersede(known.id, {
+      kind: known.kind,
       content,
       importance: Math.min(1, known.importance + REPEATED_IMPORTANCE_STEP),
-      createdAt: new Date(now()).toISOString(),
     });
   };
 
