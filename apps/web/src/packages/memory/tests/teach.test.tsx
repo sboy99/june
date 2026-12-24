@@ -123,3 +123,13 @@ test.each([
   expect((await screen.findByRole("alert")).textContent).toBe(shown);
   expect(within(screen.getByRole("list", { name: "Memories" })).queryByText("sam")).toBeNull();
 });
+
+test("refuses a key that would be read back as a shorter one", async () => {
+  const { june } = renderMemory(<MemoryView />);
+  await loaded();
+
+  teach("note: gate", "opens at dusk");
+
+  expect(screen.getByText("A key can't hold a colon followed by a space.")).toBeDefined();
+  expect(await june.memory.list()).toHaveLength(6);
+});

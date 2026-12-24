@@ -155,3 +155,73 @@ test("shows the memory again, and says so, when the delete fails", async () => {
   expect(keys()[0]).toBe("mara");
   expect(screen.getByRole("alert").textContent).toContain("June didn't forget mara. Try again.");
 });
+
+/** The view on a list that stops answering once `stall` is called, as on a slow line. */
+async function openStalling() {
+  let stalled = false;
+  const view = renderMemory(
+    <>
+      <MemoryView />
+      <ForgetNotices />
+    </>,
+    {
+      client: (fake): JuneClient => ({
+        ...fake,
+        memory: {
+          ...fake.memory,
+          list: (query) => (stalled ? new Promise(() => {}) : fake.memory.list(query)),
+        },
+      }),
+    },
+  );
+  await screen.findByRole("list", { name: "Memories" });
+  vi.useFakeTimers();
+  return {
+    ...view,
+    stall: () => {
+      stalled = true;
+    },
+  };
+}
+
+test("takes the row away at once, and puts it back on Undo, before the list answers", async () => {
+  const { stall } = await openStalling();
+  stall();
+
+  await forget("mara");
+  expect(keys()).not.toContain("mara");
+  expect(screen.queryByRole("button", { name: "Forget mara" })).toBeNull();
+
+  await undo("mara");
+  expect(keys()).toContain("mara");
+});
+
+test("keeps a forgotten row away while the list is still the old one", async () => {
+  const { stall } = await openStalling();
+  stall();
+
+  await forget("mara");
+  await wait(5000);
+
+  expect(keys()).not.toContain("mara");
+});
+
+test("puts the row back when the forget fails", async () => {
+  await open(true);
+
+  await forget("mara");
+  await wait(5000);
+  // The list is read again after the failure.
+  await wait(100);
+
+  expect(keys()).toContain("mara");
+});
+
+test("moves focus to the Undo of the row that was forgotten", async () => {
+  await open();
+  screen.getByRole("button", { name: "Forget mara" }).focus();
+
+  await forget("mara");
+
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Undo forgetting mara" }));
+});

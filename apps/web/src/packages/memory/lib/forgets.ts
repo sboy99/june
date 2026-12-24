@@ -17,6 +17,8 @@ export type Forgetting = {
 type State = {
   readonly waiting: readonly Forgetting[];
   readonly failed: readonly Forgetting[];
+  /** Deleted, though a list read before the delete may still hold them. */
+  readonly deleted: readonly Memory["id"][];
 };
 
 const without = (entries: readonly Forgetting[], id: Memory["id"]) =>
@@ -27,7 +29,7 @@ const without = (entries: readonly Forgetting[], id: Memory["id"]) =>
  * that moving between views loses neither an Undo nor a failure.
  */
 function createForgets(client: JuneClient, queryClient: QueryClient) {
-  const store = createStore<State>(() => ({ waiting: [], failed: [] }));
+  const store = createStore<State>(() => ({ waiting: [], failed: [], deleted: [] }));
   const refresh = () => void queryClient.invalidateQueries({ queryKey: queryKeys.memory.all });
   const drop = (id: Memory["id"]) =>
     store.setState(({ waiting }) => ({ waiting: without(waiting, id) }));
@@ -35,6 +37,8 @@ function createForgets(client: JuneClient, queryClient: QueryClient) {
     store.setState(({ failed }) => ({ failed: without(failed, id) }));
 
   const forget = ({ id, content }: Memory) => {
+    // A second Undo for the same delete would call nothing off.
+    if (store.getState().waiting.some((entry) => entry.id === id)) return;
     const { key } = keyValue(content);
     const entry = { id, key: key.toLowerCase(), name: key || content };
     const controller = new AbortController();
@@ -51,6 +55,11 @@ function createForgets(client: JuneClient, queryClient: QueryClient) {
       }));
     client.memory
       .forget(id, { signal: controller.signal, onSend: sent })
+      .then(() => {
+        // An Undo resolves the forget too.
+        if (controller.signal.aborted) return;
+        store.setState(({ deleted }) => ({ deleted: [...deleted, id] }));
+      })
       .catch(() => store.setState(({ failed }) => ({ failed: [...failed, entry] })))
       .finally(() => {
         drop(id);
@@ -84,6 +93,14 @@ function useForgetStore() {
 export function useForget() {
   const { forget, settle, dismiss } = useForgetStore();
   return { forget, settle, dismiss };
+}
+
+/** Whether a Memory is forgotten, or about to be, and so is not to be shown. */
+export function useIsForgotten(): (id: Memory["id"]) => boolean {
+  const { store } = useForgetStore();
+  const waiting = useStore(store, (state) => state.waiting);
+  const deleted = useStore(store, (state) => state.deleted);
+  return (id) => deleted.includes(id) || waiting.some((entry) => entry.id === id);
 }
 
 /** The forgets that are waiting or under way, and those that failed, each oldest first. */

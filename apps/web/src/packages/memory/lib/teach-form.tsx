@@ -1,6 +1,7 @@
 import type { MemoryKind } from "@june/contracts/memory";
 import { type FormEvent, useState } from "react";
 import { JuneError } from "../../api/errors.ts";
+import { keyValue } from "../../api/key-value.ts";
 import { looksPrivate } from "../../api/secrets.ts";
 import { Button } from "../../ui/index.ts";
 import { field } from "./recipes.ts";
@@ -16,6 +17,9 @@ const reason = (error: Error) =>
 
 /** Keys read in lower case, and the colon that follows one is the form's to add. */
 const asKey = (typed: string) => typed.trim().replace(/:+$/, "").trim().toLowerCase();
+
+/** Whether `key: value` would be read back under a shorter key, and so never be found again. */
+const isSplitKey = (key: string) => key !== "" && keyValue(`${key}: value`).key !== key;
 
 type FieldsProps = {
   readonly input: TeachInput;
@@ -55,15 +59,19 @@ function Fields({ input, onChange }: FieldsProps) {
 }
 
 type NotesProps = {
+  readonly isSplit: boolean;
   readonly isPrivate: boolean;
   readonly error: Error | null;
   readonly done: string | undefined;
 };
 
 /** What the form has to say: the hint while typing, then how the write went. */
-function Notes({ isPrivate, error, done }: NotesProps) {
+function Notes({ isSplit, isPrivate, error, done }: NotesProps) {
   return (
     <>
+      {isSplit ? (
+        <p className="text-small text-muted">A key can't hold a colon followed by a space.</p>
+      ) : null}
       {isPrivate ? (
         <p className="text-small text-muted">
           This looks like a secret or personal detail. June doesn't keep those.
@@ -90,7 +98,7 @@ export function TeachForm() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!key || !value || teach.isPending) return;
+    if (!key || !value || isSplitKey(key) || teach.isPending) return;
     teach.mutate(
       { key, value, kind: input.kind },
       { onSuccess: () => setInput((last) => ({ ...EMPTY, kind: last.kind })) },
@@ -109,7 +117,12 @@ export function TeachForm() {
           Remember
         </Button>
       </form>
-      <Notes isPrivate={looksPrivate(`${key} ${value}`)} error={teach.error} done={teach.data} />
+      <Notes
+        isSplit={isSplitKey(key)}
+        isPrivate={looksPrivate(`${key} ${value}`)}
+        error={teach.error}
+        done={teach.data}
+      />
     </div>
   );
 }
