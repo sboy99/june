@@ -57,6 +57,14 @@ export function createTurns({ speed, faults, ...deps }: TurnsDeps) {
       return { cancelled: cancelled.includes(true) };
     },
 
+    async *attach(threadId: SessionId, { signal }: Pick<StreamOptions, "signal"> = {}) {
+      store.get(threadId);
+      const latest = sentOn(threadId).at(-1);
+      if (!latest) throw new JuneError("not_found", "no Turn to stream");
+      // Whoever sent it may leave: this reading is its own.
+      yield* latest.turn.read(0, signal);
+    },
+
     async *stream(threadId: SessionId, { lastEventId, signal }: StreamOptions = {}) {
       store.get(threadId);
       const latest = sentOn(threadId).at(-1);

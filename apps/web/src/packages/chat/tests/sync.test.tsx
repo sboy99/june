@@ -6,7 +6,7 @@ import { JuneError } from "../../api/errors.ts";
 import { createFakeClient } from "../../api/fake.ts";
 import { ApiProvider } from "../../api/react.ts";
 import { useLiveSync } from "../../api/sync.ts";
-import { type AskChannel, ChatView } from "../index.ts";
+import { type AskChannel, ChatView, useReattach } from "../index.ts";
 import { stubLayout } from "./layout.ts";
 import { thread } from "./load.tsx";
 
@@ -59,8 +59,10 @@ const deaf = (june: JuneClient): JuneClient => ({
   events: async function* () {},
 });
 
+/** What the app runs beside the chat. */
 function Sync() {
   useLiveSync();
+  useReattach();
   return null;
 }
 
@@ -192,4 +194,61 @@ test("opens the ask again with an ERROR row when June does not get an answer", a
   );
   expect(second.getByRole("button", { name: "Leave it" })).toBeTruthy();
   expect(second.input().disabled).toBe(true);
+});
+
+test("shows June's reply in a tab that did not ask, once it is stored", async () => {
+  const june = fakeJune();
+  const second = openTab(june);
+  await second.findByText("Nothing on the wire yet.");
+  const first = openTab(june);
+  await askToDelete(first);
+  await second.findByRole("button", { name: "Leave it" });
+
+  fireEvent.click(first.getByRole("button", { name: "Delete" }));
+
+  await second.findByText(/won't come up again/);
+});
+
+/** `june`, with the threads whose Turns are being read on, and each one that has been. */
+function watched(june: JuneClient) {
+  let reading: readonly string[] = [];
+  let attached: readonly string[] = [];
+  const client: JuneClient = {
+    ...june,
+    attach: async function* (threadId, options) {
+      attached = [...attached, threadId];
+      reading = [...reading, threadId];
+      try {
+        yield* june.attach(threadId, options);
+      } finally {
+        reading = reading.filter((other) => other !== threadId);
+      }
+    },
+  };
+  return { client, reading: () => reading, attached: () => attached };
+}
+
+test("a page reloaded mid-ask reads the Turn on, so the reply shows once answered", async () => {
+  const june = fakeJune();
+  await askToDelete(openTab(june));
+  cleanup();
+
+  const { client, reading } = watched(june);
+  const reloaded = openTab(deaf(client));
+  await waitFor(() => expect(reading()).toEqual(["mall"]));
+  fireEvent.click(await reloaded.findByRole("button", { name: "Delete" }));
+
+  await reloaded.findByText(/won't come up again/);
+  await waitFor(() => expect(reading()).toEqual([]));
+});
+
+test("does not read on a Turn the page is already reading", async () => {
+  const { client, attached } = watched(fakeJune());
+  const tab = openTab(client);
+  await askToDelete(tab);
+
+  fireEvent.click(tab.getByRole("button", { name: "Delete" }));
+
+  await tab.findByText(/won't come up again/);
+  expect(attached()).toEqual([]);
 });

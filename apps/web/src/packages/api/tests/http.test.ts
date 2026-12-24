@@ -391,3 +391,17 @@ test("posts the answer to an ask, and reads back what June took", async () => {
   expect(sent[0]?.headers.get("Content-Type")).toBe("application/json");
   expect(sent[0]?.body).toBe('{"decision":"deny","sessionId":"s1"}');
 });
+
+test("attaches to the latest Turn June holds, sent from elsewhere, and resumes it", async () => {
+  const numbered = (id: number, frame: string) => `id: ${id}\n${frame}`;
+  const { client, sent } = clientWith(sse([numbered(1, META)], "break"), sse([numbered(2, DONE)]));
+
+  const events = await collect(client.attach(ID));
+
+  expect(events.map((event) => event.type)).toEqual(["meta", "done"]);
+  expect(sent.map((request) => request.url)).toEqual([
+    `${BASE}/sessions/s1/stream`,
+    `${BASE}/sessions/s1/stream?turnId=t1`,
+  ]);
+  expect(sent[1]?.headers.get("Last-Event-ID")).toBe("1");
+});

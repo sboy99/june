@@ -7,6 +7,7 @@ import { answerAsk, holdAnswer } from "./answer-ask.ts";
 import { type AskChannel, takenAnswerSchema } from "./ask-channel.ts";
 import type { GivenAnswers } from "./asks-view.ts";
 import type { Decision } from "./live-calls.ts";
+import { asksKey } from "./thread-log.ts";
 
 /** Keeps the answers other tabs say June has taken. */
 function useHeardAnswers(channel: AskChannel | undefined) {
@@ -30,7 +31,7 @@ export function useAsks(threadId: SessionId | undefined, channel: AskChannel | u
   const queryClient = useQueryClient();
   useHeardAnswers(channel);
   const { data: approvals } = useQuery<Approval[]>({
-    queryKey: queryKeys.approvals.list(threadId ? { sessionId: threadId } : {}),
+    queryKey: asksKey(threadId),
     queryFn: threadId ? () => client.approvals.list({ sessionId: threadId }) : skipToken,
   });
   const { data: answers } = useQuery<GivenAnswers>({

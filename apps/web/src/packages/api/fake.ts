@@ -3,7 +3,7 @@ import { JuneError } from "./errors.ts";
 import { createAreas } from "./lib/areas.ts";
 import { type FakeClock, systemClock } from "./lib/clock.ts";
 import type { FakeFaults } from "./lib/faults.ts";
-import { createLiveFeed } from "./lib/live.ts";
+import { createLiveFeed, messageStored } from "./lib/live.ts";
 import { createNextId } from "./lib/next-id.ts";
 import { seededRandom } from "./lib/random.ts";
 import { sampleThreads } from "./lib/sample.ts";
@@ -45,10 +45,11 @@ export function createFakeClient({
 }: FakeClientOptions = {}): JuneClient {
   if (!(speed > 0)) throw new JuneError("validation", "speed must be above 0");
   const { now } = clock;
-  const store = createThreadStore(seedThreads(seed.threads ?? sampleThreads(now()), now()));
+  const live = createLiveFeed();
+  const seeded = seedThreads(seed.threads ?? sampleThreads(now()), now());
+  const store = createThreadStore(seeded, (id, message) => live.emit(messageStored(id, message)));
   const random = seededRandom(seed.random ?? DEFAULT_RANDOM_SEED);
   const nextId = createNextId();
-  const live = createLiveFeed();
   const areas = createAreas(seed, { store, clock, speed, random, nextId, emit: live.emit });
   const { memories, schedules, approvals, traces } = areas;
   const turns = createTurns({
@@ -80,6 +81,7 @@ export function createFakeClient({
     memory: memories.client,
     traces: traces.client,
     stream: turns.stream,
+    attach: turns.attach,
     cancel: turns.cancel,
     events: live.subscribe,
   };

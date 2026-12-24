@@ -93,13 +93,17 @@ export type ToolCall = z.infer<typeof toolCallSchema>;
 export const diffLineSchema = z.object({ kind: z.enum(["did", "cost"]), text: z.string() });
 export type DiffLine = z.infer<typeof diffLineSchema>;
 
+/** How grave an alert is. */
+export const alertKindSchema = z.enum(["warn", "error"]);
+export type AlertKind = z.infer<typeof alertKindSchema>;
+
 /** One stored message. */
 export const messageSchema = z.object({
   id: messageIdSchema,
   sessionId: sessionIdSchema,
   role: z.enum(["user", "assistant"]),
   /** `warn` and `error` come from scheduled Run alerts. */
-  kind: z.enum(["chat", "scheduled_result", "warn", "error"]),
+  kind: z.enum(["chat", "scheduled_result", ...alertKindSchema.options]),
   content: z.string(),
   /** True when the reply was cut short or aborted. */
   partial: z.boolean(),

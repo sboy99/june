@@ -2,13 +2,12 @@ import { Button } from "../../ui/index.ts";
 import type { AskChannel } from "./ask-channel.ts";
 import type { OnAnswer } from "./ask-row.tsx";
 import { isOpenAsk } from "./asks.ts";
-import { withAsks } from "./asks-view.ts";
 import { Composer, type ComposerViews } from "./composer.tsx";
 import { MessageLog } from "./message-log.tsx";
 import { OlderNotice } from "./older-notice.tsx";
 import { type ShownMessage, toRows } from "./rows.ts";
+import { shownLog } from "./thread-log.ts";
 import type { StepRef } from "./tool-group.tsx";
-import { withTurns } from "./turns.ts";
 import { useAsks } from "./use-asks.ts";
 import { useMessages } from "./use-messages.ts";
 import { useRun } from "./use-run.ts";
@@ -76,7 +75,7 @@ export function ChatView({ channel, onOpenStep, ...views }: ChatViewProps) {
   const { messages, ...read } = log;
   const run = useRun(log.threadId);
   const asks = useAsks(log.threadId, channel);
-  const shown = withAsks(withTurns(messages, run.turns), asks.approvals, asks.answers);
+  const shown = shownLog(messages, run.turns, asks.approvals, asks.answers);
   const asking = shown.some(({ toolCalls }) => toolCalls?.some(isOpenAsk));
   return (
     <section aria-label="Chat" className="flex h-full flex-col">

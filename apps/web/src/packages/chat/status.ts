@@ -1,10 +1,11 @@
+import type { AlertKind } from "@june/contracts/threads";
 import { useActiveThread, useThreads } from "../threads/index.ts";
 import { useJumpStore } from "./lib/jump.ts";
-import { type NoticeKind, useNotices } from "./lib/use-notices.ts";
+import { useNotices } from "./lib/use-notices.ts";
 
 export type StatusKind = "warn" | "err";
 
-const noticeKinds: Readonly<Record<StatusKind, NoticeKind>> = { warn: "warn", err: "error" };
+const noticeKinds: Readonly<Record<StatusKind, AlertKind>> = { warn: "warn", err: "error" };
 
 /** The warnings and errors across the threads, for the status bar. */
 export function useChatStatus() {
@@ -12,7 +13,7 @@ export function useChatStatus() {
   const { setActive } = useActiveThread();
   const aim = useJumpStore((state) => state.aim);
   const { notices, busy } = useNotices(threads.map((thread) => thread.id));
-  const of = (kind: NoticeKind) => notices.filter((notice) => notice.kind === kind);
+  const of = (kind: AlertKind) => notices.filter((notice) => notice.kind === kind);
   return {
     warnings: of("warn").length,
     errors: of("error").length,

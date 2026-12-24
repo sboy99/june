@@ -64,7 +64,8 @@ function createWaiting(approvals: Collection<Approval>, { now, nextId }: Deps) {
     settle,
     /** Records an ask. `decision` resolves with whether it was approved. */
     open({ turnId, apply, ...ask }: OpenAsk) {
-      const fields = { ...ask, id: nextId("approval"), status: "pending" };
+      // The fake's arguments are the words of the question.
+      const fields = { ...ask.args, ...ask, id: nextId("approval"), status: "pending" };
       const approval = toApproval(fields, now());
       approvals.add(approval);
       const { promise: decision, resolve: answer, reject: fail } = Promise.withResolvers<boolean>();

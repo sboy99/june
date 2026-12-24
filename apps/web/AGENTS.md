@@ -16,7 +16,7 @@ Under `src/packages/`. A new behaviour goes in the package that owns it; app wir
 | `shell`     | `index`, `panels`                           | The frame around every view: title bar, sidebars, status bar, slots      |
 | `settings`  | `index`                                     | The gear menu (themes, reset local data) and the model chip              |
 | `threads`   | `index`                                     | Thread tabs, the Routes list, the open thread and close with undo        |
-| `chat`      | `index`                                     | `ChatView`: the open thread's rows, virtualized and paged, and composer  |
+| `chat`      | `index`, `status`                           | `ChatView` (rows, paging, composer), `useReattach`, and `useChatStatus`  |
 
 `src/app/`: `App` fills the shell's slots, `routes.ts` maps `#chat`, `#visualize`, `#schedules` and `#memory` to views, `view-switch.tsx` links them, and `placeholders.tsx` stands in for features not built yet.
 

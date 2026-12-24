@@ -10,6 +10,8 @@ function keysOf(event: LiveEvent): readonly QueryKey[] {
   if (event.type === "memory_changed") return [queryKeys.memory.all];
   const thread = queryKeys.messages.pages(event.sessionId);
   if (event.type === "warn") return [thread];
+  // A message moves its thread up the list.
+  if (event.type === "message_changed") return [thread, queryKeys.threads.all];
   if (event.type === "approval_changed") return [queryKeys.approvals.all, thread];
   // A Run posts its result in a thread, and moves it up the list.
   return [queryKeys.jobRuns.all, queryKeys.schedules.all, queryKeys.threads.all, thread];

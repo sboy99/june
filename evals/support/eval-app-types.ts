@@ -85,7 +85,7 @@ export interface EvalAppOptions {
   /** Mounts `/healthz` and `/readyz`. */
   readonly health?: HealthDeps["health"];
   /** How `/events` streams are timed and ended; the API's defaults when absent. */
-  readonly events?: Pick<EventsDeps, "eventTiming" | "closing">;
+  readonly events?: Pick<EventsDeps, "eventTiming" | "closing" | "maxStreams">;
   /** Inbound protection, as `apps/api/main.ts` wires it: bearer tokens, the message rate limit and Idempotency keys. */
   readonly inbound?: InboundDeps;
   readonly memory?: EvalMemoryOptions;

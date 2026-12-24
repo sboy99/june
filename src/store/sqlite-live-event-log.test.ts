@@ -73,7 +73,7 @@ test("a Memory logs being added, changed and removed, but not being recalled", a
   expect(await events()).toEqual(Array.from({ length: 3 }, () => ({ type: "memory_changed" })));
 });
 
-test("only a warn or error message is logged", async () => {
+test("a stored message logs a warn when it is one, and else that its thread changed", async () => {
   const { db, events } = setup();
 
   for (const kind of ["chat", "scheduled_result", "warn", "error"]) {
@@ -85,10 +85,21 @@ test("only a warn or error message is logged", async () => {
     );
   }
 
+  const changed = { type: "message_changed", sessionId: "s1" };
   expect(await events()).toEqual([
+    changed,
+    changed,
     { type: "warn", sessionId: "s1", messageId: "m-warn", kind: "warn" },
     { type: "warn", sessionId: "s1", messageId: "m-error", kind: "error" },
   ]);
+});
+
+test("a tool call logs that its thread changed when its result is stored", async () => {
+  const { db, events } = setup();
+
+  db.run("UPDATE tool_calls SET ok = 1, output = 'done' WHERE id = 'tc1'");
+
+  expect(await events()).toEqual([{ type: "message_changed", sessionId: "s1" }]);
 });
 
 test("reads a user's events after a position, and prunes the old ones without reusing positions", async () => {
