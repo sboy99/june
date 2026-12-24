@@ -1,15 +1,13 @@
 import type { Memory } from "@june/contracts/memory";
 import { useState } from "react";
 import { useNow } from "../../ui/age.ts";
-import { Toast } from "../../ui/index.ts";
 import { Filters } from "./filters.tsx";
+import { useForget } from "./forgets.ts";
 import { LoadFailed } from "./load-failed.tsx";
 import { type KindFilter, matching } from "./match.ts";
 import { MemoryRow } from "./memory-row.tsx";
-import { byImportance } from "./order.ts";
 import { TeachForm } from "./teach-form.tsx";
 import { useDebounced } from "./use-debounced.ts";
-import { useForget } from "./use-forget.ts";
 import { useMemories } from "./use-memories.ts";
 
 const note = "text-small text-muted";
@@ -24,7 +22,7 @@ function MemoryList({ memories, onForget }: Listed) {
   const now = useNow();
   return (
     <ul aria-label="Memories" className="rounded-lg border border-border bg-panel">
-      {byImportance(memories).map((memory) => (
+      {memories.map((memory) => (
         <MemoryRow key={memory.id} memory={memory} now={now} onForget={onForget} />
       ))}
     </ul>
@@ -53,7 +51,7 @@ function Browser({ memories, onForget }: Listed) {
 /** Everything June remembers. */
 export function MemoryView() {
   const { data: memories, isError, refetch } = useMemories();
-  const { forget, problem, toast } = useForget();
+  const { forget } = useForget();
   return (
     <section
       aria-label="Memory"
@@ -68,16 +66,10 @@ export function MemoryView() {
           </p>
         ) : null}
       </div>
-      {problem ? (
-        <p role="alert" className="text-small text-error-text">
-          {problem}
-        </p>
-      ) : null}
       {memories ? <Browser memories={memories} onForget={forget} /> : null}
       {!memories && isError ? <LoadFailed onRetry={() => void refetch()} /> : null}
       {!memories && !isError ? <p className={note}>Reading memory.</p> : null}
       {memories ? <TeachForm /> : null}
-      <Toast {...toast} />
     </section>
   );
 }

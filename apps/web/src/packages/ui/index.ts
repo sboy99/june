@@ -17,6 +17,7 @@ export {
   type SubmenuProps,
 } from "./lib/menu.tsx";
 export { Popover, type PopoverProps } from "./lib/popover.tsx";
+export { floating, focusRing } from "./lib/recipes.ts";
 export { Switch, type SwitchProps } from "./lib/switch.tsx";
 export { type TabItem, Tabs, type TabsProps } from "./lib/tabs.tsx";
 export { Toast, type ToastProps } from "./lib/toast.tsx";

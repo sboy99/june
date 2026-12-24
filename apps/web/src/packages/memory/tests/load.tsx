@@ -41,12 +41,15 @@ export function renderMemory(
 ) {
   const june = deferForgets(client(createFakeClient({ seed: { memories } })));
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(
+  const wrap = (child: ReactNode) => (
     <ApiProvider client={june} queryClient={queryClient}>
-      {ui}
-    </ApiProvider>,
+      {child}
+    </ApiProvider>
   );
-  return { ...view, june };
+  const view = render(wrap(ui));
+  /** Swaps what is on screen, as moving between views does: the client stays. */
+  const show = (next: ReactNode) => view.rerender(wrap(next));
+  return { ...view, june, show };
 }
 
 /** The rows of the list, each as the text of its parts. */

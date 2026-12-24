@@ -37,18 +37,21 @@ test("forgets a memory for good, once", async () => {
   await expect(client.memory.forget(mara.id)).rejects.toMatchObject({ kind: "not_found" });
 });
 
-test("edits a memory by superseding it: a new id, the importance kept", async () => {
+test("supersedes a memory: a new id, the importance kept", async () => {
   const client = fake();
   const [mara] = await client.memory.list();
   if (!mara) throw new Error("no memory");
 
-  const next = await client.memory.update(mara.id, { kind: "semantic", content: "mara: healed" });
+  const next = await client.memory.supersede(mara.id, {
+    kind: "semantic",
+    content: "mara: healed",
+  });
 
   expect(next).toMatchObject({ content: "mara: healed", importance: 0.9 });
   expect(next.id).not.toBe(mara.id);
   expect(await ids(client)).toEqual([next.id, "gate", "depot"]);
   await expect(
-    client.memory.update(mara.id, { kind: "semantic", content: "mara: gone" }),
+    client.memory.supersede(mara.id, { kind: "semantic", content: "mara: gone" }),
   ).rejects.toMatchObject({ kind: "not_found" });
 });
 
@@ -61,7 +64,7 @@ test.each(["door code password is 4411", "visa: 4111 1111 1111 1111", "key: sk-a
       kind: "validation",
     });
     await expect(
-      client.memory.update((await client.memory.list())[0]?.id as never, {
+      client.memory.supersede((await client.memory.list())[0]?.id as never, {
         content,
         kind: "semantic",
       }),

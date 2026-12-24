@@ -1,3 +1,4 @@
+import { type MemoryId, memoryIdSchema } from "@june/contracts/ids";
 import {
   type MemoryCreateRequest,
   memoryCreateRequestSchema,
@@ -15,6 +16,9 @@ export function parseListQuery(query: Record<string, string | undefined>): Parse
   if (!parsed.success) return { ok: false, error: 'kind must be "semantic" or "episodic"' };
   return parsed.data.kind ? { ok: true, kind: parsed.data.kind } : { ok: true };
 }
+
+/** The `:id` of a path, which the router never leaves empty. */
+export const parseMemoryId = (id: string): MemoryId => memoryIdSchema.parse(id);
 
 export type ParsedWriteBody =
   | { readonly ok: true; readonly input: MemoryCreateRequest }

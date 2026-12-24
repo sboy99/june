@@ -8,6 +8,7 @@ The costs:
 
 - A message sent inside the window must not recall the Memory, so the client sends its queued deletes before the message, and the send fails if one fails.
 - Another tab, the CLI, a Run or Reflection can still see the Memory for up to 5 s.
-- A tab that closes flushes on `pagehide` with `keepalive`. A browser crash inside the window loses the forget.
+- Teaching a key whose Memory is still waiting sends that delete first, so an Undo cannot bring back a second Memory with the key.
+- A tab that closes flushes on `pagehide`, and every `DELETE` is sent with `keepalive` so that one already on its way survives too. A browser crash inside the window loses the forget.
 
 A user's own writes (`POST` and `PUT /memories`) are also refused where Extraction would redact: storing `[REDACTED:...]` in place of what someone typed reads as saved when it was not. Gate 3 matches shapes (keys, tokens, cards, emails, phone numbers), so a bare password is not caught.

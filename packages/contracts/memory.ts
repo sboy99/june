@@ -26,8 +26,8 @@ export const memoryCreateRequestSchema = z.object({
 export type MemoryCreateRequest = z.infer<typeof memoryCreateRequestSchema>;
 
 /** `PUT /memories/:id`: supersedes that Memory, so the answer has a new id. Importance is kept when absent. */
-export const memoryUpdateRequestSchema = memoryCreateRequestSchema;
-export type MemoryUpdateRequest = z.infer<typeof memoryUpdateRequestSchema>;
+export const memorySupersedeRequestSchema = memoryCreateRequestSchema;
+export type MemorySupersedeRequest = z.infer<typeof memorySupersedeRequestSchema>;
 
 /** `GET /memories`. */
 export const memoryListSchema = z.array(memorySchema);
