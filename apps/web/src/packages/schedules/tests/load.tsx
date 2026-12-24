@@ -5,7 +5,7 @@ import type { JuneClient } from "../../api/client.ts";
 import { createFakeClient, type FakeSeed } from "../../api/fake.ts";
 import { ApiProvider } from "../../api/react.ts";
 import { useLiveSync } from "../../api/sync.ts";
-import { SchedulesView } from "../index.ts";
+import { SchedulesView, type SchedulesViewProps } from "../index.ts";
 
 /** A Friday. The fake and the view read the same pinned clock, which the test can move. */
 export const NOW = Date.parse("2026-01-02T12:00:00.000Z");
@@ -48,25 +48,30 @@ export const seed: FakeSeed = {
   ],
 };
 
-function Synced() {
+function Synced(props: SchedulesViewProps) {
   useLiveSync();
-  return <SchedulesView />;
+  return <SchedulesView {...props} />;
 }
 
 type Options = {
   readonly seeded?: FakeSeed;
   /** Changes the fake before the view sees it. */
   readonly client?: (fake: JuneClient) => JuneClient;
+  readonly view?: SchedulesViewProps;
 };
 
-export function renderSchedules({ seeded = seed, client = (fake) => fake }: Options = {}) {
+export function renderSchedules({
+  seeded = seed,
+  client = (fake) => fake,
+  view = {},
+}: Options = {}) {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.setSystemTime(NOW);
   const june = client(createFakeClient({ seed: seeded }));
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <ApiProvider client={june} queryClient={queryClient}>
-      <Synced />
+      <Synced {...view} />
     </ApiProvider>,
   );
   return { june };

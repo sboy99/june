@@ -4,10 +4,9 @@ import {
   runSchema,
   type Schedule,
   type ScheduleCreateRequest,
-  scheduleCreateRequestSchema,
   scheduleSchema,
 } from "@june/contracts/schedules";
-import { nextFire } from "../cron.ts";
+import { cronProblem, MAX_ACTIVE_SCHEDULES, nextFire } from "../cron.ts";
 import { JuneError } from "../errors.ts";
 import { looksSecret } from "../secrets.ts";
 import { check } from "./check.ts";
@@ -52,21 +51,41 @@ export function seededRun(seed: SeedRun, now: number): Run {
   return check(runSchema, run, "invalid seed");
 }
 
-export function newSchedule(
-  input: ScheduleCreateRequest,
-  { id, now }: { readonly id: string; readonly now: number },
-  originSessionId: string | undefined,
-): Schedule {
-  const request = check(scheduleCreateRequestSchema, input, "invalid schedule");
-  if (looksSecret(request.prompt)) {
-    throw new JuneError("validation", "Schedules can't carry secrets.", { status: 422 });
+const refused = (reason: string) => new JuneError("validation", reason, { status: 422 });
+
+/** A Schedule posts what it carries on its own, so it carries no secret. */
+export function refuseSecrets({ name, prompt }: { name?: string; prompt?: string }): void {
+  if (looksSecret(name ?? "") || looksSecret(prompt ?? "")) {
+    throw refused("Schedules can't carry secrets.");
   }
+}
+
+export function refuseCron(cron: string, timezone: string, now: number): void {
+  const problem = cronProblem(cron, timezone, now);
+  if (problem) throw refused(problem);
+}
+
+/** Holds the cap on active Schedules before one more is made active. */
+export function refuseOverLimit(schedules: readonly Schedule[]): void {
+  const active = schedules.filter((schedule) => schedule.status === "active").length;
+  if (active >= MAX_ACTIVE_SCHEDULES) {
+    throw refused(
+      `Schedule limit reached: ${MAX_ACTIVE_SCHEDULES} active Schedules. Delete or pause one first.`,
+    );
+  }
+}
+
+export function newSchedule(
+  request: ScheduleCreateRequest,
+  { id, now }: { readonly id: string; readonly now: number },
+  sessionId: string,
+): Schedule {
   const timezone = request.timezone ?? "UTC";
   const fields = {
     ...request,
     id,
     name: request.name ?? nameOf(request.prompt),
-    sessionId: request.sessionId ?? originSessionId ?? null,
+    sessionId,
     timezone,
     status: "active",
     nextRunAt: nextRunAt(request.cron, timezone, now),

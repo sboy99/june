@@ -1,12 +1,20 @@
+import type { SessionId } from "@june/contracts/ids";
 import type { Schedule } from "@june/contracts/schedules";
+import { Button } from "../../ui/index.ts";
 import { LoadFailed } from "./load-failed.tsx";
+import { note } from "./recipes.ts";
 import { RunLog } from "./run-log.tsx";
+import { ScheduleForm } from "./schedule-form.tsx";
 import { ScheduleRow } from "./schedule-row.tsx";
+import { useForm } from "./use-form.ts";
 import { useSchedules, useThreadTitle } from "./use-schedules.ts";
 
-const note = "text-small text-muted";
+type ScheduleListProps = {
+  readonly schedules: readonly Schedule[];
+  readonly onEdit: (opener: HTMLElement, schedule: Schedule) => void;
+};
 
-function ScheduleList({ schedules }: { readonly schedules: readonly Schedule[] }) {
+function ScheduleList({ schedules, onEdit }: ScheduleListProps) {
   const titleOf = useThreadTitle();
   if (schedules.length === 0) {
     return <p className={note}>No schedules. June only works when asked.</p>;
@@ -18,14 +26,25 @@ function ScheduleList({ schedules }: { readonly schedules: readonly Schedule[] }
           key={schedule.id}
           schedule={schedule}
           threadTitle={titleOf(schedule.sessionId)}
+          onEdit={(opener) => onEdit(opener, schedule)}
         />
       ))}
     </ul>
   );
 }
 
-/** Every Schedule, and how its recent Runs went. */
-export function SchedulesView() {
+export type SchedulesViewProps = {
+  /** Where a new Schedule delivers unless another thread is picked: the open one. */
+  readonly threadId?: SessionId | undefined;
+  /** A message to schedule: the view opens its form on it. */
+  readonly prefill?: string | undefined;
+  /** The form holds the message now. */
+  readonly onPrefillTaken?: () => void;
+};
+
+/** Every Schedule, the form that writes one, and how the recent Runs went. */
+export function SchedulesView({ threadId, prefill, onPrefillTaken }: SchedulesViewProps) {
+  const form = useForm(prefill, onPrefillTaken);
   const { data: schedules, isError, refetch } = useSchedules();
   const active = schedules?.filter((schedule) => schedule.status === "active").length;
   return (
@@ -36,10 +55,30 @@ export function SchedulesView() {
       <div className="flex flex-wrap items-baseline gap-3">
         <h1 className="text-strong">Schedules</h1>
         {schedules ? <p className={note}>{active} active · missed runs are skipped</p> : null}
+        <span className="ml-auto">
+          <Button variant="primary" onClick={(event) => form.show(event.currentTarget)}>
+            New schedule
+          </Button>
+        </span>
       </div>
+      <p role="status" className={note}>
+        {form.said}
+      </p>
+      {form.open ? (
+        <ScheduleForm
+          {...form.open}
+          key={form.open.key}
+          threadId={threadId}
+          onSaved={form.saved}
+          onClose={form.close}
+        />
+      ) : null}
       {schedules ? (
         <>
-          <ScheduleList schedules={schedules} />
+          <ScheduleList
+            schedules={schedules}
+            onEdit={(opener, schedule) => form.show(opener, { schedule })}
+          />
           <RunLog schedules={schedules} />
         </>
       ) : null}

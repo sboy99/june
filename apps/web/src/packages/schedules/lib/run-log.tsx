@@ -1,29 +1,20 @@
 import type { ScheduleId } from "@june/contracts/ids";
 import type { Run, Schedule } from "@june/contracts/schedules";
 import { useState } from "react";
-import { focusRing } from "../../ui/index.ts";
 import { LoadFailed } from "./load-failed.tsx";
+import { note, pill } from "./recipes.ts";
 import { runLooks } from "./run-status.ts";
 import { useRuns } from "./use-schedules.ts";
+import { timeOf } from "./when.ts";
 
 const FILTERS = ["all", "succeeded", "failed", "denied", "running"] as const;
 type Filter = (typeof FILTERS)[number];
 
-const note = "text-small text-muted";
-const pill = `h-control cursor-pointer rounded-md border border-border px-2p5 text-muted hover:text-text aria-pressed:bg-selection aria-pressed:text-text ${focusRing}`;
 const row =
   "flex flex-wrap items-baseline gap-3 border-b border-border-variant px-3 py-1 font-mono text-mono last:border-b-0";
 const fixed = "w-[calc(var(--space-8)*2)]";
 
 const wordOf = (filter: Filter) => (filter === "all" ? "all" : runLooks[filter].word);
-
-const pad = (value: number) => String(value).padStart(2, "0");
-
-/** A Run's start, on this browser's clock. */
-function timeOf(at: string): string {
-  const date = new Date(at);
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 function duration({ startedAt, finishedAt }: Run): string {
   if (!finishedAt) return "…";

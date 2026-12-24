@@ -8,6 +8,7 @@ import { sampleMemories, sampleRuns, sampleSchedules, sampleTraces } from "./sam
 import { createSchedules } from "./schedules.ts";
 import type { FakeSeed } from "./seed.ts";
 import type { ThreadStore } from "./store.ts";
+import { openThread } from "./thread-clients.ts";
 import { createTraces } from "./traces.ts";
 
 interface AreaDeps {
@@ -40,6 +41,7 @@ export function createAreas(
       random,
       nextId,
       onRun: (run) => run && emit(jobChanged(run)),
+      threads: { has: store.has, open: () => openThread(store, { now, nextId }) },
       deliver: (sessionId, runId, message) =>
         deliverResult(store, sessionId, runId, message, now()),
     },

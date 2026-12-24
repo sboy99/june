@@ -8,12 +8,11 @@ import { runLooks } from "./run-status.ts";
 import { useSecond } from "./tick.ts";
 import { useScheduleActions } from "./use-schedule-actions.ts";
 import { useLastRun } from "./use-schedules.ts";
+import { browserZone } from "./when.ts";
 
 const row =
   "flex flex-wrap items-center gap-3 border-b border-border-variant px-3 py-1p5 last:border-b-0";
 const column = "min-w-0 flex-1 basis-[calc(var(--space-8)*4)]";
-
-const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 function toneOf({ status }: Schedule, last: Run | null | undefined): DotTone {
   if (status === "paused") return "off";
@@ -38,15 +37,19 @@ function NextRun({ at }: { readonly at: string }) {
 type ScheduleRowProps = {
   readonly schedule: Schedule;
   readonly threadTitle: string;
+  /** Told the button that asked, to hand the focus back to. */
+  readonly onEdit: (opener: HTMLElement) => void;
 };
 
-export function ScheduleRow({ schedule, threadTitle }: ScheduleRowProps) {
+export function ScheduleRow({ schedule, threadTitle, onEdit }: ScheduleRowProps) {
   const { name, prompt, cron, timezone, status, nextRunAt } = schedule;
   const last = useLastRun(schedule.id);
-  const { setActive, remove, error } = useScheduleActions(schedule);
+  const { runNow, starting, setActive, remove, error } = useScheduleActions(schedule);
   const [confirming, setConfirming] = useState(false);
   // A cron read in another zone than this browser's says which.
-  const zone = timezone === browserZone ? "" : ` (${timezone})`;
+  const running = starting || last?.status === "running";
+  const runLabel = running ? "Running…" : "Run now";
+  const zone = timezone === browserZone() ? "" : ` (${timezone})`;
   return (
     <li className={row}>
       <Dot tone={toneOf(schedule, last)} />
@@ -75,6 +78,13 @@ export function ScheduleRow({ schedule, threadTitle }: ScheduleRowProps) {
           checked={status === "active"}
           onCheckedChange={setActive}
         />
+        {/* The name starts with the words on the button, as speech input reads them. */}
+        <Button aria-label={`${runLabel}: ${name}`} disabled={running} onClick={runNow}>
+          {runLabel}
+        </Button>
+        <Button aria-label={`Edit ${name}`} onClick={(event) => onEdit(event.currentTarget)}>
+          Edit
+        </Button>
         <Button aria-label={`Delete ${name}`} onClick={() => setConfirming(true)}>
           Delete
         </Button>

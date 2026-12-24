@@ -10,14 +10,20 @@ interface Deps {
   readonly nextId: (kind: string) => string;
 }
 
+/** Adds an empty thread to the store. */
+export function openThread(store: ThreadStore, { now, nextId }: Deps) {
+  const { sessionId } = createSessionResponseSchema.parse({ sessionId: nextId("session") });
+  const lastActivityAt = new Date(now()).toISOString();
+  store.add({ id: sessionId, title: UNTITLED, lastActivityAt, messages: [] });
+  return sessionId;
+}
+
 /** The fake's reading and creating of threads and their messages. */
 export function threadClients(store: ThreadStore, { now, nextId }: Deps) {
   const threads: JuneClient["threads"] = {
     list: async (query = {}) => paginateThreads(store.list().map(summary), query),
     create: async () => {
-      const { sessionId } = createSessionResponseSchema.parse({ sessionId: nextId("session") });
-      const lastActivityAt = new Date(now()).toISOString();
-      store.add({ id: sessionId, title: UNTITLED, lastActivityAt, messages: [] });
+      const sessionId = openThread(store, { now, nextId });
       return { sessionId };
     },
     state: async (threadId) => store.get(threadId).state ?? { threat: null, legs: [] },

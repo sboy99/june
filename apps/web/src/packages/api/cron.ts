@@ -1,4 +1,7 @@
-/** Five-field cron, read in an IANA timezone. */
+/** Five-field cron, read in an IANA timezone, and the limits every Schedule write obeys. */
+
+export const MIN_INTERVAL_MINUTES = 15;
+export const MAX_ACTIVE_SCHEDULES = 20;
 
 interface Cron {
   readonly minutes: ReadonlySet<number>;
@@ -114,6 +117,31 @@ export function nextFire(expression: string, timezone: string, after: number): n
   if (!cron || !offset) return null;
   const wall = nextWallTime(cron, after + offset(after));
   return wall === null ? null : wall - offset(wall - offset(wall));
+}
+
+/** Consecutive firings read for a gap that is too short; uneven crons show one within a few. */
+const GAPS_CHECKED = 60;
+
+/** Whether two firings are closer than the minimum. Read in UTC: a clock change is not a gap. */
+function firesTooOften(expression: string, after: number): boolean {
+  let previous = nextFire(expression, "UTC", after);
+  for (let gap = 0; previous !== null && gap < GAPS_CHECKED; gap += 1) {
+    const next = nextFire(expression, "UTC", previous);
+    if (next !== null && next - previous < MIN_INTERVAL_MINUTES * MINUTE_MS) return true;
+    previous = next;
+  }
+  return false;
+}
+
+/** Why a Schedule cannot fire on `expression`, in words for the user; null when it can. */
+export function cronProblem(expression: string, timezone: string, after: number): string | null {
+  if (nextFire(expression, timezone, after) === null) {
+    return "Not a valid cron. Five fields, like */15 * * * *.";
+  }
+  if (firesTooOften(expression, after)) {
+    return `Too frequent: Schedules must be at least ${MIN_INTERVAL_MINUTES} minutes apart.`;
+  }
+  return null;
 }
 
 const pad = (value: string) => value.padStart(2, "0");
