@@ -1,13 +1,15 @@
-import type { Message, ToolCall } from "@june/contracts/threads";
+import type { Message } from "@june/contracts/threads";
+import type { ShownCall } from "./live-calls.ts";
 
 /** A call and the traced Turn it ran in. */
-export type Step = { readonly traceId: string; readonly call: ToolCall };
+export type Step = { readonly traceId: string; readonly call: ShownCall };
 
 /** A message as a row shows it: a stored one, or one of a Turn still under way. */
 export type ShownMessage = Pick<
   Message,
-  "kind" | "role" | "content" | "createdAt" | "toolCalls" | "diff" | "chord"
+  "kind" | "role" | "content" | "createdAt" | "diff" | "chord"
 > & {
+  readonly toolCalls?: readonly ShownCall[] | undefined;
   readonly id: string;
   readonly traceId: string;
   /** June is still writing it. */
@@ -39,7 +41,12 @@ export function toRows(messages: readonly ShownMessage[]): readonly Row[] {
 function partsOf(message: ShownMessage): readonly Row[] {
   const row: Row = { type: "message", key: message.id, message };
   const steps = message.toolCalls?.map((call) => ({ traceId: message.traceId, call })) ?? [];
-  if (steps.length === 0) return [row];
+  if (steps.length === 0) return isSilent(message) ? [] : [row];
   const tools: Row = { type: "tools", key: `tools-${message.id}`, steps };
-  return message.role === "user" ? [row, tools] : [tools, row];
+  if (message.role === "user") return [row, tools];
+  return isSilent(message) ? [tools] : [tools, row];
 }
+
+/** A reply with nothing to read, as one stopped before its first word is: it gets no row. */
+const isSilent = ({ role, kind, content, diff }: ShownMessage) =>
+  role === "assistant" && kind === "chat" && !content && !diff?.length;

@@ -1,3 +1,4 @@
+import type { ShownCall } from "./live-calls.ts";
 import type { ShownMessage } from "./rows.ts";
 
 /** One message sent from this page and June's answer to it, as far as it has arrived. */
@@ -10,6 +11,7 @@ export type Turn = {
   /** The server's id for the Turn, once it has acknowledged the message. */
   readonly traceId?: string;
   readonly reply: string;
+  readonly calls: readonly ShownCall[];
   readonly repliedAt?: string;
   readonly failure?: Failure;
 };
@@ -24,7 +26,7 @@ export type Failure = {
 export const isBusy = (turn: Turn) => turn.status === "sending" || turn.status === "streaming";
 
 export function newTurn(text: string, id = newId()): Turn {
-  return { id, text, sentAt: new Date().toISOString(), status: "sending", reply: "" };
+  return { id, text, sentAt: new Date().toISOString(), status: "sending", reply: "", calls: [] };
 }
 
 // Not `randomUUID`, which a page served over plain HTTP from another machine does not have.
@@ -40,6 +42,7 @@ function isStored(turn: Turn, stored: readonly ShownMessage[]) {
 
 function messagesOf(turn: Turn): readonly ShownMessage[] {
   const { id, text, sentAt, status, traceId = id, reply, repliedAt = sentAt, failure } = turn;
+  const { calls } = turn;
   const chat = { kind: "chat", traceId } as const;
   const asked: ShownMessage = {
     ...chat,
@@ -55,6 +58,7 @@ function messagesOf(turn: Turn): readonly ShownMessage[] {
     content: reply,
     createdAt: repliedAt,
     streaming: status === "streaming",
+    toolCalls: calls,
   };
   const error: ShownMessage | undefined = failure && {
     id: `${id}-error`,
@@ -65,7 +69,9 @@ function messagesOf(turn: Turn): readonly ShownMessage[] {
     createdAt: failure.at,
     retryTurn: id,
   };
-  return [asked, ...(reply ? [answer] : []), ...(error ? [error] : [])];
+  // With calls and no words yet, the reply is there to hang their rows on.
+  const answered = reply !== "" || calls.length > 0;
+  return [asked, ...(answered ? [answer] : []), ...(error ? [error] : [])];
 }
 
 /**

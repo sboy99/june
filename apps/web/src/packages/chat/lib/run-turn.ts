@@ -2,6 +2,7 @@ import type { SessionId } from "@june/contracts/ids";
 import type { StreamEvent } from "@june/contracts/stream";
 import type { JuneClient } from "../../api/client.ts";
 import { createFrameBatch } from "./frame-batch.ts";
+import { ended, withCall } from "./live-calls.ts";
 import type { Turn } from "./turns.ts";
 
 const UNSENT = "Not sent. Retry when the line is back.";
@@ -14,10 +15,11 @@ const failed =
   (turn) => ({
     ...turn,
     status: "failed",
+    calls: ended(turn.calls),
     failure: { message, unsent, at: new Date().toISOString() },
   });
 
-/** What an event adds to its Turn. Tool calls show once the stored log is read again. */
+/** What an event adds to its Turn. */
 function changeFor(event: StreamEvent): Change | undefined {
   if (event.type === "meta") {
     return (turn) => ({ ...turn, status: "streaming", traceId: event.traceId });
@@ -29,6 +31,13 @@ function changeFor(event: StreamEvent): Change | undefined {
       reply: turn.reply + event.text,
       repliedAt: turn.repliedAt ?? at,
     });
+  }
+  if (
+    event.type === "tool_call" ||
+    event.type === "tool_result" ||
+    event.type === "approval_required"
+  ) {
+    return (turn) => ({ ...turn, calls: withCall(turn.calls, event) });
   }
   return event.type === "error" ? failed(event.message) : undefined;
 }
@@ -59,7 +68,9 @@ export async function runTurn({ client, threadId, turn, update, onAccepted }: Ru
       const change = changeFor(event);
       if (change) batch.add(change);
     }
-    batch.add((last) => (last.status === "failed" ? last : { ...last, status: "done" }));
+    batch.add((last) =>
+      last.status === "failed" ? last : { ...last, status: "done", calls: ended(last.calls) },
+    );
   } catch {
     batch.add(failed(CUT_OFF));
   }
