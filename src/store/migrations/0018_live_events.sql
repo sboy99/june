@@ -49,3 +49,14 @@ CREATE TRIGGER `live_events_warning_stored` AFTER INSERT ON `messages` WHEN NEW.
 	INSERT INTO `live_events` (`user_id`, `type`, `payload`, `created_at`)
 	VALUES (NEW.`user_id`, 'warn', json_object('sessionId', NEW.`session_id`, 'messageId', NEW.`id`, 'kind', NEW.`kind`), unixepoch() * 1000);
 END;
+--> statement-breakpoint
+CREATE TRIGGER `live_events_message_stored` AFTER INSERT ON `messages` WHEN NEW.`kind` NOT IN ('warn', 'error') BEGIN
+	INSERT INTO `live_events` (`user_id`, `type`, `payload`, `created_at`)
+	VALUES (NEW.`user_id`, 'message_changed', json_object('sessionId', NEW.`session_id`), unixepoch() * 1000);
+END;
+--> statement-breakpoint
+CREATE TRIGGER `live_events_tool_result_stored` AFTER UPDATE OF `ok`, `output` ON `tool_calls`
+WHEN NEW.`ok` IS NOT OLD.`ok` OR NEW.`output` IS NOT OLD.`output` BEGIN
+	INSERT INTO `live_events` (`user_id`, `type`, `payload`, `created_at`)
+	VALUES (NEW.`user_id`, 'message_changed', json_object('sessionId', NEW.`session_id`), unixepoch() * 1000);
+END;

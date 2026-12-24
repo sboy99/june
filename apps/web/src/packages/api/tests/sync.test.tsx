@@ -90,6 +90,7 @@ test.each<[string, object, Area[]]>([
     ["threads", "messages", "schedules", "jobRuns"],
   ],
   ["warn", { type: "warn", sessionId: ID }, ["messages"]],
+  ["message_changed", { type: "message_changed", sessionId: ID }, ["threads", "messages"]],
 ])("reads again what %s names", async (_, event, named) => {
   const { live, again } = open();
 

@@ -1,4 +1,5 @@
 import type { NewJob } from "./jobs.ts";
+import type { AlertSeverity } from "./session.ts";
 import { isoAt } from "./time.ts";
 
 export type ScheduleStatus = "active" | "paused";
@@ -83,7 +84,7 @@ export interface RunAlert {
   readonly originSessionId: string;
   readonly traceId: string;
   /** `error` when the Run failed, `warn` when it only had Tool calls denied. */
-  readonly severity: "warn" | "error";
+  readonly severity: AlertSeverity;
   readonly summary: string;
 }
 

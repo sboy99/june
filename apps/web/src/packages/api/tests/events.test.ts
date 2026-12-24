@@ -112,7 +112,11 @@ test("the fake tells of an ask and its answer, a Memory and a Run", async () => 
   const client = createFakeClient({ clock: steppingClock(), seed: { threads: [] } });
   const controller = new AbortController();
   const events = client.events(controller.signal)[Symbol.asyncIterator]();
-  const next = async () => (await events.next()).value;
+  // Stored messages tell of their thread changing, which this test is not about.
+  const next = async (): Promise<LiveEvent | undefined> => {
+    const { value } = await events.next();
+    return value?.type === "message_changed" ? next() : value;
+  };
   expect(await next()).toEqual({ type: "ready" });
 
   await client.memory.create({ kind: "semantic", content: "tea: green" });

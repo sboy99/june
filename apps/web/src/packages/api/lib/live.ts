@@ -1,6 +1,8 @@
 import type { Approval } from "@june/contracts/approvals";
 import { type LiveEvent, liveEventSchema } from "@june/contracts/events";
+import type { SessionId } from "@june/contracts/ids";
 import type { Run } from "@june/contracts/schedules";
+import { alertKindSchema, type Message } from "@june/contracts/threads";
 import { onAbort } from "./abort.ts";
 
 /** The fake's `GET /events`. */
@@ -16,6 +18,14 @@ export const approvalChanged = ({ id, sessionId, status }: Approval) => ({
   sessionId,
   status,
 });
+
+/** As June's triggers do: a warning is told as one, and anything else as its thread changing. */
+export function messageStored(sessionId: SessionId, message?: Message) {
+  const kind = alertKindSchema.safeParse(message?.kind).data;
+  return kind
+    ? { type: "warn", sessionId, messageId: message?.id, kind }
+    : { type: "message_changed", sessionId };
+}
 
 export const jobChanged = ({ id, scheduleId, sessionId, status }: Run) => ({
   type: "job_changed",

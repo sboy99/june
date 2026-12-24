@@ -193,3 +193,16 @@ test("opens the ask again with an ERROR row when June does not get an answer", a
   expect(second.getByRole("button", { name: "Leave it" })).toBeTruthy();
   expect(second.input().disabled).toBe(true);
 });
+
+test("shows June's reply in a tab that did not ask, once it is stored", async () => {
+  const june = fakeJune();
+  const second = openTab(june);
+  await second.findByText("Nothing on the wire yet.");
+  const first = openTab(june);
+  await askToDelete(first);
+  await second.findByRole("button", { name: "Leave it" });
+
+  fireEvent.click(first.getByRole("button", { name: "Delete" }));
+
+  await second.findByText(/won't come up again/);
+});
