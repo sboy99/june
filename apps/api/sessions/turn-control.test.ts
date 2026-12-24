@@ -121,6 +121,25 @@ test("cancel ends the Turn with a cancelled done and stores the partial reply", 
   expect(replies()).toMatchObject([{ content: "one ", partial: 1 }]);
 });
 
+test("cancel is not a model failure when the provider throws as its request is aborted", async () => {
+  const interrupted = new Error("Model provider stream was interrupted");
+  const { send, cancel, replies } = await setup([
+    delta("one "),
+    { delayMs: 150 },
+    { fail: interrupted },
+  ]);
+  const stream = await readUntil(await send(), "event: delta");
+
+  await cancel();
+  const frames = parse(await stream.rest());
+
+  expect(frames.at(-1)).toMatchObject({
+    event: "done",
+    data: { partial: true, stopReason: "cancelled" },
+  });
+  expect(replies()).toMatchObject([{ content: "one ", partial: 1 }]);
+});
+
 test("a live Turn's events carry ids that count from 1", async () => {
   const { send } = await setup([delta("a"), delta("b"), usage]);
 
