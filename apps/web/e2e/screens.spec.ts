@@ -25,6 +25,11 @@ for (const { id } of themes) {
         if (view === "memory") {
           await expect(page.getByRole("list", { name: "Memories" })).toBeVisible();
         }
+        if (view === "schedules") {
+          await expect(page.getByRole("list", { name: "Schedules" })).toBeVisible();
+          await expect(page.getByRole("list", { name: "Recent runs" })).toBeVisible();
+          await expect(page.getByText(/^last /).first()).toBeVisible();
+        }
         // The narrow widths close the panel that holds the peek.
         if (width >= 1024) {
           await expect(page.getByRole("list", { name: "What June remembers" })).toBeVisible();

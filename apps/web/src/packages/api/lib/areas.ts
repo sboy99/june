@@ -40,8 +40,8 @@ export function createAreas(
       random,
       nextId,
       onRun: (run) => run && emit(jobChanged(run)),
-      deliver: (sessionId, runId, content) =>
-        deliverResult(store, sessionId, runId, content, now()),
+      deliver: (sessionId, runId, message) =>
+        deliverResult(store, sessionId, runId, message, now()),
     },
   );
   const approvals = createApprovals(seed.approvals ?? [], {

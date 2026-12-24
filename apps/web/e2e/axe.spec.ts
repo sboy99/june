@@ -47,6 +47,21 @@ for (const { id } of themes) {
       expect(await seriousIssues(page)).toEqual([]);
     });
 
+    test("has no serious issues on the schedules view", async ({ page }) => {
+      await page.goto("/#schedules");
+      await expect(page.getByRole("list", { name: "Recent runs" })).toBeVisible();
+
+      expect(await seriousIssues(page)).toEqual([]);
+
+      await page
+        .getByRole("button", { name: /^Delete / })
+        .first()
+        .click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+
+      expect(await seriousIssues(page)).toEqual([]);
+    });
+
     test("has no serious issues with the settings menu open", async ({ page }) => {
       await openSettings(page);
       await page.getByRole("menuitem", { name: "Reset local data" }).hover();

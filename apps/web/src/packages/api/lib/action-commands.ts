@@ -1,6 +1,7 @@
 /** The prototype's commands that change something: remember, schedule, delete. */
+import { describeCron, nextFire } from "../cron.ts";
 import { looksSecret } from "../secrets.ts";
-import { describeCron, nextFire } from "./cron.ts";
+
 import { nameOf } from "./fire.ts";
 import { keyOf } from "./memory.ts";
 import { cronOf, taskOf } from "./natural-cron.ts";

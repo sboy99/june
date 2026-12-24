@@ -196,3 +196,10 @@ test("keeps the Undo of a forget while the view is changed", async () => {
 
   expect(screen.getByRole("button", { name: /^Undo forgetting / })).toBeDefined();
 });
+
+test("lists June's schedules on #schedules", async () => {
+  open("#schedules");
+
+  const view = within(screen.getByRole("region", { name: "Schedules" }));
+  expect(await view.findByRole("heading", { name: "Wind watch" })).toBeDefined();
+});

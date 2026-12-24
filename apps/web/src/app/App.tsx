@@ -3,6 +3,7 @@ import { type AskChannel, ChatView, useReattach } from "../packages/chat/index.t
 import { MemoryView } from "../packages/memory/index.ts";
 import { ForgetNotices } from "../packages/memory/notices.ts";
 import { MemoryPeek } from "../packages/memory/peek.ts";
+import { SchedulesView } from "../packages/schedules/index.ts";
 import { ModelChip, SettingsMenu } from "../packages/settings/index.ts";
 import { AppShell } from "../packages/shell/index.ts";
 import { RoutesList, ThreadTabs } from "../packages/threads/index.ts";
@@ -42,6 +43,8 @@ export function App({ asks }: AppProps) {
             <ChatView onOpenStep={openStep} {...(asks ? { channel: asks } : {})} />
           ) : view === "memory" ? (
             <MemoryView />
+          ) : view === "schedules" ? (
+            <SchedulesView />
           ) : (
             <ViewPlaceholder view={view} />
           )

@@ -69,12 +69,17 @@ test("refuses to remember a secret", async () => {
 });
 
 test.each([
-  ["check the wind every 15 minutes", "*/15 * * * *", "Check the wind."],
-  ["every 2 hours scan the radio", "0 */2 * * *", "Scan the radio."],
-  ["remind me to drink water daily at 6pm", "0 18 * * *", "Drink water."],
-  ["count heads on weekdays at 9:30", "30 9 * * 1-5", "Count heads."],
-  ["schedule a perimeter check every morning", "0 7 * * *", "A perimeter check."],
-])("schedules '%s' as %s", async (text, cron, prompt) => {
+  ["check the wind every 15 minutes", "*/15 * * * *", "Check the wind.", "scheduled_result"],
+  ["every 2 hours scan the radio", "0 */2 * * *", "Scan the radio.", "error"],
+  ["remind me to drink water daily at 6pm", "0 18 * * *", "Drink water.", "scheduled_result"],
+  ["count heads on weekdays at 9:30", "30 9 * * 1-5", "Count heads.", "scheduled_result"],
+  [
+    "schedule a perimeter check every morning",
+    "0 7 * * *",
+    "A perimeter check.",
+    "scheduled_result",
+  ],
+])("schedules '%s' as %s", async (text, cron, prompt, firstPost) => {
   const client = fake();
 
   const { stored, sessionId } = await run(client, text);
@@ -86,7 +91,7 @@ test.each([
   if (schedule) await client.schedules.runNow(schedule.id);
   await vi.waitFor(async () => {
     const [result] = (await client.messages.list(sessionId)).items;
-    expect(result?.kind).toBe("scheduled_result");
+    expect(result?.kind).toBe(firstPost);
   });
 });
 

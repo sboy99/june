@@ -18,10 +18,11 @@ Under `src/packages/`. A new behaviour goes in the package that owns it; app wir
 | `threads`   | `index`                                                              | Thread tabs, the Routes list, the open thread and close with undo                                    |
 | `chat`      | `index`, `status`                                                    | `ChatView` (rows, paging, composer), `useReattach`, and `useChatStatus`                              |
 | `memory`    | `index`, `peek`                                                      | `MemoryView`, with forget and teach, and `MemoryPeek` for the left sidebar                           |
+| `schedules` | `index`                                                              | `SchedulesView`: every Schedule with its countdown, pause and delete, and the run log                |
 
 `src/app/`: `App` fills the shell's slots, `routes.ts` maps `#chat`, `#visualize`, `#schedules` and `#memory` to views, `view-switch.tsx` links them, and `placeholders.tsx` stands in for features not built yet.
 
-Layering (enforced, table in [`src/packages/README.md`](src/packages/README.md#layering)): `api`, `theme`, `ui`, `shortcuts` and `storage` import no other package; `shell` and every feature package (`settings`, `threads`, `chat`, `memory`) import only those five, and `chat` also `threads`. So `shell` never knows a feature, and `app/` is the only place the two meet.
+Layering (enforced, table in [`src/packages/README.md`](src/packages/README.md#layering)): `api`, `theme`, `ui`, `shortcuts` and `storage` import no other package; `shell` and every feature package (`settings`, `threads`, `chat`, `memory`, `schedules`) import only those five, and `chat` also `threads`. So `shell` never knows a feature, and `app/` is the only place the two meet.
 
 ## Rules
 

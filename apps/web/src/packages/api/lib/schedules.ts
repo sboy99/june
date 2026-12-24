@@ -11,19 +11,17 @@ import { check } from "./check.ts";
 import { type Collection, createCollection } from "./collection.ts";
 import { createRunner, type RunnerDeps } from "./run-now.ts";
 import {
+  checkedSchedule,
   newSchedule,
   nextRunAt,
-  type ScheduleRecord,
-  scheduleRecord,
   seededRun,
   seededSchedule,
-  toSchedule,
 } from "./schedule-records.ts";
 import type { SeedRun, SeedSchedule } from "./seed.ts";
 
-function schedulesClient(schedules: Collection<ScheduleRecord>, now: () => number) {
+function schedulesClient(schedules: Collection<Schedule>, now: () => number) {
   /** Missed firings are skipped: a next run in the past moves to the one after now. */
-  const current = (schedule: ScheduleRecord): ScheduleRecord => {
+  const current = (schedule: Schedule): Schedule => {
     if (Date.parse(schedule.nextRunAt) > now()) return schedule;
     const { cron, timezone } = schedule;
     const next = { ...schedule, nextRunAt: nextRunAt(cron, timezone, now()) };
@@ -32,18 +30,16 @@ function schedulesClient(schedules: Collection<ScheduleRecord>, now: () => numbe
   };
 
   return {
-    list: async (): Promise<Schedule[]> =>
-      schedules.list().map((schedule) => toSchedule(current(schedule))),
+    list: async (): Promise<Schedule[]> => schedules.list().map(current),
     update: async (id: ScheduleId, input: ScheduleUpdateRequest): Promise<Schedule> => {
       const changes = check(scheduleUpdateRequestSchema, input, "invalid schedule");
-      const before = schedules.get(id);
-      const merged = { ...toSchedule(before), ...changes };
-      const next = scheduleRecord(
-        { ...merged, nextRunAt: nextRunAt(merged.cron, merged.timezone, now()) },
-        changes.sessionId ?? before.originSessionId,
-      );
+      const merged = { ...schedules.get(id), ...changes };
+      const next = checkedSchedule({
+        ...merged,
+        nextRunAt: nextRunAt(merged.cron, merged.timezone, now()),
+      });
       schedules.replace(next);
-      return toSchedule(next);
+      return next;
     },
     delete: async (id: ScheduleId): Promise<void> => schedules.remove(id),
   };
@@ -65,7 +61,7 @@ export function createSchedules(
   deps: RunnerDeps,
 ) {
   const { now, nextId } = deps;
-  const schedules = createCollection<ScheduleRecord>(
+  const schedules = createCollection<Schedule>(
     seeds.schedules.map((seed) => seededSchedule(seed, now())),
     "schedule",
   );
@@ -80,7 +76,7 @@ export function createSchedules(
     const at = { id: nextId("schedule"), now: now() };
     const created = newSchedule(input, at, originSessionId);
     schedules.add(created);
-    return toSchedule(created);
+    return created;
   };
 
   return {

@@ -115,24 +115,28 @@ export function sampleSchedules(): readonly SeedSchedule[] {
   return [
     {
       id: "sample-schedule-1",
+      name: "Wind watch",
       cron: "*/15 * * * *",
       prompt: "Check the wind and say where our scent carries.",
       sessionId: "sample-1",
     },
     {
       id: "sample-schedule-2",
+      name: "Radio scan",
       cron: "0 */2 * * *",
       prompt: "Scan 104.7 and 98.1 for voices.",
       sessionId: "sample-3",
     },
     {
       id: "sample-schedule-3",
+      name: "Dusk check",
       cron: "0 17 * * *",
       prompt: "Thirty minutes before dusk, say whether we reach the gate in time.",
       sessionId: "sample-1",
     },
     {
       id: "sample-schedule-4",
+      name: "Memory compact",
       cron: "30 3 * * *",
       prompt: "Merge duplicate memories and drop expired ones.",
       status: "paused",
