@@ -42,7 +42,7 @@ async function run(client: JuneClient, text: string, decision?: "approve" | "den
 const contents = async (client: JuneClient) =>
   (await client.memory.list()).map((m) => m.content).toSorted();
 
-test("remember adds a memory, and updates it the second time", async () => {
+test("remember adds a memory, and keeps one per key", async () => {
   const client = fake();
 
   const first = await run(client, "Remember that the water tap is broken.");
@@ -55,6 +55,21 @@ test("remember adds a memory, and updates it the second time", async () => {
     "mara: left ankle",
     "water tap: is fixed",
   ]);
+});
+
+test("supersedes what it already knows with a new memory", async () => {
+  const client = fake();
+  await run(client, "remember the water tap is broken");
+  const old = (await client.memory.list()).find((m) => m.content === "water tap: is broken");
+  if (!old) throw new Error("no memory");
+
+  await run(client, "remember the water tap is fixed");
+
+  const listed = await client.memory.list();
+  const next = listed.find((m) => m.content === "water tap: is fixed");
+  expect(next).toMatchObject({ kind: "semantic", importance: 0.7 });
+  expect(next?.id).not.toBe(old.id);
+  expect(listed.map((m) => m.id)).not.toContain(old.id);
 });
 
 test("refuses to remember a secret", async () => {
