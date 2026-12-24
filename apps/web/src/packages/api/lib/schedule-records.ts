@@ -1,4 +1,5 @@
 /** Turning seeds and requests into the fake's Schedule and Run records. */
+import { DEFAULT_TIMEZONE, nextFireAfter, planCron } from "@june/contracts/cron";
 import { isPrivateText } from "@june/contracts/private-text";
 import {
   MAX_ACTIVE_SCHEDULES,
@@ -11,7 +12,6 @@ import {
   scheduleName,
   scheduleSchema,
 } from "@june/contracts/schedules";
-import { cronProblem, nextFire } from "../cron.ts";
 import { JuneError } from "../errors.ts";
 import { check } from "./check.ts";
 import type { SeedRun, SeedSchedule } from "./seed.ts";
@@ -19,7 +19,7 @@ import type { SeedRun, SeedSchedule } from "./seed.ts";
 export const iso = (at: number) => new Date(at).toISOString();
 
 export function nextRunAt(cron: string, timezone: string, now: number): string {
-  const next = nextFire(cron, timezone, now);
+  const next = nextFireAfter(cron, timezone, now);
   if (next === null) throw new JuneError("validation", "that cron never fires");
   return iso(next);
 }
@@ -29,7 +29,7 @@ export function checkedSchedule(fields: Record<string, unknown>): Schedule {
 }
 
 export function seededSchedule(seed: SeedSchedule, now: number): Schedule {
-  const { sessionId = null, timezone = "UTC", status = "active" } = seed;
+  const { sessionId = null, timezone = DEFAULT_TIMEZONE, status = "active" } = seed;
   return checkedSchedule({
     ...seed,
     name: seed.name ?? scheduleName(seed.prompt),
@@ -71,8 +71,8 @@ export function refusePrivate(next: ScheduleText, stored?: Schedule): void {
 }
 
 export function refuseCron(cron: string, timezone: string, now: number): void {
-  const problem = cronProblem(cron, timezone, now);
-  if (problem) throw refused(problem);
+  const plan = planCron(cron, timezone, now);
+  if (!plan.ok) throw refused(plan.error);
 }
 
 /** Holds the cap on active Schedules before one more is made active. */
@@ -86,7 +86,7 @@ export function newSchedule(
   { id, now }: { readonly id: string; readonly now: number },
   sessionId: string,
 ): Schedule {
-  const timezone = request.timezone ?? "UTC";
+  const timezone = request.timezone ?? DEFAULT_TIMEZONE;
   const fields = {
     ...request,
     id,

@@ -131,7 +131,7 @@ test("fills the cron from a preset", async () => {
 });
 
 test.each([
-  ["soon", "Not a valid cron. Five fields, like */15 * * * *."],
+  ["soon", 'Invalid cron expression "soon": use 5 fields, minute hour day month weekday.'],
   ["*/5 * * * *", "Too frequent: Schedules must be at least 15 minutes apart."],
 ])("flags %s inline and does not save it", async (cron, problem) => {
   const { june } = renderSchedules();
@@ -149,6 +149,21 @@ test.each([
   await submit();
   expect(screen.getByRole("form")).toBeDefined();
   expect(await june.schedules.list()).toHaveLength(3);
+});
+
+test("judges the minimum interval on the Schedule's clock, as June does", async () => {
+  vi.stubEnv("TZ", "Europe/Berlin");
+  renderSchedules();
+  await row("Wind watch");
+  // Berlin skips 02:00 to 03:00 on 2027-03-28, so 01:50 and 03:00 are ten minutes apart.
+  vi.setSystemTime(new Date("2027-03-27T12:00:00Z"));
+  await openNew();
+
+  type("When (cron: minute hour day month weekday)", "0,50 1,3 * * *");
+
+  expect(
+    await form().findByText("Too frequent: Schedules must be at least 15 minutes apart."),
+  ).toBeDefined();
 });
 
 test.each([

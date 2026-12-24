@@ -1,8 +1,8 @@
+import { planCron } from "@june/contracts/cron";
 import type { SessionId } from "@june/contracts/ids";
 import { isPrivateText } from "@june/contracts/private-text";
 import { SCHEDULE_PRIVATE_MESSAGE, type Schedule } from "@june/contracts/schedules";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { cronProblem } from "../../api/cron.ts";
 import { Button } from "../../ui/index.ts";
 import { CronField } from "./cron-field.tsx";
 import { type Draft, draftOf, type FormSource, zoneOf } from "./draft.ts";
@@ -42,7 +42,8 @@ function useScheduleDraft({ threadId, onSaved, ...source }: Omit<ScheduleFormPro
 
   const now = Math.floor(useSecond() / MINUTE_MS) * MINUTE_MS;
   const zone = zoneOf(draft.cron, schedule);
-  const problem = cronProblem(draft.cron, zone, now);
+  const plan = planCron(draft.cron.trim(), zone, now);
+  const problem = plan.ok ? null : plan.error;
   const sessionId = draft.sessionId ?? (schedule ? schedule.sessionId : threadId) ?? "";
   const isPrivate = bringsPrivate(draft, schedule);
   const refusal =

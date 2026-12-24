@@ -1,3 +1,4 @@
+import { nextFireAfter } from "@june/contracts/cron";
 import { isoAt, RUN_JOB, runJobId, sha256Hex } from "@june/core";
 import type {
   IAuditLog,
@@ -8,8 +9,6 @@ import type {
   RunPayload,
   Schedule,
 } from "@june/core";
-
-import { nextFireAfter } from "./next-fire.ts";
 
 export const TICK_INTERVAL_MS = 15_000;
 /** A missed fire time older than this is skipped, not caught up. */

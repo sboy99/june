@@ -1,3 +1,4 @@
+import { nextFireAfter } from "@june/contracts/cron";
 import { type ScheduleId, scheduleIdSchema, sessionIdSchema } from "@june/contracts/ids";
 import {
   MAX_ACTIVE_SCHEDULES,
@@ -6,7 +7,6 @@ import {
 } from "@june/contracts/schedules";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { JuneClient } from "../client.ts";
-import { nextFire } from "../cron.ts";
 
 const notFound = { kind: "not_found" };
 const refused = { kind: "validation", status: 422 };
@@ -17,7 +17,7 @@ const RUN_WAIT = { timeout: 20_000, interval: 100 };
 
 /** What the client would preview as the next run, counted from the moment June stored it. */
 const previewed = ({ cron, timezone, createdAt }: Schedule) =>
-  new Date(nextFire(cron, timezone, Date.parse(createdAt)) ?? 0).toISOString();
+  new Date(nextFireAfter(cron, timezone, Date.parse(createdAt)) ?? 0).toISOString();
 
 /** What both adapters promise for Schedules and their Runs. */
 export function describeSchedulesContract(client: () => JuneClient): void {

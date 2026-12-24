@@ -1,3 +1,4 @@
+import { DEFAULT_TIMEZONE, planCron } from "@june/contracts/cron";
 import {
   MAX_ACTIVE_SCHEDULES,
   SCHEDULE_LIMIT_MESSAGE,
@@ -15,7 +16,6 @@ import type {
 import { z } from "zod";
 
 import { BaseTool } from "./base-tool.ts";
-import { DEFAULT_TIMEZONE, type NextFireAfter, planCron } from "./schedule-rules.ts";
 import { ToolError } from "./tool-error.ts";
 import { TOOLSET } from "./toolsets.ts";
 
@@ -42,7 +42,6 @@ type CronjobArgs = z.infer<typeof schema>;
 
 export interface CronjobDeps {
   readonly schedules: IScheduleRepository;
-  readonly nextFireAfter: NextFireAfter;
   /** Gate 1 redaction of text (`redactSecretsAndPii` from `src/guard`), applied to the stored prompt. */
   readonly redact: (text: string) => string;
   readonly clock: IClock;
@@ -81,7 +80,7 @@ export class CronjobTool extends BaseTool<CronjobArgs> {
     if (cron === undefined || prompt === undefined)
       throw new ToolError("create needs cron and prompt.");
     const now = this.deps.clock.now().getTime();
-    const plan = planCron(cron, timezone, now, this.deps.nextFireAfter);
+    const plan = planCron(cron, timezone, now);
     if (!plan.ok) throw new ToolError(plan.error);
     const redacted = this.deps.redact(prompt);
     const schedule: Schedule = {
