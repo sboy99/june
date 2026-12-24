@@ -1,15 +1,15 @@
-import { SPAN_NAME } from "@june/core";
+import { type ITurnRunner, SPAN_NAME } from "@june/core";
 import { narrowToCeiling } from "@june/guard";
 import { TurnRunner } from "@june/turn";
 
-import { ChatContext } from "./chat-context.ts";
+import { ChatContextBuilder } from "./chat-context-builder.ts";
 import type { TurnDeps } from "./deps.ts";
 import { traced } from "./traced.ts";
 
 /** The Turn module wired for chat: its context selects tools, and storing the user message is traced. */
-export const createTurnRunner = (deps: TurnDeps): TurnRunner =>
+export const createTurnRunner = (deps: TurnDeps): ITurnRunner =>
   new TurnRunner({
-    context: new ChatContext(deps),
+    context: new ChatContextBuilder(deps),
     sessions: {
       appendUser: (userId, sessionId, message, parent) =>
         traced(deps, parent, SPAN_NAME.messageStore, () =>

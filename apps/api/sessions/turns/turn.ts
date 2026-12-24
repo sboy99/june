@@ -1,6 +1,5 @@
 import { errorName, SPAN_NAME } from "@june/core";
-import type { Envelope } from "@june/core";
-import type { TurnRunner } from "@june/turn";
+import type { Envelope, ITurnRunner } from "@june/core";
 
 import type { TurnDeps } from "./deps.ts";
 import type { TurnEvent } from "./events.ts";
@@ -14,7 +13,7 @@ export type StartedTurn =
 /** Runs everything that can reject a request before a stream starts, then returns the event stream. */
 export async function startTurn(
   deps: TurnDeps,
-  runner: TurnRunner,
+  runner: ITurnRunner,
   sessionId: string,
   content: string,
   signal: AbortSignal,

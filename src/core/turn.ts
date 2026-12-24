@@ -53,7 +53,11 @@ export interface TurnReport {
   readonly nextHistoryBudget: number;
   /** The Loop ran to its end. */
   readonly completed: boolean;
-  readonly aborted: boolean;
+  /**
+   * Gate 2 denials in the Loop, by Tool name. Counted before the call is stored, so one the store
+   * failed on is still here.
+   */
+  readonly deniedCountsByTool: ReadonlyMap<string, number>;
 }
 
 export interface TurnExecution {

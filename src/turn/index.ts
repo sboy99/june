@@ -12,7 +12,7 @@ export type {
   InputGateResult,
   ReplyTurn,
   SelectedTools,
-  TurnContext,
+  TurnContextBuilder,
   TurnContextResult,
   TurnGates,
   TurnRunnerDeps,

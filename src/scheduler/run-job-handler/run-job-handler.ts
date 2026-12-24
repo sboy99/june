@@ -8,6 +8,7 @@ import type {
   Run,
   RunPayload,
   Schedule,
+  TurnExecution,
 } from "@june/core";
 
 import type { Alert, Conclusion, Outcome } from "./conclusion-builder.ts";
@@ -47,12 +48,17 @@ export class RunJobHandler {
       principal: "scheduler",
     };
     span.setAttribute("run.id", run.id);
-    // Filled as the Turn runs, so a failed attempt still reports what it was denied.
-    const denied = new Map<string, number>();
+    // Kept once the Turn starts, so a failed attempt still reports what it was denied.
+    let turn: TurnExecution | undefined;
     // Set once its alert is posted, so a failure after that posts no second one.
     let announced: Conclusion | undefined;
     try {
-      const outcome = await this.execute(schedule, runEnvelope, span, denied);
+      const outcome = await this.execute(
+        schedule,
+        runEnvelope,
+        span,
+        (started) => (turn = started),
+      );
       await this.conclude(
         schedule,
         run,
@@ -76,7 +82,7 @@ export class RunJobHandler {
           runEnvelope,
           this.parts.conclusions.failureAlert(
             `${errorName(error)} after ${job.attempts} attempts`,
-            denied,
+            turn?.report().deniedCountsByTool ?? new Map(),
           ),
         );
       }
@@ -125,13 +131,18 @@ export class RunJobHandler {
     schedule: Schedule,
     envelope: Envelope,
     parent: ITraceSpan,
-    denied: Map<string, number>,
+    onStarted: (turn: TurnExecution) => void,
   ): Promise<Outcome> {
     const admission = await this.deps.turns.admit(schedule.prompt, envelope);
     // A Run has no Gate 1 span of its own; the verdict shows on the job's.
     parent.setAttribute(SPAN_ATTRIBUTE.gate1Verdict, admission.action);
     if (admission.action === "deny")
-      return { content: "", redactions: [], stopReason: "no_result", deniedCountsByTool: denied };
+      return {
+        content: "",
+        redactions: [],
+        stopReason: "no_result",
+        deniedCountsByTool: new Map(),
+      };
     const turn = this.deps.turns.execute({
       envelope,
       input: admission.input,
@@ -140,12 +151,11 @@ export class RunJobHandler {
       signal: this.deps.signal ?? new AbortController().signal,
       parent,
     });
-    for await (const event of turn.events) {
-      if (event.type === "tool_call" && event.verdict === "deny")
-        denied.set(event.call.toolName, (denied.get(event.call.toolName) ?? 0) + 1);
-    }
-    const { content, redactions, stopReason } = turn.report();
-    return { content, redactions, stopReason, deniedCountsByTool: denied };
+    onStarted(turn);
+    // Nothing is delivered as it happens: reading the events is what runs the Turn.
+    for await (const _ of turn.events);
+    const { content, redactions, stopReason, deniedCountsByTool } = turn.report();
+    return { content, redactions, stopReason, deniedCountsByTool };
   }
 
   /**

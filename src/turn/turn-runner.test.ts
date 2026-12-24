@@ -32,7 +32,6 @@ test("gives the Turn id and offered tools before the first Loop event, then the 
     stopReason: "budget_steps",
     nextHistoryBudget: 100,
     completed: true,
-    aborted: false,
   });
 });
 
@@ -141,7 +140,6 @@ test("after an abort a running Tool's outcome is kept and nothing else is record
     content: "par",
     stopReason: "end",
     completed: false,
-    aborted: true,
   });
 });
 
@@ -166,6 +164,16 @@ test("a failing Loop surfaces its error and what is stored stays", async () => {
     userMessage: turn.messages[0]!,
     content: "par",
     completed: false,
-    aborted: false,
   });
+});
+
+test("a denied Tool call is counted even when storing it fails", async () => {
+  const boom = new Error("db busy");
+  const turn = fakeTurn({ failInsert: boom, script: [toolCall("c1", "deny"), done] });
+
+  const { events, failure, report } = await turn.run();
+
+  expect(failure).toBe(boom);
+  expect(events.map((event) => event.type)).toEqual(["turn_started"]);
+  expect(report.deniedCountsByTool).toEqual(new Map([["files.read", 1]]));
 });

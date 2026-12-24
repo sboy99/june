@@ -130,11 +130,17 @@ function build({
       executed.push(turn);
       let content = "";
       let stopReason: StopReason = "end";
+      let deniedCountsByTool: ReadonlyMap<string, number> = new Map();
       async function* run() {
         yield { type: "turn_started" as const, turnId: "turn", tools: [] };
         for (const event of events) {
           if (event.type === "delta") content += event.text;
           if (event.type === "done") stopReason = event.stopReason;
+          if (event.type === "tool_call" && event.verdict === "deny") {
+            const { toolName } = event.call;
+            const count = deniedCountsByTool.get(toolName) ?? 0;
+            deniedCountsByTool = new Map(deniedCountsByTool).set(toolName, count + 1);
+          }
           yield event;
         }
         if (failLoopAfter) throw new Error("model down");
@@ -148,7 +154,7 @@ function build({
           stopReason,
           nextHistoryBudget: 0,
           completed: true,
-          aborted: false,
+          deniedCountsByTool,
         }),
       };
     },

@@ -57,7 +57,7 @@ export interface TurnContextResult {
 }
 
 /** Builds the model context. `ContextBuilder` satisfies it. */
-export interface TurnContext {
+export interface TurnContextBuilder {
   build(
     history: readonly Message[],
     userMessage: string,
@@ -81,7 +81,7 @@ export interface TurnSessions {
 }
 
 export interface TurnRunnerDeps {
-  readonly context: TurnContext;
+  readonly context: TurnContextBuilder;
   readonly sessions: TurnSessions;
   readonly gates: TurnGates;
   readonly loop: ILoopRunner;

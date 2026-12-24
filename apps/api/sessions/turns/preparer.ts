@@ -1,8 +1,7 @@
 import { SPAN_ATTRIBUTE, SPAN_NAME } from "@june/core";
-import type { Envelope, Message } from "@june/core";
+import type { AdmittedInput, Envelope, ITurnRunner, Message } from "@june/core";
 import type { ActiveSpan } from "@june/obs";
 import { SessionNotFound } from "@june/session";
-import type { AdmittedInput, TurnRunner } from "@june/turn";
 
 import type { TurnDeps } from "./deps.ts";
 import { traced } from "./traced.ts";
@@ -23,7 +22,7 @@ export interface Rejected {
 export class TurnPreparer {
   constructor(
     private readonly deps: TurnDeps,
-    private readonly runner: TurnRunner,
+    private readonly runner: ITurnRunner,
     private readonly envelope: Envelope,
     private readonly root: ActiveSpan,
   ) {}

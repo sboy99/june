@@ -10,17 +10,18 @@ import type {
   IToolCallRepository,
   IToolOffer,
   ITraceReader,
+  ITurnRunner,
   Policy,
   SessionPosition,
 } from "@june/core";
 import type { InFlight } from "@june/lifecycle";
 import type { Tracer } from "@june/obs";
 import { type SessionManager, SessionNotFound, type SessionSummaryTrigger } from "@june/session";
-import type { TurnRunner } from "@june/turn";
+import type { TurnGates } from "@june/turn";
 
 import type { InboundDeps } from "../shared/inbound.ts";
 import type { TurnTiming } from "./live-turns.ts";
-import { createTurnRunner, type StartedTurn, startTurn, type TurnGates } from "./turns";
+import { type StartedTurn, startTurn } from "./turns";
 import { type MessageView, type ThreadView, toMessageViews, toThreadView } from "./views.ts";
 
 export interface SessionsDeps extends Pick<InboundDeps, "limiter" | "deduper"> {
@@ -74,7 +75,7 @@ export type ListedMessages =
 export class SessionsService {
   constructor(
     private readonly deps: SessionsDeps,
-    private readonly turns: TurnRunner = createTurnRunner(deps),
+    private readonly turns: ITurnRunner,
   ) {}
 
   /** Creates a session for the configured user and returns its id. */
