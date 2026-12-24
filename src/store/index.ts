@@ -81,4 +81,4 @@ export {
   traceDataSource,
   toolCallDataSource,
 } from "./sqlite-user-data-sources.ts";
-export { SqliteTraceStore } from "./sqlite-trace-store.ts";
+export { SqliteTraceStore, TRACE_RETENTION_MS } from "./sqlite-trace-store.ts";

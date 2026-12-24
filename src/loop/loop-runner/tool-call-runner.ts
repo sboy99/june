@@ -1,4 +1,11 @@
-import { canonicalToolCall, withSpan } from "@june/core";
+import {
+  canonicalToolCall,
+  SPAN_ATTRIBUTE,
+  SPAN_NAME,
+  TOOL_SPAN_PREFIX,
+  UNKNOWN_TOOL_NAME,
+  withSpan,
+} from "@june/core";
 import type {
   GuardVerdict,
   IGuard,
@@ -23,16 +30,13 @@ import type { CallEnd, CallPlan, Executed, Loads, PendingCall, RunScope } from "
 
 const DENIED_BY_USER_TEXT = "The user denied this call, or did not answer in time. It was not run.";
 const OUT_OF_TIME_TEXT = "The call was stopped because the turn reached its time limit.";
-/** Span name for a tool the registry does not know: the model chose the name, so it must not reach a span. */
-const UNKNOWN_TOOL_SPAN = "tool.unknown";
-const REFUSED_SPAN = "tool_call.refused";
 
 /** Joins a call's span to its chat row and its stored `tool_calls` row. The id is the stored form. */
-function setCall(span: ITraceSpan, plan: CallPlan, verdict: CallPlan["action"]): void {
-  span.setAttribute("tool.call_id", plan.shown.callId);
-  span.setAttribute("tool.record_id", plan.recordId);
-  span.setAttribute("tool.name", plan.shown.toolName);
-  span.setAttribute("gate2.verdict", verdict);
+function setCall(span: ITraceSpan, plan: CallPlan, toolName: string): void {
+  span.setAttribute(SPAN_ATTRIBUTE.toolCallId, plan.shown.callId);
+  span.setAttribute(SPAN_ATTRIBUTE.toolRecordId, plan.recordId);
+  span.setAttribute(SPAN_ATTRIBUTE.toolName, toolName);
+  span.setAttribute(SPAN_ATTRIBUTE.gate2Verdict, plan.action);
 }
 
 /** Runs one tool call: Gate 2, the Approval when asked, the tool (or `tools.load`) and the call's events. */
@@ -113,7 +117,7 @@ export class ToolCallRunner {
     loads: Loads,
   ): AsyncGenerator<LoopEvent, Executed | "aborted"> {
     if (plan.action === "deny") {
-      await this.traceRefusal(scope, plan, "deny");
+      await this.traceRefusal(scope, pending.call, plan);
       return {
         ran: false,
         result: this.refusal(plan.verdict, pending.argsError),
@@ -125,7 +129,7 @@ export class ToolCallRunner {
       const decision = yield* this.approvals.ask(scope, pending.call, plan);
       if (scope.signal.aborted) return "aborted";
       if (decision !== "approved") {
-        await this.traceRefusal(scope, plan, "ask");
+        await this.traceRefusal(scope, pending.call, plan);
         return {
           ran: false,
           result: { ok: false, output: DENIED_BY_USER_TEXT },
@@ -176,7 +180,7 @@ export class ToolCallRunner {
   ): Promise<void> {
     const options = { traceId: scope.envelope.traceId, parent: scope.span };
     await withSpan(this.tracer, TOOLS_LOAD, options, async (span) => {
-      setCall(span, plan, plan.action);
+      setCall(span, plan, TOOLS_LOAD);
       span.setAttribute("tools.load.outcome", loaded === undefined ? "refused" : "loaded");
       if (loaded !== undefined) span.setAttribute("tools.load.toolset", loaded);
       span.setAttribute("tools.loads", loads);
@@ -185,23 +189,26 @@ export class ToolCallRunner {
   }
 
   /** A call that never ran still gets one span, so the trace shows it as the denied tool step. */
-  private async traceRefusal(
-    scope: RunScope,
-    plan: CallPlan,
-    verdict: "ask" | "deny",
-  ): Promise<void> {
+  private async traceRefusal(scope: RunScope, call: ToolCall, plan: CallPlan): Promise<void> {
     const options = { traceId: scope.envelope.traceId, parent: scope.span };
-    await withSpan(this.tracer, REFUSED_SPAN, options, async (span) => {
-      setCall(span, plan, "deny");
-      if (verdict === "ask") span.setAttribute("approval.decision", "denied");
+    await withSpan(this.tracer, SPAN_NAME.toolRefused, options, async (span) => {
+      setCall(span, plan, this.spanToolName(call));
+      // An asked call that reaches here was not approved.
+      if (plan.action === "ask") span.setAttribute(SPAN_ATTRIBUTE.approvalDecision, "denied");
     });
+  }
+
+  /** The tool's name as a span may hold it: never one the model made up. */
+  private spanToolName({ toolName }: ToolCall): string {
+    const known = toolName === TOOLS_LOAD || this.tools.list().some((t) => t.name === toolName);
+    return known ? toolName : UNKNOWN_TOOL_NAME;
   }
 
   /** Every call, valid or not, goes through Gate 2, so every denial writes its audit row. */
   private gate2(scope: RunScope, { call, argsError }: PendingCall): Promise<GuardVerdict> {
     const { envelope } = scope;
     const options = { traceId: envelope.traceId, parent: scope.span };
-    return withSpan(this.tracer, "gate2", options, async (span) => {
+    return withSpan(this.tracer, SPAN_NAME.gate2, options, async (span) => {
       const verdict = await this.toolGate.check({
         gate: 2,
         envelope,
@@ -210,7 +217,7 @@ export class ToolCallRunner {
         grant: scope.grant,
         ...(argsError === undefined ? {} : { invalidArgs: true }),
       });
-      span.setAttribute("gate2.verdict", verdict.action);
+      span.setAttribute(SPAN_ATTRIBUTE.gate2Verdict, verdict.action);
       return verdict;
     });
   }
@@ -221,15 +228,14 @@ export class ToolCallRunner {
     call: ToolCall,
     plan: CallPlan,
   ): Promise<ToolResult | typeof TIMED_OUT> {
-    const known = this.tools.list().some((tool) => tool.name === call.toolName);
-    const spanName = known ? `tool.${call.toolName}` : UNKNOWN_TOOL_SPAN;
+    const toolName = this.spanToolName(call);
     const { envelope } = scope;
     return withSpan(
       this.tracer,
-      spanName,
+      `${TOOL_SPAN_PREFIX}${toolName}`,
       { traceId: envelope.traceId, parent: scope.span },
       async (span) => {
-        setCall(span, plan, plan.action);
+        setCall(span, plan, toolName);
         const stop = new AbortController();
         const ctx: ToolContext = {
           signal: AbortSignal.any([scope.signal, stop.signal]),

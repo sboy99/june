@@ -1,7 +1,8 @@
 /** The slice of a tracing span that modules use. `obs` supplies the implementation. */
 export interface ITraceSpan {
   setAttribute(key: string, value: string | number | boolean): void;
-  setError(message: string): void;
+  /** An error's name or a fixed code, never its message: the span is stored. */
+  setError(code: string): void;
   end(): void;
 }
 
@@ -46,17 +47,19 @@ export interface ISpanExporter {
   export(span: SpanData): void;
 }
 
-/** One traced Turn or Run as the list reads it: the stored user message that began it. */
+/** One traced Turn or Run as the list reads it. */
 export interface TracedTurn {
   readonly traceId: string;
   readonly sessionId: string;
-  readonly prompt: string;
+  /** The stored user message that began it; null when Gate 1 blocked it, so none was stored. */
+  readonly prompt: string | null;
   readonly startedAt: string;
 }
 
 /** A stored Tool call's redacted, capped args and output. */
 export interface TracedToolCall {
   readonly recordId: string;
+  readonly toolName: string;
   readonly args: Readonly<Record<string, unknown>>;
   readonly output: string | null;
 }
@@ -69,9 +72,12 @@ export interface StoredTrace {
   readonly toolCalls: readonly TracedToolCall[];
 }
 
-/** The read side of the stored spans. A trace is a user's when one of their messages carries its id. */
+/**
+ * The read side of the stored spans. A trace is a user's when one of their messages carries its id,
+ * or when the audit log says Gate 1 blocked their input in it.
+ */
 export interface ITraceReader {
-  /** Newest first, at most `limit`. */
+  /** Newest first, at most `limit`. With a Session: the traces that have a message or block in it. */
   listTurns(
     userId: string,
     filter: { readonly sessionId?: string; readonly limit: number },

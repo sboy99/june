@@ -1,4 +1,4 @@
-import { canonicalJson, safeErrorText, sha256Hex, withSpan } from "@june/core";
+import { canonicalJson, safeErrorText, sha256Hex, SPAN_NAME, withSpan } from "@june/core";
 import type {
   Envelope,
   IClock,
@@ -90,7 +90,7 @@ export class Reflector {
     try {
       const diff = await withSpan(
         this.deps.tracer,
-        "reflection.run",
+        SPAN_NAME.reflectionRun,
         { traceId: envelope.traceId, ...(parent ? { parent } : {}) },
         (span) => this.reflect(payload, key, run.id, envelope, span),
       );

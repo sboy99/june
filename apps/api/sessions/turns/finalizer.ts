@@ -7,6 +7,8 @@ import {
   type Redaction,
   safeErrorText,
   sha256Hex,
+  SPAN_ATTRIBUTE,
+  SPAN_NAME,
   TURN_EXTRACT_JOB,
   TURN_JOB_MAX_ATTEMPTS,
   turnExtractJobId,
@@ -42,9 +44,12 @@ export class TurnFinalizer {
     try {
       const summaryJob = await this.summaryJob(turn, reply.content);
       // The reply and its Extraction, classification and summary jobs commit together, so a crash cannot lose a Turn (ADR-0005).
-      await traced(this.deps, this.root, "reply", async (span) => {
+      await traced(this.deps, this.root, SPAN_NAME.reply, async (span) => {
         span.setAttribute("reply.partial", reply.partial);
-        span.setAttribute("gate4.verdict", reply.redactions.length > 0 ? "redact" : "allow");
+        span.setAttribute(
+          SPAN_ATTRIBUTE.gate4Verdict,
+          reply.redactions.length > 0 ? "redact" : "allow",
+        );
         await this.deps.sessions.appendAssistant(
           this.envelope.userId,
           this.envelope.sessionId,

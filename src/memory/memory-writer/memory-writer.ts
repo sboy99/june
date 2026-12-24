@@ -1,4 +1,12 @@
-import type { Envelope, IClock, IMemoryWriter, MemoryOp, MemoryOpResult } from "@june/core";
+import { SPAN_ATTRIBUTE } from "@june/core";
+import type {
+  Envelope,
+  IClock,
+  IMemoryWriter,
+  ITraceSpan,
+  MemoryOp,
+  MemoryOpResult,
+} from "@june/core";
 
 import { createMemoryWriterParts, type MemoryWriterParts } from "./memory-writer-parts.ts";
 import type { Checked, MemoryWriterDeps } from "./types.ts";
@@ -22,10 +30,11 @@ export class MemoryWriter implements IMemoryWriter {
   public async apply(
     ops: readonly MemoryOp[],
     envelope: Envelope,
+    span?: ITraceSpan,
   ): Promise<readonly MemoryOpResult[]> {
-    const checked = await this.parts.embedder.embed(
-      await Promise.all(ops.map((op) => this.parts.checker.check(op, envelope))),
-    );
+    const judged = await Promise.all(ops.map((op) => this.parts.checker.check(op, envelope)));
+    span?.setAttribute(SPAN_ATTRIBUTE.gate3Verdict, gate3Verdict(judged));
+    const checked = await this.parts.embedder.embed(judged);
     return checked.reduce<Promise<readonly MemoryOpResult[]>>(
       async (done, item) => [...(await done), await this.applyOne(item, envelope)],
       Promise.resolve([]),
@@ -38,4 +47,16 @@ export class MemoryWriter implements IMemoryWriter {
     await this.parts.announcer.announce(item.op, outcome, envelope, now);
     return outcome.result;
   }
+}
+
+/** Gate 3's verdict over one write: `deny` if it denied any op, else `redact` if it changed any. */
+function gate3Verdict(judged: readonly Checked[]): "allow" | "redact" | "deny" {
+  if (judged.some((item) => item.denied !== undefined)) return "deny";
+  const redacted = judged.some(
+    (item) =>
+      item.denied === undefined &&
+      item.op.op !== "forget" &&
+      item.content !== item.op.memory.content,
+  );
+  return redacted ? "redact" : "allow";
 }
