@@ -40,7 +40,8 @@ export class LoopStreamer {
       onRedactions: (redactions) => this.draft.addRedactions(redactions),
     });
     for await (const event of events) {
-      if (run.signal.aborted) break;
+      // A tool already running when the Turn was cancelled still ran: its outcome is kept.
+      if (run.signal.aborted && event.type !== "tool_result") break;
       const out = await this.handle(run.turnId, event);
       if (out) yield out;
     }
