@@ -366,6 +366,7 @@ test("a budget stop alerts once in the origin Session and is not retried", async
   const history = await env.sessions.history(USER, schedule.originSessionId);
   expect(history).toHaveLength(1);
   expect(history[0]!.content).toContain("budget_steps");
+  expect(history[0]!.kind).toBe("error");
   expect(history[0]!.content).not.toContain("secret-dir");
   expect(rowsOf(env.db, "jobs")[0]).toMatchObject({ status: "done", attempts: 1 });
 });
@@ -387,11 +388,9 @@ test("a denied risky Tool call alerts once with tool names and counts, and the R
 
   expect(rowsOf(env.db, "runs")[0]).toMatchObject({ status: "succeeded" });
   expect(alertsOf(env.db)).toHaveLength(1);
-  const messages = (await env.sessions.history(USER, schedule.originSessionId)).map(
-    (m) => m.content,
-  );
-  expect(messages).toHaveLength(2);
-  const alert = messages.find((content) => content.includes("shell"))!;
+  const history = await env.sessions.history(USER, schedule.originSessionId);
+  expect(history.map((m) => m.kind)).toEqual(["scheduled_result", "warn"]);
+  const alert = history[1]!.content;
   expect(alert).toContain("shell x2");
   expect(alert).not.toContain("hidden-arg");
 });
@@ -411,6 +410,7 @@ test("a Run that fails on every attempt alerts once, not once per retry", async 
   const history = await env.sessions.history(USER, schedule.originSessionId);
   expect(history).toHaveLength(1);
   expect(history[0]!.content).not.toContain("sk-secret");
+  expect(history[0]!.kind).toBe("error");
 });
 
 test("a Loop failure that a retry recovers from raises no alert", async () => {

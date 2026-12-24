@@ -16,7 +16,7 @@ export const approvalResponseSchema = z.object({
 });
 export type ApprovalResponse = z.infer<typeof approvalResponseSchema>;
 
-/** An ask, open or answered. No route sends it yet. */
+/** An ask, open or answered. An ask that timed out reads as `denied`. */
 export const approvalSchema = z.object({
   id: approvalIdSchema,
   sessionId: sessionIdSchema,
@@ -29,5 +29,14 @@ export const approvalSchema = z.object({
 });
 export type Approval = z.infer<typeof approvalSchema>;
 
-/** Oldest first. */
+/**
+ * `GET /approvals?sessionId=&status=`, oldest first. It holds the newest 100 that match, at most.
+ */
 export const approvalListSchema = z.array(approvalSchema);
+
+/** The query of `GET /approvals`. */
+export const approvalListQuerySchema = z.object({
+  sessionId: sessionIdSchema.optional(),
+  status: approvalSchema.shape.status.optional(),
+});
+export type ApprovalListQuery = z.infer<typeof approvalListQuerySchema>;

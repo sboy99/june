@@ -6,6 +6,7 @@
   "exports": {
     "./approvals": "./approvals.ts",
     "./errors": "./errors.ts",
+    "./events": "./events.ts",
     "./ids": "./ids.ts",
     "./memory": "./memory.ts",
     "./schedules": "./schedules.ts",

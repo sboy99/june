@@ -5,10 +5,10 @@ import type {
   threadPageSchema,
 } from "@june/contracts/threads";
 import { type Context, Hono } from "hono";
-import { streamSSE } from "hono/streaming";
 import type { z } from "zod";
 
 import { parseIdempotencyKey } from "../shared/inbound.ts";
+import { sse } from "../shared/sse.ts";
 import { LiveTurns } from "./live-turns.ts";
 import {
   encodeSessionCursor,
@@ -22,40 +22,6 @@ import type { SessionsDeps, SessionsService } from "./service.ts";
 
 const INVALID_CURSOR = "cursor is not valid";
 const REJECTION_STATUS = { not_found: 404, denied: 422 } as const;
-
-interface SseEvent {
-  readonly id?: number;
-  readonly event: string;
-  readonly data: unknown;
-}
-
-/** Under Bun's 10s idle timeout, so a Turn waiting on an Approval or a slow tool keeps its connection. */
-const HEARTBEAT_INTERVAL_MS = 5_000;
-/** An SSE comment: clients skip it, and it counts as traffic on the socket. */
-const HEARTBEAT_FRAME = ": ping\n\n";
-
-/** Streams events as SSE; `signal` aborts when the client goes away. */
-function sse(c: Context, open: (signal: AbortSignal) => AsyncIterable<SseEvent>): Response {
-  return streamSSE(c, async (stream) => {
-    const gone = new AbortController();
-    stream.onAbort(() => gone.abort());
-    const heartbeat = setInterval(
-      () => void stream.write(HEARTBEAT_FRAME).catch(() => undefined),
-      HEARTBEAT_INTERVAL_MS,
-    );
-    try {
-      for await (const { id, event, data } of open(gone.signal)) {
-        await stream.writeSSE({
-          event,
-          data: JSON.stringify(data),
-          ...(id === undefined ? {} : { id: String(id) }),
-        });
-      }
-    } finally {
-      clearInterval(heartbeat);
-    }
-  });
-}
 
 interface SendContext {
   readonly deps: SessionsDeps;

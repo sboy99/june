@@ -126,7 +126,7 @@ reflection.run finishes ──> skills.mine job (Window only, never Reflection's
 
 ### 7. Scheduler / workers
 
-A **cron scheduler** starts unattended runs (**scheduled run**) that enter at the Session Manager, with risky tools denied. Results go to **delivery + failure alerts**. In the code the recurring definition is a **Schedule**, one firing is a **Run**, and a Run is carried by a **Job**. The worker composes its own Loop for Runs ([ADR-0006](./adr/0006-runs-execute-in-the-worker.md)); Runs and **sub-agents** are Unattended: `ask` becomes `deny`. Details: [Stage 4 spec](./specs/stage-4-background-work.md).
+A **cron scheduler** starts unattended runs (**scheduled run**) that enter at the Session Manager, with risky tools denied. Results go to **delivery + failure alerts**; an alert is stored as a `warn` or `error` Message in the Schedule's origin Session. Open clients hear of it, and of other changes made outside a Turn in either process, over the **live event channel** ([ADR-0015](./adr/0015-live-events-come-from-an-outbox-filled-by-triggers.md)). In the code the recurring definition is a **Schedule**, one firing is a **Run**, and a Run is carried by a **Job**. The worker composes its own Loop for Runs ([ADR-0006](./adr/0006-runs-execute-in-the-worker.md)); Runs and **sub-agents** are Unattended: `ask` becomes `deny`. Details: [Stage 4 spec](./specs/stage-4-background-work.md).
 
 ### 8. Cross-cutting
 

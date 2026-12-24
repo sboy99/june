@@ -1,4 +1,10 @@
-import type { Approval, ApprovalRequest, ApprovalResponse } from "@june/contracts/approvals";
+import {
+  type Approval,
+  type ApprovalRequest,
+  type ApprovalResponse,
+  approvalListSchema,
+} from "@june/contracts/approvals";
+import type { LiveEvent } from "@june/contracts/events";
 import type { ApprovalId, MemoryId, ScheduleId, SessionId, TraceId } from "@june/contracts/ids";
 import type {
   ForgetAllResponse,
@@ -26,6 +32,7 @@ import {
 import type { TracedRun, TraceStep } from "@june/contracts/traces";
 import { JuneError } from "./errors.ts";
 import { createHttp } from "./lib/http.ts";
+import { liveEvents } from "./lib/http-events.ts";
 import { createHttpTurns } from "./lib/http-turns.ts";
 import type { SendMessageInput, SendOptions, StreamOptions } from "./lib/turn-options.ts";
 
@@ -112,6 +119,11 @@ export interface JuneClient {
    * cancelled `done`.
    */
   cancel(threadId: SessionId): Promise<CancelTurnResponse>;
+  /**
+   * What changes outside a Turn's stream. It reconnects by itself until `signal` aborts, and throws
+   * only when June refuses it. Nothing is replayed: read everything it names again on each `ready`.
+   */
+  events(signal?: AbortSignal): AsyncIterable<LiveEvent>;
 }
 
 export interface HttpClientOptions {
@@ -129,10 +141,17 @@ function queryString({ cursor, limit }: PageQuery): string {
   return params.size > 0 ? `?${params}` : "";
 }
 
+function approvalSearch({ sessionId, status }: ApprovalQuery): string {
+  const params = new URLSearchParams();
+  if (sessionId !== undefined) params.set("sessionId", sessionId);
+  if (status !== undefined) params.set("status", status);
+  return params.size > 0 ? `?${params}` : "";
+}
+
 /** For the areas the server has no routes for yet. */
 const notImplemented = () => Promise.reject(new JuneError("server", "not implemented"));
 
-/** A `JuneClient` over the June API. So far the server has routes for threads, messages and Turns. */
+/** A `JuneClient` over the June API. So far the server has routes for threads, messages, Turns, listing asks and events. */
 export function createHttpClient({
   baseUrl,
   token,
@@ -155,7 +174,11 @@ export function createHttpClient({
         ),
       send: turns.send,
     },
-    approvals: { list: notImplemented, decide: notImplemented },
+    approvals: {
+      list: async (query = {}) =>
+        http.json(approvalListSchema, `/approvals${approvalSearch(query)}`),
+      decide: notImplemented,
+    },
     schedules: {
       list: notImplemented,
       create: notImplemented,
@@ -173,6 +196,7 @@ export function createHttpClient({
     },
     traces: { list: notImplemented, get: notImplemented },
     stream: turns.stream,
+    events: (signal) => liveEvents(http, signal),
     cancel: async (threadId) =>
       http.json(cancelTurnResponseSchema, `/sessions/${encodeURIComponent(threadId)}/cancel`, {
         method: "POST",

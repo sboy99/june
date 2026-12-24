@@ -231,11 +231,13 @@ test("the areas the server has no routes for are not implemented", async () => {
   const { client, sent } = clientWith();
   const { approvals, schedules, jobRuns, memory, traces } = client;
 
-  const calls = [approvals, schedules, jobRuns, memory, traces].flatMap((area) =>
+  const rest = [schedules, jobRuns, memory, traces].flatMap((area) =>
     Object.values(area as unknown as Record<string, () => Promise<unknown>>),
   );
+  // Asks can be listed; answering one is not wired yet.
+  const calls = [approvals.decide as () => Promise<unknown>, ...rest];
 
-  expect(calls).toHaveLength(15);
+  expect(calls).toHaveLength(14);
   for (const call of calls) await expect(call()).rejects.toThrow("not implemented");
   expect(sent).toEqual([]);
 });

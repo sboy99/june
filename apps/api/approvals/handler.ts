@@ -1,9 +1,9 @@
-import type { approvalResponseSchema } from "@june/contracts/approvals";
+import type { approvalListSchema, approvalResponseSchema } from "@june/contracts/approvals";
 import { Hono } from "hono";
 import type { z } from "zod";
 
-import { parseAnswer } from "./parser.ts";
-import { answerApproval, type ApprovalsDeps } from "./service.ts";
+import { parseAnswer, parseListQuery } from "./parser.ts";
+import { answerApproval, type ApprovalsDeps, listApprovals } from "./service.ts";
 
 const OUTCOME_STATUS = { decided: 200, not_found: 404, already_decided: 409 } as const;
 const OUTCOME_ERROR = {
@@ -14,6 +14,17 @@ const OUTCOME_ERROR = {
 /** Routes mounted at `/approvals`. */
 export function approvalRoutes(deps: ApprovalsDeps): Hono {
   const routes = new Hono();
+  const reader = deps.approvalReader;
+
+  if (reader) {
+    routes.get("/", async (c) => {
+      const input = parseListQuery(c.req.query());
+      if (!input.ok) return c.json({ error: input.error }, 400);
+      const listed = await listApprovals(reader, deps.userId, input.query);
+      const body = listed.map((approval) => ({ ...approval, args: { ...approval.args } }));
+      return c.json(body satisfies z.input<typeof approvalListSchema>);
+    });
+  }
 
   routes.post("/:id", async (c) => {
     const input = parseAnswer(await c.req.json().catch(() => undefined));

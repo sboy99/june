@@ -58,7 +58,14 @@ const agent = await createAgent({
   learning,
   gateway,
 });
-const { app, inFlight } = await createApp({ config, env, platform, learning, agent, gateway });
+const { app, inFlight, eventStreams } = await createApp({
+  config,
+  env,
+  platform,
+  learning,
+  agent,
+  gateway,
+});
 
 const server = Bun.serve({
   hostname: config.host,
@@ -73,5 +80,11 @@ const lifecycle = new Lifecycle({
   onHookError: (name, error) =>
     logger.error("shutdown.hook_failed", { hook: name, error: safeErrorText(error) }),
 });
-registerApiShutdown(lifecycle, { server, inFlight, sandboxes: agent.sandboxes, db });
+registerApiShutdown(lifecycle, {
+  server,
+  eventStreams,
+  inFlight,
+  sandboxes: agent.sandboxes,
+  db,
+});
 lifecycle.listen(process);

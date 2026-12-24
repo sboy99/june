@@ -1,4 +1,5 @@
 export { JuneDb, type JuneDbOptions } from "./june-db.ts";
+export { SqliteApprovalReader } from "./sqlite-approval-reader.ts";
 export { MigrationRunner, SNAPSHOTS_KEPT } from "./migration-runner.ts";
 export { latestSnapshot, restoreSnapshot } from "./snapshots.ts";
 export { SqliteAuditLog } from "./sqlite-audit-log.ts";
@@ -51,6 +52,7 @@ export {
   InMemoryFeedbackRepository,
   InMemoryReflectionRunRepository,
 } from "./in-memory-learning-repositories.ts";
+export { SqliteLiveEventLog } from "./sqlite-live-event-log.ts";
 export { SqliteSessionReader } from "./sqlite-session-reader.ts";
 export { SqliteJobStore } from "./sqlite-job-store.ts";
 export { SqliteLockStore } from "./sqlite-lock-store.ts";
