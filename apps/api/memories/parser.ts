@@ -1,4 +1,8 @@
-import { memoryListQuerySchema } from "@june/contracts/memory";
+import {
+  type MemoryCreateRequest,
+  memoryCreateRequestSchema,
+  memoryListQuerySchema,
+} from "@june/contracts/memory";
 import type { MemoryKind } from "@june/core";
 
 export type ParsedListQuery =
@@ -10,4 +14,18 @@ export function parseListQuery(query: Record<string, string | undefined>): Parse
   const parsed = memoryListQuerySchema.safeParse({ kind: query.kind });
   if (!parsed.success) return { ok: false, error: 'kind must be "semantic" or "episodic"' };
   return parsed.data.kind ? { ok: true, kind: parsed.data.kind } : { ok: true };
+}
+
+export type ParsedWriteBody =
+  | { readonly ok: true; readonly input: MemoryCreateRequest }
+  | { readonly ok: false; readonly error: string };
+
+/** Validates the body of `POST /memories` and `PUT /memories/:id`, which share one shape. */
+export function parseWriteBody(body: unknown): ParsedWriteBody {
+  const parsed = memoryCreateRequestSchema.safeParse(body);
+  if (parsed.success) return { ok: true, input: parsed.data };
+  return {
+    ok: false,
+    error: 'kind must be "semantic" or "episodic", content non-empty text, importance from 0 to 1',
+  };
 }
