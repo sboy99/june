@@ -2,9 +2,13 @@ import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import type { JuneClient } from "../../api/client.ts";
 import { JuneError } from "../../api/errors.ts";
+import { showInVisualize } from "../selection.ts";
 import { diagram, inspector, renderVisualize, trace, traceStep } from "./load.tsx";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  showInVisualize();
+});
 
 const earlier = trace({
   id: "earlier",

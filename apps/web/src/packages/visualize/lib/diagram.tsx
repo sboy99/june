@@ -3,7 +3,8 @@ import { focusRing } from "../../ui/index.ts";
 import { timing } from "./format.ts";
 import { kindNames, toneOf } from "./looks.ts";
 
-const GATE_KEY = /^gate [1-4]$/;
+/** The rows a card shows too: what was allowed or denied. */
+const GATE_KEY = /^(gate [1-4]|approval)$/;
 
 function Arrow() {
   return (

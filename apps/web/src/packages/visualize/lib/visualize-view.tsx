@@ -1,6 +1,8 @@
+import type { CallId, TraceId } from "@june/contracts/ids";
 import type { TracedRun, TraceStep } from "@june/contracts/traces";
+import { useEffect } from "react";
 import { useActiveThread } from "../../threads/index.ts";
-import { LoadFailed } from "../../ui/index.ts";
+import { Button, LoadFailed } from "../../ui/index.ts";
 import { Diagram } from "./diagram.tsx";
 import { Inspector } from "./inspector.tsx";
 import { RunPicker } from "./run-picker.tsx";
@@ -11,6 +13,13 @@ import { Waterfall } from "./waterfall.tsx";
 
 const note = "text-small text-muted";
 
+/** A call's own step; while it waits for an answer, only the wait for that answer has its id. */
+function ofCall(traceSteps: readonly TraceStep[], callId: CallId | undefined) {
+  if (callId === undefined) return undefined;
+  const ran = traceSteps.filter((traceStep) => traceStep.callId === callId);
+  return ran.find((traceStep) => traceStep.kind === "tool") ?? ran[0];
+}
+
 /** The diagram and timeline, with the inspector beside them where there is room, else below. */
 function TraceSteps({ traceSteps }: { readonly traceSteps: readonly TraceStep[] }) {
   const traceStepId = useSelection((state) => state.traceStepId);
@@ -18,7 +27,7 @@ function TraceSteps({ traceSteps }: { readonly traceSteps: readonly TraceStep[] 
   const selectTraceStep = useSelection((state) => state.selectTraceStep);
   const selected =
     traceSteps.find((traceStep) => traceStep.id === traceStepId) ??
-    traceSteps.find((traceStep) => callId !== undefined && traceStep.callId === callId) ??
+    ofCall(traceSteps, callId) ??
     traceSteps.find((traceStep) => traceStep.kind === "llm") ??
     traceSteps[0];
   if (!selected) return <p className={note}>This run has no steps.</p>;
@@ -35,6 +44,18 @@ function TraceSteps({ traceSteps }: { readonly traceSteps: readonly TraceStep[] 
   );
 }
 
+type ReadStepsProps = {
+  readonly read: ReturnType<typeof useTraceSteps>;
+  readonly failure: string;
+};
+
+/** A run's steps once read, and till then what is happening. */
+function ReadSteps({ read: { data: traceSteps, isError, refetch }, failure }: ReadStepsProps) {
+  if (traceSteps) return <TraceSteps traceSteps={traceSteps} />;
+  if (isError) return <LoadFailed message={failure} onRetry={() => void refetch()} />;
+  return <p className={note}>Reading the run.</p>;
+}
+
 type RunProps = {
   /** Newest first. */
   readonly runs: readonly TracedRun[];
@@ -43,22 +64,30 @@ type RunProps = {
 
 function Run({ runs, run }: RunProps) {
   const selectRun = useSelection((state) => state.selectRun);
-  const { data: traceSteps, isError, refetch } = useTraceSteps(run.id);
+  const read = useTraceSteps(run.id);
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-3">
-        <Summary run={run} traceSteps={traceSteps} />
+        <Summary run={run} traceSteps={read.data} />
         <RunPicker runs={runs} picked={run} onPick={selectRun} />
       </div>
       <p className="break-words text-small text-muted">“{run.prompt}”</p>
-      {traceSteps ? <TraceSteps traceSteps={traceSteps} /> : null}
-      {!traceSteps && isError ? (
-        <LoadFailed
-          message="This run didn't load. Retry to read it."
-          onRetry={() => void refetch()}
-        />
-      ) : null}
-      {!traceSteps && !isError ? <p className={note}>Reading the run.</p> : null}
+      <ReadSteps read={read} failure="This run didn't load. Retry to read it." />
+    </>
+  );
+}
+
+/** A picked run the thread's list does not hold, as an older one than it reaches: read by its id. */
+function UnlistedRun({ traceId }: { readonly traceId: TraceId }) {
+  const showNewest = useSelection((state) => state.showNewest);
+  const read = useTraceSteps(traceId);
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-strong">An earlier run</h1>
+        <Button onClick={showNewest}>Show the newest run</Button>
+      </div>
+      <ReadSteps read={read} failure="That run isn't available." />
     </>
   );
 }
@@ -67,9 +96,18 @@ function Run({ runs, run }: RunProps) {
 function Runs() {
   const { thread, loading, failed, retry } = useActiveThread();
   const traceId = useSelection((state) => state.traceId);
-  const { data: runs, isError, refetch } = useRuns(thread?.id);
-  const run = runs?.find(({ id }) => id === traceId) ?? runs?.[0];
+  const threadId = useSelection((state) => state.threadId);
+  const openThread = useSelection((state) => state.openThread);
+  const openId = thread?.id;
+  useEffect(() => {
+    if (openId && traceId) openThread(openId);
+  }, [openId, traceId, openThread]);
+  // A run picked in another thread is not this one's to show.
+  const picked = threadId === undefined || threadId === openId ? traceId : undefined;
+  const { data: runs, isError, refetch } = useRuns(openId);
+  const run = picked === undefined ? runs?.[0] : runs?.find(({ id }) => id === picked);
   if (runs && run) return <Run key={run.id} runs={runs} run={run} />;
+  if (runs && picked) return <UnlistedRun key={picked} traceId={picked} />;
   if (failed) {
     return <LoadFailed message="Routes didn't load. Retry to read them." onRetry={retry} />;
   }

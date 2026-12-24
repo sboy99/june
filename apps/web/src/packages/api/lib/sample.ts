@@ -1,4 +1,5 @@
 import type { SeedMemory, SeedRun, SeedSchedule, SeedThread, SeedTrace } from "./seed.ts";
+import { FAKE_MODEL } from "./timing.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -179,7 +180,6 @@ export function sampleRuns(now: number): readonly SeedRun[] {
   ];
 }
 
-const MODEL = "claude-sonnet-5-5";
 const PROMPT = "Need to get from the mall to the Cordwall east gate. Two of us. Mara's limping.";
 
 type SampleStep = Omit<SeedTrace["steps"][number], "id" | "status" | "rows"> & {
@@ -209,7 +209,7 @@ const SAMPLE_STEPS: readonly SampleStep[] = [
     startMs: 200,
     durationMs: 900,
     rows: {
-      model: MODEL,
+      model: FAKE_MODEL,
       "tokens in": "1240",
       "tokens out": "64",
       latency: "900 ms",
@@ -241,7 +241,7 @@ const SAMPLE_STEPS: readonly SampleStep[] = [
     startMs: 2700,
     durationMs: 1000,
     rows: {
-      model: MODEL,
+      model: FAKE_MODEL,
       "tokens in": "1530",
       "tokens out": "118",
       latency: "1000 ms",

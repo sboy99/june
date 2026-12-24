@@ -1,8 +1,12 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { showInVisualize } from "../selection.ts";
 import { diagram, inspector, renderVisualize, timeline, trace, traceStep } from "./load.tsx";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  showInVisualize();
+});
 
 const llm = traceStep({
   id: "a-llm",
