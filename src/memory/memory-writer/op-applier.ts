@@ -9,6 +9,7 @@ import type {
   NewMemory,
 } from "@june/core";
 
+import type { MemoryIndex } from "../memory-index";
 import type { TtlPolicy } from "../ttl-policy.ts";
 import { type Checked, MEMORY_NOT_FOUND, type Outcome } from "./types.ts";
 
@@ -21,6 +22,7 @@ export class OpApplier {
     private readonly repo: IMemoryRepository,
     private readonly ttl: TtlPolicy,
     private readonly ids: IIdGenerator,
+    private readonly index: Pick<MemoryIndex, "add">,
   ) {}
 
   public async apply(item: Checked, envelope: Envelope, now: string): Promise<Outcome> {
@@ -48,10 +50,9 @@ export class OpApplier {
       memoryId: memory.id,
       contentHash: await sha256Hex(memory.content),
     };
-    await this.repo.insertWithVectors(memory, item.vectors, {
+    await this.index.add(memory, item.embedding, {
       ...(op.op === "supersede" ? { supersedes: op.targetId } : {}),
       op: this.opRecord(op, outcome, envelope, now),
-      ...(item.activeAtEmbed ? { onlyWhileActive: item.activeAtEmbed } : {}),
     });
     return outcome;
   }

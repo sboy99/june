@@ -6,7 +6,7 @@ import { fakeClock, fakeIds } from "@june/core";
 import type { EmbeddingVersion, Envelope, Memory } from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { FakeEmbedder, FakeModelGateway } from "@june/gateway";
-import { ActiveVersionCache, MemoryRecall } from "@june/memory";
+import { ActiveVersionCache, MemoryIndex, MemoryRecall } from "@june/memory";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { JuneDb, SqliteAuditLog, SqliteMemoryRepository } from "@june/store";
 
@@ -75,8 +75,11 @@ async function seed(): Promise<void> {
 function recaller() {
   const recall = new MemoryRecall({
     repo,
-    embedder: new FakeEmbedder(),
-    versions: { get: () => repo.getActiveVersion() },
+    index: new MemoryIndex({
+      repo,
+      embedder: new FakeEmbedder(),
+      versions: { get: () => repo.getActiveVersion() },
+    }),
     ranking: loadRecallConfig({}).ranking,
     tracer: new Tracer(new InMemorySpanExporter(), fakeClock()),
     clock: fakeClock("2026-01-02T00:00:00.000Z"),
@@ -197,8 +200,7 @@ test("a cached old active version still finds vector-only matches right after th
   const cache = new ActiveVersionCache(repo, { ttlMs: 5_000, clock: fakeClock(0) });
   const recall = new MemoryRecall({
     repo,
-    embedder: new FakeEmbedder(),
-    versions: cache,
+    index: new MemoryIndex({ repo, embedder: new FakeEmbedder(), versions: cache }),
     ranking: loadRecallConfig({}).ranking,
     tracer: new Tracer(new InMemorySpanExporter(), fakeClock()),
     clock: fakeClock("2026-01-02T00:00:00.000Z"),

@@ -12,6 +12,7 @@ import type {
   Memory,
 } from "@june/core";
 
+import { MemoryIndex } from "./memory-index";
 import { MemoryRecall, RECALL_SEARCH_K } from "./memory-recall.ts";
 
 const NOW = "2026-06-01T00:00:00.000Z";
@@ -98,8 +99,8 @@ function setup({
   } as Pick<IMemoryRepository, "vectorSearch" | "keywordSearch" | "listLive" | "markRecalled">;
   const embedded: { texts: readonly string[]; version: EmbeddingVersion }[] = [];
   const { spans, tracer } = recordingTracer();
-  const recall = new MemoryRecall({
-    repo,
+  const index = new MemoryIndex({
+    repo: repo as unknown as IMemoryRepository,
     embedder: embedder ?? {
       embed: async (texts, version) => {
         embedded.push({ texts, version });
@@ -107,6 +108,10 @@ function setup({
       },
     },
     versions: { get: async () => active },
+  });
+  const recall = new MemoryRecall({
+    repo,
+    index,
     ranking: rank,
     tracer,
     clock: fakeClock(NOW),

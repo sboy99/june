@@ -7,7 +7,7 @@ import type { EmbeddingVersion, Envelope, IEmbedder, MemoryOp } from "@june/core
 import { InProcessEventBus } from "@june/events";
 import { FakeEmbedder } from "@june/gateway";
 import { LeaseLock } from "@june/jobs";
-import { Reindexer } from "@june/memory";
+import { MemoryIndex, MemoryRecall, Reindexer } from "@june/memory";
 import { JuneDb, SqliteAuditLog, SqliteLockStore, SqliteMemoryRepository } from "@june/store";
 
 const OLD: EmbeddingVersion = { model: "fake", dim: 8 };
@@ -47,10 +47,18 @@ const writer = (embedder: IEmbedder, wantedVersion: EmbeddingVersion) =>
     ids: fakeIds(),
   }).writer;
 
-const reindexer = () =>
+const indexWith = (embedder: IEmbedder) =>
+  new MemoryIndex({
+    repo,
+    embedder,
+    versions: { get: () => repo.getActiveVersion() },
+    wantedVersion: NEW,
+  });
+
+const reindexer = (embedder: IEmbedder = new FakeEmbedder()) =>
   new Reindexer({
     repo,
-    embedder: new FakeEmbedder(),
+    index: indexWith(embedder),
     lock: new LeaseLock(new SqliteLockStore(db), "reindexing", { clock, leaseMs: 60_000 }),
     audit: new SqliteAuditLog(db),
     clock,
@@ -79,6 +87,102 @@ async function writeAcrossSwitch(wantedVersion: EmbeddingVersion): Promise<void>
   held.release();
   await written;
 }
+
+const down: IEmbedder = { embed: async () => Promise.reject(new Error("DEGRADED")) };
+
+/** The content of what Recall returns above the default relevance floor, or exempt from it. */
+async function recalled(embedder: IEmbedder, index = indexWith(embedder)): Promise<string[]> {
+  const recall = new MemoryRecall({
+    repo,
+    index,
+    ranking: { weights: { relevance: 1, recency: 0, importance: 0 }, halfLifeDays: 30 },
+    tracer: { startSpan: () => ({ setAttribute() {}, setError() {}, end() {} }) },
+    clock,
+  });
+  const hits = await recall.recall({ text: "who am i?", limit: 20 }, ENVELOPE);
+  return hits.filter((h) => h.standIn || h.relevance >= 0.45).map((h) => h.memory.content);
+}
+
+const teach = (embedder: IEmbedder, content = "The user's name is Sboy.") =>
+  writer(embedder, OLD).apply(
+    [{ ...TAUGHT, memory: { ...TAUGHT.memory, content } } as MemoryOp],
+    ENVELOPE,
+  );
+
+test("a Memory taught while the embedder is down is recalled during the outage", async () => {
+  await teach(down);
+
+  expect(await recalled(down)).toEqual(["The user's name is Sboy."]);
+});
+
+test("every stand-in is kept, not only the first few, and they are marked as such", async () => {
+  const facts = Array.from({ length: 12 }, (_, i) => `fact number ${i}`);
+  for (const fact of facts) await teach(new FakeEmbedder(), fact);
+
+  const found = await indexWith(down).search("u", "who am i?", clock.now().toISOString(), 20);
+
+  expect(found.standIn).toBe(true);
+  expect(found.memories).toHaveLength(12);
+  expect(await recalled(down)).toHaveLength(12);
+});
+
+test("backfill gives the outage's Memories their vector once the embedder is back", async () => {
+  await teach(down);
+  await expect(indexWith(down).backfill()).rejects.toThrow("DEGRADED");
+
+  expect(await indexWith(new FakeEmbedder()).backfill()).toBe(1);
+
+  expect(await repo.listMissingVectors(OLD, 10)).toEqual([]);
+  const found = await indexWith(new FakeEmbedder()).search(
+    "u",
+    "name",
+    clock.now().toISOString(),
+    20,
+  );
+  expect(found.standIn).toBe(false);
+  expect(found.memories).toHaveLength(1);
+});
+
+test("a query whose cached version was switched away re-reads it and still finds the Memory", async () => {
+  await teach(new FakeEmbedder());
+  await reindexer().run(NEW, ENVELOPE);
+  const stale = new MemoryIndex({
+    repo,
+    embedder: new FakeEmbedder(),
+    versions: { get: async () => OLD, refresh: () => repo.getActiveVersion() },
+  });
+
+  const found = await stale.search("u", "name", clock.now().toISOString(), 20);
+
+  expect(found.standIn).toBe(false);
+  expect(found.memories).toHaveLength(1);
+});
+
+test("a backfill batch in flight across a switch leaves no vector under the old version", async () => {
+  await teach(down);
+  const held = heldEmbedder();
+  const backfilled = indexWith(held.embedder).backfill();
+  await held.requested;
+
+  await reindexer().run(NEW, ENVELOPE);
+  held.release();
+
+  expect(await backfilled).toBe(0);
+  expect(db.rows("memory_vec_8")).toHaveLength(0);
+  expect(db.rows("memory_vec_16")).toHaveLength(1);
+});
+
+test("a reader without a wanted version writes under the active version alone", async () => {
+  const index = new MemoryIndex({
+    repo,
+    embedder: new FakeEmbedder(),
+    versions: { get: () => repo.getActiveVersion() },
+  });
+
+  const [embedded] = await index.embed(["green tea"]);
+
+  expect(embedded!.vectors.map((v) => v.version)).toEqual([OLD]);
+});
 
 test("a dual write in flight across a version switch keeps only the new version's vector", async () => {
   await writeAcrossSwitch(NEW);

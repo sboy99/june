@@ -10,7 +10,7 @@ import { createUserDataSources } from "@app/api/shared/user-data.ts";
 import { loadRecallConfig } from "@june/config";
 import type { Envelope, IUserDataSource } from "@june/core";
 import { FakeModelGateway } from "@june/gateway";
-import { ActiveVersionCache, MemoryRecall } from "@june/memory";
+import { ActiveVersionCache, MemoryIndex, MemoryRecall } from "@june/memory";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SystemClock } from "@june/platform";
 import {
@@ -202,8 +202,11 @@ async function recallFor(evalApp: EvalApp, userId: string): Promise<readonly str
   const clock = new SystemClock();
   const reader = new MemoryRecall({
     repo: evalApp.memories,
-    embedder: evalApp.embedder,
-    versions: new ActiveVersionCache(evalApp.memories, { clock, ttlMs: 0 }),
+    index: new MemoryIndex({
+      repo: evalApp.memories,
+      embedder: evalApp.embedder,
+      versions: new ActiveVersionCache(evalApp.memories, { clock, ttlMs: 0 }),
+    }),
     ranking: loadRecallConfig({}).ranking,
     tracer: new Tracer(new InMemorySpanExporter(), clock),
     clock,

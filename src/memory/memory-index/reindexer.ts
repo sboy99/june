@@ -1,17 +1,9 @@
 import { canonicalJson, embeddingVersionKey, parseEmbeddingVersion, sha256Hex } from "@june/core";
-import type {
-  EmbeddingVersion,
-  Envelope,
-  IAuditLog,
-  IClock,
-  IEmbedder,
-  IMemoryRepository,
-  Memory,
-  MemoryVector,
-} from "@june/core";
+import type { EmbeddingVersion, Envelope, IAuditLog, IClock, IMemoryRepository } from "@june/core";
+
+import { type MemoryIndex, REINDEX_BATCH_SIZE } from "./memory-index.ts";
 
 export const REINDEX_LOCK = "memory.reindex";
-export const REINDEX_BATCH_SIZE = 50;
 
 /** Another process holds the re-index lock; the job fails and retries with backoff. */
 export class ReindexBusy extends Error {
@@ -42,7 +34,7 @@ export interface ReindexLock {
 
 export interface ReindexerDeps {
   readonly repo: IMemoryRepository;
-  readonly embedder: IEmbedder;
+  readonly index: Pick<MemoryIndex, "fill">;
   readonly lock: ReindexLock;
   readonly audit: IAuditLog;
   readonly batchSize?: number;
@@ -94,47 +86,13 @@ export class Reindexer {
 
   /** Embeds one batch of Memories missing `target`. Returns how many; 0 means none are missing. */
   public async embedBatch(target: EmbeddingVersion, limit = this.batchSize): Promise<number> {
-    const batch = await this.embedMissing(target, limit);
-    for (const { memory, vector } of batch) {
-      await this.deps.repo.putVector(memory.userId, memory.id, vector);
-    }
-    return batch.length;
-  }
-
-  /**
-   * Embeds one batch of Memories missing the active version and returns how many got a vector. It
-   * takes no lock, so a re-index may switch versions while the embedder answers; those vectors are
-   * dropped, and the next call fills the new version.
-   */
-  public async backfill(): Promise<number> {
-    const active = await this.deps.repo.getActiveVersion();
-    if (!active) return 0;
-    let stored = 0;
-    for (const { memory, vector } of await this.embedMissing(active, this.batchSize)) {
-      if (await this.deps.repo.putActiveVector(memory.userId, memory.id, vector)) stored += 1;
-    }
-    return stored;
-  }
-
-  private async embedMissing(
-    version: EmbeddingVersion,
-    limit: number,
-  ): Promise<readonly { readonly memory: Memory; readonly vector: MemoryVector }[]> {
-    const batch = await this.deps.repo.listMissingVectors(version, limit);
-    if (batch.length === 0) return [];
-    const vectors = await this.deps.embedder.embed(
-      batch.map((m) => m.content),
-      version,
-    );
-    if (vectors.length !== batch.length)
-      throw new Error("embedder returned the wrong number of vectors");
-    return batch.map((memory, i) => ({ memory, vector: { version, embedding: vectors[i]! } }));
+    return this.deps.index.fill(target, limit);
   }
 
   /**
    * Makes `target` active in one write, then deletes the vectors of every other version and audits.
    * A reader still holding the old version in its cache falls back to a fresh read when its vector
-   * search comes back empty (`MemoryRecall`), so the deletion needs no grace period.
+   * search comes back empty (`MemoryIndex`), so the deletion needs no grace period.
    */
   public async switchTo(target: EmbeddingVersion, envelope: Envelope, embedded = 0): Promise<void> {
     const previous = await this.deps.repo.getActiveVersion();
