@@ -86,9 +86,13 @@ export class JuneDb {
     this.sqlite.run(sql);
   }
 
-  /** Runs `fn` in one SQLite transaction; Drizzle and raw statements inside it share it. */
+  /**
+   * Runs `fn` in one SQLite transaction; Drizzle and raw statements inside it share it. It takes the
+   * write lock at `BEGIN`: a deferred one that reads first fails with SQLITE_BUSY, without waiting
+   * out `busy_timeout`, when another process writes before its own first write.
+   */
   public transaction<T>(fn: () => T): T {
-    return this.sqlite.transaction(fn)();
+    return this.sqlite.transaction(fn).immediate();
   }
 
   /** Raw parameterised statement, for SQL Drizzle cannot express (FTS5, sqlite-vec). Store-internal. */

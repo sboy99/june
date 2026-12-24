@@ -129,3 +129,22 @@ test("ping succeeds while open and throws once closed", () => {
   db.close();
   expect(() => db.ping()).toThrow();
 });
+
+test("a transaction takes the write lock before it reads, so another process waits instead of breaking it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "june-db-"));
+  dirs.push(dir);
+  const path = join(dir, "june.db");
+  const [api, worker] = [JuneDb.open(path), JuneDb.open(path)];
+  dbs.push(api, worker);
+  api.exec("CREATE TABLE t(x)");
+  // The other connection gives up at once, so the test does not sit out the busy timeout.
+  worker.exec("PRAGMA busy_timeout = 0");
+
+  api.transaction(() => {
+    api.all("SELECT x FROM t");
+    expect(() => worker.run("INSERT INTO t VALUES (1)")).toThrow("database is locked");
+    api.run("INSERT INTO t VALUES (2)");
+  });
+
+  expect(api.all<{ x: number }>("SELECT x FROM t")).toEqual([{ x: 2 }]);
+});
