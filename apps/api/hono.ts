@@ -15,6 +15,7 @@ import { sessionRoutes, type SessionsDeps, SessionsService } from "./sessions";
 import { toApiError } from "./shared/error-mapper.ts";
 import { type InboundDeps, requireToken } from "./shared/inbound.ts";
 import { skillRoutes, type SkillsDeps, SkillsService } from "./skills";
+import { traceRoutes, type TracesDeps, TracesService } from "./traces";
 import { type UserDeps, userRoutes, UserService } from "./user";
 
 export type HonoAppDeps = EchoDeps &
@@ -23,6 +24,7 @@ export type HonoAppDeps = EchoDeps &
   MemoriesDeps &
   SchedulesDeps &
   RunsDeps &
+  TracesDeps &
   FeedbackDeps &
   AffectDeps &
   SkillsDeps &
@@ -69,6 +71,7 @@ export function createHonoApp(deps: HonoAppDeps): Hono {
     .route("/skills", skillRoutes(new SkillsService(deps)))
     .route("/schedules", scheduleRoutes(new SchedulesService(deps)))
     .route("/runs", runRoutes(new RunsService(deps)))
+    .route("/traces", traceRoutes(new TracesService(deps)))
     .route("/feedback", feedbackRoutes(deps))
     .route("/affect", affectRoutes(new AffectService(deps)));
   // The live event stream is mounted only when the composition root supplies the change log.

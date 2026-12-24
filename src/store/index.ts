@@ -78,5 +78,7 @@ export {
   learningDataSource,
   scheduleDataSource,
   skillDataSource,
+  traceDataSource,
   toolCallDataSource,
 } from "./sqlite-user-data-sources.ts";
+export { SqliteTraceStore } from "./sqlite-trace-store.ts";

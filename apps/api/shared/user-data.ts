@@ -20,6 +20,7 @@ import {
   SqliteAuditTombstoner,
   SqliteUnitOfWork,
   toolCallDataSource,
+  traceDataSource,
 } from "@june/store";
 import { SkillFilesSource, UserDataService, WorkspaceSource } from "@june/userdata";
 
@@ -42,7 +43,8 @@ export interface UserDataDeps {
 }
 
 /**
- * Every repository family's `IUserDataSource`, in delete order: foreign keys decide it. Memories go
+ * Every repository family's `IUserDataSource`, in delete order: foreign keys decide it, and the
+ * spans go while the messages that say whose they are still exist. Memories go
  * first because forgetting writes audit rows that the tombstone step then covers; Sessions go last
  * because Tool calls, Approvals, Schedules and Runs point at them.
  */
@@ -59,6 +61,7 @@ export function createUserDataSources(deps: UserDataDeps): readonly IUserDataSou
         principal: "user",
       }),
     }),
+    traceDataSource(db),
     jobDataSource(db),
     toolCallDataSource(db),
     scheduleDataSource(db),

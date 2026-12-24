@@ -4,10 +4,16 @@ import { validateStartupWithDefaults } from "@app/api/shared/startup.ts";
 import { loadConfig } from "@june/config";
 import { type Envelope, type IIdGenerator, safeErrorText } from "@june/core";
 import { Lifecycle } from "@june/lifecycle";
-import { FileSpanExporter, InMemoryMetrics, MetricsFlusher, Tracer } from "@june/obs";
+import {
+  FanOutSpanExporter,
+  FileSpanExporter,
+  InMemoryMetrics,
+  MetricsFlusher,
+  Tracer,
+} from "@june/obs";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { PromptRegistry } from "@june/prompts";
-import { JuneDb, SqliteAuditLog, SqliteWorkerHeartbeat } from "@june/store";
+import { JuneDb, SqliteAuditLog, SqliteTraceStore, SqliteWorkerHeartbeat } from "@june/store";
 
 import { buildSweeps } from "./build-sweeps.ts";
 import { createWorkerFromEnv } from "./create-worker-from-env.ts";
@@ -42,7 +48,10 @@ async function main(): Promise<void> {
     onHookError: (name, error) => log(`shutdown hook ${name} failed: ${safeErrorText(error)}`),
   });
   try {
-    const exporter = new FileSpanExporter(config.workerTraceFile);
+    const exporter = new FanOutSpanExporter(
+      [new FileSpanExporter(config.workerTraceFile), new SqliteTraceStore(db)],
+      (error) => log(`span export failed: ${safeErrorText(error)}`),
+    );
     const metrics = new InMemoryMetrics();
     new MetricsFlusher(metrics, config.workerMetricsFile, clock).start(METRICS_FLUSH_MS);
     const services = createModels({

@@ -136,6 +136,7 @@ test("the migration applies on an existing june.db that already holds Stage 1 da
     first.exec(`DROP TRIGGER live_events_${trigger}`);
   first.exec("ALTER TABLE messages DROP COLUMN kind");
   for (const table of [
+    "trace_spans",
     "live_events",
     "session_summaries",
     "idempotency_keys",

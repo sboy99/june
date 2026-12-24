@@ -5,6 +5,7 @@ import type {
   IIdGenerator,
   IToolRuntime,
   ITracer,
+  ITraceSpan,
   LoopEvent,
   ModelMessage,
   ToolCall,
@@ -24,6 +25,15 @@ const DENIED_BY_USER_TEXT = "The user denied this call, or did not answer in tim
 const OUT_OF_TIME_TEXT = "The call was stopped because the turn reached its time limit.";
 /** Span name for a tool the registry does not know: the model chose the name, so it must not reach a span. */
 const UNKNOWN_TOOL_SPAN = "tool.unknown";
+const REFUSED_SPAN = "tool_call.refused";
+
+/** Joins a call's span to its chat row and its stored `tool_calls` row. The id is the stored form. */
+function setCall(span: ITraceSpan, plan: CallPlan, verdict: CallPlan["action"]): void {
+  span.setAttribute("tool.call_id", plan.shown.callId);
+  span.setAttribute("tool.record_id", plan.recordId);
+  span.setAttribute("tool.name", plan.shown.toolName);
+  span.setAttribute("gate2.verdict", verdict);
+}
 
 /** Runs one tool call: Gate 2, the Approval when asked, the tool (or `tools.load`) and the call's events. */
 export class ToolCallRunner {
@@ -103,6 +113,7 @@ export class ToolCallRunner {
     loads: Loads,
   ): AsyncGenerator<LoopEvent, Executed | "aborted"> {
     if (plan.action === "deny") {
+      await this.traceRefusal(scope, plan, "deny");
       return {
         ran: false,
         result: this.refusal(plan.verdict, pending.argsError),
@@ -113,17 +124,23 @@ export class ToolCallRunner {
     if (plan.action === "ask") {
       const decision = yield* this.approvals.ask(scope, pending.call, plan);
       if (scope.signal.aborted) return "aborted";
-      if (decision !== "approved")
+      if (decision !== "approved") {
+        await this.traceRefusal(scope, plan, "ask");
         return {
           ran: false,
           result: { ok: false, output: DENIED_BY_USER_TEXT },
           timedOut: false,
           loads,
         };
+      }
     }
     if (pending.call.toolName === TOOLS_LOAD)
-      return { ran: true, timedOut: false, ...(await this.runLoad(scope, pending.call, loads)) };
-    const result = await this.runTool(scope, pending.call, plan.recordId);
+      return {
+        ran: true,
+        timedOut: false,
+        ...(await this.runLoad(scope, plan, pending.call, loads)),
+      };
+    const result = await this.runTool(scope, pending.call, plan);
     if (result === TIMED_OUT)
       return { ran: true, result: { ok: false, output: OUT_OF_TIME_TEXT }, timedOut: true, loads };
     return { ran: true, result, timedOut: false, loads };
@@ -136,6 +153,7 @@ export class ToolCallRunner {
    */
   private async runLoad(
     scope: RunScope,
+    plan: CallPlan,
     call: ToolCall,
     before: Loads,
   ): Promise<{ readonly result: ToolResult; readonly loads: Loads }> {
@@ -145,18 +163,20 @@ export class ToolCallRunner {
       outcome.loaded === undefined
         ? before
         : { selection: outcome.selection, count: before.count + 1 };
-    await this.traceLoad(scope, outcome.loaded, loads.count);
+    await this.traceLoad(scope, plan, outcome.loaded, loads.count);
     return { result: outcome.result, loads };
   }
 
   /** A span per load. The toolset is named only when it was loaded, so the model's text never reaches a span. */
   private async traceLoad(
     scope: RunScope,
+    plan: CallPlan,
     loaded: string | undefined,
     loads: number,
   ): Promise<void> {
     const options = { traceId: scope.envelope.traceId, parent: scope.span };
     await withSpan(this.tracer, TOOLS_LOAD, options, async (span) => {
+      setCall(span, plan, plan.action);
       span.setAttribute("tools.load.outcome", loaded === undefined ? "refused" : "loaded");
       if (loaded !== undefined) span.setAttribute("tools.load.toolset", loaded);
       span.setAttribute("tools.loads", loads);
@@ -164,26 +184,42 @@ export class ToolCallRunner {
     scope.span.setAttribute("tools.loads", loads);
   }
 
+  /** A call that never ran still gets one span, so the trace shows it as the denied tool step. */
+  private async traceRefusal(
+    scope: RunScope,
+    plan: CallPlan,
+    verdict: "ask" | "deny",
+  ): Promise<void> {
+    const options = { traceId: scope.envelope.traceId, parent: scope.span };
+    await withSpan(this.tracer, REFUSED_SPAN, options, async (span) => {
+      setCall(span, plan, "deny");
+      if (verdict === "ask") span.setAttribute("approval.decision", "denied");
+    });
+  }
+
   /** Every call, valid or not, goes through Gate 2, so every denial writes its audit row. */
   private gate2(scope: RunScope, { call, argsError }: PendingCall): Promise<GuardVerdict> {
     const { envelope } = scope;
-    return withSpan(this.tracer, "gate2", { traceId: envelope.traceId, parent: scope.span }, () =>
-      this.toolGate.check({
+    const options = { traceId: envelope.traceId, parent: scope.span };
+    return withSpan(this.tracer, "gate2", options, async (span) => {
+      const verdict = await this.toolGate.check({
         gate: 2,
         envelope,
         content: canonicalToolCall(call),
         toolCall: call,
         grant: scope.grant,
         ...(argsError === undefined ? {} : { invalidArgs: true }),
-      }),
-    );
+      });
+      span.setAttribute("gate2.verdict", verdict.action);
+      return verdict;
+    });
   }
 
   /** Runs the tool inside its span. The span name never holds a name the model made up. */
   private runTool(
     scope: RunScope,
     call: ToolCall,
-    recordId: string,
+    plan: CallPlan,
   ): Promise<ToolResult | typeof TIMED_OUT> {
     const known = this.tools.list().some((tool) => tool.name === call.toolName);
     const spanName = known ? `tool.${call.toolName}` : UNKNOWN_TOOL_SPAN;
@@ -193,6 +229,7 @@ export class ToolCallRunner {
       spanName,
       { traceId: envelope.traceId, parent: scope.span },
       async (span) => {
+        setCall(span, plan, plan.action);
         const stop = new AbortController();
         const ctx: ToolContext = {
           signal: AbortSignal.any([scope.signal, stop.signal]),
@@ -200,7 +237,7 @@ export class ToolCallRunner {
             withSpan(this.tracer, name, { traceId: envelope.traceId, parent: span }, () => run()),
           delegation: {
             policy: scope.policy,
-            toolCallId: recordId,
+            toolCallId: plan.recordId,
             span,
             childBudgets: (cap) => scope.budget.childBudgets(cap),
             charge: (spend) => scope.budget.charge(spend),

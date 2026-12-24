@@ -110,6 +110,7 @@ export class LoopRunner implements ILoopRunner, IToolOffer, IToolMatcher {
       context.length,
       start,
     );
+    scope.span.setAttribute("loop.stop_reason", stopReason);
     if (stopReason === "aborted") return;
     if (stopReason !== "end")
       yield { type: "delta", text: this.parts.budgets.closingText(stopReason) };

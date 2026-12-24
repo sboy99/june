@@ -36,7 +36,7 @@ export interface AppDeps {
 
 /** The Hono app with its inbound guards (auth, rate limit, dedupe), health probes and every route's collaborators. */
 export async function createApp({ config, env, platform, learning, agent, gateway }: AppDeps) {
-  const { db, clock, ids, tracer, metrics, logger, audit, events } = platform;
+  const { db, clock, ids, traces, tracer, metrics, logger, audit, events } = platform;
   const sessions = new SessionManager(
     new SqliteSessionRepository(db),
     new SqliteMessageRepository(db),
@@ -110,6 +110,7 @@ export async function createApp({ config, env, platform, learning, agent, gatewa
     scheduleTextCheck: new ArgsRedactionCheck(),
     runs: new SqliteRunRepository(db),
     audit,
+    traces,
     tracer,
     sessions,
     history: new SqliteSessionReader(db),

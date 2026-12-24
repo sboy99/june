@@ -389,3 +389,26 @@ export const liveEvents = sqliteTable(
   },
   (t) => [index("live_events_user_seq_idx").on(t.userId, t.seq)],
 );
+
+/**
+ * Ended spans, the source of the trace read model (ADR-0017). No `user_id`: a span ends before its
+ * owner is known, so a trace is the user's whose message carries its `trace_id`. Attributes hold no
+ * message text, tool args or output.
+ */
+export const traceSpans = sqliteTable(
+  "trace_spans",
+  {
+    spanId: text("span_id").primaryKey(),
+    traceId: text("trace_id").notNull(),
+    parentSpanId: text("parent_span_id"),
+    name: text("name").notNull(),
+    startMs: integer("start_ms").notNull(),
+    endMs: integer("end_ms").notNull(),
+    attributes: text("attributes", { mode: "json" })
+      .$type<Record<string, string | number | boolean>>()
+      .notNull(),
+    /** The error's text; null when the span succeeded. */
+    error: text("error"),
+  },
+  (t) => [index("trace_spans_trace_idx").on(t.traceId), index("trace_spans_end_idx").on(t.endMs)],
+);
