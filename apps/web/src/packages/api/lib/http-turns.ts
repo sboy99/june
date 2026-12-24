@@ -106,7 +106,8 @@ interface Answered {
   readonly http: Http;
   readonly threadId: SessionId;
   readonly key: string | undefined;
-  readonly response: Response;
+  /** Absent for a Turn this page did not send: its log is asked for. */
+  readonly response?: Response;
   readonly signal: AbortSignal;
 }
 
@@ -128,7 +129,8 @@ function turnSource({ http, threadId, key, response, signal }: Answered) {
     lastEventId: undefined,
     signal,
     sleep: (ms) => sleepUnlessAborted(ms, signal),
-    rejoinable: Boolean(key),
+    // The latest Turn of a thread can be asked for again by nothing but the thread.
+    rejoinable: Boolean(key) || !response,
   });
 }
 
@@ -214,6 +216,17 @@ export function createHttpTurns(http: Http) {
       if (!turn) throw new JuneError("not_found", "no Turn to stream");
       onAbort(signal, () => turn.controller.abort());
       yield* turn.read(lastEventId, signal);
+    },
+
+    async *attach(threadId: SessionId, { signal }: Pick<StreamOptions, "signal"> = {}) {
+      const controller = new AbortController();
+      onAbort(signal, () => controller.abort());
+      const source = turnSource({ http, threadId, key: undefined, signal: controller.signal });
+      try {
+        yield* source;
+      } catch (error) {
+        if (!controller.signal.aborted) throw error;
+      }
     },
   };
 }

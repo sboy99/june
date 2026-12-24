@@ -21,7 +21,7 @@ export interface AuditSessionAlerterDeps {
   readonly clock: IClock;
 }
 
-/** Tells the user a Run failed: an audit row and an `warn` or `error` message in the Schedule's origin Session (D3). */
+/** Tells the user a Run failed: an audit row and a `warn` or `error` message in the Schedule's origin Session (D3). */
 export class AuditSessionAlerter implements IAlerter {
   private readonly clock: IClock;
 

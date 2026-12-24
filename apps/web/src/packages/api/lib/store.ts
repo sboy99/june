@@ -19,7 +19,11 @@ export interface ThreadStore {
   setToolCalls(id: SessionId, messageId: string, toolCalls: Message["toolCalls"]): void;
 }
 
-export function createThreadStore(seeded: readonly ThreadRecord[]): ThreadStore {
+export function createThreadStore(
+  seeded: readonly ThreadRecord[],
+  /** Told of each message stored or changed. */
+  onStored: (id: SessionId, message?: Message) => void = () => {},
+): ThreadStore {
   let records = seeded;
 
   const get = (id: SessionId): ThreadRecord => {
@@ -49,6 +53,7 @@ export function createThreadStore(seeded: readonly ThreadRecord[]): ThreadStore 
         messages: [...thread.messages, message],
       };
       replace(next);
+      onStored(id, message);
     },
     setToolCalls: (id, messageId, toolCalls) => {
       const thread = get(id);
@@ -58,6 +63,7 @@ export function createThreadStore(seeded: readonly ThreadRecord[]): ThreadStore 
           message.id === messageId ? { ...message, toolCalls } : message,
         ),
       });
+      onStored(id);
     },
   };
 }

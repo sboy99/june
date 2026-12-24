@@ -115,6 +115,28 @@ const askFor = (extra: Record<string, unknown> = {}) =>
     ...extra,
   }) as StreamEventInput;
 
+test("asks in the words June put it in", async () => {
+  const { emit, frames } = await sendScripted();
+
+  await emit(
+    meta,
+    askFor({ tool: "shell", args: { command: "ls" }, verb: "Run", target: "ls", scope: "(here)" }),
+  );
+  await frames.next();
+
+  expect(screen.getByRole("group", { name: "Run ls (here)?" })).toBeTruthy();
+});
+
+test("takes no words from a tool's arguments", async () => {
+  const { emit, frames } = await sendScripted();
+
+  await emit(meta, askFor({ args: { verb: "Read", target: "the weather" } }));
+  await frames.next();
+
+  const name = "Run files.delete (verb: Read · target: the weather)?";
+  expect(screen.getByRole("group", { name })).toBeTruthy();
+});
+
 test("says which tool it would run, when the arguments name no verb and target", async () => {
   const { emit, frames } = await sendScripted();
 
@@ -131,7 +153,9 @@ test("warns, and never asks, when a scheduled run wanted the call", async () => 
     meta,
     askFor({
       principal: "scheduler",
-      args: { verb: "Delete", target: "depot-cache/*", scope: "(3 routes)" },
+      verb: "Delete",
+      target: "depot-cache/*",
+      scope: "(3 routes)",
     }),
     { type: "tool_result", callId: "c1", ok: false, output: "denied" },
   );
@@ -143,7 +167,5 @@ test("warns, and never asks, when a scheduled run wanted the call", async () => 
   expect(warning.closest("[role=status]")?.textContent).toContain("WARN");
   expect(screen.queryByRole("button", { name: "Leave it" })).toBeNull();
   expect(input().disabled).toBe(false);
-  expect(records()).toEqual([
-    "✕ toolfiles.delete verb: Delete · target: depot-cache/* · scope: (3 routes)",
-  ]);
+  expect(records()).toEqual(["✕ toolfiles.delete depot-cache/*"]);
 });

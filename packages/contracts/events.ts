@@ -9,6 +9,7 @@ import {
   sessionIdSchema,
 } from "./ids.ts";
 import { runSchema } from "./schedules.ts";
+import { alertKindSchema } from "./threads.ts";
 
 /**
  * The events of `GET /events`, a Server-Sent Events stream: each frame's `event` is the `type` and
@@ -39,12 +40,21 @@ export const jobChangedEventSchema = z.object({
   status: runSchema.shape.status,
 });
 
+/**
+ * What a thread's log holds has changed: a message or the result of a Tool call was stored. A `warn`
+ * or `error` message is told by `warn` instead.
+ */
+export const messageChangedEventSchema = z.object({
+  type: z.literal("message_changed"),
+  sessionId: sessionIdSchema,
+});
+
 /** A `warn` or `error` message was stored in a thread. */
 export const warnEventSchema = z.object({
   type: z.literal("warn"),
   sessionId: sessionIdSchema,
   messageId: messageIdSchema,
-  kind: z.enum(["warn", "error"]),
+  kind: alertKindSchema,
 });
 
 export const liveEventSchema = z.discriminatedUnion("type", [
@@ -52,6 +62,7 @@ export const liveEventSchema = z.discriminatedUnion("type", [
   approvalChangedEventSchema,
   memoryChangedEventSchema,
   jobChangedEventSchema,
+  messageChangedEventSchema,
   warnEventSchema,
 ]);
 export type LiveEvent = z.infer<typeof liveEventSchema>;

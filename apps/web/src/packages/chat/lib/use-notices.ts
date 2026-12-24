@@ -1,17 +1,16 @@
 import type { Approval } from "@june/contracts/approvals";
 import type { SessionId } from "@june/contracts/ids";
-import type { MessagePage } from "@june/contracts/threads";
+import type { AlertKind, MessagePage } from "@june/contracts/threads";
 import { type InfiniteData, InfiniteQueryObserver, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { queryKeys, useJuneClient } from "../../api/react.ts";
-import { type GivenAnswers, withAsks } from "./asks-view.ts";
+import type { GivenAnswers } from "./asks-view.ts";
+import { asksKey, shownLog } from "./thread-log.ts";
 import { oldestFirst, threadPages } from "./thread-pages.ts";
-import { isBusy, type Turn, withTurns } from "./turns.ts";
-
-export type NoticeKind = "warn" | "error";
+import { isBusy, type Turn } from "./turns.ts";
 
 export type Notice = {
-  readonly kind: NoticeKind;
+  readonly kind: AlertKind;
   readonly threadId: SessionId;
   readonly rowKey: string;
   readonly at: string;
@@ -49,7 +48,7 @@ export function useNotices(threadIds: readonly SessionId[]) {
         read(id, {
           pages: queryClient.getQueryData(queryKeys.messages.pages(id)),
           turns: queryClient.getQueryData(queryKeys.messages.sent(id)),
-          approvals: queryClient.getQueryData(queryKeys.approvals.list({ sessionId: id })),
+          approvals: queryClient.getQueryData(asksKey(id)),
           answers: queryClient.getQueryData(queryKeys.approvals.answers(id)),
         }),
       ),
@@ -75,8 +74,7 @@ type Held = {
 
 function noticesOf(threadId: SessionId, held: Held): ThreadNotices {
   const { pages, turns = [], approvals, answers } = held;
-  const logged = withTurns(pages ? oldestFirst(pages) : [], turns);
-  const shown = withAsks(logged, approvals, answers);
+  const shown = shownLog(pages ? oldestFirst(pages) : [], turns, approvals, answers);
   const notices = shown.flatMap(({ kind, id, rowKey = id, createdAt }) =>
     kind === "warn" || kind === "error" ? [{ kind, threadId, rowKey, at: createdAt }] : [],
   );

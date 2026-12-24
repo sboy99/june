@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { askWordsShape } from "./approvals.ts";
 import {
   approvalIdSchema,
   callIdSchema,
@@ -55,6 +56,7 @@ const approvalRequiredEventSchema = base.extend({
   type: z.literal("approval_required"),
   approvalId: approvalIdSchema,
   ...call,
+  ...askWordsShape,
   /** Who the run is for. A `scheduler` run has no one to ask. The api does not send it yet. */
   principal: z.enum(["user", "scheduler"]).optional(),
 });

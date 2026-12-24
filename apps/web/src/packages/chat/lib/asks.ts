@@ -16,13 +16,10 @@ export function argsText(args: ShownCall["args"]) {
   return entries.map(([name, value]) => `${name}: ${valueText(value)}`).join(" · ");
 }
 
-const textOf = (value: unknown) => (typeof value === "string" && value ? value : undefined);
-
 /** What an ask is about, in words. A tool that does not name them is run, with its arguments. */
-export function askedOf({ tool, args }: Pick<ShownCall, "tool" | "args">) {
-  const verb = textOf(args.verb);
-  const target = textOf(args.target);
-  if (verb && target) return { verb, target, scope: textOf(args.scope) };
+export function askedOf(call: Pick<ShownCall, "tool" | "args" | "verb" | "target" | "scope">) {
+  const { tool, args, verb, target, scope } = call;
+  if (verb && target) return { verb, target, scope };
   const all = argsText(args);
   return { verb: "Run", target: tool, scope: all ? `(${all})` : undefined };
 }

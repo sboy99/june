@@ -1,15 +1,24 @@
-import type { ApprovalListing, ApprovalListQuery, IApprovalReader } from "@june/core";
+import type {
+  ApprovalListing,
+  ApprovalListQuery,
+  ApprovalStatus,
+  IApprovalReader,
+} from "@june/core";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
 import type { JuneDb } from "./june-db.ts";
 import { approvals, toolCalls } from "./schema.ts";
 
-/** The stored statuses behind each one a listing shows. */
-const STORED = {
-  pending: ["pending"],
-  approved: ["approved"],
-  denied: ["denied", "timed_out"],
-} as const;
+/** What each stored status reads as. */
+const SHOWN: Readonly<Record<ApprovalStatus, ApprovalListing["status"]>> = {
+  pending: "pending",
+  approved: "approved",
+  denied: "denied",
+  timed_out: "denied",
+};
+
+const storedAs = (status: ApprovalListing["status"]) =>
+  approvals.status.enumValues.filter((stored) => SHOWN[stored] === status);
 
 export class SqliteApprovalReader implements IApprovalReader {
   constructor(private readonly db: JuneDb) {}
@@ -34,14 +43,12 @@ export class SqliteApprovalReader implements IApprovalReader {
         and(
           eq(approvals.userId, userId),
           sessionId === undefined ? undefined : eq(approvals.sessionId, sessionId),
-          status === undefined ? undefined : inArray(approvals.status, [...STORED[status]]),
+          status === undefined ? undefined : inArray(approvals.status, storedAs(status)),
         ),
       )
       .orderBy(desc(approvals.createdAt), desc(sql`${approvals}.rowid`))
       .limit(limit)
       .all();
-    return newest
-      .toReversed()
-      .map((row) => ({ ...row, status: row.status === "timed_out" ? "denied" : row.status }));
+    return newest.toReversed().map((row) => ({ ...row, status: SHOWN[row.status] }));
   }
 }

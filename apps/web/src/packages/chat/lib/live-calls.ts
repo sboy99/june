@@ -9,6 +9,10 @@ export type Decision = ApprovalRequest["decision"];
 /** A call as a row shows it: a stored one, or one that has no result yet. */
 export type ShownCall = ToolCall & {
   readonly running?: boolean;
+  /** On an ask: what it is about, when June put it in words. */
+  readonly verb?: string | undefined;
+  readonly target?: string | undefined;
+  readonly scope?: string | undefined;
   /** On a live ask: what an answer names. */
   readonly approvalId?: ApprovalId;
   /** How the ask was answered, which may be known before the call has its outcome. */
@@ -19,14 +23,22 @@ export type ShownCall = ToolCall & {
 
 type CallEvent = Extract<StreamEvent, { type: "tool_call" | "approval_required" | "tool_result" }>;
 
+/** The words June put an ask in, from the event or the listing that carries them. */
+export const wordsOf = ({ verb, target, scope }: Pick<ShownCall, "verb" | "target" | "scope">) => ({
+  verb,
+  target,
+  scope,
+});
+
 function started(event: Exclude<CallEvent, { type: "tool_result" }>): ShownCall {
   const { callId, tool, args } = event;
   const call = { callId, parentCallId: null, tool, args, ok: null, output: null, running: true };
   if (event.type === "tool_call") return { ...call, verdict: "allow" };
+  const asked = { ...call, ...wordsOf(event) };
   if (event.principal === "scheduler") {
-    return { ...call, verdict: "deny", unattendedAt: new Date().toISOString() };
+    return { ...asked, verdict: "deny", unattendedAt: new Date().toISOString() };
   }
-  return { ...call, verdict: "ask", approvalId: event.approvalId };
+  return { ...asked, verdict: "ask", approvalId: event.approvalId };
 }
 
 /** The Turn's calls with this event in them. */

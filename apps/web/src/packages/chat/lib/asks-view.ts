@@ -1,7 +1,7 @@
 /** The log with what is known of its asks: June's list of them, and the answers given here. */
 import type { Approval } from "@june/contracts/approvals";
 import type { ApprovalId } from "@june/contracts/ids";
-import type { Decision, ShownCall } from "./live-calls.ts";
+import { type Decision, type ShownCall, wordsOf } from "./live-calls.ts";
 import type { ShownMessage } from "./rows.ts";
 
 const ANSWER_LOST = "June didn't get your answer. Answer again.";
@@ -25,11 +25,13 @@ function withAnswer(
 ): ShownCall {
   const approvalId = call.approvalId ?? approval?.id;
   if (call.verdict !== "ask" || !approvalId) return call;
+  // A stored call has no words of its own.
+  const worded = approval ? { ...call, ...wordsOf(approval) } : call;
   const answer = (approval && decisions[approval.status]) ?? given[approvalId]?.answer;
-  if (answer) return { ...call, approvalId, answer };
+  if (answer) return { ...worded, approvalId, answer };
   // A call with an outcome is past asking, however old the list is.
-  if (approval?.status !== "pending" || call.ok !== null) return call;
-  return { ...call, approvalId, answer: undefined, running: true };
+  if (approval?.status !== "pending" || call.ok !== null) return worded;
+  return { ...worded, approvalId, answer: undefined, running: true };
 }
 
 /** An ask of a Turn the log does not hold yet, as another tab's is while it waits. */

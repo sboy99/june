@@ -97,13 +97,13 @@ test("the conversation source deletes messages, sessions and the user row last, 
   const db = seededDb();
 
   await toolCallDataSource(db).delete("me");
-  // The seeded ask and its deletion are in the change log too.
-  expect(await conversationDataSource(db).delete("me")).toBe(5);
+  // The seeded message, ask and its deletion are in the change log too.
+  expect(await conversationDataSource(db).delete("me")).toBe(6);
 
   expect(db.rows("messages").map((r) => r.id)).toEqual(["m-you"]);
   expect(db.rows("session_summaries").map((r) => r.user_id)).toEqual(["you"]);
   expect(db.rows("users").map((r) => r.id)).toEqual(["you"]);
-  expect(db.rows("live_events").map((r) => r.user_id)).toEqual(["you"]);
+  expect(db.rows("live_events").map((r) => r.user_id)).toEqual(["you", "you"]);
 });
 
 test("the conversation source exports the user's Session summary and not another user's", async () => {

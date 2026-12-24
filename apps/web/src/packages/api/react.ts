@@ -50,6 +50,8 @@ export const queryKeys = {
     pages: (threadId: SessionId) => [...messages, "pages", threadId] as const,
     /** The Turns sent from this page: written as they stream, never read from the server. */
     sent: (threadId: SessionId | undefined) => [...messages, "sent", threadId ?? null] as const,
+    /** A Turn this page did not send, while it reads on it. */
+    attached: (threadId: SessionId) => [...messages, "attached", threadId] as const,
   },
   approvals: {
     all: approvals,

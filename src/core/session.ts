@@ -7,7 +7,8 @@ export type Channel = "api" | "cli" | "scheduler";
  * `scheduled_result` marks a Run's result delivered into the Session its Schedule was created in;
  * `warn` and `error` mark a Run's alert there.
  */
-export type MessageKind = "chat" | "scheduled_result" | "warn" | "error";
+export type AlertSeverity = "warn" | "error";
+export type MessageKind = "chat" | "scheduled_result" | AlertSeverity;
 
 export interface Session {
   readonly id: string;
