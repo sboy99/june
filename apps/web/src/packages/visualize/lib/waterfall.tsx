@@ -14,34 +14,34 @@ function barStyle({ startMs, durationMs }: TraceStep, total: number) {
 }
 
 type WaterfallProps = {
-  readonly steps: readonly TraceStep[];
+  readonly traceSteps: readonly TraceStep[];
   readonly selected: TraceStep;
-  readonly onSelect: (step: TraceStep) => void;
+  readonly onSelect: (traceStep: TraceStep) => void;
 };
 
 /** One row a step, on a time line shared by all. */
-export function Waterfall({ steps, selected, onSelect }: WaterfallProps) {
-  const total = totalMs(steps);
+export function Waterfall({ traceSteps, selected, onSelect }: WaterfallProps) {
+  const total = totalMs(traceSteps);
   return (
     <ol aria-label="Timeline" className="flex flex-col gap-0p5">
-      {steps.map((step) => (
-        <li key={step.id}>
+      {traceSteps.map((traceStep) => (
+        <li key={traceStep.id}>
           <button
             type="button"
-            aria-pressed={step.id === selected.id}
-            onClick={() => onSelect(step)}
+            aria-pressed={traceStep.id === selected.id}
+            onClick={() => onSelect(traceStep)}
             className={`group grid h-control w-full cursor-pointer grid-cols-[var(--size-trace-name)_minmax(0,1fr)_var(--size-label-col)] items-center gap-3 rounded-md px-2 text-left font-mono text-mono aria-pressed:bg-selection ${focusRing}`}
           >
-            <span className="truncate">{step.name}</span>
+            <span className="truncate">{traceStep.name}</span>
             <span className="relative h-2">
               <span
                 data-testid="bar"
-                className={`absolute inset-y-0 rounded-sm ${toneOf(step).bar}`}
-                style={barStyle(step, total)}
+                className={`absolute inset-y-0 rounded-sm ${toneOf(traceStep).bar}`}
+                style={barStyle(traceStep, total)}
               />
             </span>
             <span className="text-right text-muted group-aria-pressed:text-text">
-              {step.status === "pending" ? "–" : seconds(step.durationMs)}
+              {traceStep.status === "pending" ? "–" : seconds(traceStep.durationMs)}
             </span>
           </button>
         </li>

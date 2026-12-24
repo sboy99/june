@@ -1,10 +1,10 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { diagram, inspector, renderVisualize, step, timeline, trace } from "./load.tsx";
+import { diagram, inspector, renderVisualize, timeline, trace, traceStep } from "./load.tsx";
 
 afterEach(cleanup);
 
-const llm = step({
+const llm = traceStep({
   id: "a-llm",
   name: "chat.completion",
   kind: "llm",
@@ -12,7 +12,7 @@ const llm = step({
   durationMs: 1500,
   rows: [{ key: "model", value: "june-large" }],
 });
-const tool = step({
+const tool = traceStep({
   id: "a-tool",
   name: "route.plan",
   startMs: 1500,
@@ -26,7 +26,7 @@ test("draws the open thread's newest run as cards, under a summary of it", async
       trace({
         id: "old",
         startedAt: "2026-01-01T12:00:00.000Z",
-        steps: [step({ id: "o", name: "old.step" })],
+        steps: [traceStep({ id: "o", name: "old.step" })],
       }),
       trace({ id: "new", steps: [llm, tool] }),
       trace({ id: "other", sessionId: "elsewhere", startedAt: "2026-02-01T00:00:00.000Z" }),
@@ -56,10 +56,10 @@ test("places each bar by its step's start and sizes it by its duration", async (
       trace({
         id: "bars",
         steps: [
-          step({ id: "b1", name: "first", startMs: 0, durationMs: 1000 }),
-          step({ id: "b2", name: "blink", startMs: 1000, durationMs: 1 }),
-          step({ id: "b3", name: "rest", startMs: 1000, durationMs: 3000 }),
-          step({ id: "b4", name: "last", startMs: 4000, durationMs: 0 }),
+          traceStep({ id: "b1", name: "first", startMs: 0, durationMs: 1000 }),
+          traceStep({ id: "b2", name: "blink", startMs: 1000, durationMs: 1 }),
+          traceStep({ id: "b3", name: "rest", startMs: 1000, durationMs: 3000 }),
+          traceStep({ id: "b4", name: "last", startMs: 4000, durationMs: 0 }),
         ],
       }),
     ],
@@ -81,9 +81,9 @@ test("inspects the first LLM step until another is picked, on either drawing", a
       trace({
         id: "pick",
         steps: [
-          step({ id: "c-in", name: "your.message", kind: "input" }),
-          step({ ...llm, id: "c-llm" }),
-          step({ ...tool, id: "c-tool", code: '<img src=x onerror="alert(1)">' }),
+          traceStep({ id: "c-in", name: "your.message", kind: "input" }),
+          traceStep({ ...llm, id: "c-llm" }),
+          traceStep({ ...tool, id: "c-tool", code: '<img src=x onerror="alert(1)">' }),
         ],
       }),
     ],
@@ -110,9 +110,9 @@ test("outlines a failed or denied step in red and says which it was", async () =
       trace({
         id: "red",
         steps: [
-          step({ id: "r1", name: "files.read", status: "ok" }),
-          step({ id: "r2", name: "radio.scan", status: "fail" }),
-          step({
+          traceStep({ id: "r1", name: "files.read", status: "ok" }),
+          traceStep({ id: "r2", name: "radio.scan", status: "fail" }),
+          traceStep({
             id: "r3",
             name: "shell.run",
             status: "denied",

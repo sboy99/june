@@ -1,1 +1,1 @@
-export { showInVisualize, type ToolCallStep } from "./lib/selection.ts";
+export { showInVisualize, type ToolCallTraceStep } from "./lib/selection.ts";

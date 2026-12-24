@@ -9,7 +9,7 @@ import type { TraceQuery } from "../client.ts";
 import { check } from "./check.ts";
 import { createCollection } from "./collection.ts";
 import type { SeedTrace } from "./seed.ts";
-import { inOrder, type PlannedSteps } from "./trace-steps.ts";
+import { inOrder, type PlannedTraceSteps } from "./trace-steps.ts";
 
 interface Trace extends TracedRun {
   readonly steps: readonly TraceStep[];
@@ -23,52 +23,59 @@ export type TracedTurn = {
 
 /** The trace of a Turn under way. */
 export interface TurnTrace {
-  readonly planned: PlannedSteps;
+  readonly planned: PlannedTraceSteps;
   /** Every step as it stands before the Turn has begun on any. */
   readonly pending: readonly TraceStep[];
   /** Marks a step as under way, and returns it as it then stands. */
-  run(step: TraceStep): TraceStep;
+  run(traceStep: TraceStep): TraceStep;
   /** Marks a step as ended, as planned unless `patch` says otherwise. */
-  finish(step: TraceStep, patch?: Partial<TraceStep>): TraceStep;
+  finish(traceStep: TraceStep, patch?: Partial<TraceStep>): TraceStep;
   /** The Turn is over: steps it never reached go, and one it was on did not succeed. */
   close(): void;
 }
 
 /** A step not yet ended says nothing of how it went. */
-const unended = ({ code: _, ...step }: TraceStep, status: "pending" | "running"): TraceStep => ({
-  ...step,
+const unended = (
+  { code: _, ...traceStep }: TraceStep,
+  status: "pending" | "running",
+): TraceStep => ({
+  ...traceStep,
   status,
   rows: [],
 });
 
-function createTurnTrace(planned: PlannedSteps, write: (steps: readonly TraceStep[]) => void) {
-  const pending = inOrder(planned).map((step) => unended(step, "pending"));
-  let steps = pending;
+function createTurnTrace(
+  planned: PlannedTraceSteps,
+  write: (traceSteps: readonly TraceStep[]) => void,
+) {
+  const pending = inOrder(planned).map((traceStep) => unended(traceStep, "pending"));
+  let traceSteps = pending;
   let open = true;
   const put = (next: TraceStep) => {
     if (!open) return next;
-    steps = steps.map((step) => (step.id === next.id ? next : step));
-    write(steps);
+    traceSteps = traceSteps.map((traceStep) => (traceStep.id === next.id ? next : traceStep));
+    write(traceSteps);
     return next;
   };
-  write(steps);
+  write(traceSteps);
 
   return {
     planned,
     pending,
-    run: (step: TraceStep) => put(unended(step, "running")),
-    finish: (step: TraceStep, patch: Partial<TraceStep> = {}) => put({ ...step, ...patch }),
+    run: (traceStep: TraceStep) => put(unended(traceStep, "running")),
+    finish: (traceStep: TraceStep, patch: Partial<TraceStep> = {}) =>
+      put({ ...traceStep, ...patch }),
     close: () => {
       if (!open) return;
       open = false;
       // The ask, planned as denied, is the one step that can end a Turn unanswered.
       const unanswered = planned.ask?.id;
       write(
-        steps
-          .filter((step) => step.status !== "pending")
-          .map((step): TraceStep => {
-            if (step.status !== "running") return step;
-            return { ...step, status: step.id === unanswered ? "denied" : "fail" };
+        traceSteps
+          .filter((traceStep) => traceStep.status !== "pending")
+          .map((traceStep): TraceStep => {
+            if (traceStep.status !== "running") return traceStep;
+            return { ...traceStep, status: traceStep.id === unanswered ? "denied" : "fail" };
           }),
       );
     },
@@ -84,10 +91,12 @@ export function createTraces(seeds: readonly SeedTrace[], now: () => number) {
 
   return {
     /** Traces a Turn from its start: it is listed and read at once. */
-    open(turn: TracedTurn, planned: PlannedSteps): TurnTrace {
+    open(turn: TracedTurn, planned: PlannedTraceSteps): TurnTrace {
       const trace = toTrace({ ...turn, steps: [] });
       traces.add(trace);
-      return createTurnTrace(planned, (steps) => traces.replace({ ...trace, steps }));
+      return createTurnTrace(planned, (traceSteps) =>
+        traces.replace({ ...trace, steps: traceSteps }),
+      );
     },
     client: {
       list: async ({ sessionId }: TraceQuery = {}): Promise<TracedRun[]> =>

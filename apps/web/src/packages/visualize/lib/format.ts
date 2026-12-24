@@ -20,5 +20,5 @@ export function timing({ status, durationMs }: TraceStep): string {
 }
 
 /** From the start of the trace to the end of its last step. */
-export const totalMs = (steps: readonly TraceStep[]) =>
-  Math.max(0, ...steps.map((step) => step.startMs + step.durationMs));
+export const totalMs = (traceSteps: readonly TraceStep[]) =>
+  Math.max(0, ...traceSteps.map((traceStep) => traceStep.startMs + traceStep.durationMs));

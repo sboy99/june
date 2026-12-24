@@ -6,31 +6,31 @@ import { Inspector } from "./inspector.tsx";
 import { RunPicker } from "./run-picker.tsx";
 import { useSelection } from "./selection.ts";
 import { Summary } from "./summary.tsx";
-import { useRuns, useSteps } from "./use-traces.ts";
+import { useRuns, useTraceSteps } from "./use-traces.ts";
 import { Waterfall } from "./waterfall.tsx";
 
 const note = "text-small text-muted";
 
 /** The diagram and timeline, with the inspector beside them where there is room, else below. */
-function Steps({ steps }: { readonly steps: readonly TraceStep[] }) {
-  const stepId = useSelection((state) => state.stepId);
+function TraceSteps({ traceSteps }: { readonly traceSteps: readonly TraceStep[] }) {
+  const traceStepId = useSelection((state) => state.traceStepId);
   const callId = useSelection((state) => state.callId);
-  const selectStep = useSelection((state) => state.selectStep);
+  const selectTraceStep = useSelection((state) => state.selectTraceStep);
   const selected =
-    steps.find((step) => step.id === stepId) ??
-    steps.find((step) => callId !== undefined && step.callId === callId) ??
-    steps.find((step) => step.kind === "llm") ??
-    steps[0];
+    traceSteps.find((traceStep) => traceStep.id === traceStepId) ??
+    traceSteps.find((traceStep) => callId !== undefined && traceStep.callId === callId) ??
+    traceSteps.find((traceStep) => traceStep.kind === "llm") ??
+    traceSteps[0];
   if (!selected) return <p className={note}>This run has no steps.</p>;
-  const onSelect = (step: TraceStep) => selectStep(step.id);
+  const onSelect = (traceStep: TraceStep) => selectTraceStep(traceStep.id);
   return (
     <div className="grid items-start gap-3 @3xl:grid-cols-[minmax(0,1fr)_var(--size-inspector)]">
       <div className="flex min-w-0 flex-col gap-3">
-        <Diagram steps={steps} selected={selected} onSelect={onSelect} />
+        <Diagram traceSteps={traceSteps} selected={selected} onSelect={onSelect} />
         <h2 className="text-label uppercase text-muted">Timeline</h2>
-        <Waterfall steps={steps} selected={selected} onSelect={onSelect} />
+        <Waterfall traceSteps={traceSteps} selected={selected} onSelect={onSelect} />
       </div>
-      <Inspector step={selected} />
+      <Inspector traceStep={selected} />
     </div>
   );
 }
@@ -43,22 +43,22 @@ type RunProps = {
 
 function Run({ runs, run }: RunProps) {
   const selectRun = useSelection((state) => state.selectRun);
-  const { data: steps, isError, refetch } = useSteps(run.id);
+  const { data: traceSteps, isError, refetch } = useTraceSteps(run.id);
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-3">
-        <Summary run={run} steps={steps} />
+        <Summary run={run} traceSteps={traceSteps} />
         <RunPicker runs={runs} picked={run} onPick={selectRun} />
       </div>
       <p className="break-words text-small text-muted">“{run.prompt}”</p>
-      {steps ? <Steps steps={steps} /> : null}
-      {!steps && isError ? (
+      {traceSteps ? <TraceSteps traceSteps={traceSteps} /> : null}
+      {!traceSteps && isError ? (
         <LoadFailed
           message="This run didn't load. Retry to read it."
           onRetry={() => void refetch()}
         />
       ) : null}
-      {!steps && !isError ? <p className={note}>Reading the run.</p> : null}
+      {!traceSteps && !isError ? <p className={note}>Reading the run.</p> : null}
     </>
   );
 }

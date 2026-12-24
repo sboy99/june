@@ -14,9 +14,9 @@ function Arrow() {
 }
 
 type CardProps = {
-  readonly step: TraceStep;
+  readonly traceStep: TraceStep;
   readonly selected: boolean;
-  readonly onSelect: (step: TraceStep) => void;
+  readonly onSelect: (traceStep: TraceStep) => void;
 };
 
 const states: Readonly<Partial<Record<TraceStep["status"], string>>> = {
@@ -24,21 +24,21 @@ const states: Readonly<Partial<Record<TraceStep["status"], string>>> = {
   running: "border-dashed",
 };
 
-function Card({ step, selected, onSelect }: CardProps) {
-  const tone = toneOf(step);
-  const gates = step.rows.filter(({ key }) => GATE_KEY.test(key));
+function Card({ traceStep, selected, onSelect }: CardProps) {
+  const tone = toneOf(traceStep);
+  const gates = traceStep.rows.filter(({ key }) => GATE_KEY.test(key));
   return (
     <button
       type="button"
       aria-pressed={selected}
-      onClick={() => onSelect(step)}
-      className={`w-trace-card cursor-pointer rounded-lg border bg-bg px-2p5 py-2 text-left aria-pressed:ring-2 aria-pressed:ring-accent ${tone.border} ${states[step.status] ?? ""} ${focusRing}`}
+      onClick={() => onSelect(traceStep)}
+      className={`w-trace-card cursor-pointer rounded-lg border bg-bg px-2p5 py-2 text-left aria-pressed:ring-2 aria-pressed:ring-accent ${tone.border} ${states[traceStep.status] ?? ""} ${focusRing}`}
     >
       <span className={`block text-label uppercase font-mono ${tone.text}`}>
-        {kindNames[step.kind]}
+        {kindNames[traceStep.kind]}
       </span>
-      <span className="block truncate text-strong">{step.name}</span>
-      <span className="block text-mono font-mono text-muted">{timing(step)}</span>
+      <span className="block truncate text-strong">{traceStep.name}</span>
+      <span className="block text-mono font-mono text-muted">{timing(traceStep)}</span>
       {gates.map(({ key, value }) => (
         <span key={key} className="block text-mono font-mono text-muted">
           {key} · {value}
@@ -49,22 +49,22 @@ function Card({ step, selected, onSelect }: CardProps) {
 }
 
 type DiagramProps = {
-  readonly steps: readonly TraceStep[];
+  readonly traceSteps: readonly TraceStep[];
   readonly selected: TraceStep;
-  readonly onSelect: (step: TraceStep) => void;
+  readonly onSelect: (traceStep: TraceStep) => void;
 };
 
 /** The steps in order as cards, wrapping in rows, with an arrow into each but the first. */
-export function Diagram({ steps, selected, onSelect }: DiagramProps) {
+export function Diagram({ traceSteps, selected, onSelect }: DiagramProps) {
   return (
     <ol
       aria-label="Run steps"
       className="flex flex-wrap items-center gap-x-1p5 gap-y-3 rounded-lg border border-border-variant bg-diagram-bg p-4"
     >
-      {steps.map((step, index) => (
-        <li key={step.id} className="flex items-center gap-1p5">
+      {traceSteps.map((traceStep, index) => (
+        <li key={traceStep.id} className="flex items-center gap-1p5">
           {index > 0 ? <Arrow /> : null}
-          <Card step={step} selected={step.id === selected.id} onSelect={onSelect} />
+          <Card traceStep={traceStep} selected={traceStep.id === selected.id} onSelect={onSelect} />
         </li>
       ))}
     </ol>

@@ -24,7 +24,7 @@ const CHARS_PER_TOKEN = 4;
 const tokens = (text: string) => String(Math.ceil(text.length / CHARS_PER_TOKEN));
 
 /** A Turn's steps, each as it ends if all goes well. */
-export interface PlannedSteps {
+export interface PlannedTraceSteps {
   readonly input: TraceStep;
   readonly context: TraceStep;
   readonly plan: TraceStep;
@@ -36,17 +36,17 @@ export interface PlannedSteps {
   readonly ask: TraceStep | undefined;
 }
 
-export const inOrder = (steps: PlannedSteps): readonly TraceStep[] =>
+export const inOrder = (traceSteps: PlannedTraceSteps): readonly TraceStep[] =>
   [
-    steps.input,
-    steps.context,
-    steps.plan,
-    ...steps.tools,
-    steps.answer,
-    ...steps.writes,
-    steps.reply,
-    steps.ask,
-  ].filter((step) => step !== undefined);
+    traceSteps.input,
+    traceSteps.context,
+    traceSteps.plan,
+    ...traceSteps.tools,
+    traceSteps.answer,
+    ...traceSteps.writes,
+    traceSteps.reply,
+    traceSteps.ask,
+  ].filter((traceStep) => traceStep !== undefined);
 
 function toolDraft({ tool, args, output, durationMs, denied }: PlannedTool): Draft {
   return {
@@ -176,11 +176,11 @@ function closingDrafts({ tools, reply }: Plan) {
 }
 
 /** Every step of a Turn, known before it runs, one after the other. */
-export function planSteps(turning: Turning): PlannedSteps {
+export function planTraceSteps(turning: Turning): PlannedTraceSteps {
   const { traceId, plan } = turning;
   let count = 0;
   let startMs = 0;
-  const step = ({ rows = {}, ...draft }: Draft): TraceStep => {
+  const traceStep = ({ rows = {}, ...draft }: Draft): TraceStep => {
     count += 1;
     const placed = {
       ...draft,
@@ -192,20 +192,20 @@ export function planSteps(turning: Turning): PlannedSteps {
     return traceStepSchema.parse(placed);
   };
   const callStep = (draft: Draft, index: number) =>
-    step({ ...draft, callId: `${turning.turnId}-c${index + 1}` });
+    traceStep({ ...draft, callId: `${turning.turnId}-c${index + 1}` });
 
   // In the order they run: each takes its place on the time line from those before it.
   const { input, context } = openingDrafts(turning);
   const { first, answer } = modelDrafts(turning);
   const { writes, reply } = closingDrafts(plan);
   return {
-    input: step(input),
-    context: step(context),
-    plan: step(first),
+    input: traceStep(input),
+    context: traceStep(context),
+    plan: traceStep(first),
     tools: plan.tools.map((tool, index) => callStep(toolDraft(tool), index)),
-    answer: answer && step(answer),
-    writes: writes.map(step),
-    reply: reply && step(reply),
+    answer: answer && traceStep(answer),
+    writes: writes.map(traceStep),
+    reply: reply && traceStep(reply),
     ask: plan.ask && callStep(askDraft(plan.ask), plan.tools.length),
   };
 }

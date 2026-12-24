@@ -5,9 +5,11 @@ import { createFakeClient, type FakeSeed, type SeedTrace } from "../../api/fake.
 import { ApiProvider } from "../../api/react.ts";
 import { VisualizeView } from "../index.ts";
 
-type Step = SeedTrace["steps"][number];
+type TraceStepSeed = SeedTrace["steps"][number];
 
-export const step = (fields: Partial<Step> & Pick<Step, "id" | "name">): Step => ({
+export const traceStep = (
+  fields: Partial<TraceStepSeed> & Pick<TraceStepSeed, "id" | "name">,
+): TraceStepSeed => ({
   kind: "tool",
   startMs: 0,
   durationMs: 100,

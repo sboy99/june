@@ -7,7 +7,7 @@ import { MessageLog } from "./message-log.tsx";
 import { OlderNotice } from "./older-notice.tsx";
 import { type ShownMessage, toRows } from "./rows.ts";
 import { shownLog } from "./thread-log.ts";
-import type { StepRef } from "./tool-group.tsx";
+import type { TraceStepRef } from "./tool-group.tsx";
 import { useAsks } from "./use-asks.ts";
 import { useMessages } from "./use-messages.ts";
 import { useRun } from "./use-run.ts";
@@ -19,7 +19,7 @@ export type ChatViewProps = Omit<ComposerViews, "onVisualize"> & {
    * Shows Visualize: at the step of a tool row the user picked, or, with none, at the run just sent
    * by "Visualize next send", which is disabled without this.
    */
-  readonly openInVisualize?: (step?: StepRef) => void;
+  readonly openInVisualize?: (traceStep?: TraceStepRef) => void;
 };
 
 const note = "py-2 text-center text-muted";
@@ -27,7 +27,7 @@ const note = "py-2 text-center text-muted";
 const column = "mx-auto flex max-w-chat-max flex-col items-center gap-2 px-8 pt-6 max-phone:px-3";
 
 type LogProps = {
-  readonly onOpenStep: ((step: StepRef) => void) | undefined;
+  readonly onOpenTraceStep: ((traceStep: TraceStepRef) => void) | undefined;
   /** Without the stored messages, which `shown` holds: see `ChatView`. */
   readonly log: Omit<ReturnType<typeof useMessages>, "messages">;
   readonly run: ReturnType<typeof useRun>;
@@ -38,7 +38,7 @@ type LogProps = {
   readonly onAnswer: OnAnswer;
 };
 
-function Log({ log, run, shown, asking, onAnswer, onOpenStep }: LogProps) {
+function Log({ log, run, shown, asking, onAnswer, onOpenTraceStep }: LogProps) {
   const { threadId, loading, failed, retry, older } = log;
   if (failed) {
     return (
@@ -61,7 +61,7 @@ function Log({ log, run, shown, asking, onAnswer, onOpenStep }: LogProps) {
         threadId={threadId}
         rows={toRows(shown)}
         older={older}
-        onOpenStep={onOpenStep}
+        onOpenTraceStep={onOpenTraceStep}
         onRetry={run.busy || asking ? undefined : run.retry}
         onAnswer={onAnswer}
         latestTurn={run.turns.at(-1)?.id}
@@ -90,7 +90,7 @@ export function ChatView({ channel, openInVisualize, ...views }: ChatViewProps) 
           shown={shown}
           asking={asking}
           onAnswer={asks.answer}
-          onOpenStep={openInVisualize}
+          onOpenTraceStep={openInVisualize}
         />
       </div>
       <Composer

@@ -13,7 +13,7 @@ export function useRuns(sessionId: SessionId | undefined) {
 }
 
 /** The steps of one run. */
-export function useSteps(traceId: TraceId) {
+export function useTraceSteps(traceId: TraceId) {
   const client = useJuneClient();
   return useQuery({
     queryKey: queryKeys.traces.detail(traceId),

@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import type { JuneClient } from "../../api/client.ts";
 import { JuneError } from "../../api/errors.ts";
-import { diagram, inspector, renderVisualize, step, trace } from "./load.tsx";
+import { diagram, inspector, renderVisualize, trace, traceStep } from "./load.tsx";
 
 afterEach(cleanup);
 
@@ -10,9 +10,9 @@ const earlier = trace({
   id: "earlier",
   prompt: "Is the pharmacy safe?",
   startedAt: "2026-01-01T12:00:00.000Z",
-  steps: [step({ id: "e1", name: "memory.recall" })],
+  steps: [traceStep({ id: "e1", name: "memory.recall" })],
 });
-const latest = trace({ id: "latest", steps: [step({ id: "l1", name: "route.plan" })] });
+const latest = trace({ id: "latest", steps: [traceStep({ id: "l1", name: "route.plan" })] });
 
 test("picks an earlier run of the thread from a list", async () => {
   renderVisualize({ traces: [earlier, latest] });
@@ -44,8 +44,8 @@ test("shows a step still waiting or running as such", async () => {
       trace({
         id: "live",
         steps: [
-          step({ id: "w1", name: "a", status: "running" }),
-          step({ id: "w2", name: "b", status: "pending" }),
+          traceStep({ id: "w1", name: "a", status: "running" }),
+          traceStep({ id: "w2", name: "b", status: "pending" }),
         ],
       }),
     ],

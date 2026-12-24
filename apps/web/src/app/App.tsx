@@ -8,7 +8,7 @@ import { ModelChip, SettingsMenu } from "../packages/settings/index.ts";
 import { AppShell } from "../packages/shell/index.ts";
 import { RoutesList, ThreadTabs } from "../packages/threads/index.ts";
 import { VisualizeView } from "../packages/visualize/index.ts";
-import { showInVisualize, type ToolCallStep } from "../packages/visualize/selection.ts";
+import { showInVisualize, type ToolCallTraceStep } from "../packages/visualize/selection.ts";
 import { NextRunLink } from "./next-run-link.tsx";
 import { NoticeCounts } from "./notice-counts.tsx";
 import { StatusPlaceholder } from "./placeholders.tsx";
@@ -23,8 +23,8 @@ const openChat = () => {
 };
 
 /** A tool row shows its step; "Visualize next send" shows the run just sent. */
-const openInVisualize = (step?: ToolCallStep) => {
-  showInVisualize(step);
+const openInVisualize = (traceStep?: ToolCallTraceStep) => {
+  showInVisualize(traceStep);
   window.location.hash = "visualize";
 };
 

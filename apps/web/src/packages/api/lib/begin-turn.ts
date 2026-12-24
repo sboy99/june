@@ -6,7 +6,7 @@ import type { FakeClock } from "./clock.ts";
 import type { Plan, World } from "./plan.ts";
 import { liveTurn, replayedTurn, type TurnError } from "./script.ts";
 import type { ThreadStore } from "./store.ts";
-import { planSteps } from "./trace-steps.ts";
+import { planTraceSteps } from "./trace-steps.ts";
 import type { createTraces } from "./traces.ts";
 import { createTurn, type Turn } from "./turn.ts";
 import { storeOutcome, turnMessage } from "./turn-record.ts";
@@ -38,7 +38,7 @@ export function createTurnStarter(deps: BeginDeps) {
     const turning = { traceId, turnId, prompt: text, plan, offered: TOOL_NAMES };
     const trace = traces.open(
       { id: traceId, sessionId, prompt: text },
-      planSteps({ ...turning, failed: error !== undefined }),
+      planTraceSteps({ ...turning, failed: error !== undefined }),
     );
     const script = liveTurn({
       ids: { sessionId, turnId, traceId },

@@ -3,7 +3,7 @@ import type { ShownCall } from "./live-calls.ts";
 import { rowClass } from "./row.tsx";
 import type { Step } from "./rows.ts";
 
-export type StepRef = { readonly traceId: string; readonly callId: string };
+export type TraceStepRef = { readonly traceId: string; readonly callId: string };
 
 const MS_PER_SECOND = 1000;
 
@@ -70,15 +70,15 @@ function ToolRow({ call, onOpen }: ToolRowProps) {
 
 type ToolGroupProps = {
   readonly steps: readonly Step[];
-  readonly onOpenStep: ((step: StepRef) => void) | undefined;
+  readonly onOpenTraceStep: ((traceStep: TraceStepRef) => void) | undefined;
 };
 
-export function ToolGroup({ steps, onOpenStep }: ToolGroupProps) {
+export function ToolGroup({ steps, onOpenTraceStep }: ToolGroupProps) {
   return (
     <ul aria-label="Tool calls" className="flex flex-col gap-1p5">
       {steps.map(({ traceId, call }) => (
         <li key={call.callId}>
-          <ToolRow call={call} onOpen={() => onOpenStep?.({ traceId, callId: call.callId })} />
+          <ToolRow call={call} onOpen={() => onOpenTraceStep?.({ traceId, callId: call.callId })} />
         </li>
       ))}
     </ul>
