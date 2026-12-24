@@ -12,8 +12,8 @@ import {
 // client parses `{ type: frame.event, ...JSON.parse(frame.data) }`.
 
 /**
- * Increases within a stream, so a client can resume after the last one it saw. Optional because the
- * api does not send it yet.
+ * The SSE `id` of a live Turn's event: it counts up from 1 within the Turn, so a client can resume
+ * after the last one it saw (`Last-Event-ID`). Absent on a replay.
  */
 const base = z.object({ id: z.number().int().nonnegative().optional() });
 
@@ -76,6 +76,13 @@ const replayedEventSchema = base.extend({
   partial: z.boolean(),
 });
 
+/** Ends a Turn that was cancelled: what it had replied is stored, and nothing after it ran. */
+const cancelledEventSchema = base.extend({
+  type: z.literal("done"),
+  partial: z.literal(true),
+  stopReason: z.literal("cancelled"),
+});
+
 const errorEventSchema = base.extend({
   type: z.literal("error"),
   code: z.enum(["model_unavailable", "gate4_blocked", "tool_failed", "internal"]),
@@ -96,10 +103,14 @@ const liveEventSchema = z.discriminatedUnion("type", [
 ]);
 
 /**
- * Discriminated on `type`. The replayed `done` sits beside the others because Zod allows one member
- * per `type` value in a discriminated union.
+ * Discriminated on `type`. The replayed and cancelled `done` sit beside the others because Zod allows
+ * one member per `type` value in a discriminated union.
  */
-export const streamEventSchema = z.union([liveEventSchema, replayedEventSchema]);
+export const streamEventSchema = z.union([
+  liveEventSchema,
+  replayedEventSchema,
+  cancelledEventSchema,
+]);
 export type StreamEvent = z.infer<typeof streamEventSchema>;
 
 /** The same union before parsing, with plain strings for ids: what a sender builds. */

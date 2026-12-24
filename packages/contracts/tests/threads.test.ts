@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import {
   attachmentSchema,
+  cancelTurnResponseSchema,
   createSessionResponseSchema,
   feedbackRequestSchema,
   feedbackResponseSchema,
@@ -167,3 +168,10 @@ test("a tool call may say how long it took", () => {
   expect(toolCallSchema.parse({ ...call, durationMs: 1400 }).durationMs).toBe(1400);
   expect(toolCallSchema.safeParse({ ...call, durationMs: -1 }).success).toBe(false);
 });
+
+checkSchema(
+  "cancelTurnResponse",
+  cancelTurnResponseSchema,
+  { cancelled: true },
+  { cancelled: "yes" },
+);

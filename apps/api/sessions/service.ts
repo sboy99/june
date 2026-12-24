@@ -17,6 +17,7 @@ import type { Tracer } from "@june/obs";
 import { type SessionManager, SessionNotFound, type SessionSummaryTrigger } from "@june/session";
 
 import type { InboundDeps } from "../shared/inbound.ts";
+import type { TurnTiming } from "./live-turns.ts";
 import { type StartedTurn, startTurn, type TurnGates } from "./turns";
 import { type MessageView, type ThreadView, toMessageViews, toThreadView } from "./views.ts";
 
@@ -44,6 +45,8 @@ export interface SessionsDeps extends Pick<InboundDeps, "limiter" | "deduper"> {
   readonly metrics?: IMetrics;
   /** Tracks running Turns so shutdown can let them finish or abort them. Omit and none are tracked. */
   readonly inFlight?: InFlight;
+  /** How long a dropped Turn waits for a reader, and a finished one is kept. */
+  readonly turnTiming?: TurnTiming;
 }
 
 const API_CHANNEL = "api";

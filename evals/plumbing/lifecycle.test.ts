@@ -131,7 +131,7 @@ test("a turn that outlives the grace period is paused (aborted), the stream ends
   const body = await run.body;
   await run.lifecycle.shutdown("wait");
 
-  expect(body).not.toContain("event: done");
+  expect(body).toContain('"stopReason":"cancelled"');
   expect(run.order).toEqual(["stop-accepting", "dispose-sandboxes", "checkpoint", "close"]);
   expect(run.exits).toEqual([0]);
   expect(walBytes(run.dbPath)).toBe(0);
