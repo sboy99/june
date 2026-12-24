@@ -50,12 +50,15 @@ export const cancelled: StreamEventInput = {
 };
 export const delta = (text: string): StreamEventInput => ({ type: "delta", text });
 
-export async function sendScripted(text = "Go.") {
+type Options = Pick<NonNullable<Parameters<typeof openChat>[0]>, "tabs" | "threads">;
+
+export async function sendScripted(text = "Go.", options: Options = {}) {
   const june = scripted();
   const frames = manualFrames();
   const onRender = vi.fn();
   await openChat({
     threads: [thread([])],
+    ...options,
     client: june.client,
     wrap: (chat) => (
       <Profiler id="chat" onRender={onRender}>

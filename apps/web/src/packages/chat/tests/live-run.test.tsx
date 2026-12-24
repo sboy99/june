@@ -181,3 +181,28 @@ test("keeps a stopped exchange above the ones sent after it", async () => {
   ]);
   expect(rows()[0]).toBe("YOUFirst.");
 }, 20_000);
+
+const dotOf = (tab: string) =>
+  within(screen.getByRole("tab", { name: new RegExp(tab) })).queryByRole("img", {
+    name: "June is replying",
+  });
+
+test("marks a thread's tab while June works in it, from whichever thread is open", async () => {
+  const { emit, frames, stream } = await sendScripted("Go.", {
+    tabs: true,
+    threads: [thread([]), { id: "depot", title: "Depot", messages: [] }],
+  });
+  await emit(meta);
+  await frames.next();
+
+  expect(dotOf("Mall")?.className).toContain("bg-accent");
+  expect(dotOf("Depot")).toBeNull();
+
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Depot" }), { button: 0 });
+  expect(dotOf("Mall")).not.toBeNull();
+
+  await act(async () => stream.end());
+  await frames.next();
+
+  expect(dotOf("Mall")).toBeNull();
+});
