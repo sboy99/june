@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
 
 import { FakeModelGateway } from "@june/gateway";
+import { PromptRegistry } from "@june/prompts";
 import { JuneDb } from "@june/store";
 
 import { liveEnabled } from "../run.ts";
@@ -11,6 +12,7 @@ import { createLearningWorker, seedSemantic } from "../support/learning.ts";
 import { liveGateway } from "../support/live-models.ts";
 
 const USER_ID = "live-corrector";
+const PROMPTS_DIR = join(import.meta.dir, "../../prompts");
 const TIMEOUT_MS = 120_000;
 const USAGE = { type: "usage", model: "fake", usage: { inputTokens: 1, outputTokens: 1 } } as const;
 const REPLY = [{ type: "delta", text: "Noted." }, USAGE] as const;
@@ -45,7 +47,11 @@ test.skipIf(!liveEnabled())(
       kind: "correction",
       createdAt: new Date().toISOString(),
     });
-    const worker = createLearningWorker({ db, reflection: liveGateway() });
+    const worker = createLearningWorker({
+      db,
+      reflection: liveGateway(),
+      prompts: new PromptRegistry(PROMPTS_DIR),
+    });
 
     await worker.reflection!.trigger.sweep();
     await worker.runner.drain();

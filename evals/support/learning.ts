@@ -5,6 +5,7 @@ import {
   fakeClock,
   fakePrompts,
   type IModelGateway,
+  type IPromptRegistry,
   isoAt,
   type Memory,
 } from "@june/core";
@@ -53,6 +54,8 @@ export interface LearningWorkerOptions {
   readonly db: JuneDb;
   /** Plays the small Tier for Reflection: one script per `reflection.run`. */
   readonly reflection: IModelGateway;
+  /** Reflection's prompts; default placeholders, so a real model needs a `PromptRegistry`. */
+  readonly prompts?: IPromptRegistry;
   /** Plays the small Tier for `feedback.classify`; omit to leave those jobs pending. */
   readonly classifier?: IModelGateway;
   readonly clock?: FakeClock;
@@ -65,6 +68,7 @@ export interface LearningWorkerOptions {
 export function createLearningWorker({
   db,
   reflection,
+  prompts = fakePrompts(),
   classifier,
   clock = fakeClock(new SystemClock().now().getTime() + HOUR_MS),
 }: LearningWorkerOptions) {
@@ -78,7 +82,7 @@ export function createLearningWorker({
     onError: () => {},
     reflection: {
       gateway: reflection,
-      prompts: fakePrompts(),
+      prompts,
       embedder: new FakeEmbedder(),
       wantedVersion: EVAL_EMBEDDING_VERSION,
       writeConfig: loadMemoryWriteConfig({}),
