@@ -226,10 +226,7 @@ export class SqliteMemoryRepository implements IMemoryRepository {
   }
 
   public async putVector(userId: string, memoryId: string, vector: MemoryVector): Promise<boolean> {
-    prepareVectors(this.db, [vector]);
-    if (!(await this.findById(userId, memoryId))) return false;
-    this.db.transaction(() => writeVector(this.db, memoryId, vector));
-    return true;
+    return this.writeOwnedVector(userId, memoryId, vector);
   }
 
   public async putActiveVector(
@@ -237,13 +234,22 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     memoryId: string,
     vector: MemoryVector,
   ): Promise<boolean> {
+    return this.writeOwnedVector(userId, memoryId, vector, vector.version);
+  }
+
+  /** Writes one vector of the user's Memory if `writable` allows it, checked in the same transaction. */
+  private async writeOwnedVector(
+    userId: string,
+    memoryId: string,
+    vector: MemoryVector,
+    guarded?: EmbeddingVersion,
+  ): Promise<boolean> {
     prepareVectors(this.db, [vector]);
     if (!(await this.findById(userId, memoryId))) return false;
-    const key = embeddingVersionKey(vector.version);
     return this.db.transaction(() => {
-      if (this.activeKey() !== key) return false;
-      writeVector(this.db, memoryId, vector);
-      return true;
+      const allowed = this.writable([vector], guarded);
+      for (const each of allowed) writeVector(this.db, memoryId, each);
+      return allowed.length > 0;
     });
   }
 
