@@ -7,8 +7,10 @@ import { SchedulesView } from "../packages/schedules/index.ts";
 import { ModelChip, SettingsMenu } from "../packages/settings/index.ts";
 import { AppShell } from "../packages/shell/index.ts";
 import { RoutesList, ThreadTabs } from "../packages/threads/index.ts";
+import { NextRunLink } from "./next-run-link.tsx";
 import { NoticeCounts } from "./notice-counts.tsx";
-import { PanelPlaceholder, StatusPlaceholder, ViewPlaceholder } from "./placeholders.tsx";
+import { StatusPlaceholder, ViewPlaceholder } from "./placeholders.tsx";
+import { ReportPanel } from "./report-panel.tsx";
 import { useRoute } from "./routes.ts";
 import { ViewSwitch } from "./view-switch.tsx";
 
@@ -58,14 +60,19 @@ export function App({ asks }: AppProps) {
             </>
           ),
         }}
-        right={{ title: "Field report", content: <PanelPlaceholder /> }}
+        right={{ title: "Field report", content: <ReportPanel /> }}
         statusLeft={
           <>
             <StatusPlaceholder />
             <NoticeCounts onJump={openChat} />
           </>
         }
-        statusRight={<ModelChip />}
+        statusRight={
+          <>
+            <NextRunLink />
+            <ModelChip />
+          </>
+        }
       />
       <ForgetNotices />
     </>

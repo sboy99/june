@@ -10,6 +10,15 @@ export function sampleThreads(now: number): readonly SeedThread[] {
       id: "sample-1",
       title: "Mall → east gate",
       live: true,
+      state: {
+        threat: { choir: 30, weepers: 4, crowned: 0 },
+        legs: [
+          { name: "loading dock", status: "done" },
+          { name: "drainage line", status: "current" },
+          { name: "rail cut", status: "ahead" },
+          { name: "east gate", status: "ahead" },
+        ],
+      },
       messages: [
         {
           role: "user",

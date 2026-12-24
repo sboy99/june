@@ -1,6 +1,7 @@
 import type { ScheduleId } from "@june/contracts/ids";
 import type { Run, Schedule } from "@june/contracts/schedules";
 import { useQuery } from "@tanstack/react-query";
+import type { JuneClient } from "../../api/client.ts";
 import { queryKeys, useJuneClient } from "../../api/react.ts";
 
 /** How long after a run is due to read its next one. */
@@ -30,14 +31,19 @@ export function useSchedules() {
   });
 }
 
+/** Reads the newest Run of a Schedule: null when it has none. */
+export function lastRunQuery(client: JuneClient, scheduleId: ScheduleId) {
+  const query = { scheduleId, limit: 1 };
+  return {
+    queryKey: queryKeys.jobRuns.list(query),
+    queryFn: async () => (await client.jobRuns.list(query))[0] ?? null,
+  };
+}
+
 /** The newest Run of a Schedule: null when it has none, undefined while it is read. */
 export function useLastRun(scheduleId: ScheduleId) {
   const client = useJuneClient();
-  const query = { scheduleId, limit: 1 };
-  return useQuery({
-    queryKey: queryKeys.jobRuns.list(query),
-    queryFn: async () => (await client.jobRuns.list(query))[0] ?? null,
-  }).data;
+  return useQuery(lastRunQuery(client, scheduleId)).data;
 }
 
 /** The latest Runs, newest first, of one status or of all. */

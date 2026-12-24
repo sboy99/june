@@ -1,7 +1,14 @@
 import type { Approval } from "@june/contracts/approvals";
 import type { Memory } from "@june/contracts/memory";
 import type { Run, Schedule } from "@june/contracts/schedules";
-import { type Message, messageSchema, type ToolCall, threadSchema } from "@june/contracts/threads";
+import {
+  type Message,
+  messageSchema,
+  type ThreadState,
+  type ToolCall,
+  threadSchema,
+  threadStateSchema,
+} from "@june/contracts/threads";
 import type { traceStepSchema } from "@june/contracts/traces";
 import type { z } from "zod";
 import { check } from "./check.ts";
@@ -33,6 +40,8 @@ export interface SeedThread {
   readonly title: string;
   readonly live?: boolean;
   readonly failed?: boolean;
+  /** Its threat and route legs; none when absent. */
+  readonly state?: ThreadState;
   /** Oldest first. */
   readonly messages?: readonly SeedMessage[];
 }
@@ -154,5 +163,6 @@ function toRecord(thread: SeedThread, now: number): ThreadRecord {
     },
     "invalid seed",
   );
-  return { ...summary, messages };
+  const state = thread.state && check(threadStateSchema, thread.state, "invalid seed");
+  return { ...summary, messages, ...(state ? { state } : {}) };
 }

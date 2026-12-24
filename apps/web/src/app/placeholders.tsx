@@ -13,10 +13,6 @@ export function ViewPlaceholder({ view }: { readonly view: View }) {
   );
 }
 
-export function PanelPlaceholder() {
-  return <p className="px-3 py-1 text-small text-muted">Nothing yet.</p>;
-}
-
 /** June's state, the world and the time left. The last two make room on narrow screens. */
 export function StatusPlaceholder() {
   return (
