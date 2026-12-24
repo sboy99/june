@@ -20,12 +20,17 @@ afterEach(() => db.close());
 async function setup({
   timing = FAST,
   closing,
-}: { timing?: EventTiming; closing?: AbortSignal } = {}) {
+  maxStreams,
+}: { timing?: EventTiming; closing?: AbortSignal; maxStreams?: number } = {}) {
   const { app } = await createEvalApp({
     db,
     userId: "me",
     gateway: FakeModelGateway.steps([]),
-    events: { eventTiming: timing, ...(closing ? { closing } : {}) },
+    events: {
+      eventTiming: timing,
+      ...(closing ? { closing } : {}),
+      ...(maxStreams ? { maxStreams } : {}),
+    },
   });
   return app;
 }
@@ -99,6 +104,25 @@ test("ends a stream at the end of its lifetime, so a revoked token is checked ag
 
   expect((await stream.next())?.event).toBe("ready");
   expect(await stream.next()).toBeNull();
+});
+
+test("refuses a stream past the cap as unavailable, and takes it once one has gone", async () => {
+  const app = await setup({ maxStreams: 2 });
+  const first = frames(await app.request("/events"));
+  const second = frames(await app.request("/events"));
+  await first.next();
+  await second.next();
+
+  const refused = await app.request("/events");
+  expect(refused.status).toBe(503);
+  expect(await refused.json()).toEqual({ error: "too many event streams" });
+
+  await first.close();
+  await Bun.sleep(50);
+  const again = await app.request("/events");
+  expect(again.status).toBe(200);
+  await again.body!.cancel();
+  await second.close();
 });
 
 test("ends open streams when the API is shutting down", async () => {

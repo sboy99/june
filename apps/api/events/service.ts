@@ -20,6 +20,8 @@ export interface EventsDeps {
   /** Aborted when the API shuts down, which ends every open stream. */
   readonly closing?: AbortSignal;
   readonly eventTiming?: EventTiming;
+  /** How many streams may be open at once. */
+  readonly maxStreams?: number;
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {

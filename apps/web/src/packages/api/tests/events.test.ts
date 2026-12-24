@@ -88,6 +88,21 @@ test("reconnects a stream that has been silent for over 15 seconds", async () =>
   expect(sent).toHaveLength(2);
 });
 
+test("backs off from a June that says ready and then drops at once", async () => {
+  const { client, sent } = stubFetch(() => stream([READY]));
+  const controller = new AbortController();
+  const reading = (async () => {
+    for await (const _ of client.events(controller.signal));
+  })();
+
+  await vi.advanceTimersByTimeAsync(10_000);
+  controller.abort();
+  await reading;
+
+  // At once, then after 250ms, 1s and 4s.
+  expect(sent).toHaveLength(4);
+});
+
 test("stops with the error when the token is refused", async () => {
   const { client, sent } = stubFetch(() => Response.json({ error: "no" }, { status: 401 }));
 
