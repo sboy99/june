@@ -1,21 +1,16 @@
 import type { Approval } from "@june/contracts/approvals";
 import type { SessionId } from "@june/contracts/ids";
-import type { AlertKind, MessagePage } from "@june/contracts/threads";
+import type { MessagePage } from "@june/contracts/threads";
 import { type InfiniteData, InfiniteQueryObserver, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { queryKeys, useJuneClient } from "../../api/react.ts";
 import type { GivenAnswers } from "./asks-view.ts";
-import { shownLog } from "./thread-log.ts";
+import { type Notice, threadLog } from "./thread-log.ts";
 import { oldestFirst, threadPages } from "./thread-pages.ts";
 import { isBusy, type Turn } from "./turns.ts";
 import { asksKey } from "./use-asks.ts";
 
-export type Notice = {
-  readonly kind: AlertKind;
-  readonly threadId: SessionId;
-  readonly rowKey: string;
-  readonly at: string;
-};
+type ThreadNotice = Notice & { readonly threadId: SessionId };
 
 /**
  * The warning and error rows the logs of these threads hold, and whether June is at work in any.
@@ -62,7 +57,7 @@ export function useNotices(threadIds: readonly SessionId[]) {
   };
 }
 
-type ThreadNotices = { readonly busy: boolean; readonly notices: readonly Notice[] };
+type ThreadNotices = { readonly busy: boolean; readonly notices: readonly ThreadNotice[] };
 type Pages = InfiniteData<MessagePage> | undefined;
 
 /** What the query cache holds of a thread's log. */
@@ -76,10 +71,8 @@ type Held = {
 function noticesOf(threadId: SessionId, held: Held): ThreadNotices {
   const { pages, turns = [], approvals, answers } = held;
   const messages = pages ? oldestFirst(pages) : [];
-  const shown = shownLog({ messages, turns, approvals, answers });
-  const notices = shown.flatMap(({ kind, id, rowKey = id, createdAt }) =>
-    kind === "warn" || kind === "error" ? [{ kind, threadId, rowKey, at: createdAt }] : [],
-  );
+  const log = threadLog({ messages, turns, approvals, answers });
+  const notices = log.notices.map((notice) => ({ ...notice, threadId }));
   return { busy: turns.some(isBusy), notices };
 }
 

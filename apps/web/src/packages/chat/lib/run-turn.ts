@@ -2,36 +2,21 @@ import type { SessionId } from "@june/contracts/ids";
 import type { StreamEvent } from "@june/contracts/stream";
 import type { JuneClient } from "../../api/client.ts";
 import { JuneError } from "../../api/errors.ts";
+import { changeFor, failed, stopped } from "./apply-event.ts";
 import { createFrameBatch } from "./frame-batch.ts";
-import { stopRunningCalls, withCall } from "./live-calls.ts";
+import { stopRunningCalls } from "./live-calls.ts";
 import type { StopSwitch } from "./stop-switch.ts";
 import { isBusy, type Turn } from "./turns.ts";
 
 const UNSENT = "Not sent. Retry when the line is back.";
 const CUT_OFF = "The line dropped before she finished. Retry to ask again.";
-const STOPPED = "Stopped. Nothing after this point ran.";
-const ENDED_EARLY = "She was cut off before she finished. Retry to ask again.";
 
 /** How long June has to end a stopped Turn before the page stops listening to her. */
 const STOP_TIMEOUT_MS = 10_000;
 
 type Change = (turn: Turn) => Turn;
 
-const failed =
-  (message: string, unsent = false): Change =>
-  (turn) => ({
-    ...turn,
-    status: "failed",
-    calls: stopRunningCalls(turn.calls),
-    failure: { message, unsent, at: new Date().toISOString() },
-  });
-
-const stopped: Change = (turn) => ({
-  ...turn,
-  status: "stopped",
-  calls: stopRunningCalls(turn.calls),
-  failure: { message: STOPPED, unsent: false, at: new Date().toISOString() },
-});
+const now = () => new Date().toISOString();
 
 /** The events, each once: one whose id has been seen is a repeat. */
 async function* onceEach(events: AsyncIterable<StreamEvent>) {
@@ -41,37 +26,6 @@ async function* onceEach(events: AsyncIterable<StreamEvent>) {
     seen = event.id ?? seen;
     yield event;
   }
-}
-
-/** What an event adds to its Turn. */
-function changeFor(event: StreamEvent, stopPressed: boolean): Change | undefined {
-  if (event.type === "meta") {
-    return (turn) => ({ ...turn, status: "streaming", traceId: event.traceId });
-  }
-  if (event.type === "delta") {
-    const at = new Date().toISOString();
-    return (turn) => ({
-      ...turn,
-      reply: turn.reply + event.text,
-      repliedAt: turn.repliedAt ?? at,
-    });
-  }
-  if (
-    event.type === "tool_call" ||
-    event.type === "tool_result" ||
-    event.type === "approval_required"
-  ) {
-    return (turn) => ({ ...turn, calls: withCall(turn.calls, event) });
-  }
-  if (event.type === "warn") {
-    const warning = { message: event.message, at: new Date().toISOString() };
-    return (turn) => ({ ...turn, warnings: [...turn.warnings, warning] });
-  }
-  if (event.type === "error") return failed(event.message);
-  // A `done` is partial when the Turn was cancelled, or a replayed one had been cut short.
-  if (event.type !== "done" || !event.partial) return undefined;
-  // June also cancels on her own, as when she shuts down, and that is not the user's Stop.
-  return stopPressed ? stopped : failed(ENDED_EARLY);
 }
 
 type RunOptions = {
@@ -92,7 +46,7 @@ const settle =
   (turn) => {
     if (!isBusy(turn)) return turn;
     return gaveUp
-      ? stopped(turn)
+      ? stopped(turn, now())
       : { ...turn, status: "done", calls: stopRunningCalls(turn.calls) };
   };
 
@@ -121,7 +75,7 @@ async function passStopOn({ client, threadId, update }: RunOptions, deadline: St
   if (await cancelled(client, threadId)) return;
   // The Turn goes on: its row says so, and Stop can be pressed again.
   deadline.clear();
-  update((turn) => ({ ...turn, stopLostAt: new Date().toISOString() }));
+  update((turn) => ({ ...turn, stopLostAt: now() }));
 }
 
 /** Sends the Turn's message. False when it was not sent, which the Turn then shows. */
@@ -141,7 +95,9 @@ async function post(options: RunOptions, signal: AbortSignal) {
     // She may have it and be running it, so a Stop pressed meanwhile still has to reach her.
     const stopTaken = unsent && turn.stop.isPressed() && (await cancelled(client, threadId));
     // Else shown on the Turn's own row, with Retry.
-    update(stopTaken ? stopped : failed(UNSENT, unsent));
+    update((latest) =>
+      stopTaken ? stopped(latest, now()) : failed(latest, { message: UNSENT, at: now(), unsent }),
+    );
     return false;
   }
 }
@@ -153,14 +109,16 @@ async function readReply(options: RunOptions, signal: AbortSignal) {
   try {
     for await (const event of onceEach(client.stream(threadId, { signal }))) {
       onEvent(event);
-      const change = changeFor(event, turn.stop.isPressed());
+      const change = changeFor(event, { at: now(), stopPressed: turn.stop.isPressed() });
       if (change) batch.add(change);
     }
     batch.add(settle(signal.aborted));
   } catch {
     // Without a `meta` the page cannot tell June's copy of the message from a new one, so Retry
     // keeps the key and joins or replays the Turn it started.
-    batch.add((turn) => failed(CUT_OFF, turn.traceId === undefined)(turn));
+    batch.add((latest) =>
+      failed(latest, { message: CUT_OFF, at: now(), unsent: latest.traceId === undefined }),
+    );
   }
   await batch.applied();
 }
