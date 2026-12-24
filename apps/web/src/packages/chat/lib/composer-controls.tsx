@@ -4,11 +4,13 @@ import { Button } from "../../ui/index.ts";
 type MessageInputProps = {
   readonly ref: Ref<HTMLTextAreaElement>;
   readonly value: string;
+  /** An ask is open, which the placeholder says. */
+  readonly locked: boolean;
   readonly onWrite: (text: string) => void;
   readonly onEnter: () => void;
 };
 
-export function MessageInput({ ref, value, onWrite, onEnter }: MessageInputProps) {
+export function MessageInput({ ref, value, locked, onWrite, onEnter }: MessageInputProps) {
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // An Enter that picks a word from an input method is part of the typing.
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -19,7 +21,8 @@ export function MessageInput({ ref, value, onWrite, onEnter }: MessageInputProps
     <textarea
       ref={ref}
       aria-label="Message June"
-      placeholder="Tell June where you need to be…"
+      placeholder={locked ? "Answer the ask first." : "Tell June where you need to be…"}
+      disabled={locked}
       rows={1}
       value={value}
       onChange={(event) => onWrite(event.target.value)}

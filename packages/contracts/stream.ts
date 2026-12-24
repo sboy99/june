@@ -55,6 +55,8 @@ const approvalRequiredEventSchema = base.extend({
   type: z.literal("approval_required"),
   approvalId: approvalIdSchema,
   ...call,
+  /** Who the run is for. A `scheduler` run has no one to ask. The api does not send it yet. */
+  principal: z.enum(["user", "scheduler"]).optional(),
 });
 
 /** A warning for the user. The api does not send it yet. */
