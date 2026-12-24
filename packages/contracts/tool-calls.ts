@@ -11,6 +11,10 @@ export type ToolOutcome =
 
 export const UNRUN_OUTCOME = { ok: null, output: null } as const satisfies ToolOutcome;
 
+/** The result of an asked call that was not approved: it never ran. */
+export const DENIED_BY_USER_TEXT =
+  "The user denied this call, or did not answer in time. It was not run.";
+
 /** The verdict a call is stored with: Gate 2's decision, never how the call went. */
 export function recordedVerdict(gate2: ToolVerdict | "redact"): ToolVerdict {
   return gate2 === "allow" || gate2 === "ask" ? gate2 : "deny";

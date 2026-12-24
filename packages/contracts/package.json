@@ -5,6 +5,7 @@
   "private": true,
   "exports": {
     "./approvals": "./approvals.ts",
+    "./ask-words": "./ask-words.ts",
     "./cron": "./cron.ts",
     "./errors": "./errors.ts",
     "./events": "./events.ts",

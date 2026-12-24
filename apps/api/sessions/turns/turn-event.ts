@@ -1,7 +1,7 @@
+import { askWords } from "@june/contracts/ask-words";
 import type { Envelope } from "@june/core";
 import type { TurnOutput } from "@june/turn";
 
-import { askWords } from "../../shared/ask-words.ts";
 import type { TurnEvent } from "./events.ts";
 
 /** The SSE event for one thing a Turn produced; undefined when the client is not told. */

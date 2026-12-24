@@ -1,8 +1,8 @@
 import type { approvalListSchema, approvalResponseSchema } from "@june/contracts/approvals";
+import { askWords } from "@june/contracts/ask-words";
 import { Hono } from "hono";
 import type { z } from "zod";
 
-import { askWords } from "../shared/ask-words.ts";
 import { parseAnswer, parseListQuery } from "./parser.ts";
 import { answerApproval, type ApprovalsDeps, listApprovals } from "./service.ts";
 
