@@ -82,6 +82,8 @@ export function withAsks(
   approvals: readonly Approval[] = [],
   given: GivenAnswers = {},
 ): readonly ShownMessage[] {
+  // Nearly every log: handed back as it came, so that a long one is not walked and rebuilt.
+  if (approvals.length === 0 && Object.keys(given).length === 0) return messages;
   const byCall = new Map(approvals.map((approval) => [approval.callId as string, approval]));
   const held = new Set(messages.flatMap(({ toolCalls = [] }) => toolCalls.map((c) => c.callId)));
   const merged = messages.map((message) => {
