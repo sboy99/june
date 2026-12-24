@@ -24,6 +24,8 @@ export type * from "./session.ts";
 export type * from "./tool.ts";
 export { ALL_TOOLS, hasLink, LINK_TOOLSETS, PINNED_TOOLSETS, SKILL_TOOLS } from "./toolset.ts";
 export type { ToolQuery, ToolSelection, ToolSelectionMode } from "./toolset.ts";
+export { resolveTools } from "./resolve-tools.ts";
+export type { ResolvedTools } from "./resolve-tools.ts";
 export type * from "./trace.ts";
 export type * from "./metrics.ts";
 export { BREAKER_STATE_VALUE, METRIC } from "./metrics.ts";

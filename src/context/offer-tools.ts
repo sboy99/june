@@ -1,4 +1,4 @@
-import { estimateToolSpecsTokens } from "@june/core";
+import { estimateToolSpecsTokens, resolveTools } from "@june/core";
 import type {
   IToolOffer,
   NarrowToCeiling,
@@ -7,8 +7,6 @@ import type {
   ToolSelection,
   ToolSpec,
 } from "@june/core";
-
-import { resolveTools } from "./resolve-tools.ts";
 
 /** What the Loop runs with: the Policy (narrowed to a Skill's Tool ceiling), the selection and the specs of its first Step. */
 export interface BuiltTools {

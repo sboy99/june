@@ -2,9 +2,9 @@ import {
   createToolCallRecorder,
   errorName,
   mergeRedactions,
+  resolveTools,
   safeErrorText,
   sha256Hex,
-  SKILL_TOOLS,
   SPAN_ATTRIBUTE,
 } from "@june/core";
 import type {
@@ -153,13 +153,13 @@ export class RunJobHandler {
       traceId: envelope.traceId,
     });
     if (skill) await this.recordInjection(envelope, turn.id, skill);
-    // "Skill wins", as in a chat Turn: the Grant narrows to the Skill's Tool ceiling and its ceiling picks the toolsets.
-    const policy = skill
-      ? {
-          ...this.deps.policy,
-          grant: this.deps.narrowToCeiling(this.deps.policy.grant, skill.toolCeiling),
-        }
-      : this.deps.policy;
+    // No tool matching for a Run: without a Skill the Loop is offered every granted tool.
+    const { policy, selection } = resolveTools(
+      this.deps.policy,
+      undefined,
+      skill,
+      this.deps.narrowToCeiling,
+    );
     const batches: (readonly Redaction[])[] = [];
     const events = this.deps.gates.reply(
       this.deps.loop.run(
@@ -168,7 +168,7 @@ export class RunJobHandler {
         policy,
         this.deps.signal ?? new AbortController().signal,
         parent,
-        skill ? SKILL_TOOLS : undefined,
+        selection,
       ),
       envelope,
       { parent, onRedactions: (redactions) => batches.push(redactions) },
