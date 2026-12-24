@@ -9,6 +9,7 @@ import {
   traceIdSchema,
   turnIdSchema,
 } from "./ids.ts";
+import { TOOL_VERDICTS } from "./tool-calls.ts";
 
 /** `POST /sessions` (201). */
 export const createSessionResponseSchema = z.object({ sessionId: sessionIdSchema });
@@ -80,7 +81,7 @@ export const toolCallSchema = z.object({
   parentCallId: callIdSchema.nullable(),
   tool: z.string(),
   args: z.record(z.string(), z.unknown()),
-  verdict: z.enum(["allow", "ask", "deny"]),
+  verdict: z.enum(TOOL_VERDICTS),
   /** Null until the call has run, or when it never ran. */
   ok: z.boolean().nullable(),
   output: z.string().nullable(),

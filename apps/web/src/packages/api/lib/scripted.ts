@@ -1,7 +1,7 @@
 /** Turns scripted from outside, which run in place of what June would decide. */
 import { askWords } from "@june/contracts/ask-words";
 import type { ToolVerdict } from "@june/contracts/tool-calls";
-import type { Plan } from "./plan.ts";
+import type { Gate, Plan } from "./plan.ts";
 import { SCRIPTED_TOOL_MS } from "./timing.ts";
 
 export interface FakeTurn {
@@ -19,6 +19,9 @@ export interface FakeTurn {
   readonly reply: string;
 }
 
+const gateOf = (gate2: ToolVerdict, tool: string, args: Readonly<Record<string, unknown>>): Gate =>
+  gate2 === "ask" ? { gate2, ask: askWords(tool, args) } : { gate2 };
+
 export function scriptedPlan({ calls, reply }: FakeTurn): Plan {
   return {
     tools: calls.map(({ tool, args, gate2, ok, output }) => ({
@@ -26,8 +29,7 @@ export function scriptedPlan({ calls, reply }: FakeTurn): Plan {
       args,
       output,
       durationMs: SCRIPTED_TOOL_MS,
-      denied: gate2 === "deny",
-      ask: gate2 === "ask" ? askWords(tool, args) : undefined,
+      ...gateOf(gate2, tool, args),
       failed: !ok,
     })),
     reply,

@@ -1,9 +1,10 @@
 /**
  * How a Turn's Tool calls are stored, applied by June and by the web app's fake. Pure and without
- * imports: `src/core` uses it.
+ * imports. `src/core` cannot import it, so June passes `recordedOutcome` to core's recorder.
  */
 
-export type ToolVerdict = "allow" | "ask" | "deny";
+export const TOOL_VERDICTS = ["allow", "ask", "deny"] as const;
+export type ToolVerdict = (typeof TOOL_VERDICTS)[number];
 
 /** A stored call's `ok` and `output`: both null until it has run, or when it never ran. */
 export type ToolOutcome =

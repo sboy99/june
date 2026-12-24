@@ -48,13 +48,13 @@ export const inOrder = (traceSteps: PlannedTraceSteps): readonly TraceStep[] =>
     traceSteps.ask,
   ].filter((traceStep) => traceStep !== undefined);
 
-function toolDraft({ tool, args, output, durationMs, denied, failed, ask }: PlannedTool): Draft {
+function toolDraft({ tool, args, output, durationMs, gate2, failed }: PlannedTool): Draft {
   return {
     kind: "tool",
     name: tool,
     durationMs,
-    status: denied ? "denied" : failed ? "fail" : "ok",
-    rows: { "gate 2": denied ? "deny" : ask ? "ask" : "allow", latency: `${durationMs} ms` },
+    status: gate2 === "deny" ? "denied" : failed ? "fail" : "ok",
+    rows: { "gate 2": gate2, latency: `${durationMs} ms` },
     code: `${JSON.stringify(args)}\n\n${output}`,
   };
 }
@@ -151,7 +151,7 @@ function modelDrafts({ prompt, plan, failed }: Turning) {
 /** What the tools change, then what June says. */
 function closingDrafts({ tools, reply }: Plan) {
   const writes = tools.flatMap((tool): Draft[] =>
-    tool.writes && !tool.denied
+    tool.writes && tool.gate2 !== "deny"
       ? [
           {
             kind: "state",

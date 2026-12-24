@@ -1,7 +1,7 @@
 /** The prototype's commands that change nothing. */
 
 import { keyOf } from "./memory.ts";
-import type { Command, Plan } from "./plan.ts";
+import type { Command, Plan, PlannedTool } from "./plan.ts";
 
 export const countNoise: Command = (text, { random }) => {
   if (!/\b(noise|count|threat|choir|weepers?|crowned|danger)\b/.test(text)) return null;
@@ -15,6 +15,7 @@ export const countNoise: Command = (text, { random }) => {
         args: { radius: "400m" },
         output: `{ choir: ${choir}, weepers: ${weepers}, crowned: 0 }`,
         durationMs: 800,
+        gate2: "allow",
       },
     ],
     reply: `Counted. Choir ${choir}, ${choir > 30 ? "packed tight and swaying" : "loose, still rooted"}. Weepers ${weepers}${near ? ", close enough to smell" : ", far off"}. No Crowned.\n\n${near ? "We wait. Ten minutes, no talking." : "We can move."}`,
@@ -34,12 +35,14 @@ export const planRoute: Command = (text, { random }) => {
         args: { query: "routes, threats" },
         output: "routes, threats",
         durationMs: 200,
+        gate2: "allow",
       },
       {
         tool: "route.plan",
         args: { to: dest, avoid: ["choir", "weepers"] },
         output: `{ km: ${km}, via: "rail cut" }`,
         durationMs: 1200,
+        gate2: "allow",
       },
     ],
     reply: `The ${dest}. ${km} km by the rail cut. Not the main road, the Choir sits on it after dark.\n\nAbout ${Math.round(Number(km) * 35)} minutes at a slow walk. We leave when you're ready, not before.`,
@@ -68,11 +71,12 @@ export function smallTalk(text: string, { random, memories }: Parameters<Command
   const recalled = memories.filter((memory) => text.includes(keyOf(memory.content)));
   if (recalled.length === 0) return { tools: [], reply };
   const known = recalled.map((memory) => memory.content.replace(":", ",")).join("; ");
-  const recall = {
+  const recall: PlannedTool = {
     tool: "memory.recall",
     args: { query: recalled.map((memory) => keyOf(memory.content)).join(", ") },
     output: known,
     durationMs: 200,
+    gate2: "allow",
   };
   return { tools: [recall], reply: `What I have: ${known}.\n\n${reply}` };
 }

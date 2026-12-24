@@ -31,8 +31,8 @@ export function createTurnStarter(deps: BeginDeps) {
   let count = 0;
 
   return (sessionId: SessionId, text: string): Turn => {
-    const turned = scripted.find(({ message }) => message === text);
-    const plan: Plan = turned ? scriptedPlan(turned) : decide(text, worldOf(sessionId));
+    const scriptedTurn = scripted.find(({ message }) => message === text);
+    const plan: Plan = scriptedTurn ? scriptedPlan(scriptedTurn) : decide(text, worldOf(sessionId));
     count += 1;
     const turnId = `fake-turn-${count}`;
     const traceId = `${turnId}-trace`;

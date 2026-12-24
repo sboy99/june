@@ -1,23 +1,27 @@
 import type { AskWords } from "@june/contracts/ask-words";
 import type { Memory } from "@june/contracts/memory";
 import type { ScheduleCreateRequest } from "@june/contracts/schedules";
+import type { ToolVerdict } from "@june/contracts/tool-calls";
 
-export interface PlannedTool {
+/** Gate 2's decision on a call, with what June asks when it is `ask`. */
+export type Gate =
+  | { readonly gate2: Exclude<ToolVerdict, "ask">; readonly ask?: never }
+  /** June asks this before the call, which runs only once approved. */
+  | { readonly gate2: "ask"; readonly ask: AskWords };
+
+/** A call a gate denies never runs. */
+export type PlannedTool = Gate & {
   readonly tool: string;
   readonly args: Readonly<Record<string, unknown>>;
   readonly output: string;
   readonly durationMs: number;
-  /** A gate refused the call: it never ran. */
-  readonly denied?: boolean;
-  /** June asks this before the call, which runs only once approved. */
-  readonly ask?: AskWords;
   /** The call ran and failed. */
   readonly failed?: boolean;
   /** What the call changes, in words. */
   readonly writes?: string;
   /** Makes the change, when the call has run. */
   readonly apply?: () => void;
-}
+};
 
 /** A call June makes only once the user approves it. */
 export interface PlannedAsk {
