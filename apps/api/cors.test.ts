@@ -48,6 +48,19 @@ test("a preflight from the web app's origin is answered without a token", async 
   );
 });
 
+test("a preflight allows the edit and the forget of a Memory", async () => {
+  const { app } = await setup();
+
+  for (const method of ["PUT", "DELETE"]) {
+    const response = await app.request("/memories/m1", {
+      method: "OPTIONS",
+      headers: { origin: WEB, "access-control-request-method": method },
+    });
+
+    expect(response.headers.get("access-control-allow-methods")?.split(",")).toContain(method);
+  }
+});
+
 test("the web app can read a refusal, a JSON reply and a stream", async () => {
   const { app, headers } = await setup();
 
