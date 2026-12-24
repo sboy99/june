@@ -120,3 +120,7 @@ export const messagePageSchema = z.object({
   nextCursor: z.string().min(1).nullable(),
 });
 export type MessagePage = z.infer<typeof messagePageSchema>;
+
+/** Answer of `POST /sessions/:id/cancel`: false when the Session had no running Turn. */
+export const cancelTurnResponseSchema = z.object({ cancelled: z.boolean() });
+export type CancelTurnResponse = z.infer<typeof cancelTurnResponseSchema>;
