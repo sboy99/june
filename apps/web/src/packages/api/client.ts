@@ -33,7 +33,6 @@ import {
   threadPageSchema,
 } from "@june/contracts/threads";
 import type { TracedRun, TraceStep } from "@june/contracts/traces";
-import { JuneError } from "./errors.ts";
 import { createHttp } from "./lib/http.ts";
 import { liveEvents } from "./lib/http-events.ts";
 import { createHttpMemory } from "./lib/http-memory.ts";
