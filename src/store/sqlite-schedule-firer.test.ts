@@ -15,6 +15,7 @@ afterEach(() => {
 const schedule: Schedule = {
   id: "sch1",
   userId: "local",
+  name: "Wind",
   cron: "*/15 * * * *",
   timezone: "UTC",
   prompt: "summarize",
@@ -91,7 +92,7 @@ test("a Job with an existing id is ignored but the Schedule still advances", asy
     "2026-03-01T10:15:00.000Z",
     job(),
   );
-  await schedules.setStatus("local", "sch1", "active", schedule.nextRunAt);
+  await schedules.update("local", "sch1", { nextRunAt: schedule.nextRunAt }, 20);
 
   const fired = await firer.fire("sch1", schedule.nextRunAt, "2026-03-01T10:15:00.000Z", job());
 

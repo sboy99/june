@@ -12,6 +12,7 @@ export interface ScheduleRepositories {
 export const scheduleRecord = (overrides: Partial<Schedule> = {}): Schedule => ({
   id: "sch1",
   userId: "local",
+  name: "Notes",
   cron: "0 9 * * *",
   timezone: "Europe/London",
   prompt: "Summarise my notes",
@@ -135,18 +136,29 @@ export function describeScheduleRepositories(
     expect(due.map((s) => s.id).sort()).toEqual(["due", "theirs"]);
   });
 
-  test(`${name}: setStatus can move the next fire time in the same write`, async () => {
+  test(`${name}: update writes only the fields named, for the owner only`, async () => {
     const { schedules } = await setup();
-    await schedules.insert(scheduleRecord({ status: "paused" }));
+    await schedules.insert(scheduleRecord());
+    const changes = { name: "Depot", nextRunAt: "2026-01-03T09:00:00.000Z" };
 
-    expect(await schedules.setStatus("local", "sch1", "active", "2026-01-03T09:00:00.000Z")).toBe(
-      true,
+    expect(await schedules.update("other", "sch1", changes, 20)).toBe("not_found");
+    expect(await schedules.update("local", "missing", changes, 20)).toBe("not_found");
+    expect(await schedules.update("local", "sch1", changes, 20)).toBe("updated");
+
+    expect(await schedules.findById("local", "sch1")).toEqual(scheduleRecord(changes));
+  });
+
+  test(`${name}: update refuses to reactivate a Schedule past the cap`, async () => {
+    const { schedules } = await setup();
+    await schedules.insert(scheduleRecord({ id: "on" }));
+    await schedules.insert(scheduleRecord({ id: "off", status: "paused" }));
+
+    expect(await schedules.update("local", "off", { status: "active" }, 1)).toBe("at_limit");
+    expect(await schedules.update("local", "on", { status: "active", prompt: "p" }, 1)).toBe(
+      "updated",
     );
 
-    expect(await schedules.findById("local", "sch1")).toMatchObject({
-      status: "active",
-      nextRunAt: "2026-01-03T09:00:00.000Z",
-    });
+    expect((await schedules.findById("local", "off"))?.status).toBe("paused");
   });
 
   test(`${name}: a stored Run is found for its owner only`, async () => {

@@ -19,6 +19,7 @@ afterEach(() => db.close());
 const schedule = (id: string, overrides: Partial<Schedule> = {}): Schedule => ({
   id,
   userId: USER_ID,
+  name: `name ${id}`,
   cron: "0 9 * * *",
   timezone: "Europe/Berlin",
   prompt: `prompt ${id}`,
@@ -84,11 +85,11 @@ test("GET /schedules lists only the caller's Schedules, oldest first", async () 
   expect(body.map((s) => s.id)).toEqual(["a", "b"]);
   expect(body[0]).toEqual({
     id: "a",
+    name: "name a",
+    sessionId: "s0",
     cron: "0 9 * * *",
     timezone: "Europe/Berlin",
-    name: "Prompt a",
     prompt: "prompt a",
-    sessionId: "s0",
     status: "active",
     nextRunAt: "2030-01-01T08:00:00.000Z",
     createdAt: "2029-12-01T00:00:00.000Z",

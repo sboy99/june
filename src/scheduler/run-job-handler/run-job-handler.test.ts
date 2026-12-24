@@ -27,6 +27,7 @@ const envelope: Envelope = { userId: USER, sessionId: "job", traceId: "t", princ
 const schedule: Schedule = {
   id: "sch",
   userId: USER,
+  name: "Wind",
   cron: "0 10 * * *",
   timezone: "UTC",
   prompt: "go",
@@ -211,7 +212,7 @@ test("an alert that fails once is not lost: the Run stays open and the retry rai
   expect(runs[0]?.status).toBe("running");
   await handler.handle(job(2), envelope, span);
 
-  expect(runs[0]?.status).toBe("succeeded");
+  expect(runs[0]?.status).toBe("denied");
   expect(alerts).toHaveLength(1);
 });
 

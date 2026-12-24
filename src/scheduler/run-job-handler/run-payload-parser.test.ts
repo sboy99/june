@@ -20,3 +20,11 @@ test("throws when a field is missing or not a string", () => {
 test("names the Run after the Schedule and fire time", () => {
   expect(parser.runIdFor({ userId: "u", scheduleId: "s", fireTime: "t" })).toBe("run:s:t");
 });
+
+test("a Run asked for by hand keeps its ask id and is named after it", () => {
+  const payload = { userId: "u", scheduleId: "s", fireTime: "t", manualId: "m" };
+
+  expect(parser.parse(JSON.stringify(payload))).toEqual(payload);
+  expect(parser.runIdFor(payload)).toBe("run:s:manual:m");
+  expect(() => parser.parse(JSON.stringify({ ...payload, manualId: 1 }))).toThrow();
+});

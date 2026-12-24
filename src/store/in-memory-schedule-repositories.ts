@@ -4,7 +4,9 @@ import type {
   Run,
   RunOutcome,
   Schedule,
+  ScheduleChanges,
   ScheduleStatus,
+  ScheduleUpdateResult,
 } from "@june/core";
 
 /** In-memory fake of the Schedule repository, for unit tests and hard Evals. */
@@ -26,10 +28,7 @@ export class InMemoryScheduleRepository implements IScheduleRepository {
   }
 
   public async insertIfUnderLimit(schedule: Schedule, maxActive: number): Promise<boolean> {
-    const active = this.records.filter(
-      (s) => s.userId === schedule.userId && s.status === "active",
-    ).length;
-    if (active >= maxActive) return false;
+    if (this.countActive(schedule.userId) >= maxActive) return false;
     this.records = [...this.records, schedule];
     return true;
   }
@@ -40,17 +39,32 @@ export class InMemoryScheduleRepository implements IScheduleRepository {
     return found;
   }
 
-  public async setStatus(
+  public async setStatus(userId: string, id: string, status: ScheduleStatus): Promise<boolean> {
+    return this.write(userId, id, { status });
+  }
+
+  public async update(
     userId: string,
     id: string,
-    status: ScheduleStatus,
-    nextRunAt?: string,
-  ): Promise<boolean> {
+    changes: ScheduleChanges,
+    maxActive: number,
+  ): Promise<ScheduleUpdateResult> {
+    const current = this.records.find((s) => s.id === id && s.userId === userId);
+    if (!current) return "not_found";
+    const resumes = changes.status === "active" && current.status !== "active";
+    if (resumes && this.countActive(userId) >= maxActive) return "at_limit";
+    this.write(userId, id, changes);
+    return "updated";
+  }
+
+  private countActive(userId: string): number {
+    return this.records.filter((s) => s.userId === userId && s.status === "active").length;
+  }
+
+  private write(userId: string, id: string, changes: ScheduleChanges): boolean {
     const found = this.records.some((s) => s.id === id && s.userId === userId);
     this.records = this.records.map((s) =>
-      s.id === id && s.userId === userId
-        ? { ...s, status, nextRunAt: nextRunAt ?? s.nextRunAt }
-        : s,
+      s.id === id && s.userId === userId ? { ...s, ...changes } : s,
     );
     return found;
   }

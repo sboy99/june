@@ -66,7 +66,7 @@ export interface RunItem {
   readonly scheduleId: string;
   readonly sessionId: string;
   readonly fireTime: string;
-  readonly status: "running" | "succeeded" | "failed";
+  readonly status: "running" | "succeeded" | "failed" | "denied";
   readonly error: string | null;
   readonly startedAt: string;
   readonly finishedAt: string | null;
