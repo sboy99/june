@@ -109,6 +109,12 @@ export function describeContract(client: () => JuneClient): void {
     expect((await client().messages.list(sessionId)).items).toHaveLength(2);
   });
 
+  test("has nothing to cancel once a Turn has ended", async () => {
+    const { sessionId } = await turn(client(), "help");
+
+    await expect(client().cancel(sessionId)).resolves.toEqual({ cancelled: false });
+  });
+
   test("yields nothing, without an error, for a signal already aborted", async () => {
     const { sessionId } = await client().threads.create();
     await client().messages.send(sessionId, { text: "help" });

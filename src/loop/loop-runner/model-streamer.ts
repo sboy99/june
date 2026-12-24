@@ -80,6 +80,9 @@ export class ModelStreamer {
           usage = chunk.usage;
         }
       }
+    } catch (error) {
+      // A provider throws when its request is aborted under it: a cancel, not a model failure.
+      if (!scope.signal.aborted) throw error;
     } finally {
       // `for await` would do this for us; the manual loop needs it so the provider stream is released.
       if (timedOut || scope.signal.aborted) abandon(Promise.resolve(iterator.return?.(undefined)));

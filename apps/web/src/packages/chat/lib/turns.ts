@@ -51,8 +51,17 @@ export function newTurn(text: string, attachments?: readonly Attachment[], id = 
 // Not `randomUUID`, which a page served over plain HTTP from another machine does not have.
 const newId = () => `client-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-/** True once the stored log holds all this Turn has to show. */
+/**
+ * True once the stored log holds all this Turn has to show. A failed one does when June finished the
+ * reply all the same, as after a dropped line.
+ */
 function isStored(turn: Turn, stored: readonly ShownMessage[]) {
+  if (turn.status === "failed") {
+    return stored.some(
+      ({ traceId, role, kind, partial }) =>
+        traceId === turn.traceId && role === "assistant" && kind === "chat" && partial === false,
+    );
+  }
   if (turn.status !== "done") return false;
   return stored.some(
     ({ traceId, role }) => traceId === turn.traceId && (!turn.reply || role === "assistant"),
@@ -135,7 +144,7 @@ function withLiveKeys(rows: readonly ShownMessage[], turns: readonly Turn[]) {
 
 /**
  * The stored messages with this page's Turns among them. A Turn stands in for its stored messages
- * until the log holds all of them, so that no row shows twice. A stopped or failed one always does.
+ * until the log holds all of them, so that no row shows twice. A stopped one always does.
  */
 export function withTurns(
   stored: readonly ShownMessage[],

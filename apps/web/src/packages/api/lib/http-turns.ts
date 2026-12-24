@@ -2,14 +2,19 @@ import type { SessionId } from "@june/contracts/ids";
 import { type StreamEvent, streamEventSchema } from "@june/contracts/stream";
 import type { SendMessageRequest } from "@june/contracts/threads";
 import { JuneError } from "../errors.ts";
-import { onAbort } from "./abort.ts";
+import { onAbort, sleepUnlessAborted } from "./abort.ts";
 import type { Http } from "./http.ts";
+import { resumable } from "./resume.ts";
 import { type SseFrame, sseFrames } from "./sse.ts";
 import type { SendMessageInput, SendOptions, StreamOptions } from "./turn-options.ts";
 
-function eventOf({ event, data }: SseFrame): StreamEvent {
+/** The wait before a message whose response was lost is sent again. */
+const RESEND_AFTER_MS = 250;
+
+function eventOf({ event, data, id }: SseFrame): StreamEvent {
   try {
-    return streamEventSchema.parse({ type: event, ...JSON.parse(data) });
+    const numbered = id === undefined ? {} : { id };
+    return streamEventSchema.parse({ type: event, ...JSON.parse(data), ...numbered });
   } catch (cause) {
     throw new JuneError("server", "June sent an event that could not be read", { cause });
   }
@@ -35,12 +40,94 @@ async function* turnEvents(response: Response): AsyncGenerator<StreamEvent> {
   if (!ended) throw dropped();
 }
 
+const sessionPath = (threadId: SessionId) => `/sessions/${encodeURIComponent(threadId)}`;
+
+const isNetwork = (error: unknown) => error instanceof JuneError && error.kind === "network";
+
+/** The Turn June holds a log of: the thread's latest, or `turnId`, after the event `after`. */
+function openStream(
+  http: Http,
+  threadId: SessionId,
+  { turnId, after, signal }: { turnId?: string; after?: number; signal: AbortSignal },
+) {
+  const query = turnId === undefined ? "" : `?${new URLSearchParams({ turnId })}`;
+  const headers = new Headers(after === undefined ? {} : { "Last-Event-ID": String(after) });
+  return http.request(`${sessionPath(threadId)}/stream${query}`, { headers, signal });
+}
+
+interface Posting {
+  readonly http: Http;
+  readonly threadId: SessionId;
+  readonly input: SendMessageInput;
+  readonly signal: AbortSignal;
+}
+
 /**
- * A Turn's response, keeping what it has yielded so that it can be read again. `response` is absent
+ * The response that streams a message's Turn. With an Idempotency key, a message whose response was
+ * lost is sent once more, and one June says is still running is joined where it runs.
+ */
+async function postMessage({ http, threadId, input, signal }: Posting): Promise<Response> {
+  const { text, attachments, idempotencyKey } = input;
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
+  const body: SendMessageRequest = {
+    content: text,
+    ...(attachments?.length ? { attachments: [...attachments] } : {}),
+  };
+  const post = () =>
+    http.request(`${sessionPath(threadId)}/messages`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    });
+  try {
+    try {
+      return await post();
+    } catch (error) {
+      if (!idempotencyKey || !isNetwork(error)) throw error;
+      await sleepUnlessAborted(RESEND_AFTER_MS, signal);
+      return await post();
+    }
+  } catch (error) {
+    const running = error instanceof JuneError && error.status === 409;
+    if (!running || !idempotencyKey) throw error;
+    return openStream(http, threadId, { signal });
+  }
+}
+
+/** The events of a Turn from its response, reconnecting to its log when the connection drops. */
+function turnSource(http: Http, threadId: SessionId, response: Response, signal: AbortSignal) {
+  let unread: Response | undefined = response;
+  let turnId: string | undefined;
+
+  async function* connect(after: number | undefined) {
+    const next =
+      unread ??
+      (await openStream(http, threadId, {
+        signal,
+        ...(turnId === undefined ? {} : { turnId }),
+        ...(after === undefined ? {} : { after }),
+      }));
+    unread = undefined;
+    for await (const event of turnEvents(next)) {
+      if (event.type === "meta") turnId = event.turnId;
+      yield event;
+    }
+  }
+
+  return resumable(connect, {
+    lastEventId: undefined,
+    signal,
+    sleep: (ms) => sleepUnlessAborted(ms, signal),
+  });
+}
+
+/**
+ * A Turn's events, keeping what has been yielded so that they can be read again. `source` is absent
  * when the Turn was aborted before the server answered.
  */
-function recordTurn(response: Response | undefined, controller: AbortController) {
-  const source = response && turnEvents(response);
+function recordTurn(source: AsyncGenerator<StreamEvent> | undefined, controller: AbortController) {
   let events: readonly StreamEvent[] = [];
   let ended = !source;
   let failure: unknown;
@@ -88,9 +175,9 @@ function recordTurn(response: Response | undefined, controller: AbortController)
 }
 
 /**
- * The HTTP side of a Turn. The server streams it only as the response to the message, so `send`
- * keeps that response and `stream` reads it. Leaving the request aborts the Turn on the server.
- * A dropped response is not reconnected to: the server cannot resume one.
+ * The HTTP side of a Turn. `send` keeps the response that streams it and `stream` reads that,
+ * resuming from June's log after a drop. Aborting a signal only stops the reading: June cancels a
+ * Turn nobody has read for a while, and `cancel` stops it at once.
  */
 export function createHttpTurns(http: Http) {
   let latest: ReadonlyMap<SessionId, ReturnType<typeof recordTurn>> = new Map();
@@ -98,28 +185,18 @@ export function createHttpTurns(http: Http) {
   return {
     async send(threadId: SessionId, input: SendMessageInput, options: SendOptions = {}) {
       const controller = new AbortController();
+      const { signal } = controller;
       onAbort(options.signal, () => controller.abort());
-      const headers = new Headers({ "Content-Type": "application/json" });
-      if (input.idempotencyKey) headers.set("Idempotency-Key", input.idempotencyKey);
-      const { text, attachments } = input;
-      const body: SendMessageRequest = {
-        content: text,
-        ...(attachments?.length ? { attachments: [...attachments] } : {}),
-      };
       let response: Response | undefined;
       try {
-        response = await http.request(`/sessions/${encodeURIComponent(threadId)}/messages`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body),
-          signal: controller.signal,
-        });
+        response = await postMessage({ http, threadId, input, signal });
       } catch (error) {
-        if (!controller.signal.aborted) throw error;
+        if (!signal.aborted) throw error;
       }
       // Nobody may come back for the superseded response, and `drain` never rejects.
       void latest.get(threadId)?.drain();
-      latest = new Map([...latest, [threadId, recordTurn(response, controller)]]);
+      const source = response && turnSource(http, threadId, response, signal);
+      latest = new Map([...latest, [threadId, recordTurn(source, controller)]]);
     },
 
     async *stream(threadId: SessionId, { lastEventId, signal }: StreamOptions = {}) {
