@@ -30,26 +30,30 @@ export const wordsOf = ({ verb, target, scope }: Pick<ShownCall, "verb" | "targe
   scope,
 });
 
-function started(event: Exclude<CallEvent, { type: "tool_result" }>): ShownCall {
+function started(event: Exclude<CallEvent, { type: "tool_result" }>, at: string): ShownCall {
   const { callId, tool, args } = event;
   const call = { callId, parentCallId: null, tool, args, ok: null, output: null, running: true };
   if (event.type === "tool_call") return { ...call, verdict: "allow" };
   const asked = { ...call, ...wordsOf(event) };
   if (event.principal === "scheduler") {
-    return { ...asked, verdict: "deny", unattendedAt: new Date().toISOString() };
+    return { ...asked, verdict: "deny", unattendedAt: at };
   }
   return { ...asked, verdict: "ask", approvalId: event.approvalId };
 }
 
-/** The Turn's calls with this event in them. */
-export function withCall(calls: readonly ShownCall[], event: CallEvent): readonly ShownCall[] {
+/** The Turn's calls with this event, heard `at`, in them. */
+export function withCall(
+  calls: readonly ShownCall[],
+  event: CallEvent,
+  at: string,
+): readonly ShownCall[] {
   if (event.type === "tool_result") {
     const { callId, ok, output } = event;
     return calls.map((call) =>
       call.callId === callId ? { ...call, ok, output, running: false } : call,
     );
   }
-  const next = started(event);
+  const next = started(event, at);
   const known = calls.some((call) => call.callId === next.callId);
   return known
     ? calls.map((call) => (call.callId === next.callId ? next : call))

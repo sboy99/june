@@ -10,10 +10,10 @@ import { isBusy, newTurn, type Turn } from "./turns.ts";
 
 const NONE: readonly Turn[] = [];
 
-type Change = (all: readonly Turn[]) => readonly Turn[];
+type TurnsChange = (all: readonly Turn[]) => readonly Turn[];
 
 /** Writes a thread's Turns, and says on its tab whether June is at work in it. */
-function writeTurns(queryClient: QueryClient, threadId: SessionId, change: Change) {
+function writeTurns(queryClient: QueryClient, threadId: SessionId, change: TurnsChange) {
   const written = queryClient.setQueryData<readonly Turn[]>(
     queryKeys.messages.sent(threadId),
     (all = NONE) => change(all),
@@ -29,7 +29,7 @@ type Run = {
 
 /** Adds a Turn to its thread and runs it there. */
 function start({ client, queryClient, threadId }: Run, turn: Turn) {
-  const write = (change: Change) => writeTurns(queryClient, threadId, change);
+  const write = (change: TurnsChange) => writeTurns(queryClient, threadId, change);
   write((all) => [...all.filter((other) => other.id !== turn.id), turn]);
   const traces = createTraceFeed(queryClient);
   const run = runTurn({

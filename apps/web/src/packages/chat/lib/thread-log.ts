@@ -3,6 +3,7 @@
  * in and out: nothing here reads React, the client or the clock.
  */
 import type { Approval } from "@june/contracts/approvals";
+import type { AlertKind } from "@june/contracts/threads";
 import { type GivenAnswers, withAsks } from "./asks-view.ts";
 import { withTurns } from "./merge-turns.ts";
 import { type Row, type ShownMessage, toRows } from "./rows.ts";
@@ -18,15 +19,26 @@ export type ThreadLogInput = {
   readonly answers?: GivenAnswers | undefined;
 };
 
-/** The stored messages with this page's Turns among them, and the asks as they stand. */
-export const shownLog = ({
-  messages,
-  turns,
-  approvals,
-  answers,
-}: ThreadLogInput): readonly ShownMessage[] =>
-  withAsks(withTurns(messages, turns), approvals, answers);
+/** A warning or error row: where it is, and when it was said. */
+export type Notice = { readonly kind: AlertKind; readonly rowKey: string; readonly at: string };
 
-export function threadLog(input: ThreadLogInput): { readonly rows: readonly Row[] } {
-  return { rows: toRows(shownLog(input)) };
+export type ThreadLog = {
+  readonly rows: readonly Row[];
+  /** In the order of their rows. */
+  readonly notices: readonly Notice[];
+  /** An ask of this thread waits for the user. */
+  readonly asking: boolean;
+};
+
+function noticeOf(row: Row): readonly Notice[] {
+  if (row.type !== "message") return [];
+  const { kind, createdAt } = row.message;
+  return kind === "warn" || kind === "error" ? [{ kind, rowKey: row.key, at: createdAt }] : [];
+}
+
+/** The stored messages with this page's Turns among them, and the asks as they stand. */
+export function threadLog({ messages, turns, approvals, answers }: ThreadLogInput): ThreadLog {
+  const rows = toRows(withAsks(withTurns(messages, turns), approvals, answers));
+  const asking = rows.some(({ type }) => type === "ask");
+  return { rows, notices: rows.flatMap(noticeOf), asking };
 }
