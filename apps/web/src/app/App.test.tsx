@@ -140,6 +140,10 @@ test("shows the open thread in Chat, and takes a tool row to Visualize", async (
   });
 
   expect(screen.getByRole("region", { name: "Visualize" })).toBeDefined();
+  const view = within(screen.getByRole("region", { name: "Visualize" }));
+  const steps = within(await view.findByRole("list", { name: "Run steps" }));
+  const pressed = steps.getAllByRole("button", { pressed: true });
+  expect(pressed.map((card) => card.textContent)).toEqual([expect.stringContaining("route.plan")]);
 });
 
 test("counts warnings and errors in the status bar, and takes a count to its row in Chat", async () => {

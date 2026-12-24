@@ -268,15 +268,15 @@ test("reads another thread when its tab is opened", async () => {
 });
 
 test("says which step a clicked tool row is", async () => {
-  const onOpenStep = vi.fn();
+  const openInVisualize = vi.fn();
   await openChat({
     threads: [
       thread([{ role: "assistant", content: "Done.", toolCalls: [{ tool: "route.plan" }] }]),
     ],
-    onOpenStep,
+    openInVisualize,
   });
 
   fireEvent.click(await screen.findByRole("button", { name: /route\.plan/ }));
 
-  expect(onOpenStep).toHaveBeenCalledWith({ traceId: "mall-m1-trace", callId: "mall-m1-c1" });
+  expect(openInVisualize).toHaveBeenCalledWith({ traceId: "mall-m1-trace", callId: "mall-m1-c1" });
 });

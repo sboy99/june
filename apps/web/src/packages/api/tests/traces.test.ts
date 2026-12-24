@@ -1,7 +1,8 @@
-import { tracedRunListSchema, traceSchema } from "@june/contracts/traces";
+import type { StreamEvent } from "@june/contracts/stream";
+import { type TraceStep, tracedRunListSchema, traceSchema } from "@june/contracts/traces";
 import { expect, test } from "vitest";
 import { createFakeClient } from "../fake.ts";
-import { manualClock } from "./manual-clock.ts";
+import { manualClock, steppingClock } from "./manual-clock.ts";
 
 const fake = (seed = {}) => createFakeClient({ seed, clock: manualClock() });
 
@@ -114,4 +115,73 @@ test("the sample trace can be inspected, and names the sample reply's tool call"
     steps.find((s) => s.kind === "tool")?.callId,
   );
   expect(steps.every((s) => s.rows.length > 0 && s.code)).toBe(true);
+});
+
+/** Sends a message and reads June's answer, giving `seen` each event as it comes. */
+async function watch(text: string, seen: (event: StreamEvent) => Promise<void> | void) {
+  const client = createFakeClient({ seed: {}, clock: steppingClock() });
+  const { sessionId } = await client.threads.create();
+  await client.messages.send(sessionId, { text });
+  for await (const event of client.stream(sessionId)) await seen(event);
+  return { client, sessionId };
+}
+
+test("streams each step as pending, then running, then done", async () => {
+  const moves = new Map<string, string[]>();
+  const running: string[] = [];
+
+  await watch("remember the tap is broken", (event) => {
+    if (event.type !== "trace_step") return;
+    const { name, status } = event.step;
+    moves.set(name, [...(moves.get(name) ?? []), status]);
+    if (status === "running") running.push(name);
+  });
+
+  expect([...moves.values()]).toEqual(Array(moves.size).fill(["pending", "running", "ok"]));
+  expect(running).toEqual([...moves.keys()]);
+  expect(running).toHaveLength(7);
+});
+
+test("serves a Turn's trace while it runs, and ends with what was streamed", async () => {
+  const client = createFakeClient({ seed: {}, clock: steppingClock() });
+  const { sessionId } = await client.threads.create();
+  await client.messages.send(sessionId, { text: "remember the tap is broken" });
+  const streamed = new Map<string, TraceStep>();
+  let midway: readonly string[] = [];
+
+  for await (const event of client.stream(sessionId)) {
+    if (event.type !== "trace_step") continue;
+    streamed.set(event.step.id, event.step);
+    if (event.step.kind !== "tool" || event.step.status !== "running") continue;
+    const [run] = await client.traces.list({ sessionId });
+    expect(run?.id).toBe(event.traceId);
+    midway = (await client.traces.get(event.traceId)).map((s) => s.status);
+  }
+
+  expect(midway).toEqual(["ok", "ok", "ok", "running", "pending", "pending", "pending"]);
+  const [run] = await client.traces.list({ sessionId });
+  if (!run) throw new Error("no run");
+  expect(await client.traces.get(run.id)).toEqual([...streamed.values()]);
+});
+
+test("drops from a cancelled Turn's trace the steps it never reached", async () => {
+  const client = createFakeClient({ seed: {}, clock: steppingClock() });
+  const { sessionId } = await client.threads.create();
+  await client.messages.send(sessionId, { text: "remember the tap is broken" });
+
+  for await (const event of client.stream(sessionId)) {
+    if (event.type === "trace_step" && event.step.kind === "tool") {
+      if (event.step.status === "running") await client.cancel(sessionId);
+    }
+  }
+
+  const [run] = await client.traces.list({ sessionId });
+  if (!run) throw new Error("no run");
+  const steps = await client.traces.get(run.id);
+  expect(steps.map((s) => [s.kind, s.status])).toEqual([
+    ["input", "ok"],
+    ["context", "ok"],
+    ["llm", "ok"],
+    ["tool", "ok"],
+  ]);
 });

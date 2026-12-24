@@ -8,6 +8,7 @@ import { ModelChip, SettingsMenu } from "../packages/settings/index.ts";
 import { AppShell } from "../packages/shell/index.ts";
 import { RoutesList, ThreadTabs } from "../packages/threads/index.ts";
 import { VisualizeView } from "../packages/visualize/index.ts";
+import { showInVisualize, type ToolCallStep } from "../packages/visualize/selection.ts";
 import { NextRunLink } from "./next-run-link.tsx";
 import { NoticeCounts } from "./notice-counts.tsx";
 import { StatusPlaceholder } from "./placeholders.tsx";
@@ -21,8 +22,9 @@ const openChat = () => {
   window.location.hash = "chat";
 };
 
-/** Until Visualize can show one step, a tool row only switches the view. */
-const openStep = () => {
+/** A tool row shows its step; "Visualize next send" shows the run just sent. */
+const openInVisualize = (step?: ToolCallStep) => {
+  showInVisualize(step);
   window.location.hash = "visualize";
 };
 
@@ -59,7 +61,7 @@ export function App({ asks }: AppProps) {
         view={
           view === "chat" ? (
             <ChatView
-              onOpenStep={openStep}
+              openInVisualize={openInVisualize}
               onSchedule={onSchedule}
               {...(asks ? { channel: asks } : {})}
             />

@@ -5,13 +5,19 @@ import { useEffect } from "react";
 import type { JuneClient } from "../../api/client.ts";
 import { JuneError } from "../../api/errors.ts";
 import { queryKeys, useJuneClient } from "../../api/react.ts";
+import { createTraceFeed } from "./trace-feed.ts";
 import { isBusy, type Turn } from "./turns.ts";
 
 const PENDING = { status: "pending" } as const;
 
-/** Reads a Turn to its end. The events are not shown: the log is read again once it has ended. */
-async function drain(client: JuneClient, threadId: SessionId) {
-  for await (const _ of client.attach(threadId));
+/**
+ * Reads a Turn to its end. Only its trace steps are passed on: the log is read again once it has
+ * ended.
+ */
+async function drain(client: JuneClient, queryClient: QueryClient, threadId: SessionId) {
+  const traces = createTraceFeed(queryClient);
+  for await (const event of client.attach(threadId)) traces.add(event);
+  await traces.written();
   return null;
 }
 
@@ -20,7 +26,7 @@ async function readOn(client: JuneClient, queryClient: QueryClient, threadId: Se
     // A query, so that a Turn is read once however often its ask is listed.
     await queryClient.fetchQuery({
       queryKey: queryKeys.messages.attached(threadId),
-      queryFn: () => drain(client, threadId),
+      queryFn: () => drain(client, queryClient, threadId),
       staleTime: 0,
       retry: false,
     });
@@ -33,6 +39,7 @@ async function readOn(client: JuneClient, queryClient: QueryClient, threadId: Se
   // Not the asks: listing them again from here would attach again, for ever if one stayed open.
   void queryClient.invalidateQueries({ queryKey: queryKeys.messages.pages(threadId) });
   void queryClient.invalidateQueries({ queryKey: queryKeys.threads.all });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.traces.all });
 }
 
 /**

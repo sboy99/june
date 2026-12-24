@@ -1,11 +1,10 @@
 import type { StreamEventInput } from "@june/contracts/stream";
+import type { TraceStep } from "@june/contracts/traces";
 import { TOOL_NAMES } from "./agent.ts";
 import type { Plan, PlannedAsk, PlannedTool } from "./plan.ts";
+import { DELTA_CHARS, DELTA_MS, FAKE_MODEL } from "./timing.ts";
+import type { TurnTrace } from "./traces.ts";
 
-export const FAKE_MODEL = "claude-sonnet-5-5";
-const THINK_MS = 600;
-const DELTA_MS = 16;
-const DELTA_CHARS = 3;
 const CHARS_PER_TOKEN = 4;
 
 export type TurnError = Pick<Extract<StreamEventInput, { type: "error" }>, "code" | "message">;
@@ -14,6 +13,8 @@ export interface Script {
   readonly ids: { readonly sessionId: string; readonly turnId: string; readonly traceId: string };
   readonly input: string;
   readonly plan: Plan;
+  /** The Turn's trace, moved on as the Turn goes. */
+  readonly trace: TurnTrace;
   readonly error: TurnError | undefined;
   readonly wait: (ms: number) => Promise<void>;
   /** True once the Turn has ended: nothing more may be changed. */
@@ -29,15 +30,35 @@ const tokens = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN);
 
 type Events = AsyncGenerator<StreamEventInput>;
 
+const moved = ({ ids }: Script, step: TraceStep): StreamEventInput => ({
+  type: "trace_step",
+  traceId: ids.traceId,
+  step,
+});
+
+/** A step that takes its own time and does nothing that shows. */
+async function* waitStep(step: TraceStep, script: Script): Events {
+  yield moved(script, script.trace.run(step));
+  await script.wait(step.durationMs);
+  yield moved(script, script.trace.finish(step));
+}
+
 async function* toolEvents(
+  step: TraceStep,
   callId: string,
   { tool, args, output, durationMs, denied = false, apply }: PlannedTool,
-  { wait, stopped }: Script,
+  script: Script,
 ): Events {
+  const { wait, stopped, trace } = script;
   yield { type: "tool_call", callId, tool, args: { ...args } };
+  // After the call, so that a Stop from here on lets the tool finish.
+  yield moved(script, trace.run(step));
   await wait(durationMs);
   if (!stopped()) apply?.();
+  // Before the result, as a stopped Turn ends on it.
+  const done = trace.finish(step);
   yield { type: "tool_result", callId, ok: !denied, output };
+  yield moved(script, done);
 }
 
 async function* textEvents(text: string, { wait }: Script): Events {
@@ -49,6 +70,7 @@ async function* textEvents(text: string, { wait }: Script): Events {
 
 /** Waits for the user's answer, and returns what June says to it. */
 async function* askEvents(
+  step: TraceStep,
   callId: string,
   planned: PlannedAsk,
   script: Script,
@@ -56,31 +78,63 @@ async function* askEvents(
   const { approvalId, decision } = script.ask(callId, planned);
   const { tool, args } = planned;
   yield { type: "approval_required", approvalId, callId, tool, args: { ...args }, ...args };
+  yield moved(script, script.trace.run(step));
   const approved = await decision;
   const output = approved ? planned.output : "denied";
+  const done = script.trace.finish(step, {
+    status: approved ? "ok" : "denied",
+    code: `${step.code}\n\n${output}`,
+  });
   yield { type: "tool_result", callId, ok: approved, output };
+  yield moved(script, done);
   const answer = `\n\n${approved ? planned.approvedReply : planned.deniedReply}`;
   yield* textEvents(answer, script);
   return answer;
 }
 
+/** June's reply, as the reply step when there is one to make. */
+async function* replyEvents(script: Script): Events {
+  const { plan, trace } = script;
+  const { reply } = trace.planned;
+  if (!reply) return;
+  yield moved(script, trace.run(reply));
+  yield* textEvents(plan.reply, script);
+  yield moved(script, trace.finish(reply));
+}
+
+/** The calls, then what June makes of them: her answer, what she writes down and her reply. */
+async function* actEvents(script: Script, callId: (index: number) => string): Events {
+  const { plan, trace } = script;
+  const { tools, answer, writes } = trace.planned;
+  for (const [index, tool] of plan.tools.entries()) {
+    const step = tools[index];
+    if (step) yield* toolEvents(step, callId(index), tool, script);
+  }
+  for (const step of [answer, ...writes]) {
+    if (step) yield* waitStep(step, script);
+  }
+  yield* replyEvents(script);
+}
+
 /** The events of a live Turn, without their stream ids. */
 export async function* liveTurn(script: Script): Events {
-  const { ids, input, plan, error, wait } = script;
+  const { ids, input, plan, error, trace } = script;
   yield { type: "meta", ...ids, tools: TOOL_NAMES };
   yield { type: "thinking" };
-  await wait(THINK_MS);
+  for (const step of trace.pending) yield moved(script, step);
+  yield* waitStep(trace.planned.input, script);
+  yield* waitStep(trace.planned.context, script);
+  yield* waitStep(trace.planned.plan, script);
   if (error) {
     yield { type: "error", ...error };
     return;
   }
   const callId = (index: number) => `${ids.turnId}-c${index + 1}`;
-  for (const [index, tool] of plan.tools.entries()) {
-    yield* toolEvents(callId(index), tool, script);
-  }
-  yield* textEvents(plan.reply, script);
+  yield* actEvents(script, callId);
   if (plan.warn) yield { type: "warn", message: plan.warn };
-  const answer = plan.ask ? yield* askEvents(callId(plan.tools.length), plan.ask, script) : "";
+  const { ask } = trace.planned;
+  const answer =
+    plan.ask && ask ? yield* askEvents(ask, callId(plan.tools.length), plan.ask, script) : "";
   yield {
     type: "done",
     model: FAKE_MODEL,

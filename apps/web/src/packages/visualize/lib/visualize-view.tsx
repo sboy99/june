@@ -14,9 +14,11 @@ const note = "text-small text-muted";
 /** The diagram and timeline, with the inspector beside them where there is room, else below. */
 function Steps({ steps }: { readonly steps: readonly TraceStep[] }) {
   const stepId = useSelection((state) => state.stepId);
+  const callId = useSelection((state) => state.callId);
   const selectStep = useSelection((state) => state.selectStep);
   const selected =
     steps.find((step) => step.id === stepId) ??
+    steps.find((step) => callId !== undefined && step.callId === callId) ??
     steps.find((step) => step.kind === "llm") ??
     steps[0];
   if (!selected) return <p className={note}>This run has no steps.</p>;

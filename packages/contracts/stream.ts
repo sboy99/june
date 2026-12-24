@@ -8,6 +8,7 @@ import {
   traceIdSchema,
   turnIdSchema,
 } from "./ids.ts";
+import { traceStepSchema } from "./traces.ts";
 
 // The events of one Turn. `type` is the SSE event name and the other fields are its JSON data, so a
 // client parses `{ type: frame.event, ...JSON.parse(frame.data) }`.
@@ -94,6 +95,16 @@ const errorEventSchema = base.extend({
   message: z.string(),
 });
 
+/**
+ * A step of the Turn's trace, as it is at this moment. It replaces the one with the same id, if the
+ * reader has it. The api does not send it yet.
+ */
+const traceStepEventSchema = base.extend({
+  type: z.literal("trace_step"),
+  traceId: traceIdSchema,
+  step: traceStepSchema,
+});
+
 const liveEventSchema = z.discriminatedUnion("type", [
   metaEventSchema,
   deltaEventSchema,
@@ -102,6 +113,7 @@ const liveEventSchema = z.discriminatedUnion("type", [
   toolResultEventSchema,
   approvalRequiredEventSchema,
   warnEventSchema,
+  traceStepEventSchema,
   finishedEventSchema,
   errorEventSchema,
 ]);

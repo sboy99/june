@@ -192,8 +192,8 @@ test("schedules what is typed, once there is somewhere to", async () => {
 });
 
 test("opens Visualize with the next send only, once turned on", async () => {
-  const onVisualize = vi.fn();
-  await openChat({ threads: [thread([])], onVisualize, speed: Number.POSITIVE_INFINITY });
+  const openInVisualize = vi.fn();
+  await openChat({ threads: [thread([])], openInVisualize, speed: Number.POSITIVE_INFINITY });
   await screen.findByText("Nothing on the wire yet.");
   const sendAndWait = async (text: string, rows: number) => {
     type(text);
@@ -204,7 +204,7 @@ test("opens Visualize with the next send only, once turned on", async () => {
 
   await choose(/Visualize next send/);
   expect(screen.getByText("Next send opens in Visualize.")).toBeDefined();
-  expect(onVisualize).not.toHaveBeenCalled();
+  expect(openInVisualize).not.toHaveBeenCalled();
   await openMenu();
   expect(item(/Visualize next send/).textContent).toContain("✓");
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
@@ -212,6 +212,7 @@ test("opens Visualize with the next send only, once turned on", async () => {
   await sendAndWait("help", 2);
   await sendAndWait("help", 4);
 
-  expect(onVisualize).toHaveBeenCalledTimes(1);
+  // With no step named: the run just sent.
+  expect(openInVisualize.mock.calls).toEqual([[]]);
   expect(screen.queryByText("Next send opens in Visualize.")).toBeNull();
 });

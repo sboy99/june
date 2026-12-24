@@ -25,8 +25,12 @@ async function run(client: JuneClient, text: string, options?: StreamOptions) {
   return { id, events: await collect(client.stream(id, options)) };
 }
 
+/** The event types of a Turn, a run of deltas as one. Trace steps have tests of their own. */
 const types = (events: readonly StreamEvent[]) =>
-  events.map((e) => e.type).filter((type, i, all) => type !== "delta" || all[i - 1] !== "delta");
+  events
+    .map((e) => e.type)
+    .filter((type) => type !== "trace_step")
+    .filter((type, i, all) => type !== "delta" || all[i - 1] !== "delta");
 
 const textOf = (events: readonly StreamEvent[]) =>
   events.map((e) => (e.type === "delta" ? e.text : "")).join("");
@@ -171,13 +175,13 @@ test("abort ends a stream that is waiting for the next event", async () => {
   const client = fake({ clock: stuck });
   const id = await start(client, "help");
 
-  const seen: string[] = [];
+  const seen: StreamEvent[] = [];
   for await (const event of client.stream(id, { signal: controller.signal })) {
-    seen.push(event.type);
+    seen.push(event);
     if (event.type === "thinking") setTimeout(() => controller.abort(), 0);
   }
 
-  expect(seen).toEqual(["meta", "thinking"]);
+  expect(types(seen)).toEqual(["meta", "thinking"]);
 });
 
 test("resumes after a forced disconnect without losing or repeating an event", async () => {

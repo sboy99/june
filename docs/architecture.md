@@ -166,6 +166,8 @@ Every span of a trace is exactly one `TraceStep`; its `id` is the span id and it
 
 `message.store` covers storing the user message and `reply` storing the reply. A call that never ran (Gate 2 or the user refused it) has a `tool_call.refused` span. A step's `status` is `denied` when its span has a `gate<n>.verdict` of `deny`, else `fail` for a failed span, else `ok`. A `tool` step's `callId` is its `tool.call_id` attribute. Rows are the span's attributes (`model`, `tokens in`, `tokens out`, `stop reason` and `gate <n>` are renamed), plus `latency` on `llm` and `tool` steps. Spans hold no message text, args or output: `code` is read from the stored message (`input`, `reply`) or `tool_calls` row (`tool`), already redacted and capped.
 
+The Turn stream's `trace_step` event (`packages/contracts`) is how a trace view fills in live; the API does not send it yet, and only the web's fake client does.
+
 Both processes write spans to `trace_spans` as they end, beside the JSON Lines file; a failing exporter is logged and never fails the work (`FanOutSpanExporter`). The worker's daily sweep deletes spans older than 30 days.
 
 Limits: Gate 4 holds back the last 64 characters of the reply and keeps only the last 4096 characters of already-released text for detection, so a secret that began more than 4096 characters before it completes is not recognised.

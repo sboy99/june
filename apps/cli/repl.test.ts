@@ -88,6 +88,15 @@ describe("cli repl", () => {
     expect(requests[1]?.body).toEqual({ content: "hi" });
   });
 
+  test("ignores trace steps, which only the web draws", async () => {
+    const [meta, ...rest] = replyEvents("Hello");
+    handler = () => sse([meta ?? META, ["trace_step", { traceId: "x", step: {} }], ...rest]);
+    await run("hi", "/exit");
+
+    expect(output).toContain("Hello");
+    expect(output).not.toContain("step");
+  });
+
   test("shows a dim thinking line while the model reasons, before the reply", async () => {
     handler = () =>
       sse([

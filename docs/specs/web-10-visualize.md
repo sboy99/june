@@ -26,7 +26,8 @@ A `trace_steps` read model on the server turns a run's existing traces into orde
 
 - Server side (a later agent stage, not S0 or S1): a `trace_steps` read model built from the existing traces, exposed as `GET /runs/:id/trace` and `GET /threads/:id/runs`. Live steps arrive as `trace_step` stream events. The web never writes it.
 - `visualize` entry point: `index.ts` exports `VisualizeView`. Selection (run id, step id) lives in a Zustand store inside `visualize`.
-- To let chat set the selection without importing `visualize`, the app layer passes a `openInVisualize(runId, stepName)` callback into `ChatView`. This keeps the only feature-to-feature imports at the three listed in the plan.
+- To let chat set the selection without importing `visualize`, the app layer passes a `openInVisualize(step?)` callback into `ChatView`, where `step` is `{ traceId, callId }`: not a step name, as names repeat when a tool runs twice. With no step, as after "Visualize next send", the newest run shows. This keeps the only feature-to-feature imports at the three listed in the plan.
+- A `trace_step` event carries the `traceId` and a whole `TraceStep`, which replaces the one with the same id. `chat` reads the Turn's stream, also while Visualize is the view, and writes the steps into the traces queries; those are read again when the Turn ends.
 - The diagram is plain SVG and absolutely placed cards wrapping in rows, with arrows between. React Flow is deferred until runs need pan and zoom.
 - Waterfall bars: left = start / total, width = max(duration / total, a minimum). The colours match the cards: LLM accent, tool green, state orange, other muted, failed red.
 - The inspector shows key-value rows and one code block per step, as text, never as HTML.
