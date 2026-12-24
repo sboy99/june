@@ -92,7 +92,7 @@ export {
 export { withSpan, withSpanStream } from "./with-span.ts";
 export type * from "./live-events.ts";
 export type * from "./schedules.ts";
-export { RUN_JOB, runJobId } from "./schedules.ts";
+export { RUN_JOB, runJobId, scheduleName } from "./schedules.ts";
 export type * from "./learning.ts";
 export type { ILeaseLock } from "./lock.ts";
 export type * from "./skills.ts";

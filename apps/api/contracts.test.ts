@@ -131,6 +131,7 @@ test("Schedule, Run and Memory bodies match the contracts", async () => {
   await schedules.insert({
     id: "a",
     userId: USER_ID,
+    name: "P",
     cron: "0 9 * * *",
     timezone: "Europe/Berlin",
     prompt: "p",

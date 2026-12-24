@@ -19,10 +19,11 @@ test("succeeds with a reply and no alert when nothing was denied", () => {
   expect(result.alert).toBeNull();
 });
 
-test("succeeds with an alert naming denied Tools and counts", () => {
+test("ends denied with a note and an alert naming denied Tools and counts", () => {
   const result = builder.build(outcome({ deniedCountsByTool: new Map([["shell", 2]]) }), "t");
 
-  expect(result.status).toBe("succeeded");
+  expect(result.status).toBe("denied");
+  expect(result.error).toBe("Denied tool calls: shell x2.");
   expect(result.alert).toEqual({
     severity: "warn",
     summary:

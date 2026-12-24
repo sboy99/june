@@ -137,7 +137,7 @@ test("the migration applies on an existing june.db that already holds Stage 2 da
     createdAt: "now",
   });
   first.exec(
-    "DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 15)",
+    "DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 16)",
   );
   // Triggers on the tables that stay: the migration creates them again.
   const triggers = ["approval_opened", "approval_answered", "warning_stored"];

@@ -8,6 +8,8 @@ export type ScheduleStatus = "active" | "paused";
 export interface Schedule {
   readonly id: string;
   readonly userId: string;
+  /** Short label. A row stored without one reads as `scheduleName(prompt)`. */
+  readonly name: string;
   readonly cron: string;
   /** IANA timezone the cron expression is read in. */
   readonly timezone: string;
@@ -20,7 +22,8 @@ export interface Schedule {
   readonly createdAt: string;
 }
 
-export type RunStatus = "running" | "succeeded" | "failed";
+/** `denied`: the Run did its work, but Gate 2 refused at least one Tool call. */
+export type RunStatus = "running" | "succeeded" | "failed" | "denied";
 
 /** One firing of a Schedule. It outlives the Schedule: deleting a Schedule keeps its Runs. */
 export interface Run {
@@ -31,6 +34,7 @@ export interface Run {
   /** The cron fire time this Run is for (ISO UTC). */
   readonly fireTime: string;
   readonly status: RunStatus;
+  /** One line for the user, set when the Run is `failed` or `denied`. */
   readonly error: string | null;
   readonly startedAt: string;
   readonly finishedAt: string | null;
@@ -42,6 +46,28 @@ export interface RunOutcome {
   readonly finishedAt: string;
 }
 
+const NAME_WORDS = 3;
+
+/** The name of a Schedule nobody named: the first words of its prompt. */
+export const scheduleName = (prompt: string): string =>
+  prompt
+    .trim()
+    .replace(/[.!?]+$/, "")
+    .split(/\s+/)
+    .slice(0, NAME_WORDS)
+    .join(" ")
+    .replace(/^\w/, (first) => first.toUpperCase());
+
+/** The fields of a stored Schedule that may change; absent ones stay as they are. */
+export type ScheduleChanges = Partial<
+  Pick<
+    Schedule,
+    "name" | "cron" | "timezone" | "prompt" | "originSessionId" | "status" | "nextRunAt"
+  >
+>;
+
+export type ScheduleUpdateResult = "updated" | "not_found" | "at_limit";
+
 /** Data access for Schedules, scoped by `userId` except the scheduler's cross-user `listDue`. */
 export interface IScheduleRepository {
   insert(schedule: Schedule): Promise<void>;
@@ -52,16 +78,18 @@ export interface IScheduleRepository {
   insertIfUnderLimit(schedule: Schedule, maxActive: number): Promise<boolean>;
   /** Hard delete. Returns false when it is unknown or belongs to another user. Its Runs stay. */
   delete(userId: string, id: string): Promise<boolean>;
+  /** Pause or resume. Returns false when it is unknown or belongs to another user. */
+  setStatus(userId: string, id: string, status: ScheduleStatus): Promise<boolean>;
   /**
-   * Pause or resume, optionally moving `nextRunAt` in the same write (resume recomputes it from now).
-   * Returns false when it is unknown or belongs to another user.
+   * Writes only the fields named. Making a Schedule `active` again is refused (`at_limit`) when the
+   * user already has `maxActive` active ones; the check and write are one step.
    */
-  setStatus(
+  update(
     userId: string,
     id: string,
-    status: ScheduleStatus,
-    nextRunAt?: string,
-  ): Promise<boolean>;
+    changes: ScheduleChanges,
+    maxActive: number,
+  ): Promise<ScheduleUpdateResult>;
   /** Scheduler, across users: active Schedules with `nextRunAt <= now` (ISO UTC). */
   listDue(now: string): Promise<readonly Schedule[]>;
 }
@@ -120,4 +148,6 @@ export interface RunPayload {
   readonly scheduleId: string;
   /** ISO UTC fire time. */
   readonly fireTime: string;
+  /** Set on a Run asked for by hand: it has its own Run id, and it runs while the Schedule is paused. */
+  readonly manualId?: string;
 }

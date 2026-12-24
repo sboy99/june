@@ -40,7 +40,7 @@ function schedulesClient(schedules: Collection<ScheduleRecord>, now: () => numbe
       const merged = { ...toSchedule(before), ...changes };
       const next = scheduleRecord(
         { ...merged, nextRunAt: nextRunAt(merged.cron, merged.timezone, now()) },
-        before.originSessionId,
+        changes.sessionId ?? before.originSessionId,
       );
       schedules.replace(next);
       return toSchedule(next);

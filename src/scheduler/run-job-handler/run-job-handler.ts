@@ -42,7 +42,8 @@ export class RunJobHandler {
   public async handle(job: JobRecord, envelope: Envelope, span: ITraceSpan): Promise<void> {
     const payload = this.parts.payloads.parse(job.payload);
     const schedule = await this.deps.schedules.findById(payload.userId, payload.scheduleId);
-    if (!schedule || schedule.status !== "active") {
+    // A Run asked for by hand works on a paused Schedule.
+    if (!schedule || (schedule.status !== "active" && payload.manualId === undefined)) {
       await this.auditSkipped(payload, envelope, schedule ? "paused" : "deleted");
       return;
     }
@@ -219,7 +220,7 @@ export class RunJobHandler {
 
   private async finish(
     run: Run,
-    status: "succeeded" | "failed",
+    status: Conclusion["status"],
     error: string | null,
   ): Promise<void> {
     await this.deps.runs.finish(run.userId, run.id, {

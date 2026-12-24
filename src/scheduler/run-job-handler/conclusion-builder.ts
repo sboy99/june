@@ -1,4 +1,4 @@
-import type { Redaction, RunAlert, StopReason } from "@june/core";
+import type { Redaction, RunAlert, RunOutcome, StopReason } from "@june/core";
 
 import type { RunMessage } from "./types.ts";
 
@@ -16,7 +16,7 @@ export type Alert = Pick<RunAlert, "severity" | "summary">;
 
 /** What to do with a finished Loop: the reply to deliver, the alert to raise, how the Run ends. */
 export interface Conclusion {
-  readonly status: "succeeded" | "failed";
+  readonly status: RunOutcome["status"];
   readonly error: string | null;
   readonly reply: Reply | null;
   readonly alert: Alert | null;
@@ -26,7 +26,7 @@ export interface Conclusion {
 export class ConclusionBuilder {
   /**
    * A Loop that stopped on a budget, or produced nothing, fails the Run without a retry. Otherwise
-   * the Run succeeds, with an alert only when a Gate 2 denial happened.
+   * the Run succeeds, or is `denied` with a one-line note and an alert when a Gate 2 denial happened.
    */
   public build(outcome: Outcome, traceId: string): Conclusion {
     const denied = outcome.deniedCountsByTool;
@@ -43,12 +43,12 @@ export class ConclusionBuilder {
       };
     }
     const reply = { content: outcome.content, redactions: outcome.redactions, traceId };
+    if (denied.size === 0) return { status: "succeeded", error: null, reply, alert: null };
     return {
-      status: "succeeded",
-      error: null,
+      status: "denied",
+      error: `Denied tool calls: ${this.describeDenied(denied)}.`,
       reply,
-      alert:
-        denied.size > 0 ? { severity: "warn", summary: this.alertSummary(null, denied) } : null,
+      alert: { severity: "warn", summary: this.alertSummary(null, denied) },
     };
   }
 
