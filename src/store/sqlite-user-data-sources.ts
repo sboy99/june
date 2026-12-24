@@ -30,6 +30,8 @@ interface TableSpec {
   readonly owned: (userId: string) => SQL;
   /** Row properties left out of the export (secrets, never user content). */
   readonly hide?: readonly string[];
+  /** Rows June derives from the user's data: deleted with it, but left out of the delete count. */
+  readonly uncounted?: boolean;
 }
 
 const byColumn = (column: SQLiteColumn) => (userId: string) => eq(column, userId);
@@ -66,8 +68,10 @@ class TableRowsSource implements IUserDataSource {
 
   public async delete(userId: string): Promise<number> {
     let removed = 0;
-    for (const spec of this.specs)
-      removed += this.db.orm.delete(spec.table).where(spec.owned(userId)).returning().all().length;
+    for (const spec of this.specs) {
+      const rows = this.db.orm.delete(spec.table).where(spec.owned(userId)).returning().all();
+      if (!spec.uncounted) removed += rows.length;
+    }
     return removed;
   }
 }
@@ -122,7 +126,7 @@ export const conversationDataSource = (db: JuneDb): IUserDataSource =>
   new TableRowsSource("conversations", db, [
     { table: messages, owned: byColumn(messages.userId) },
     { table: sessionSummaries, owned: byColumn(sessionSummaries.userId) },
-    { table: liveEvents, owned: byColumn(liveEvents.userId) },
+    { table: liveEvents, owned: byColumn(liveEvents.userId), uncounted: true },
     { table: sessions, owned: byColumn(sessions.userId) },
     { table: users, owned: byColumn(users.id) },
   ]);
