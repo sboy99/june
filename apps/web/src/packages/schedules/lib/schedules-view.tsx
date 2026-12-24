@@ -1,7 +1,6 @@
 import type { SessionId } from "@june/contracts/ids";
 import type { Schedule } from "@june/contracts/schedules";
-import { Button } from "../../ui/index.ts";
-import { LoadFailed } from "./load-failed.tsx";
+import { Button, LoadFailed } from "../../ui/index.ts";
 import { note } from "./recipes.ts";
 import { RunLog } from "./run-log.tsx";
 import { ScheduleForm } from "./schedule-form.tsx";

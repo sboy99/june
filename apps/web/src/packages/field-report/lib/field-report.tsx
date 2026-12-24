@@ -28,7 +28,7 @@ type FieldReportProps = {
 export function FieldReport({ threadId }: FieldReportProps) {
   const { state, isError } = useThreadState(threadId);
   const jobs = useJobHealth();
-  const empty = isError ? "Didn't load." : "Nothing yet.";
+  const empty = isError ? "Didn't load. Reload to retry." : "Nothing yet.";
   return (
     <div className="flex flex-col gap-4 px-3 py-1 font-mono text-mono">
       <Section

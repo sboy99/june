@@ -58,6 +58,8 @@ export class RunJobHandler {
     span.setAttribute("run.id", run.id);
     // Filled as the Loop runs, so a failed attempt still reports what it was denied.
     const denied = new Map<string, number>();
+    // Set once its alert is posted, so a failure after that posts no second one.
+    let announced: Conclusion | undefined;
     try {
       const outcome = await this.execute(schedule, runEnvelope, span, denied);
       await this.conclude(
@@ -65,10 +67,16 @@ export class RunJobHandler {
         run,
         runEnvelope,
         this.parts.conclusions.build(outcome, runEnvelope.traceId),
+        (conclusion) => (announced = conclusion),
       );
     } catch (error) {
       // A retry reuses this Run; only the last attempt marks it failed and alerts.
       if (job.attempts >= job.maxAttempts) {
+        if (announced) {
+          // The user has been told how it ended; the Run is closed to match.
+          await this.finish(run, announced.status, announced.error);
+          throw error;
+        }
         await this.finish(run, "failed", safeErrorText(error));
         // Error class name only: the message may hold args or output.
         await this.alert(
@@ -204,17 +212,22 @@ export class RunJobHandler {
   /**
    * Delivery, then the alert, then finishing the Run, in that order. A failure in any step leaves the
    * Run open so the retry redoes it: delivery skips what is already stored, and an alert is never
-   * lost to a finished Run. The one repeat a retry can cause is an alert after a failed finish.
+   * lost to a finished Run. The one repeat a retry can cause is an alert after a failed finish; the
+   * last attempt has no retry, and `onAlerted` keeps it from alerting twice.
    */
   private async conclude(
     schedule: Schedule,
     run: Run,
     envelope: Envelope,
     conclusion: Conclusion,
+    onAlerted: (conclusion: Conclusion) => void,
   ): Promise<void> {
     if (conclusion.reply)
       await this.parts.replies.deliver(schedule, run, envelope, conclusion.reply);
-    if (conclusion.alert) await this.alert(schedule, run, envelope, conclusion.alert);
+    if (conclusion.alert) {
+      await this.alert(schedule, run, envelope, conclusion.alert);
+      onAlerted(conclusion);
+    }
     await this.finish(run, conclusion.status, conclusion.error);
   }
 

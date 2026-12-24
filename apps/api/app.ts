@@ -1,6 +1,7 @@
 import { type Config, type Env, loadInboundConfig } from "@june/config";
 import type { IModelGateway } from "@june/core";
 import { FeedbackRecorder } from "@june/feedback";
+import { ArgsRedactionCheck } from "@june/guard";
 import { HealthService } from "@june/health";
 import { assertAuthPosture, TokenAuth, TokenBucketLimiter } from "@june/inbound";
 import { InFlight } from "@june/lifecycle";
@@ -106,6 +107,7 @@ export async function createApp({ config, env, platform, learning, agent, gatewa
     skillFiles: learning.skillReader,
     learning: { feedback: learning.feedbackRepository, affect: learning.affectRepository },
     schedules: agent.schedules,
+    scheduleTextCheck: new ArgsRedactionCheck(),
     runs: new SqliteRunRepository(db),
     audit,
     tracer,

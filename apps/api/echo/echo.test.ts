@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { ContextBuilder, SoulProvider } from "@june/context";
 import { fakeClock, fakeIds } from "@june/core";
 import { FakeModelGateway } from "@june/gateway";
+import { ArgsRedactionCheck } from "@june/guard";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
 import {
@@ -53,6 +54,7 @@ beforeEach(async () => {
     learning: noLearning,
     ...emptySkills,
     schedules: new InMemoryScheduleRepository(),
+    scheduleTextCheck: new ArgsRedactionCheck(),
     runs: new InMemoryRunRepository(),
     ...createTestLoop({
       gateway: new FakeModelGateway([]),

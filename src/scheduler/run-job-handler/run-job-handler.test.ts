@@ -216,6 +216,18 @@ test("an alert that fails once is not lost: the Run stays open and the retry rai
   expect(alerts).toHaveLength(1);
 });
 
+test("a failed finish on the last attempt, after the alert, posts no second alert", async () => {
+  const { handler, runs, alerts } = build({
+    events: [deniedCall("1"), { type: "delta", text: "ok" }, done],
+    failFinishOnce: true,
+  });
+
+  await expect(handler.handle(job(3), envelope, span)).rejects.toThrow("db busy");
+
+  expect(alerts.map((alert) => alert.severity)).toEqual(["warn"]);
+  expect(runs[0]?.status).toBe("denied");
+});
+
 test("a Run with a matched Skill runs under the Grant narrowed to its Tool ceiling and records the injection", async () => {
   const skill: SkillMatch = {
     name: "digest",

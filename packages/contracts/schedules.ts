@@ -2,6 +2,27 @@ import { z } from "zod";
 
 import { runIdSchema, scheduleIdSchema, sessionIdSchema } from "./ids.ts";
 
+/** The limits every Schedule write obeys: the `cronjob` tool, the HTTP API and the web's fake. */
+export const MAX_ACTIVE_SCHEDULES = 20;
+export const MIN_INTERVAL_MINUTES = 15;
+
+/** Why a write is refused, in words for the user. */
+export const SCHEDULE_LIMIT_MESSAGE = `Schedule limit reached: ${MAX_ACTIVE_SCHEDULES} active Schedules. Delete or pause one first.`;
+export const SCHEDULE_TOO_FREQUENT_MESSAGE = `Too frequent: Schedules must be at least ${MIN_INTERVAL_MINUTES} minutes apart.`;
+export const SCHEDULE_PRIVATE_MESSAGE = "Schedules can't carry secrets or personal details.";
+
+const NAME_WORDS = 3;
+
+/** The name of a Schedule nobody named: the first words of its prompt. */
+export const scheduleName = (prompt: string): string =>
+  prompt
+    .trim()
+    .replace(/[.!?]+$/, "")
+    .split(/\s+/)
+    .slice(0, NAME_WORDS)
+    .join(" ")
+    .replace(/^\w/, (first) => first.toUpperCase());
+
 const scheduleStatusSchema = z.enum(["active", "paused"]);
 
 /** One Schedule as `GET /schedules` sends it. `nextRunAt` is computed by the server. */

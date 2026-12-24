@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { keyValue } from "../../api/key-value.ts";
-import { LoadFailed } from "./load-failed.tsx";
+import { LoadFailed } from "../../ui/index.ts";
 import { newest } from "./order.ts";
 import { useMemories } from "./use-memories.ts";
 
@@ -29,7 +29,12 @@ function Newest() {
         </ul>
       ) : null}
       {memories?.length === 0 ? <p className={note}>Nothing yet.</p> : null}
-      {!memories && isError ? <LoadFailed onRetry={() => void refetch()} /> : null}
+      {!memories && isError ? (
+        <LoadFailed
+          message="Memories didn't load. Retry to read them."
+          onRetry={() => void refetch()}
+        />
+      ) : null}
       {!memories && !isError ? <p className={note}>Reading memory.</p> : null}
     </div>
   );

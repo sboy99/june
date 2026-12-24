@@ -1,7 +1,11 @@
-import type {
-  ScheduleCreateRequest,
-  scheduleSchema,
-  ScheduleUpdateRequest,
+import {
+  MAX_ACTIVE_SCHEDULES,
+  SCHEDULE_LIMIT_MESSAGE,
+  SCHEDULE_PRIVATE_MESSAGE,
+  type ScheduleCreateRequest,
+  scheduleName,
+  type scheduleSchema,
+  type ScheduleUpdateRequest,
 } from "@june/contracts/schedules";
 import {
   type IClock,
@@ -13,19 +17,12 @@ import {
   type RunPayload,
   type Schedule,
   type ScheduleChanges,
-  scheduleName,
 } from "@june/core";
+import type { Check } from "@june/guard";
 import { nextFireAfter, RUN_MAX_ATTEMPTS } from "@june/scheduler";
 import { type SessionManager, SessionNotFound } from "@june/session";
-import {
-  DEFAULT_TIMEZONE,
-  MAX_ACTIVE_SCHEDULES,
-  planCron,
-  SCHEDULE_LIMIT_MESSAGE,
-} from "@june/tools";
+import { DEFAULT_TIMEZONE, planCron } from "@june/tools";
 import type { z } from "zod";
-
-import { screenScheduleText } from "./prompt-screen.ts";
 
 export interface SchedulesDeps {
   readonly schedules: IScheduleRepository;
@@ -38,6 +35,8 @@ export interface SchedulesDeps {
   readonly sessions: Pick<SessionManager, "get" | "create">;
   /** Where "run now" queues the worker's Run Job. */
   readonly jobs: Pick<IJobStore, "insert">;
+  /** Finds what a Schedule may not carry: secrets and personal details, as Memory refuses them. */
+  readonly scheduleTextCheck: Pick<Check, "check">;
 }
 
 /** What the viewer shows for one Schedule. */
@@ -49,7 +48,7 @@ export interface Refusal {
   readonly reason: string;
 }
 
-const SECRET_REFUSAL = invalid("Schedules can't carry secrets.");
+const PRIVATE_REFUSAL = invalid(SCHEDULE_PRIVATE_MESSAGE);
 const UNKNOWN_SESSION: Refusal = { refused: "unknown_session", reason: "session not found" };
 
 function invalid(reason: string): Refusal {
@@ -90,10 +89,8 @@ export class SchedulesService {
   /** Stores an active Schedule under the same limits as the `cronjob` tool. */
   public async create(request: ScheduleCreateRequest): Promise<ScheduleView | Refusal> {
     const { schedules, userId, clock, ids, sessions } = this.deps;
-    const { cron, timezone = DEFAULT_TIMEZONE, sessionId } = request;
-    const prompt = screenScheduleText(request.prompt);
-    const name = screenScheduleText(request.name ?? "");
-    if (prompt === null || name === null) return SECRET_REFUSAL;
+    const { cron, timezone = DEFAULT_TIMEZONE, sessionId, prompt, name } = request;
+    if (this.isPrivate(prompt) || this.isPrivate(name ?? "")) return PRIVATE_REFUSAL;
     const now = clock.now().getTime();
     const plan = planCron(cron, timezone, now, nextFireAfter);
     if (!plan.ok) return invalid(plan.error);
@@ -103,7 +100,7 @@ export class SchedulesService {
     const schedule: Schedule = {
       id: ids.next(),
       userId,
-      name: name || scheduleName(prompt),
+      name: name ?? scheduleName(prompt),
       cron,
       timezone,
       prompt,
@@ -165,10 +162,11 @@ export class SchedulesService {
     current: Schedule,
     request: ScheduleUpdateRequest,
   ): Promise<ScheduleChanges | Refusal> {
-    const { sessionId, status } = request;
-    const prompt = request.prompt === undefined ? undefined : screenScheduleText(request.prompt);
-    const name = request.name === undefined ? undefined : screenScheduleText(request.name);
-    if (prompt === null || name === null) return SECRET_REFUSAL;
+    const { sessionId, status, prompt, name } = request;
+    // Only what changes is checked: a stored Schedule can always be renamed or re-timed.
+    const brings = (next: string | undefined, stored: string) =>
+      next !== undefined && next.trim() !== stored.trim() && this.isPrivate(next);
+    if (brings(prompt, current.prompt) || brings(name, current.name)) return PRIVATE_REFUSAL;
     const cron = request.cron ?? current.cron;
     const timezone = request.timezone ?? current.timezone;
     const retimed = cron !== current.cron || timezone !== current.timezone;
@@ -188,6 +186,10 @@ export class SchedulesService {
       ...(status === undefined ? {} : { status }),
       ...(nextRunAt === undefined ? {} : { nextRunAt }),
     };
+  }
+
+  private isPrivate(text: string): boolean {
+    return this.deps.scheduleTextCheck.check(text).action !== "pass";
   }
 
   private async atLimit(): Promise<boolean> {

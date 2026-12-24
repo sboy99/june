@@ -1,7 +1,6 @@
 /** Five-field cron, read in an IANA timezone, and the limits every Schedule write obeys. */
 
-export const MIN_INTERVAL_MINUTES = 15;
-export const MAX_ACTIVE_SCHEDULES = 20;
+import { MIN_INTERVAL_MINUTES, SCHEDULE_TOO_FREQUENT_MESSAGE } from "@june/contracts/schedules";
 
 interface Cron {
   readonly minutes: ReadonlySet<number>;
@@ -162,7 +161,7 @@ export function cronProblem(expression: string, timezone: string, after: number)
     return "Not a valid cron. Five fields, like */15 * * * *.";
   }
   if (firesTooOften(expression, after)) {
-    return `Too frequent: Schedules must be at least ${MIN_INTERVAL_MINUTES} minutes apart.`;
+    return SCHEDULE_TOO_FREQUENT_MESSAGE;
   }
   return null;
 }

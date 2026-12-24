@@ -8,7 +8,7 @@ export type ScheduleStatus = "active" | "paused";
 export interface Schedule {
   readonly id: string;
   readonly userId: string;
-  /** Short label. A row stored without one reads as `scheduleName(prompt)`. */
+  /** Short label. A row stored without one is named after its prompt. */
   readonly name: string;
   readonly cron: string;
   /** IANA timezone the cron expression is read in. */
@@ -45,18 +45,6 @@ export interface RunOutcome {
   readonly error: string | null;
   readonly finishedAt: string;
 }
-
-const NAME_WORDS = 3;
-
-/** The name of a Schedule nobody named: the first words of its prompt. */
-export const scheduleName = (prompt: string): string =>
-  prompt
-    .trim()
-    .replace(/[.!?]+$/, "")
-    .split(/\s+/)
-    .slice(0, NAME_WORDS)
-    .join(" ")
-    .replace(/^\w/, (first) => first.toUpperCase());
 
 /** The fields of a stored Schedule that may change; absent ones stay as they are. */
 export type ScheduleChanges = Partial<

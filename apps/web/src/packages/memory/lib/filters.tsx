@@ -1,5 +1,6 @@
+import { pill } from "../../ui/index.ts";
 import type { KindFilter } from "./match.ts";
-import { field, pill } from "./recipes.ts";
+import { field } from "./recipes.ts";
 
 const KINDS = ["all", "semantic", "episodic"] as const;
 

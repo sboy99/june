@@ -1,14 +1,21 @@
 import type { ScheduleId } from "@june/contracts/ids";
-import type { Run, Schedule } from "@june/contracts/schedules";
+import { type Run, runSchema, type Schedule } from "@june/contracts/schedules";
 import { useState } from "react";
-import { LoadFailed } from "./load-failed.tsx";
-import { note, pill } from "./recipes.ts";
+import { LoadFailed, pill } from "../../ui/index.ts";
+import { note } from "./recipes.ts";
 import { runLooks } from "./run-status.ts";
 import { useRuns } from "./use-schedules.ts";
 import { timeOf } from "./when.ts";
 
-const FILTERS = ["all", "succeeded", "failed", "denied", "running"] as const;
-type Filter = (typeof FILTERS)[number];
+type Filter = "all" | Run["status"];
+
+const { options: STATUSES } = runSchema.shape.status;
+/** Every status a Run can have; the running ones are asked for last. */
+const FILTERS: readonly Filter[] = [
+  "all",
+  ...STATUSES.filter((status) => status !== "running"),
+  "running",
+];
 
 const row =
   "flex flex-wrap items-baseline gap-3 border-b border-border-variant px-3 py-1 font-mono text-mono last:border-b-0";

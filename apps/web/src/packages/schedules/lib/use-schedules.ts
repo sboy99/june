@@ -5,8 +5,11 @@ import { useQuery } from "@tanstack/react-query";
 import type { JuneClient } from "../../api/client.ts";
 import { queryKeys, useJuneClient } from "../../api/react.ts";
 
-/** How long after a run is due to read its next one. */
+/** How long after a run is due to read its next one, and the soonest to ask again. */
 const AFTER_DUE_MS = 1000;
+
+/** The longest between reads of a run that stays overdue. */
+const OVERDUE_MAX_MS = 60_000;
 
 /** How many Runs the log holds. */
 const RUNS_SHOWN = 40;
@@ -14,12 +17,20 @@ const RUNS_SHOWN = 40;
 /** How many of the newest threads a target is looked for in: the largest page there is. */
 const THREADS_READ = 100;
 
-/** Milliseconds until the list is out of date: the first active Schedule is due. */
-function untilDue(schedules: readonly Schedule[]): number | false {
-  const due = schedules
+/**
+ * Milliseconds until the list is out of date: the first active Schedule is due. One still overdue
+ * when read (the worker is stopped) is asked for again after as long as it has been overdue, so the
+ * gap doubles up to a minute. Counted from `readAt`, so that a render does not move the time.
+ */
+function untilDue(schedules: readonly Schedule[], readAt: number): number | false {
+  const reads = schedules
     .filter((schedule) => schedule.status === "active")
-    .map((schedule) => Date.parse(schedule.nextRunAt));
-  return due.length > 0 ? Math.max(Math.min(...due) - Date.now(), 0) + AFTER_DUE_MS : false;
+    .map((schedule) => {
+      const due = Date.parse(schedule.nextRunAt);
+      if (due > readAt) return due + AFTER_DUE_MS;
+      return readAt + Math.min(Math.max(readAt - due, AFTER_DUE_MS), OVERDUE_MAX_MS);
+    });
+  return reads.length > 0 ? Math.max(Math.min(...reads) - Date.now(), AFTER_DUE_MS) : false;
 }
 
 /** Every Schedule, read again once one is due. `job_changed` invalidates it too. */
@@ -28,7 +39,8 @@ export function useSchedules() {
   return useQuery({
     queryKey: queryKeys.schedules.list(),
     queryFn: () => client.schedules.list(),
-    refetchInterval: (query) => untilDue(query.state.data ?? []),
+    refetchInterval: ({ state }) =>
+      untilDue(state.data ?? [], Math.max(state.dataUpdatedAt, state.errorUpdatedAt)),
   });
 }
 

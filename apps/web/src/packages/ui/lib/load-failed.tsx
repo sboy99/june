@@ -1,6 +1,7 @@
-import { Button } from "../../ui/index.ts";
+import { Button } from "./button.tsx";
 
-type LoadFailedProps = {
+export type LoadFailedProps = {
+  /** What did not load, and what Retry does about it. */
   readonly message: string;
   readonly onRetry: () => void;
 };

@@ -33,6 +33,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 COPY tsconfig.json ./
 COPY src ./src
 COPY apps ./apps
+COPY packages/contracts ./packages/contracts
 RUN bun build apps/cli/main.ts --target=bun --minify --external sqlite-vec --outfile /out/main.js \
  && cp -r src/store/migrations /out/migrations \
  && mkdir -p /out/node_modules \

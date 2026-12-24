@@ -14,3 +14,6 @@ export const floatingPosition = { sideOffset: 4, collisionPadding: 8 } as const;
 
 /** A surface that floats above the page: menus, popovers, dialogs, toasts. */
 export const floating = "rounded-lg border border-border bg-panel text-text shadow-popover";
+
+/** A choice or a filter that is on or off. */
+export const pill = `h-control cursor-pointer rounded-md border border-border px-2p5 text-muted hover:text-text aria-pressed:bg-selection aria-pressed:text-text ${focusRing}`;

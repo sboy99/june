@@ -70,3 +70,27 @@ test("deletes a schedule once confirmed", async () => {
   await waitFor(() => expect(names()).toEqual(["Radio scan", "Memory compact"]));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+test("keeps Run now off until the run it asked for shows", async () => {
+  const runNow = vi.fn(() => Promise.resolve());
+  renderSchedules({ client: (fake) => ({ ...fake, schedules: { ...fake.schedules, runNow } }) });
+  const wind = await row("Wind watch");
+  await wind.findByText("last ok");
+
+  await act(async () => {
+    fireEvent.click(wind.getByRole("button", { name: "Run now: Wind watch" }));
+    // The request is answered, and the runs read again, without a Run to show.
+    await vi.advanceTimersByTimeAsync(100);
+  });
+
+  const waiting = wind.getByRole<HTMLButtonElement>("button", { name: "Running…: Wind watch" });
+  expect(waiting.disabled).toBe(true);
+  fireEvent.click(waiting);
+  expect(runNow).toHaveBeenCalledTimes(1);
+
+  // A worker that is not there queues no Run: the button comes back.
+  await act(() => vi.advanceTimersByTimeAsync(31_000));
+  expect(
+    wind.getByRole<HTMLButtonElement>("button", { name: "Run now: Wind watch" }).disabled,
+  ).toBe(false);
+});

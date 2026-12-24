@@ -18,7 +18,7 @@ import {
   nextRunAt,
   refuseCron,
   refuseOverLimit,
-  refuseSecrets,
+  refusePrivate,
   seededRun,
   seededSchedule,
 } from "./schedule-records.ts";
@@ -59,7 +59,7 @@ function schedulesClient(
       const merged = { ...last, ...changes };
       const retimed = merged.cron !== last.cron || merged.timezone !== last.timezone;
       const resumed = merged.status === "active" && last.status !== "active";
-      refuseSecrets(changes);
+      refusePrivate(changes, last);
       if (retimed || resumed) refuseCron(merged.cron, merged.timezone, now());
       refuseUnknownThread(threads, changes.sessionId);
       if (resumed) refuseOverLimit(schedules.list());
@@ -111,7 +111,6 @@ export function createSchedules(
 
   const create = (input: ScheduleCreateRequest, originSessionId?: string): Schedule => {
     const request = check(scheduleCreateRequestSchema, input, "invalid schedule");
-    refuseSecrets(request);
     refuseCron(request.cron, request.timezone ?? "UTC", now());
     refuseUnknownThread(threads, request.sessionId);
     refuseOverLimit(schedules.list());
@@ -126,7 +125,10 @@ export function createSchedules(
     create,
     client: {
       ...schedulesClient(schedules, threads, now),
-      create: async (input: ScheduleCreateRequest) => create(input),
+      create: async (input: ScheduleCreateRequest) => {
+        refusePrivate(input);
+        return create(input);
+      },
       runNow: async (id: ScheduleId) => runNow(id),
     },
     jobRuns: jobRunsClient(runs),

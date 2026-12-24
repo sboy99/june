@@ -8,7 +8,13 @@ import { fakeClock, fakeIds } from "@june/core";
 import type { AuditEntry, IAuditLog } from "@june/core";
 import { InProcessEventBus } from "@june/events";
 import { FakeModelGateway, type FakeStep } from "@june/gateway";
-import { GuardPipeline, PiiPatternCheck, SecretPatternCheck, SizeCapCheck } from "@june/guard";
+import {
+  ArgsRedactionCheck,
+  GuardPipeline,
+  PiiPatternCheck,
+  SecretPatternCheck,
+  SizeCapCheck,
+} from "@june/guard";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
 import {
@@ -81,6 +87,7 @@ async function setup() {
     learning: noLearning,
     ...emptySkills,
     schedules: new InMemoryScheduleRepository(),
+    scheduleTextCheck: new ArgsRedactionCheck(),
     runs: new InMemoryRunRepository(),
     ...testLoop,
     context: new ContextBuilder({
