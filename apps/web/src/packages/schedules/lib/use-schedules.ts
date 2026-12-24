@@ -1,0 +1,65 @@
+import type { ScheduleId } from "@june/contracts/ids";
+import type { Run, Schedule } from "@june/contracts/schedules";
+import { useQuery } from "@tanstack/react-query";
+import { queryKeys, useJuneClient } from "../../api/react.ts";
+
+/** How long after a run is due to read its next one. */
+const AFTER_DUE_MS = 1000;
+
+/** How many Runs the log holds. */
+const RUNS_SHOWN = 40;
+
+/** How many of the newest threads a target is looked for in: the largest page there is. */
+const THREADS_READ = 100;
+
+/** Milliseconds until the list is out of date: the first active Schedule is due. */
+function untilDue(schedules: readonly Schedule[]): number | false {
+  const due = schedules
+    .filter((schedule) => schedule.status === "active")
+    .map((schedule) => Date.parse(schedule.nextRunAt));
+  return due.length > 0 ? Math.max(Math.min(...due) - Date.now(), 0) + AFTER_DUE_MS : false;
+}
+
+/** Every Schedule, read again once one is due. `job_changed` invalidates it too. */
+export function useSchedules() {
+  const client = useJuneClient();
+  return useQuery({
+    queryKey: queryKeys.schedules.list(),
+    queryFn: () => client.schedules.list(),
+    refetchInterval: (query) => untilDue(query.state.data ?? []),
+  });
+}
+
+/** The newest Run of a Schedule: null when it has none, undefined while it is read. */
+export function useLastRun(scheduleId: ScheduleId) {
+  const client = useJuneClient();
+  const query = { scheduleId, limit: 1 };
+  return useQuery({
+    queryKey: queryKeys.jobRuns.list(query),
+    queryFn: async () => (await client.jobRuns.list(query))[0] ?? null,
+  }).data;
+}
+
+/** The latest Runs, newest first, of one status or of all. */
+export function useRuns(status: Run["status"] | undefined) {
+  const client = useJuneClient();
+  const query = { limit: RUNS_SHOWN, ...(status ? { status } : {}) };
+  return useQuery({
+    queryKey: queryKeys.jobRuns.list(query),
+    queryFn: () => client.jobRuns.list(query),
+  });
+}
+
+/** What to call the thread a Schedule posts in. */
+export function useThreadTitle(): (sessionId: Schedule["sessionId"]) => string {
+  const client = useJuneClient();
+  const query = { limit: THREADS_READ };
+  const { data } = useQuery({
+    queryKey: queryKeys.threads.list(query),
+    queryFn: () => client.threads.list(query),
+  });
+  return (sessionId) => {
+    if (!sessionId) return "no thread";
+    return data?.items.find((thread) => thread.id === sessionId)?.title ?? "another thread";
+  };
+}
