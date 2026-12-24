@@ -1,12 +1,11 @@
 import { Button } from "../../ui/index.ts";
 import type { AskChannel } from "./ask-channel.ts";
 import type { OnAnswer } from "./ask-row.tsx";
-import { isOpenAsk } from "./asks.ts";
 import { Composer, type ComposerViews } from "./composer.tsx";
 import { MessageLog } from "./message-log.tsx";
 import { OlderNotice } from "./older-notice.tsx";
-import { type ShownMessage, toRows } from "./rows.ts";
-import { shownLog } from "./thread-log.ts";
+import type { Row } from "./rows.ts";
+import { threadLog } from "./thread-log.ts";
 import type { TraceStepRef } from "./tool-group.tsx";
 import { useAsks } from "./use-asks.ts";
 import { useMessages } from "./use-messages.ts";
@@ -28,17 +27,16 @@ const column = "mx-auto flex max-w-chat-max flex-col items-center gap-2 px-8 pt-
 
 type LogProps = {
   readonly onOpenTraceStep: ((traceStep: TraceStepRef) => void) | undefined;
-  /** Without the stored messages, which `shown` holds: see `ChatView`. */
+  /** Without the stored messages, which `rows` show: see `ChatView`. */
   readonly log: Omit<ReturnType<typeof useMessages>, "messages">;
   readonly run: ReturnType<typeof useRun>;
-  /** The log with this page's Turns and the asks in it. */
-  readonly shown: readonly ShownMessage[];
+  readonly rows: readonly Row[];
   /** An ask of this thread waits for the user. */
   readonly asking: boolean;
   readonly onAnswer: OnAnswer;
 };
 
-function Log({ log, run, shown, asking, onAnswer, onOpenTraceStep }: LogProps) {
+function Log({ log, run, rows, asking, onAnswer, onOpenTraceStep }: LogProps) {
   const { threadId, loading, failed, retry, older } = log;
   if (failed) {
     return (
@@ -51,7 +49,7 @@ function Log({ log, run, shown, asking, onAnswer, onOpenTraceStep }: LogProps) {
     );
   }
   if (loading) return <p className={`${column} ${note}`}>Reading the log.</p>;
-  if (!threadId || shown.length === 0)
+  if (!threadId || rows.length === 0)
     return <p className={`${column} ${note}`}>Nothing on the wire yet.</p>;
   // Keyed, so that each thread has a list and a scroll position of its own.
   return (
@@ -59,7 +57,7 @@ function Log({ log, run, shown, asking, onAnswer, onOpenTraceStep }: LogProps) {
       <MessageLog
         key={threadId}
         threadId={threadId}
-        rows={toRows(shown)}
+        rows={rows}
         older={older}
         onOpenTraceStep={onOpenTraceStep}
         onRetry={run.busy || asking ? undefined : run.retry}
@@ -79,15 +77,20 @@ export function ChatView({ channel, openInVisualize, ...views }: ChatViewProps) 
   const { messages, ...read } = log;
   const run = useRun(log.threadId);
   const asks = useAsks(log.threadId, channel);
-  const shown = shownLog(messages, run.turns, asks.approvals, asks.answers);
-  const asking = shown.some(({ toolCalls }) => toolCalls?.some(isOpenAsk));
+  const { rows } = threadLog({
+    messages,
+    turns: run.turns,
+    approvals: asks.approvals,
+    answers: asks.answers,
+  });
+  const asking = rows.some(({ type }) => type === "ask");
   return (
     <section aria-label="Chat" className="flex h-full flex-col">
       <div className="relative min-h-0 flex-1">
         <Log
           log={read}
           run={run}
-          shown={shown}
+          rows={rows}
           asking={asking}
           onAnswer={asks.answer}
           onOpenTraceStep={openInVisualize}
