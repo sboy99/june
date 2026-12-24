@@ -1,6 +1,6 @@
 import type { Thread } from "@june/contracts/threads";
+import { age, useNow } from "../../ui/age.ts";
 import { Button, Dot, Toast, threadStates } from "../../ui/index.ts";
-import { age, useNow } from "./age.ts";
 import { useActiveThread } from "./use-active-thread.ts";
 import { useNewRoute } from "./use-new-route.ts";
 import { stateOf, useThreads } from "./use-threads.ts";
