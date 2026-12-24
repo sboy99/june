@@ -56,7 +56,7 @@ async function take(client: JuneClient, count: number) {
 }
 
 test("reads the events with the bearer token, skipping heartbeats and unknown types", async () => {
-  const unknown = 'event: schedule_changed\ndata: {"type":"schedule_changed"}\n\n';
+  const unknown = 'event: sky_changed\ndata: {"type":"sky_changed"}\n\n';
   const { client, sent } = stubFetch(() => stream([READY, ": ping\n\n", unknown, MEMORY], "hang"));
 
   expect(await take(client, 2)).toEqual(["ready", "memory_changed"]);
@@ -148,6 +148,7 @@ test("the fake tells of an ask and its answer, a Memory and a Run", async () => 
   }
 
   const made = await client.schedules.create({ cron: "0 9 * * *", prompt: "report" });
+  expect(await next()).toEqual({ type: "schedule_changed" });
   await client.schedules.runNow(made.id);
   expect(await next()).toMatchObject({
     type: "job_changed",

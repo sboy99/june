@@ -25,6 +25,7 @@ import {
   SqliteMemoryRepository,
   SqliteMessageRepository,
   SqliteScheduleRepository,
+  SqliteSessionReader,
   SqliteSessionRepository,
   SqliteUserRepository,
 } from "@june/store";
@@ -414,6 +415,11 @@ test("a Run that fails on every attempt alerts once, not once per retry", async 
   expect(history).toHaveLength(1);
   expect(history[0]!.content).not.toContain("sk-secret");
   expect(history[0]!.kind).toBe("error");
+  const [listed] = await new SqliteSessionReader(env.db).listSessions(USER, {
+    after: null,
+    limit: 1,
+  });
+  expect(listed).toMatchObject({ id: schedule.originSessionId, failed: true });
 });
 
 test("a Loop failure that a retry recovers from raises no alert", async () => {

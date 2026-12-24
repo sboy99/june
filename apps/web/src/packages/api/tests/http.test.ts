@@ -230,13 +230,9 @@ test("streaming a thread nothing was sent to is not_found", async () => {
 
 test("the areas the server has no routes for are not implemented", async () => {
   const { client, sent } = clientWith();
-  const { schedules, jobRuns, traces } = client;
+  const calls = Object.values(client.traces as unknown as Record<string, () => Promise<unknown>>);
 
-  const calls = [schedules, jobRuns, traces].flatMap((area) =>
-    Object.values(area as unknown as Record<string, () => Promise<unknown>>),
-  );
-
-  expect(calls).toHaveLength(8);
+  expect(calls).toHaveLength(2);
   for (const call of calls) await expect(call()).rejects.toThrow("not implemented");
   expect(sent).toEqual([]);
 });

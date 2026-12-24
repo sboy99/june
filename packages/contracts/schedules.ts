@@ -58,5 +58,13 @@ export const runSchema = z.object({
 });
 export type Run = z.infer<typeof runSchema>;
 
-/** `GET /runs?scheduleId=`, newest first. */
+/** The query of `GET /runs`: every Run of the user when nothing is named. */
+export const runListQuerySchema = z.object({
+  scheduleId: z.string().min(1).optional(),
+  status: runSchema.shape.status.optional(),
+  limit: z.coerce.number().int().positive().optional(),
+});
+export type RunListQuery = z.infer<typeof runListQuerySchema>;
+
+/** `GET /runs?scheduleId=&status=&limit=`, newest first. */
 export const runListSchema = z.array(runSchema);

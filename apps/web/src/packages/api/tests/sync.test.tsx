@@ -84,6 +84,7 @@ test.each<[string, object, Area[]]>([
   ["ready", { type: "ready" }, areas],
   ["approval_changed", { type: "approval_changed", sessionId: ID }, ["messages", "approvals"]],
   ["memory_changed", { type: "memory_changed" }, ["memory"]],
+  ["schedule_changed", { type: "schedule_changed" }, ["schedules"]],
   [
     "job_changed",
     { type: "job_changed", sessionId: ID },

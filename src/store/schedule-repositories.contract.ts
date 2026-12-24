@@ -199,7 +199,17 @@ export function describeScheduleRepositories(
     await runs.insert(runRecord({ id: "r4", userId: "other", sessionId: "os1" }));
 
     expect((await runs.listByUser("local")).map((r) => r.id)).toEqual(["r3", "r2", "r1"]);
-    expect((await runs.listByUser("local", "sch1")).map((r) => r.id)).toEqual(["r2", "r1"]);
+    expect((await runs.listByUser("local", { scheduleId: "sch1" })).map((r) => r.id)).toEqual([
+      "r2",
+      "r1",
+    ]);
+    expect((await runs.listByUser("local", { limit: 2 })).map((r) => r.id)).toEqual(["r3", "r2"]);
+    await runs.finish("local", "r2", {
+      status: "denied",
+      error: "rm",
+      finishedAt: "2026-01-05T00:00:00.000Z",
+    });
+    expect((await runs.listByUser("local", { status: "denied" })).map((r) => r.id)).toEqual(["r2"]);
     expect((await runs.listByUser("other")).map((r) => r.id)).toEqual(["r4"]);
   });
 }

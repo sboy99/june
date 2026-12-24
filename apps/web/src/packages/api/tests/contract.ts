@@ -4,6 +4,7 @@ import type { StreamEvent } from "@june/contracts/stream";
 import { MAX_PAGE_SIZE } from "@june/contracts/threads";
 import { expect, test, vi } from "vitest";
 import type { JuneClient } from "../client.ts";
+import { describeSchedulesContract } from "./schedules-contract.ts";
 
 async function collect(events: AsyncIterable<StreamEvent>) {
   const all: StreamEvent[] = [];
@@ -235,6 +236,7 @@ export function describeContract(client: () => JuneClient): void {
   });
 
   describeMemoryContract(client);
+  describeSchedulesContract(client);
 }
 
 /** The memories among `ids`, in the order `list` gives them. */

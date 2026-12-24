@@ -41,6 +41,7 @@ export function createAreas(
       random,
       nextId,
       onRun: (run) => run && emit(jobChanged(run)),
+      onScheduleChange: () => emit({ type: "schedule_changed" }),
       threads: { has: store.has, open: () => openThread(store, { now, nextId }) },
       deliver: (sessionId, runId, message) =>
         deliverResult(store, sessionId, runId, message, now()),

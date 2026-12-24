@@ -88,12 +88,17 @@ const jobRunsClient = (runs: Collection<Run>) => ({
 
 export function createSchedules(
   seeds: { readonly schedules: readonly SeedSchedule[]; readonly runs: readonly SeedRun[] },
-  deps: RunnerDeps & { readonly threads: ScheduleThreads },
+  deps: RunnerDeps & {
+    readonly threads: ScheduleThreads;
+    /** Told of each Schedule created, changed or deleted. */
+    readonly onScheduleChange?: () => void;
+  },
 ) {
   const { now, nextId } = deps;
   const schedules = createCollection<Schedule>(
     seeds.schedules.map((seed) => seededSchedule(seed, now())),
     "schedule",
+    deps.onScheduleChange,
   );
   const runs = createCollection<Run>(
     seeds.runs.map((seed) => seededRun(seed, now())),

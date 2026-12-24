@@ -256,3 +256,35 @@ test("an unknown Session and another user's are the same 404", async () => {
     expect(body).toEqual({ error: "session not found" });
   }
 });
+
+test("a Session reads failed while its last message is an error", async () => {
+  const { addSession, addMessage, get } = await setup();
+  const alert = (id: string, sessionId: string, minute: number, kind: "warn" | "error") =>
+    new SqliteMessageRepository(db).insert({
+      id,
+      sessionId,
+      userId: USER_ID,
+      role: "assistant",
+      kind,
+      content: "radio.scan failed.",
+      redactions: [],
+      partial: false,
+      traceId: `trace-${id}`,
+      createdAt: at(minute),
+    });
+  await addSession("broken", 1);
+  await alert("e1", "broken", 6, "error");
+  await addSession("answered", 2);
+  await alert("e2", "answered", 3, "error");
+  await addMessage("m1", "answered", "user", 4);
+  await addSession("warned", 2);
+  await alert("w1", "warned", 2, "warn");
+
+  const { body } = await get("/sessions");
+
+  expect(body.items.map((item: any) => [item.id, item.failed])).toEqual([
+    ["broken", true],
+    ["answered", undefined],
+    ["warned", undefined],
+  ]);
+});

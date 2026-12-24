@@ -63,6 +63,8 @@ export interface SessionPosition {
 
 /** One Session as the list reads it. */
 export interface SessionListing extends SessionPosition {
+  /** The Session's last message is an `error`, as a failed Run posts. */
+  readonly failed: boolean;
   readonly firstUserMessage: string | null;
 }
 

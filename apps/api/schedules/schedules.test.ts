@@ -205,3 +205,22 @@ test("GET /runs lists only the caller's Runs, newest first, and can filter by Sc
     finishedAt: "2030-01-01T08:00:09.000Z",
   });
 });
+
+test("GET /runs keeps one status and stops at the limit", async () => {
+  const { app, runs } = await setup();
+  await runs.insert(run("old", { startedAt: "2030-01-01T08:00:01.000Z", status: "failed" }));
+  await runs.insert(run("new", { startedAt: "2030-01-02T08:00:01.000Z", status: "failed" }));
+  await runs.insert(run("ok", { startedAt: "2030-01-03T08:00:01.000Z" }));
+  const ids = async (query: string) =>
+    ((await (await app.request(`/runs?${query}`)).json()) as { id: string }[]).map((r) => r.id);
+
+  expect(await ids("status=failed")).toEqual(["new", "old"]);
+  expect(await ids("limit=2")).toEqual(["ok", "new"]);
+  expect(await ids("scheduleId=a&status=failed&limit=1")).toEqual(["new"]);
+});
+
+test.each(["status=lost", "limit=0", "limit=two"])("GET /runs refuses %s", async (query) => {
+  const { app } = await setup();
+
+  expect((await app.request(`/runs?${query}`)).status).toBe(400);
+});

@@ -15,7 +15,13 @@ export const toThreadView = ({
   id,
   firstUserMessage,
   lastActivityAt,
-}: SessionListing): ThreadView => ({ id, title: titleOf(firstUserMessage), lastActivityAt });
+  failed,
+}: SessionListing): ThreadView => ({
+  id,
+  title: titleOf(firstUserMessage),
+  lastActivityAt,
+  ...(failed ? { failed } : {}),
+});
 
 /**
  * Each Turn's calls keyed by the message that shows them: the first reply sharing the user message's

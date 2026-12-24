@@ -1,5 +1,5 @@
 import type { runSchema } from "@june/contracts/schedules";
-import type { IRunRepository, Run } from "@june/core";
+import type { IRunRepository, Run, RunFilter } from "@june/core";
 import type { z } from "zod";
 
 export interface RunsDeps {
@@ -34,8 +34,8 @@ const toView = ({
 export class RunsService {
   constructor(private readonly deps: RunsDeps) {}
 
-  /** Runs of the configured user, newest first, optionally of one Schedule (a deleted Schedule's Runs stay listed). */
-  public async listRuns(scheduleId?: string): Promise<readonly RunView[]> {
-    return (await this.deps.runs.listByUser(this.deps.userId, scheduleId)).map(toView);
+  /** Runs of the configured user, newest first; a deleted Schedule's Runs stay listed. */
+  public async listRuns(filter: RunFilter = {}): Promise<readonly RunView[]> {
+    return (await this.deps.runs.listByUser(this.deps.userId, filter)).map(toView);
   }
 }

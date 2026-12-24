@@ -118,8 +118,9 @@ function localTimeReader(timezone: string): ((ms: number) => LocalTime) | null {
     return null;
   }
   return (ms) => {
-    const part = (type: string): string =>
-      format.formatToParts(ms).find((p) => p.type === type)?.value ?? "";
+    // One formatting per read: it is by far the most costly step of a search.
+    const parts = format.formatToParts(ms);
+    const part = (type: string): string => parts.find((p) => p.type === type)?.value ?? "";
     return {
       month: Number(part("month")),
       day: Number(part("day")),
@@ -128,6 +129,16 @@ function localTimeReader(timezone: string): ((ms: number) => LocalTime) | null {
       minute: Number(part("minute")),
     };
   };
+}
+
+/** How many minutes to move on from a time whose day does not match. */
+function minutesPastDay(cron: ParsedCron, local: LocalTime): number {
+  const toMidnight = 24 * 60 - (local.hour * 60 + local.minute);
+  // In a month that does not match, skip to near its end; every month has the 27th.
+  const wholeDays = cron.months.has(local.month) ? 0 : Math.max(0, 27 - local.day);
+  // Stop one hour short of midnight to stay safe across DST changes, then close in by quarters.
+  const step = toMidnight > 60 ? toMidnight - 60 : Math.min(toMidnight, 15);
+  return wholeDays * 24 * 60 + Math.max(1, step);
 }
 
 /** Standard cron rule: when both day fields are restricted, either one matching is enough. */
@@ -159,9 +170,7 @@ export function nextFireAfter(
   while (t <= limit) {
     const local = read(t);
     if (!dayMatches(cron, local)) {
-      // Jump to just before the next local midnight (one hour early to stay safe across DST changes).
-      const minutesToMidnight = 24 * 60 - (local.hour * 60 + local.minute);
-      t += Math.max(1, minutesToMidnight - 60) * MINUTE_MS;
+      t += minutesPastDay(cron, local) * MINUTE_MS;
     } else if (!cron.hours.has(local.hour)) {
       t += (60 - local.minute) * MINUTE_MS;
     } else if (!cron.minutes.has(local.minute)) {
