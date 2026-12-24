@@ -1,9 +1,11 @@
 import type { Attachment } from "@june/contracts/threads";
+import { askedOf } from "./asks.ts";
 import type { ShownCall } from "./live-calls.ts";
 import type { ShownMessage } from "./rows.ts";
 import { createStopSwitch, type StopSwitch } from "./stop-switch.ts";
 
 const STOP_LOST = "June didn't get the Stop. Press it again.";
+const ANSWER_LOST = "June didn't get your answer. Answer again.";
 
 /** One message sent from this page and June's answer to it, as far as it has arrived. */
 export type Turn = {
@@ -24,6 +26,8 @@ export type Turn = {
   readonly stop: StopSwitch;
   /** When a Stop last failed to reach June. */
   readonly stopLostAt?: string;
+  /** When an answer to an ask last failed to reach June. */
+  readonly answerLostAt?: string;
 };
 
 export type Failure = {
@@ -100,13 +104,30 @@ function messagesOf(turn: Turn): readonly ShownMessage[] {
   };
   // With calls and no words yet, the reply is there to hang their rows on.
   const answered = reply !== "" || calls.length > 0;
-  return [asked, ...(answered ? [answer] : []), ...(error ? [error] : [])];
+  return [asked, ...(answered ? [answer] : []), ...warningsOf(turn), ...(error ? [error] : [])];
+}
+
+/** A WARN row for each call a scheduled run was refused because it could not ask. */
+function warningsOf({ id, traceId = id, calls }: Turn): readonly ShownMessage[] {
+  return calls.flatMap((call) => {
+    if (call.unattendedAt === undefined) return [];
+    const { verb, target } = askedOf(call);
+    return {
+      id: `${id}-warn-${call.callId}`,
+      traceId,
+      role: "assistant",
+      kind: "warn",
+      content: `A scheduled run wanted to ${verb.toLowerCase()} ${target}. It can't ask you, so it was denied.`,
+      createdAt: call.unattendedAt,
+    };
+  });
 }
 
 /** What the Turn's ERROR row says, if it has one. */
 function alertOf(turn: Turn) {
-  const { failure, stopLostAt } = turn;
+  const { failure, stopLostAt, answerLostAt } = turn;
   if (failure) return failure;
+  if (answerLostAt) return { message: ANSWER_LOST, at: answerLostAt };
   return stopLostAt && isBusy(turn) ? { message: STOP_LOST, at: stopLostAt } : undefined;
 }
 

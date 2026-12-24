@@ -18,13 +18,15 @@ type ComposerProps = ComposerViews & {
   readonly threadId: SessionId | undefined;
   /** June is still answering: the draft waits, and Send becomes Stop. */
   readonly busy: boolean;
+  /** An ask is open: it is answered before anything more is written or sent. */
+  readonly asking: boolean;
   readonly onSend: Send;
   readonly onStop: () => void;
 };
 
 /** Where a message is written. Enter sends it, Shift+Enter starts a new line. */
 export function Composer(props: ComposerProps) {
-  const { threadId, busy, onSend, onStop, onSchedule, onVisualize } = props;
+  const { threadId, busy, asking, onSend, onStop, onSchedule, onVisualize } = props;
   const input = useRef<HTMLTextAreaElement>(null);
   const { draft, chips, ready, write, removeChip, send, sendNow } = useComposerDraft({
     threadId,
@@ -34,7 +36,7 @@ export function Composer(props: ComposerProps) {
   });
   const { menu, note } = useComposerActions({
     threadId,
-    busy,
+    busy: busy || asking,
     draft,
     input,
     onSend: sendNow,
@@ -62,7 +64,7 @@ export function Composer(props: ComposerProps) {
         className="flex items-end gap-4 rounded-lg border border-border bg-panel py-2p5 pr-2p5 pl-4 focus-within:border-accent"
       >
         <ComposerMenu {...menu} />
-        <MessageInput ref={input} value={draft} onWrite={write} onEnter={send} />
+        <MessageInput ref={input} value={draft} locked={asking} onWrite={write} onEnter={send} />
         <SendOrStop busy={busy} ready={ready} onStop={stop} />
       </form>
     </div>

@@ -48,6 +48,7 @@ function Log({ log, run, onOpenStep }: LogProps) {
         older={older}
         onOpenStep={onOpenStep}
         onRetry={run.busy ? undefined : run.retry}
+        onAnswer={run.answer}
         latestTurn={run.turns.at(-1)?.id}
       />
       <OlderNotice older={older} />
@@ -67,6 +68,7 @@ export function ChatView({ onOpenStep, ...views }: ChatViewProps) {
       <Composer
         threadId={log.threadId}
         busy={run.busy}
+        asking={run.asking}
         onSend={run.send}
         onStop={run.stop}
         {...views}
