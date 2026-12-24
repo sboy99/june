@@ -36,6 +36,8 @@ const caret = (
   </span>
 );
 
+const thinking = <p className="text-muted motion-safe:animate-pulse">Thinking…</p>;
+
 type ParagraphsProps = { readonly text: string; readonly streaming: boolean };
 
 function Paragraphs({ text, streaming }: ParagraphsProps) {
@@ -85,7 +87,9 @@ function SpokenRow({ message }: RowProps) {
     <article className={`${rowClass} ${row} px-4 py-3`}>
       <Who className={who}>{label}</Who>
       <div className="flex min-w-0 flex-1 flex-col gap-2p5 whitespace-pre-wrap wrap-anywhere">
-        {june ? (
+        {message.thinking ? (
+          thinking
+        ) : june ? (
           <Paragraphs text={message.content} streaming={message.streaming ?? false} />
         ) : (
           message.content

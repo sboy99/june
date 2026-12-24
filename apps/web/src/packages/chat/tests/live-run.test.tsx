@@ -269,3 +269,43 @@ test("cancels a Turn stopped before its message was lost on the way", async () =
   expect(cancel).toHaveBeenCalledExactlyOnceWith("mall");
   expect((await screen.findByRole("alert")).textContent).toContain(STOPPED);
 });
+
+const june = () => screen.queryByText("Thinking…")?.closest("article")?.textContent;
+
+test("says she is thinking from the send until her first word", async () => {
+  const { emit, frames } = await sendScripted();
+
+  expect(june()).toMatch(/^JUNEThinking…/);
+
+  await emit(meta, { type: "thinking" });
+  await frames.next();
+  expect(june()).toMatch(/^JUNEThinking…/);
+
+  await emit(delta("We go."));
+  await frames.next();
+  expect(screen.queryByText("Thinking…")).toBeNull();
+});
+
+test("drops the thinking state while a tool runs, and shows it again after", async () => {
+  const { emit, frames } = await sendScripted();
+
+  await emit(meta, call("c1", "route.plan"));
+  await frames.next();
+  expect(screen.queryByText("Thinking…")).toBeNull();
+
+  await emit(result("c1", true));
+  await frames.next();
+  expect(june()).toMatch(/^JUNEThinking…/);
+});
+
+test("stops saying she is thinking once the Turn is stopped", async () => {
+  const { emit, frames } = await sendScripted();
+  await emit(meta);
+  await frames.next();
+
+  stop();
+  await emit(cancelled);
+  await frames.next();
+
+  expect(screen.queryByText("Thinking…")).toBeNull();
+});
