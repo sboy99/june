@@ -10,17 +10,18 @@ Under `src/packages/`. A new behaviour goes in the package that owns it; app wir
 | ----------- | ------------------------------------------- | ------------------------------------------------------------------------ |
 | `api`       | `client`, `fake`, `react`, `errors`, `sync` | Talking to June: `JuneClient`, its HTTP and fake adapters, `ApiProvider` |
 | `theme`     | `index`, `boot`                             | The five themes, the chosen one, and setting it before first paint       |
-| `ui`        | `index`, `icons`                            | Design-system controls: buttons, menus, dialog, tabs, toast              |
+| `ui`        | `index`, `icons`, `age`                     | Design-system controls: buttons, menus, dialog, tabs, toast; row ages    |
 | `shortcuts` | `index`                                     | Key combos: `useShortcut`, `formatShortcut` and the shortcut sheet       |
 | `storage`   | `index`                                     | Saving in the browser without throwing: `createSafeStorage`              |
 | `shell`     | `index`, `panels`                           | The frame around every view: title bar, sidebars, status bar, slots      |
 | `settings`  | `index`                                     | The gear menu (themes, reset local data) and the model chip              |
 | `threads`   | `index`                                     | Thread tabs, the Routes list, the open thread and close with undo        |
 | `chat`      | `index`, `status`                           | `ChatView` (rows, paging, composer), `useReattach`, and `useChatStatus`  |
+| `memory`    | `index`, `peek`                             | `MemoryView`, and `MemoryPeek`, the newest memories in the left sidebar  |
 
 `src/app/`: `App` fills the shell's slots, `routes.ts` maps `#chat`, `#visualize`, `#schedules` and `#memory` to views, `view-switch.tsx` links them, and `placeholders.tsx` stands in for features not built yet.
 
-Layering (enforced, table in [`src/packages/README.md`](src/packages/README.md#layering)): `api`, `theme`, `ui`, `shortcuts` and `storage` import no other package; `shell` and every feature package (`settings`, `threads`, `chat`) import only those five, and `chat` also `threads`. So `shell` never knows a feature, and `app/` is the only place the two meet.
+Layering (enforced, table in [`src/packages/README.md`](src/packages/README.md#layering)): `api`, `theme`, `ui`, `shortcuts` and `storage` import no other package; `shell` and every feature package (`settings`, `threads`, `chat`, `memory`) import only those five, and `chat` also `threads`. So `shell` never knows a feature, and `app/` is the only place the two meet.
 
 ## Rules
 
