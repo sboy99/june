@@ -178,6 +178,24 @@ export function describeContract(client: () => JuneClient): void {
     expect(ids).not.toContain(atCursor.id);
   });
 
+  test("starts the live events with ready and ends them without an error on abort", async () => {
+    const controller = new AbortController();
+
+    const seen: string[] = [];
+    for await (const event of client().events(controller.signal)) {
+      seen.push(event.type);
+      controller.abort();
+    }
+
+    expect(seen).toEqual(["ready"]);
+  });
+
+  test("has no asks for a new thread", async () => {
+    const { sessionId } = await client().threads.create();
+
+    await expect(client().approvals.list({ sessionId, status: "pending" })).resolves.toEqual([]);
+  });
+
   test("rejects an unknown thread as not_found", async () => {
     const notFound = { kind: "not_found" };
 

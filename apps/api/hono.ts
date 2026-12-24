@@ -5,6 +5,7 @@ import { cors } from "hono/cors";
 import { type AffectDeps, affectRoutes, AffectService } from "./affect";
 import { approvalRoutes, type ApprovalsDeps } from "./approvals";
 import { type EchoDeps, echoRoutes, EchoService } from "./echo";
+import { eventRoutes, type EventsDeps } from "./events";
 import { type FeedbackDeps, feedbackRoutes } from "./feedback";
 import { type HealthDeps, healthRoutes } from "./health";
 import { type MemoriesDeps, MemoriesService, memoryRoutes } from "./memories";
@@ -27,7 +28,8 @@ export type HonoAppDeps = EchoDeps &
   SkillsDeps &
   Partial<HealthDeps> &
   InboundDeps &
-  Partial<Pick<UserDeps, "userData">>;
+  Partial<Pick<UserDeps, "userData">> &
+  Partial<Pick<EventsDeps, "liveEvents" | "closing" | "eventTiming">>;
 
 /** How long a browser may reuse a preflight's answer. */
 const PREFLIGHT_MAX_AGE_S = 600;
@@ -69,6 +71,8 @@ export function createHonoApp(deps: HonoAppDeps): Hono {
     .route("/runs", runRoutes(new RunsService(deps)))
     .route("/feedback", feedbackRoutes(deps))
     .route("/affect", affectRoutes(new AffectService(deps)));
+  // The live event stream is mounted only when the composition root supplies the change log.
+  if (deps.liveEvents) app.route("/events", eventRoutes({ ...deps, liveEvents: deps.liveEvents }));
   // User data export and delete are mounted only when the composition root supplies a `UserDataService`.
   const withUser = deps.userData
     ? app.route(

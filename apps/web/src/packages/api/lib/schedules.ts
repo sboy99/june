@@ -72,6 +72,7 @@ export function createSchedules(
   const runs = createCollection<Run>(
     seeds.runs.map((seed) => seededRun(seed, now())),
     "run",
+    deps.onRun,
   );
   const runNow = createRunner(schedules, runs, deps);
 

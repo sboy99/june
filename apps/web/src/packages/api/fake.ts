@@ -3,6 +3,7 @@ import { JuneError } from "./errors.ts";
 import { createAreas } from "./lib/areas.ts";
 import { type FakeClock, systemClock } from "./lib/clock.ts";
 import type { FakeFaults } from "./lib/faults.ts";
+import { createLiveFeed } from "./lib/live.ts";
 import { createNextId } from "./lib/next-id.ts";
 import { seededRandom } from "./lib/random.ts";
 import { sampleThreads } from "./lib/sample.ts";
@@ -47,7 +48,8 @@ export function createFakeClient({
   const store = createThreadStore(seedThreads(seed.threads ?? sampleThreads(now()), now()));
   const random = seededRandom(seed.random ?? DEFAULT_RANDOM_SEED);
   const nextId = createNextId();
-  const areas = createAreas(seed, { store, clock, speed, random, nextId });
+  const live = createLiveFeed();
+  const areas = createAreas(seed, { store, clock, speed, random, nextId, emit: live.emit });
   const { memories, schedules, approvals, traces } = areas;
   const turns = createTurns({
     store,
@@ -79,5 +81,6 @@ export function createFakeClient({
     traces: traces.client,
     stream: turns.stream,
     cancel: turns.cancel,
+    events: live.subscribe,
   };
 }

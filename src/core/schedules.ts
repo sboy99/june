@@ -82,6 +82,8 @@ export interface RunAlert {
   readonly runId: string;
   readonly originSessionId: string;
   readonly traceId: string;
+  /** `error` when the Run failed, `warn` when it only had Tool calls denied. */
+  readonly severity: "warn" | "error";
   readonly summary: string;
 }
 

@@ -137,11 +137,15 @@ test("the migration applies on an existing june.db that already holds Stage 2 da
     createdAt: "now",
   });
   first.exec(
-    "DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 14)",
+    "DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 15)",
   );
+  // Triggers on the tables that stay: the migration creates them again.
+  for (const trigger of ["approval_opened", "approval_answered", "warning_stored"])
+    first.exec(`DROP TRIGGER live_events_${trigger}`);
   first.exec("ALTER TABLE messages DROP COLUMN kind");
   first.exec("ALTER TABLE tool_calls DROP COLUMN parent_tool_call_id");
   for (const table of [
+    "live_events",
     "session_summaries",
     "idempotency_keys",
     "api_tokens",

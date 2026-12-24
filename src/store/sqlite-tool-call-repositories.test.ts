@@ -131,8 +131,11 @@ test("the migration applies on an existing june.db that already holds Stage 1 da
   first.exec(
     "DELETE FROM __drizzle_migrations WHERE created_at NOT IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at LIMIT 3)",
   );
+  // The one trigger on a table that stays; it reads the column.
+  first.exec("DROP TRIGGER live_events_warning_stored");
   first.exec("ALTER TABLE messages DROP COLUMN kind");
   for (const table of [
+    "live_events",
     "session_summaries",
     "idempotency_keys",
     "api_tokens",

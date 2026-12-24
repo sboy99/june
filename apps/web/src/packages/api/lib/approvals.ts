@@ -33,6 +33,7 @@ interface Waiting {
 interface Deps {
   readonly now: () => number;
   readonly nextId: (kind: string) => string;
+  readonly onChange?: (approval?: Approval) => void;
 }
 
 function toApproval(fields: Record<string, unknown>, now: number): Approval {
@@ -113,6 +114,7 @@ export function createApprovals(seeds: readonly SeedApproval[], deps: Deps) {
       toApproval({ ...seed, args, status, callId: `${seed.id}-call` }, deps.now()),
     ),
     "approval",
+    deps.onChange,
   );
   const { settle, open, closeTurn } = createWaiting(approvals, deps);
   return { open, closeTurn, client: approvalsClient(approvals, settle) };
