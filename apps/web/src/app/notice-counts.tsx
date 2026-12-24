@@ -1,7 +1,12 @@
 import { type StatusKind, useChatStatus } from "../packages/chat/status.ts";
 
 const counts = [
-  { kind: "warn", word: "warning", key: "warnings", colour: "border-yellow bg-warn-bg text-warn-text" },
+  {
+    kind: "warn",
+    word: "warning",
+    key: "warnings",
+    colour: "border-yellow bg-warn-bg text-warn-text",
+  },
   { kind: "err", word: "error", key: "errors", colour: "border-red bg-error-bg text-error-text" },
 ] as const;
 
