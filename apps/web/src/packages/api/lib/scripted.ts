@@ -1,4 +1,6 @@
 /** Turns scripted from outside, which run in place of what June would decide. */
+import { askWords } from "@june/contracts/ask-words";
+import type { ToolVerdict } from "@june/contracts/tool-calls";
 import type { Plan } from "./plan.ts";
 import { SCRIPTED_TOOL_MS } from "./timing.ts";
 
@@ -8,8 +10,8 @@ export interface FakeTurn {
   readonly calls: readonly {
     readonly tool: string;
     readonly args: Readonly<Record<string, unknown>>;
-    /** Gate 2's decision; a call it denies never runs. */
-    readonly gate2: "allow" | "deny";
+    /** Gate 2's decision; a call it denies never runs, and one it asks about runs once approved. */
+    readonly gate2: ToolVerdict;
     /** How the call went, when it ran. */
     readonly ok: boolean;
     readonly output: string;
@@ -25,6 +27,7 @@ export function scriptedPlan({ calls, reply }: FakeTurn): Plan {
       output,
       durationMs: SCRIPTED_TOOL_MS,
       denied: gate2 === "deny",
+      ask: gate2 === "ask" ? askWords(tool, args) : undefined,
       failed: !ok,
     })),
     reply,

@@ -54,8 +54,7 @@ export function createTurnStarter(deps: BeginDeps) {
       record: log.record,
       wait,
       stopped: () => turn.outcome() !== undefined,
-      ask: (callId, { tool, args, apply }) =>
-        approvals.open({ sessionId, turnId, callId, tool, args, apply }),
+      ask: (callId, ask) => approvals.open({ sessionId, turnId, callId, ...ask }),
     });
     const turn: Turn = createTurn(script, (outcome) => {
       approvals.closeTurn(turnId);

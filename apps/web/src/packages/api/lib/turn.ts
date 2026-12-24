@@ -38,12 +38,19 @@ function createNotifier() {
   };
 }
 
-/** True while a tool has started and not answered. An ask waiting for its answer is not one. */
+/**
+ * True while a tool has started and not answered. An asked call is not one: it waits for its answer,
+ * and runs at once when approved.
+ */
 const isToolRunning = (events: readonly StreamEvent[]) =>
   events.some(
     (call) =>
       call.type === "tool_call" &&
-      !events.some((event) => event.type === "tool_result" && event.callId === call.callId),
+      !events.some(
+        (event) =>
+          (event.type === "tool_result" || event.type === "approval_required") &&
+          event.callId === call.callId,
+      ),
   );
 
 /**

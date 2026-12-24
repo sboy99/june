@@ -1,3 +1,4 @@
+import type { AskWords } from "@june/contracts/ask-words";
 import type { Memory } from "@june/contracts/memory";
 import type { ScheduleCreateRequest } from "@june/contracts/schedules";
 
@@ -8,6 +9,8 @@ export interface PlannedTool {
   readonly durationMs: number;
   /** A gate refused the call: it never ran. */
   readonly denied?: boolean;
+  /** June asks this before the call, which runs only once approved. */
+  readonly ask?: AskWords;
   /** The call ran and failed. */
   readonly failed?: boolean;
   /** What the call changes, in words. */

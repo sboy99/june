@@ -1,5 +1,6 @@
 import {
   approvalIdSchema,
+  callIdSchema,
   memoryIdSchema,
   sessionIdSchema,
   traceIdSchema,
@@ -11,7 +12,7 @@ import { expect, test, vi } from "vitest";
 import type { JuneClient } from "../client.ts";
 import { describePrivateTextContract } from "./private-text-contract.ts";
 import { describeSchedulesContract } from "./schedules-contract.ts";
-import { TOOL_TURN } from "./tool-turns.ts";
+import { APPROVED_TURN, DENIED_TURN, REFUSED_TURN, TOOL_TURN } from "./tool-turns.ts";
 
 async function collect(events: AsyncIterable<StreamEvent>) {
   const all: StreamEvent[] = [];
@@ -244,6 +245,7 @@ export function describeContract(client: () => JuneClient): void {
   });
 
   describeToolCallContract(client);
+  describeAskContract(client);
   describeTraceContract(client);
   describeMemoryContract(client);
   describeSchedulesContract(client);
@@ -276,6 +278,116 @@ function describeToolCallContract(client: () => JuneClient): void {
       "ok",
       "fail",
     ]);
+  });
+}
+
+/** A new thread's Turn, each of its asks answered with `decision` as it comes. */
+async function answeredTurn(client: JuneClient, text: string, decision: "approve" | "deny") {
+  const { sessionId } = await client.threads.create();
+  await client.messages.send(sessionId, { text });
+  const events: StreamEvent[] = [];
+  for await (const event of client.stream(sessionId)) {
+    events.push(event);
+    if (event.type === "approval_required") {
+      await client.approvals.decide(event.approvalId, { decision, sessionId });
+    }
+  }
+  return { sessionId, events };
+}
+
+/** What a Turn says of its calls and its reply, without what each adapter numbers for itself. */
+function told(events: readonly StreamEvent[]) {
+  const calls = events.flatMap((event) => (event.type === "tool_call" ? [event.callId] : []));
+  const call = (callId: string) => calls.indexOf(callIdSchema.parse(callId));
+  const said = events.flatMap((event): object[] => {
+    if (event.type === "tool_call") {
+      return [{ type: event.type, call: call(event.callId), tool: event.tool, args: event.args }];
+    }
+    if (event.type === "approval_required") {
+      const { id: _, approvalId: __, callId, ...ask } = event;
+      return [{ ...ask, call: call(callId) }];
+    }
+    if (event.type === "tool_result") {
+      const { type, ok, output } = event;
+      return [{ type, call: call(event.callId), ok, output }];
+    }
+    return [];
+  });
+  const done = events.at(-1);
+  if (done?.type !== "done" || !("steps" in done)) throw new Error("the Turn did not finish");
+  const { partial, stopReason, steps } = done;
+  return { said, reply: textOf(events), done: { partial, stopReason, steps } };
+}
+
+const REFUSED_BY_USER = "The user denied this call, or did not answer in time. It was not run.";
+
+const ASKS = [
+  {
+    name: "an approved ask",
+    script: APPROVED_TURN,
+    decision: "approve",
+    words: { verb: "List", target: "your Skills" },
+    result: { ok: true, output: "No Skills." },
+    stored: { verdict: "ask", ok: true, output: "No Skills." },
+    step: "ok",
+  },
+  {
+    name: "a denied ask",
+    script: DENIED_TURN,
+    decision: "deny",
+    words: { verb: "Delete", target: "Schedule no-such-schedule" },
+    result: { ok: false, output: REFUSED_BY_USER },
+    stored: { verdict: "ask", ok: null, output: null },
+    step: "denied",
+  },
+  {
+    name: "a refused call",
+    script: REFUSED_TURN,
+    decision: "deny",
+    words: undefined,
+    result: { ok: false, output: REFUSED_TURN.calls[0].output },
+    stored: { verdict: "deny", ok: null, output: null },
+    step: "denied",
+  },
+] as const;
+
+function describeAskContract(client: () => JuneClient): void {
+  test.each(ASKS)("streams and stores $name", async (expected) => {
+    const { script, decision, words, result, stored, step } = expected;
+    const [{ tool, args }] = script.calls;
+
+    const { sessionId, events } = await answeredTurn(client(), script.message, decision);
+
+    const ask = words && { type: "approval_required", call: 0, tool, args, ...words };
+    expect(told(events)).toEqual({
+      said: [
+        { type: "tool_call", call: 0, tool, args },
+        ...(ask ? [ask] : []),
+        { type: "tool_result", call: 0, ...result },
+      ],
+      reply: script.reply,
+      done: { partial: false, stopReason: "end", steps: 2 },
+    });
+    const callId = events.flatMap((event) => (event.type === "tool_call" ? [event.callId] : []))[0];
+    const { items } = await client().messages.list(sessionId);
+    expect(
+      items.map(({ role, content, partial, toolCalls }) => ({ role, content, partial, toolCalls })),
+    ).toEqual([
+      {
+        role: "assistant",
+        content: script.reply,
+        partial: false,
+        toolCalls: [{ callId, parentCallId: null, tool, args, ...stored }],
+      },
+      { role: "user", content: script.message, partial: false, toolCalls: [] },
+    ]);
+    const status = decision === "approve" ? "approved" : "denied";
+    const asks = await client().approvals.list({ sessionId });
+    expect(asks.map(({ id: _, createdAt: __, sessionId: ___, ...held }) => held)).toEqual(
+      words ? [{ callId, tool, args, ...words, status }] : [],
+    );
+    const steps = await client().traces.get(traceIdOf(events));
+    expect(steps.filter((each) => each.kind === "tool").map((each) => each.status)).toEqual([step]);
   });
 }
 

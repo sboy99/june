@@ -6,6 +6,7 @@ import {
   approvalResponseSchema,
   approvalSchema,
 } from "@june/contracts/approvals";
+import type { AskWords } from "@june/contracts/ask-words";
 import type { ApprovalId } from "@june/contracts/ids";
 import type { ApprovalQuery } from "../client.ts";
 import { JuneError } from "../errors.ts";
@@ -19,13 +20,14 @@ export interface OpenAsk {
   readonly callId: string;
   readonly tool: string;
   readonly args: Readonly<Record<string, unknown>>;
+  readonly words: AskWords;
   /** What approving does. */
-  readonly apply: () => void;
+  readonly apply?: () => void;
 }
 
 interface Waiting {
   readonly turnId: string;
-  readonly apply: () => void;
+  readonly apply: (() => void) | undefined;
   readonly answer: (approved: boolean) => void;
   readonly fail: (error: JuneError) => void;
 }
@@ -50,7 +52,7 @@ function createWaiting(approvals: Collection<Approval>, { now, nextId }: Deps) {
     waiting = new Map([...waiting].filter(([id]) => id !== approval.id));
     approvals.replace({ ...approval, status: approved ? "approved" : "denied" });
     try {
-      if (approved) held?.apply();
+      if (approved) held?.apply?.();
     } catch (cause) {
       // The Turn must not be left waiting: it fails with the same error.
       const error = new JuneError("server", "the approved call failed", { cause });
@@ -63,9 +65,8 @@ function createWaiting(approvals: Collection<Approval>, { now, nextId }: Deps) {
   return {
     settle,
     /** Records an ask. `decision` resolves with whether it was approved. */
-    open({ turnId, apply, ...ask }: OpenAsk) {
-      // The fake's arguments are the words of the question.
-      const fields = { ...ask.args, ...ask, id: nextId("approval"), status: "pending" };
+    open({ turnId, apply, words, ...ask }: OpenAsk) {
+      const fields = { ...words, ...ask, id: nextId("approval"), status: "pending" };
       const approval = toApproval(fields, now());
       approvals.add(approval);
       const { promise: decision, resolve: answer, reject: fail } = Promise.withResolvers<boolean>();
