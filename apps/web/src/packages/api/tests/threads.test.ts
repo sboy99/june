@@ -136,3 +136,43 @@ test("a thread keeps its live and failed marks", async () => {
   expect(items.find((t) => t.id === "a")?.live).toBe(true);
   expect(items.find((t) => t.id === "b")?.failed).toBe(true);
 });
+
+test("seeds the rows a server does not store yet: warnings, outcomes, chords and timings", async () => {
+  const client = createFakeClient({
+    seed: {
+      threads: [
+        {
+          id: "rows",
+          title: "Rows",
+          messages: [
+            {
+              role: "assistant",
+              content: "Long way.",
+              diff: [{ kind: "cost", text: "forty minutes" }],
+              chord: "[ Em ]",
+              toolCalls: [
+                { tool: "route.plan", durationMs: 1400 },
+                { tool: "files.delete", verdict: "deny", ok: null },
+              ],
+            },
+            { role: "assistant", kind: "warn", content: "Choir ahead." },
+          ],
+        },
+      ],
+    },
+    clock: manualClock(),
+  });
+
+  const [warn, reply] = messagePageSchema.parse(await client.messages.list(id("rows"))).items;
+
+  expect(warn?.kind).toBe("warn");
+  expect(reply).toMatchObject({
+    kind: "chat",
+    diff: [{ kind: "cost", text: "forty minutes" }],
+    chord: "[ Em ]",
+    toolCalls: [
+      { verdict: "allow", ok: true, durationMs: 1400 },
+      { verdict: "deny", ok: null },
+    ],
+  });
+});

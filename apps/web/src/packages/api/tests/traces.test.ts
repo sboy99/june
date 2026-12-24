@@ -70,7 +70,8 @@ test("has the prototype's trace of the sample reply when none is seeded", async 
   const [sample] = await client.traces.list();
 
   if (!sample) throw new Error("no trace");
-  const [reply] = (await client.messages.list(sample.sessionId)).items;
+  const { items } = await client.messages.list(sample.sessionId);
+  const reply = items.find((message) => message.toolCalls?.length);
   expect(reply?.traceId).toBe(sample.id);
   expect((await client.traces.get(sample.id)).map((s) => s.name)).toContain("route.plan");
 });

@@ -122,3 +122,48 @@ test("a thread may say it is live or that its last job failed, and need not", ()
   expect([marked.live, marked.failed]).toEqual([true, false]);
   expect(Object.keys(threadSchema.parse(base))).toEqual(Object.keys(base));
 });
+
+const STORED = {
+  id: "m1",
+  sessionId: "s1",
+  role: "assistant",
+  content: "Choir ahead.",
+  partial: false,
+  traceId: "t1",
+  createdAt: "2026-01-01T08:00:00.000Z",
+};
+
+test("a message may be a warning or an error", () => {
+  for (const kind of ["warn", "error"]) {
+    expect(messageSchema.parse({ ...STORED, kind }).kind).toBe(kind as "warn");
+  }
+});
+
+test("a reply may carry what it did and cost, and a chord line", () => {
+  const extras = {
+    diff: [
+      { kind: "did", text: "pharmacy marked no-go" },
+      { kind: "cost", text: "forty minutes" },
+    ],
+    chord: "[ Em — C — G — D ]",
+  };
+
+  expect(messageSchema.parse({ ...STORED, kind: "chat", ...extras })).toMatchObject(extras);
+  const other = { ...STORED, kind: "chat", diff: [{ kind: "gain", text: "x" }] };
+  expect(messageSchema.safeParse(other).success).toBe(false);
+});
+
+test("a tool call may say how long it took", () => {
+  const call = {
+    callId: "c-1",
+    parentCallId: null,
+    tool: "route.plan",
+    args: {},
+    verdict: "allow",
+    ok: true,
+    output: null,
+  };
+
+  expect(toolCallSchema.parse({ ...call, durationMs: 1400 }).durationMs).toBe(1400);
+  expect(toolCallSchema.safeParse({ ...call, durationMs: -1 }).success).toBe(false);
+});
