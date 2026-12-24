@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { MessageRow } from "./message-row.tsx";
 import type { Row } from "./rows.ts";
 import { type StepRef, ToolGroup } from "./tool-group.tsx";
@@ -8,16 +8,20 @@ import { useKeptPlace, useThreadVirtualizer } from "./use-thread-virtualizer.ts"
 
 type OnOpenStep = ((step: StepRef) => void) | undefined;
 
-type RowBodyProps = { readonly row: Row; readonly onOpenStep: OnOpenStep };
+type RowBodyProps = {
+  readonly row: Row;
+  readonly onOpenStep: OnOpenStep;
+  readonly onRetry: (turnId: string) => void;
+};
 
 /** A row, in the log's column. */
-function RowBody({ row, onOpenStep }: RowBodyProps) {
+function RowBody({ row, onOpenStep, onRetry }: RowBodyProps) {
   return (
     <div className="mx-auto flex max-w-chat-max flex-col gap-4 px-8 py-2 max-phone:px-3">
       {row.type === "tools" ? (
         <ToolGroup steps={row.steps} onOpenStep={onOpenStep} />
       ) : (
-        <MessageRow message={row.message} />
+        <MessageRow message={row.message} onRetry={onRetry} />
       )}
     </div>
   );
@@ -28,16 +32,27 @@ type MessageLogProps = {
   readonly rows: readonly Row[];
   readonly older: OlderMessages;
   readonly onOpenStep: OnOpenStep;
+  readonly onRetry: (turnId: string) => void;
+  /** The last Turn sent from this page, which the list goes to the end for. */
+  readonly latestTurn: string | undefined;
 };
 
 /** The rows of one thread, of which only those near the screen are in the page. */
-export function MessageLog({ threadId, rows, older, onOpenStep }: MessageLogProps) {
+export function MessageLog(props: MessageLogProps) {
   // The virtualizer is one mutable object, which the React Compiler would memoize reads of.
   "use no memo";
+  const { threadId, rows, older, onOpenStep, onRetry, latestTurn } = props;
   const scroller = useRef<HTMLDivElement>(null);
   const virtualizer = useThreadVirtualizer(threadId, rows, scroller);
   const noteWhereTheReaderIs = useKeptPlace(threadId, virtualizer);
   const readOlder = useReadOlder(scroller, older, rows.length);
+  // The one the list opened with is where the reader left it.
+  const seenTurn = useRef(latestTurn);
+  useLayoutEffect(() => {
+    if (seenTurn.current === latestTurn) return;
+    seenTurn.current = latestTurn;
+    virtualizer.scrollToEnd();
+  }, [latestTurn, virtualizer]);
 
   return (
     <div
@@ -61,7 +76,7 @@ export function MessageLog({ threadId, rows, older, onOpenStep }: MessageLogProp
               className="absolute inset-x-0 top-0"
               style={{ transform: `translateY(${start}px)` }}
             >
-              <RowBody row={row} onOpenStep={onOpenStep} />
+              <RowBody row={row} onOpenStep={onOpenStep} onRetry={onRetry} />
             </div>
           );
         })}

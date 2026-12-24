@@ -29,3 +29,38 @@ test("takes a tool row to Visualize", async ({ page }) => {
 
   await expect(page).toHaveURL(/#visualize$/);
 });
+
+test("grows the input to five lines, then scrolls inside it", async ({ page }) => {
+  await page.goto("/");
+  const input = page.getByRole("textbox", { name: "Message June" });
+  const height = async () => (await input.boundingBox())?.height ?? Number.NaN;
+  await expect(input).toBeVisible();
+  const line = await height();
+  const type = async (lines: number) => {
+    await input.fill("");
+    for (let i = 1; i < lines; i++) await input.press("Shift+Enter");
+  };
+
+  await type(5);
+  expect(await height()).toBe(line * 5);
+
+  await type(8);
+  expect(await height()).toBe(line * 5);
+  expect(await input.evaluate((area) => area.scrollHeight > area.clientHeight)).toBe(true);
+});
+
+test("shows what you send at once, and June's reply as it streams", async ({ page }) => {
+  await page.goto("/");
+  const input = page.getByRole("textbox", { name: "Message June" });
+
+  await input.fill("Where do we cross the river?");
+  await input.press("Enter");
+
+  const log = page.getByTestId("chat-log");
+  await expect(log.getByText("Where do we cross the river?", { exact: true })).toBeInViewport();
+  await expect(input).toHaveValue("");
+  await expect(log.locator("[data-caret]")).toBeInViewport();
+  await expect(log.locator("[data-caret]")).toHaveCount(0, { timeout: 20_000 });
+  await expect(log.getByRole("article").last()).toContainText("JUNE");
+  await expect(log.getByRole("article").last()).toBeInViewport({ ratio: 1 });
+});
