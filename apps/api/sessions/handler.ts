@@ -77,7 +77,7 @@ async function streamNewTurn(
   { sessionId, content, key }: TurnRequest,
 ): Promise<Response> {
   // Opened before the Turn starts, so a cancel that arrives during the preparation reaches it.
-  const live = turns.open(sessionId);
+  const live = turns.open(sessionId, key);
   const finishKey = async (turnId: string | undefined): Promise<void> => {
     if (key !== undefined) await deps.deduper?.finish(deps.userId, key, turnId);
   };
@@ -130,6 +130,24 @@ async function sendMessage(c: Context, context: SendContext): Promise<Response> 
   return streamNewTurn(c, context, { sessionId, content: input.content, key });
 }
 
+/**
+ * `GET /sessions/:id/stream`: the log of the Turn sent under the `Idempotency-Key`, else of the one
+ * named by `?turnId=`, else of the latest, after `Last-Event-ID`.
+ */
+function streamLog(c: Context, turns: LiveTurns): Response {
+  const after = parseLastEventId(c.req.header("last-event-id"));
+  if (!after.ok) return c.json({ error: after.error }, 400);
+  const idempotency = parseIdempotencyKey(c.req.header("idempotency-key"));
+  if (!idempotency.ok) return c.json({ error: idempotency.error }, 400);
+  const sessionId = c.req.param("id")!;
+  const live =
+    idempotency.key === undefined
+      ? turns.find(sessionId, c.req.query("turnId"))
+      : turns.findByKey(sessionId, idempotency.key);
+  if (!live) return c.json({ error: "no Turn to stream" }, 404);
+  return sse(c, (signal) => live.read(after.id, signal));
+}
+
 /** Routes mounted at `/sessions`. */
 export function sessionRoutes(deps: SessionsDeps, service: SessionsService): Hono {
   const turns = new LiveTurns(deps);
@@ -168,13 +186,7 @@ export function sessionRoutes(deps: SessionsDeps, service: SessionsService): Hon
 
   routes.post("/:id/messages", (c) => sendMessage(c, { deps, service, turns }));
 
-  routes.get("/:id/stream", (c) => {
-    const after = parseLastEventId(c.req.header("last-event-id"));
-    if (!after.ok) return c.json({ error: after.error }, 400);
-    const live = turns.find(c.req.param("id"), c.req.query("turnId"));
-    if (!live) return c.json({ error: "no Turn to stream" }, 404);
-    return sse(c, (signal) => live.read(after.id, signal));
-  });
+  routes.get("/:id/stream", (c) => streamLog(c, turns));
 
   routes.post("/:id/cancel", (c) => {
     const body = { cancelled: turns.cancel(c.req.param("id")) };

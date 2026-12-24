@@ -311,6 +311,8 @@ test("joins the Turn that is still running under a repeated key", async () => {
 
   expect((await collect(client.stream(ID))).map((e) => e.type)).toEqual(["meta", "done"]);
   expect(sent[1]).toMatchObject({ method: "GET", url: `${BASE}/sessions/s1/stream` });
+  // By the key, so that a newer Turn of the thread is not taken for this one.
+  expect(sent[1]?.headers.get("Idempotency-Key")).toBe("k1");
   expect(sent[1]?.headers.has("Last-Event-ID")).toBe(false);
 });
 
@@ -327,4 +329,45 @@ test("cancels the thread's running Turns", async () => {
 
   await expect(client.cancel(ID)).resolves.toEqual({ cancelled: true });
   expect(sent[0]).toMatchObject({ method: "POST", url: `${BASE}/sessions/s1/cancel` });
+});
+
+test("keeps trying to resume for as long as June holds a dropped Turn", async () => {
+  vi.useFakeTimers();
+  try {
+    let droppedAt = 0;
+    const { client } = (() => {
+      const client = createHttpClient({
+        baseUrl: BASE,
+        fetch: async (_, init) => {
+          if (init?.method === "POST") {
+            droppedAt = Date.now();
+            return sse([LIVE_META], "break");
+          }
+          // The line is back just inside the 30 seconds June waits for a reader.
+          if (Date.now() - droppedAt < 29_000) throw new TypeError("fetch failed");
+          return sse([numbered(2, "a"), DONE]);
+        },
+      });
+      return { client };
+    })();
+    await client.messages.send(ID, { text: "hi" });
+
+    const events = collect(client.stream(ID));
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect((await events).map((e) => e.type)).toEqual(["meta", "delta", "done"]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("joins by its key a Turn whose stream dropped before the first event", async () => {
+  const { client, sent } = clientWith(sse([], "break"), sse([LIVE_META, DONE]));
+  await client.messages.send(ID, { text: "hi", idempotencyKey: "k1" });
+
+  const events = await collect(client.stream(ID));
+
+  expect(events.map((e) => e.type)).toEqual(["meta", "done"]);
+  expect(sent.map((s) => s.method)).toEqual(["POST", "GET"]);
+  expect(sent[1]?.headers.get("Idempotency-Key")).toBe("k1");
 });

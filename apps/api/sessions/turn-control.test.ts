@@ -302,3 +302,16 @@ test("a tool already running when the Turn is cancelled has its outcome sent and
   expect(frames.map((frame) => frame.event)).toEqual(["meta", "tool_call", "tool_result", "done"]);
   expect(db.rows("tool_calls")).toMatchObject([{ tool: "slow.run", ok: 1 }]);
 });
+
+test("the stream of an Idempotency-Key is its own Turn, not a later one", async () => {
+  const { app, send, sessionId } = await setup([delta("a"), usage]);
+  const streamOf = (key: string) =>
+    app.request(`/sessions/${sessionId}/stream`, { headers: { "idempotency-key": key } });
+  const first = parse(await (await send({ "idempotency-key": "k1" })).text());
+  await (await send({ "idempotency-key": "k2" })).text();
+
+  const joined = parse(await (await streamOf("k1")).text());
+
+  expect(joined).toEqual(first);
+  expect((await streamOf("nope")).status).toBe(404);
+});
