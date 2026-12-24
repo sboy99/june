@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { JuneClient } from "../../api/client.ts";
+import { deferForgets } from "../../api/deferred.ts";
 import { createFakeClient, type SeedMemory } from "../../api/fake.ts";
 import { ApiProvider } from "../../api/react.ts";
 
@@ -38,13 +39,14 @@ export function renderMemory(
   ui: ReactNode,
   { memories = seed(), client = (fake) => fake }: Options = {},
 ) {
-  const june = client(createFakeClient({ seed: { memories } }));
+  const june = deferForgets(client(createFakeClient({ seed: { memories } })));
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <ApiProvider client={june} queryClient={queryClient}>
       {ui}
     </ApiProvider>,
   );
+  return { ...view, june };
 }
 
 /** The rows of the list, each as the text of its parts. */
