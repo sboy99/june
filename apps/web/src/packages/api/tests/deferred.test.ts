@@ -29,8 +29,8 @@ function setup(fail?: JuneError) {
     ...fake,
     memory: {
       ...fake.memory,
-      forget: async (id, options) => {
-        calls.push(options?.keepalive ? `forget ${id} keepalive` : `forget ${id}`);
+      forget: async (id) => {
+        calls.push(`forget ${id}`);
         if (fail) throw fail;
         await fake.memory.forget(id);
       },
@@ -111,11 +111,23 @@ test("takes a memory that is already gone for forgotten", async () => {
   await expect(done).resolves.toBeUndefined();
 });
 
-test("sends the queued deletes with keepalive as the page is left", async () => {
+test("sends the queued deletes as the page is left", async () => {
   const { client, calls, page } = setup();
 
   void client.memory.forget(MARA);
   page.dispatchEvent(new Event("pagehide"));
 
-  expect(calls).toEqual(["forget mara keepalive"]);
+  expect(calls).toEqual(["forget mara"]);
+});
+
+test("deletes at once when asked to, and says when the delete goes out", async () => {
+  const { client, calls } = setup();
+  const onSend = vi.fn();
+
+  void client.memory.forget(MARA, { onSend });
+  expect(onSend).not.toHaveBeenCalled();
+  await client.memory.forget(MARA, { now: true });
+
+  expect(calls).toEqual(["forget mara"]);
+  expect(onSend).toHaveBeenCalledTimes(1);
 });

@@ -122,7 +122,9 @@ test("says the memories did not load, and reads them again on Retry", async () =
       },
     }),
   });
-  expect((await screen.findByRole("alert")).textContent).toBe("Memories didn't load.");
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Memories didn't load. Retry to read them.",
+  );
 
   fails = false;
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));

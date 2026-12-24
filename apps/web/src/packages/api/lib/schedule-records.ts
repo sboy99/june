@@ -8,7 +8,8 @@ import {
   scheduleSchema,
 } from "@june/contracts/schedules";
 import { JuneError } from "../errors.ts";
-import { check, looksSecret } from "./check.ts";
+import { looksSecret } from "../secrets.ts";
+import { check } from "./check.ts";
 import { nextFire } from "./cron.ts";
 import type { SeedRun, SeedSchedule } from "./seed.ts";
 

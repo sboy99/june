@@ -1,12 +1,12 @@
 import type { MemoryKind } from "@june/contracts/memory";
 import { type FormEvent, useState } from "react";
 import { JuneError } from "../../api/errors.ts";
+import { looksPrivate } from "../../api/secrets.ts";
 import { Button } from "../../ui/index.ts";
 import { field } from "./recipes.ts";
-import { looksSecret } from "./secret.ts";
-import { type Lesson, useTeach } from "./use-teach.ts";
+import { type TeachInput, useTeach } from "./use-teach.ts";
 
-const EMPTY: Lesson = { key: "", value: "", kind: "semantic" };
+const EMPTY: TeachInput = { key: "", value: "", kind: "semantic" };
 
 /** A refusal says why in June's words; anything else is only worth another try. */
 const reason = (error: Error) =>
@@ -17,19 +17,83 @@ const reason = (error: Error) =>
 /** Keys read in lower case, and the colon that follows one is the form's to add. */
 const asKey = (typed: string) => typed.trim().replace(/:+$/, "").trim().toLowerCase();
 
+type FieldsProps = {
+  readonly input: TeachInput;
+  readonly onChange: (change: Partial<TeachInput>) => void;
+};
+
+function Fields({ input, onChange }: FieldsProps) {
+  return (
+    <>
+      <input
+        aria-label="Key"
+        placeholder="key"
+        required
+        value={input.key}
+        onChange={(event) => onChange({ key: event.target.value })}
+        className={`flex-1 font-mono text-mono max-phone:basis-full ${field}`}
+      />
+      <input
+        aria-label="Value"
+        placeholder="what to remember"
+        required
+        value={input.value}
+        onChange={(event) => onChange({ value: event.target.value })}
+        className={`flex-3 max-phone:basis-full ${field}`}
+      />
+      <select
+        aria-label="Kind of memory"
+        value={input.kind}
+        onChange={(event) => onChange({ kind: event.target.value as MemoryKind })}
+        className={field}
+      >
+        <option value="semantic">semantic</option>
+        <option value="episodic">episodic</option>
+      </select>
+    </>
+  );
+}
+
+type NotesProps = {
+  readonly isPrivate: boolean;
+  readonly error: Error | null;
+  readonly done: string | undefined;
+};
+
+/** What the form has to say: the hint while typing, then how the write went. */
+function Notes({ isPrivate, error, done }: NotesProps) {
+  return (
+    <>
+      {isPrivate ? (
+        <p className="text-small text-muted">
+          This looks like a secret or personal detail. June doesn't keep those.
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-small text-error-text">
+          {reason(error)}
+        </p>
+      ) : null}
+      <p role="status" className="text-small text-muted">
+        {done}
+      </p>
+    </>
+  );
+}
+
 export function TeachForm() {
-  const [lesson, setLesson] = useState(EMPTY);
+  const [input, setInput] = useState(EMPTY);
   const teach = useTeach();
-  const set = (change: Partial<Lesson>) => setLesson((last) => ({ ...last, ...change }));
-  const key = asKey(lesson.key);
-  const value = lesson.value.trim();
+  const change = (next: Partial<TeachInput>) => setInput((last) => ({ ...last, ...next }));
+  const key = asKey(input.key);
+  const value = input.value.trim();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!key || !value || teach.isPending) return;
     teach.mutate(
-      { key, value, kind: lesson.kind },
-      { onSuccess: () => setLesson((last) => ({ ...EMPTY, kind: last.kind })) },
+      { key, value, kind: input.kind },
+      { onSuccess: () => setInput((last) => ({ ...EMPTY, kind: last.kind })) },
     );
   };
 
@@ -40,46 +104,12 @@ export function TeachForm() {
         onSubmit={submit}
         className="flex flex-wrap gap-2 rounded-lg border border-border bg-panel p-3"
       >
-        <input
-          aria-label="Key"
-          placeholder="key"
-          required
-          value={lesson.key}
-          onChange={(event) => set({ key: event.target.value })}
-          className={`flex-1 font-mono text-mono max-phone:basis-full ${field}`}
-        />
-        <input
-          aria-label="Value"
-          placeholder="what to remember"
-          required
-          value={lesson.value}
-          onChange={(event) => set({ value: event.target.value })}
-          className={`flex-3 max-phone:basis-full ${field}`}
-        />
-        <select
-          aria-label="Kind of memory"
-          value={lesson.kind}
-          onChange={(event) => set({ kind: event.target.value as MemoryKind })}
-          className={field}
-        >
-          <option value="semantic">semantic</option>
-          <option value="episodic">episodic</option>
-        </select>
+        <Fields input={input} onChange={change} />
         <Button type="submit" disabled={teach.isPending}>
           Remember
         </Button>
       </form>
-      {looksSecret(`${key} ${value}`) ? (
-        <p className="text-small text-muted">This looks like a secret. June doesn't keep those.</p>
-      ) : null}
-      {teach.isError ? (
-        <p role="alert" className="text-small text-error-text">
-          {reason(teach.error)}
-        </p>
-      ) : null}
-      <p role="status" className="text-small text-muted">
-        {teach.data}
-      </p>
+      <Notes isPrivate={looksPrivate(`${key} ${value}`)} error={teach.error} done={teach.data} />
     </div>
   );
 }
