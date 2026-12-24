@@ -168,3 +168,21 @@ test("counts warnings and errors in the status bar, and takes a count to its row
   const chat = within(screen.getByRole("region", { name: "Chat" }));
   expect((await chat.findByRole("status")).textContent).toContain("Choir ahead.");
 });
+
+test("shows what June remembers in the left panel and on #memory, and follows what she learns", async () => {
+  const june = createFakeClient({
+    seed: { memories: [{ id: "mara", content: "mara: left ankle, day 3" }] },
+  });
+  open("#memory", june);
+  const view = within(screen.getByRole("region", { name: "Memory" }));
+  const panel = within(screen.getByRole("navigation", { name: "Routes" }));
+  expect(await view.findByText("left ankle, day 3")).toBeDefined();
+  expect(await panel.findByText("left ankle, day 3")).toBeDefined();
+
+  await act(async () => {
+    await june.memory.create({ kind: "semantic", content: "pharmacy: no-go" });
+  });
+
+  expect(await view.findByText("no-go")).toBeDefined();
+  expect(await panel.findByText("no-go")).toBeDefined();
+});
