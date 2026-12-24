@@ -104,6 +104,10 @@ _Avoid_: Sanitiser, envelope (an Envelope is the request context)
 A tool call's args and output after redaction and capping. Only this form is stored, streamed, audited or traced.
 _Avoid_: Sanitised copy
 
+**Private text**:
+A secret or a personal detail, recognised by its shape (an API key, a card number, an email address), not by the words around it. A Gate redacts it; a write a person makes by hand is refused.
+_Avoid_: Sensitive data, PII (only the personal-detail half)
+
 **Grant**:
 The set of tools a Policy lets a Principal use.
 _Avoid_: Allowlist, scope (a scope belongs to a secret)
