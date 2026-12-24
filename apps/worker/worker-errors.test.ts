@@ -34,7 +34,7 @@ afterEach(() => {
   for (const db of dbs.splice(0)) db.close();
 });
 
-test("a failing job stores a bounded error and keeps the long message out of spans", async () => {
+test("a failing job stores a bounded error and keeps the message out of spans", async () => {
   const long = `sk-secret-${"x".repeat(2_000)}`;
   const { queue, runner, exporter } = setup("leaky", new RangeError(long));
   const job = await queue.enqueue("leaky", { maxAttempts: 1 });
@@ -46,7 +46,8 @@ test("a failing job stores a bounded error and keeps the long message out of spa
   expect(lastError.length).toBeLessThanOrEqual(200);
   const spans = JSON.stringify(exporter.spans);
   expect(spans).not.toContain(long);
-  expect(spans).toContain("RangeError: ");
+  expect(spans).toContain('"message":"RangeError"');
+  expect(spans).not.toContain("sk-secret");
 });
 
 test("a non-Error throw is never echoed into spans or last_error", async () => {
