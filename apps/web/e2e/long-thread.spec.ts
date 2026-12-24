@@ -29,8 +29,12 @@ test("opens a 2,000-message thread and scrolls it end to end without a long task
   page,
 }) => {
   test.slow();
+  // Starts on the other thread, so that opening the long one can be watched from before it starts.
+  await page.addInitScript(() => {
+    localStorage.setItem("june.threads", JSON.stringify({ state: { activeId: "short" } }));
+  });
   await page.goto("/?seed=long");
-  await expect(newest(page)).toBeInViewport();
+  await expect(page.getByText("How full?")).toBeVisible();
   await page.evaluate(() => {
     const tasks: number[] = [];
     new PerformanceObserver((list) => {
@@ -39,6 +43,8 @@ test("opens a 2,000-message thread and scrolls it end to end without a long task
     Object.assign(window, { longTasks: tasks });
   });
 
+  await page.getByRole("tab", { name: "The long walk" }).click();
+  await expect(newest(page)).toBeInViewport();
   await scrollThrough(page, -STEP_PX);
   await expect(first(page)).toBeInViewport();
   await scrollThrough(page, STEP_PX);
