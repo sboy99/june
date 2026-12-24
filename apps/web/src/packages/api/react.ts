@@ -48,6 +48,8 @@ export const queryKeys = {
       [...messages, "list", threadId, query] as const,
     /** Every page of a thread read so far. Its data has another shape than one page's. */
     pages: (threadId: SessionId) => [...messages, "pages", threadId] as const,
+    /** The Turns sent from this page: written as they stream, never read from the server. */
+    sent: (threadId: SessionId | undefined) => [...messages, "sent", threadId ?? null] as const,
   },
   approvals: {
     all: approvals,

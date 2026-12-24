@@ -1,6 +1,7 @@
-import type { Message } from "@june/contracts/threads";
+import { Button } from "../../ui/index.ts";
 import { Diff } from "./diff.tsx";
 import { rowClass, Stamp, Who } from "./row.tsx";
+import type { ShownMessage } from "./rows.ts";
 
 const PARAGRAPH_BREAK = /\n{2,}/;
 
@@ -26,21 +27,43 @@ const notices = {
   },
 } as const;
 
-type RowProps = { readonly message: Message };
+type RowProps = { readonly message: ShownMessage };
+type OnRetry = ((turnId: string) => void) | undefined;
 
-function Paragraphs({ text }: { readonly text: string }) {
-  // A stored reply does not change, so a paragraph's place names it.
-  // biome-ignore lint/suspicious/noArrayIndexKey: two paragraphs may read the same.
-  return text.split(PARAGRAPH_BREAK).map((paragraph, index) => <p key={index}>{paragraph}</p>);
+const caret = (
+  <span aria-hidden="true" data-caret className="text-accent motion-safe:animate-pulse">
+    ▍
+  </span>
+);
+
+type ParagraphsProps = { readonly text: string; readonly streaming: boolean };
+
+function Paragraphs({ text, streaming }: ParagraphsProps) {
+  const paragraphs = text.split(PARAGRAPH_BREAK);
+  // A reply only grows at its end, so a paragraph's place names it.
+  return paragraphs.map((paragraph, index) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: two paragraphs may read the same.
+    <p key={index}>
+      {paragraph}
+      {streaming && index === paragraphs.length - 1 ? caret : null}
+    </p>
+  ));
 }
 
 /** A warning or an error: June speaking up, in its own colour. */
-function NoticeRow({ message, kind }: RowProps & { readonly kind: keyof typeof notices }) {
+type NoticeRowProps = RowProps & {
+  readonly kind: keyof typeof notices;
+  readonly onRetry: OnRetry;
+};
+
+function NoticeRow({ message, kind, onRetry }: NoticeRowProps) {
   const { role, label, row, who, stamp } = notices[kind];
+  const { retryTurn } = message;
   return (
     <div role={role} className={`${rowClass} ${row} px-4 py-2p5`}>
       <Who className={who}>{label}</Who>
       <div className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere">{message.content}</div>
+      {retryTurn ? <Button onClick={() => onRetry?.(retryTurn)}>Retry</Button> : null}
       <Stamp at={message.createdAt} className={stamp} />
     </div>
   );
@@ -53,7 +76,11 @@ function SpokenRow({ message }: RowProps) {
     <article className={`${rowClass} ${row} px-4 py-3`}>
       <Who className={who}>{label}</Who>
       <div className="flex min-w-0 flex-1 flex-col gap-2p5 whitespace-pre-wrap wrap-anywhere">
-        {june ? <Paragraphs text={message.content} /> : message.content}
+        {june ? (
+          <Paragraphs text={message.content} streaming={message.streaming ?? false} />
+        ) : (
+          message.content
+        )}
         {message.diff?.length ? <Diff lines={message.diff} /> : null}
       </div>
       <Stamp at={message.createdAt} className="text-muted" />
@@ -73,12 +100,12 @@ function Chord({ chord }: { readonly chord: string }) {
   );
 }
 
-export function MessageRow({ message }: RowProps) {
+export function MessageRow({ message, onRetry }: RowProps & { readonly onRetry: OnRetry }) {
   const { kind, chord } = message;
   return (
     <>
       {kind === "warn" || kind === "error" ? (
-        <NoticeRow message={message} kind={kind} />
+        <NoticeRow message={message} kind={kind} onRetry={onRetry} />
       ) : (
         <SpokenRow message={message} />
       )}
