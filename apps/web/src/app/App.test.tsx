@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { deferForgets } from "../packages/api/deferred.ts";
 import { createFakeClient } from "../packages/api/fake.ts";
 import { ApiProvider } from "../packages/api/react.ts";
 import { ThemeProvider } from "../packages/theme/index.ts";
@@ -185,4 +186,13 @@ test("shows what June remembers in the left panel and on #memory, and follows wh
 
   expect(await view.findByText("no-go")).toBeDefined();
   expect(await panel.findByText("no-go")).toBeDefined();
+});
+
+test("keeps the Undo of a forget while the view is changed", async () => {
+  open("#memory", deferForgets(createFakeClient()));
+  fireEvent.click((await screen.findAllByRole("button", { name: /^Forget / }))[0] as Element);
+
+  await go("#chat");
+
+  expect(screen.getByRole("button", { name: /^Undo forgetting / })).toBeDefined();
 });

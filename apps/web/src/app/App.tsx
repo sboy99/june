@@ -1,6 +1,7 @@
 import { useLiveSync } from "../packages/api/sync.ts";
 import { type AskChannel, ChatView, useReattach } from "../packages/chat/index.ts";
 import { MemoryView } from "../packages/memory/index.ts";
+import { ForgetNotices } from "../packages/memory/notices.ts";
 import { MemoryPeek } from "../packages/memory/peek.ts";
 import { ModelChip, SettingsMenu } from "../packages/settings/index.ts";
 import { AppShell } from "../packages/shell/index.ts";
@@ -30,37 +31,40 @@ export function App({ asks }: AppProps) {
   useLiveSync();
   useReattach();
   return (
-    <AppShell
-      breadcrumb={`/ ${view}`}
-      titleActions={<SettingsMenu />}
-      tabs={<ThreadTabs onOpen={openChat} />}
-      viewSwitch={<ViewSwitch current={view} />}
-      view={
-        view === "chat" ? (
-          <ChatView onOpenStep={openStep} {...(asks ? { channel: asks } : {})} />
-        ) : view === "memory" ? (
-          <MemoryView />
-        ) : (
-          <ViewPlaceholder view={view} />
-        )
-      }
-      left={{
-        title: "Routes",
-        content: (
+    <>
+      <AppShell
+        breadcrumb={`/ ${view}`}
+        titleActions={<SettingsMenu />}
+        tabs={<ThreadTabs onOpen={openChat} />}
+        viewSwitch={<ViewSwitch current={view} />}
+        view={
+          view === "chat" ? (
+            <ChatView onOpenStep={openStep} {...(asks ? { channel: asks } : {})} />
+          ) : view === "memory" ? (
+            <MemoryView />
+          ) : (
+            <ViewPlaceholder view={view} />
+          )
+        }
+        left={{
+          title: "Routes",
+          content: (
+            <>
+              <RoutesList onOpen={openChat} />
+              <MemoryPeek />
+            </>
+          ),
+        }}
+        right={{ title: "Field report", content: <PanelPlaceholder /> }}
+        statusLeft={
           <>
-            <RoutesList onOpen={openChat} />
-            <MemoryPeek />
+            <StatusPlaceholder />
+            <NoticeCounts onJump={openChat} />
           </>
-        ),
-      }}
-      right={{ title: "Field report", content: <PanelPlaceholder /> }}
-      statusLeft={
-        <>
-          <StatusPlaceholder />
-          <NoticeCounts onJump={openChat} />
-        </>
-      }
-      statusRight={<ModelChip />}
-    />
+        }
+        statusRight={<ModelChip />}
+      />
+      <ForgetNotices />
+    </>
   );
 }

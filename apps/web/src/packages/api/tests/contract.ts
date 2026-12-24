@@ -276,10 +276,13 @@ function describeMemoryContract(client: () => JuneClient): void {
     expect(episodic).not.toContain(fact.id);
   });
 
-  test("edits a memory into a new one, keeping its importance", async () => {
+  test("supersedes a memory with a new one, keeping its importance", async () => {
     const old = await teach("tea: green", { importance: 0.3 });
 
-    const next = await client().memory.update(old.id, { kind: "semantic", content: "tea: black" });
+    const next = await client().memory.supersede(old.id, {
+      kind: "semantic",
+      content: "tea: black",
+    });
 
     expect(next.id).not.toBe(old.id);
     expect(next).toMatchObject({ content: "tea: black", importance: 0.3 });
@@ -295,12 +298,12 @@ function describeMemoryContract(client: () => JuneClient): void {
     await expect(client().memory.forget(taught.id)).rejects.toMatchObject({ kind: "not_found" });
   });
 
-  test("rejects an edit of a memory it does not know as not_found", async () => {
+  test("rejects superseding a memory it does not know as not_found", async () => {
     const none = memoryIdSchema.parse("no-such-memory");
 
-    const edited = client().memory.update(none, { kind: "semantic", content: "anything" });
+    const superseded = client().memory.supersede(none, { kind: "semantic", content: "anything" });
 
-    await expect(edited).rejects.toMatchObject({ kind: "not_found" });
+    await expect(superseded).rejects.toMatchObject({ kind: "not_found" });
   });
 
   test("refuses a secret as validation, and stores nothing", async () => {
@@ -311,7 +314,7 @@ function describeMemoryContract(client: () => JuneClient): void {
 
     await expect(teach(secret)).rejects.toMatchObject(refused);
     await expect(
-      client().memory.update(kept.id, { kind: "semantic", content: secret }),
+      client().memory.supersede(kept.id, { kind: "semantic", content: secret }),
     ).rejects.toMatchObject(refused);
 
     expect(await client().memory.list()).toEqual(before);

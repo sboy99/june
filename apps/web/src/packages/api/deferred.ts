@@ -13,13 +13,17 @@ export interface DeferOptions {
 interface Forget {
   readonly done: Promise<void>;
   /** Deletes now; only the first call does anything. */
-  flush(options?: ForgetOptions): Promise<void>;
+  flush(): Promise<void>;
 }
 
-type Delete = (options?: ForgetOptions) => Promise<void>;
+type Delete = () => Promise<void>;
 
 /** A delete that waits out the undo window, and that `signal` can call off inside it. */
-function createForget(remove: Delete, signal: AbortSignal | undefined, onEnd: () => void): Forget {
+function createForget(
+  remove: Delete,
+  { signal, onSend }: ForgetOptions,
+  onEnd: () => void,
+): Forget {
   const settled = Promise.withResolvers<void>();
   let started = false;
   const end = (error?: unknown) => {
@@ -34,9 +38,10 @@ function createForget(remove: Delete, signal: AbortSignal | undefined, onEnd: ()
     signal?.removeEventListener("abort", undo);
     return true;
   };
-  const flush = (options?: ForgetOptions) => {
+  const flush = () => {
     if (start()) {
-      remove(options).then(
+      onSend?.();
+      remove().then(
         () => end(),
         // Gone already is what was asked for.
         (error: unknown) =>
@@ -48,6 +53,7 @@ function createForget(remove: Delete, signal: AbortSignal | undefined, onEnd: ()
   const undo = () => {
     if (start()) end();
   };
+  // Nobody to tell here: a failed delete rejects `done`, which is what `forget` answered with.
   const timer = setTimeout(() => void flush().catch(() => undefined), UNDO_WINDOW_MS);
   signal?.addEventListener("abort", undo, { once: true });
   return { done: settled.promise, flush };
@@ -62,23 +68,26 @@ export function deferForgets(
   { page = globalThis.window }: DeferOptions = {},
 ): JuneClient {
   const queued = new Map<MemoryId, Forget>();
-  const flushAll = (options?: ForgetOptions) =>
-    Promise.all([...queued.values()].map((forget) => forget.flush(options)));
+  const flushAll = () => Promise.all([...queued.values()].map((forget) => forget.flush()));
   page?.addEventListener("pagehide", () => {
-    void flushAll({ keepalive: true }).catch(() => undefined);
+    // Each failure also rejects its `forget`, for a page that comes back to say so.
+    void flushAll().catch(() => undefined);
   });
 
-  const forget = (id: MemoryId, { signal }: ForgetOptions = {}): Promise<void> => {
-    if (signal?.aborted) return Promise.resolve();
-    const known = queued.get(id);
-    if (known) return known.done;
+  const queue = (id: MemoryId, options: ForgetOptions): Forget => {
     const next = createForget(
-      (options) => client.memory.forget(id, options),
-      signal,
+      () => client.memory.forget(id),
+      options,
       () => queued.delete(id),
     );
     queued.set(id, next);
-    return next.done;
+    return next;
+  };
+
+  const forget = (id: MemoryId, options: ForgetOptions = {}): Promise<void> => {
+    if (options.signal?.aborted) return Promise.resolve();
+    const forgetting = queued.get(id) ?? queue(id, options);
+    return options.now ? forgetting.flush() : forgetting.done;
   };
 
   return {
