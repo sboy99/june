@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { keyValue } from "./key-value.ts";
+import { keyValue } from "../../api/key-value.ts";
 import { LoadFailed } from "./load-failed.tsx";
 import { newest } from "./order.ts";
 import { useMemories } from "./use-memories.ts";

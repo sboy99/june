@@ -1,5 +1,5 @@
 import type { Memory, MemoryKind } from "@june/contracts/memory";
-import { keyValue } from "./key-value.ts";
+import { keyValue } from "../../api/key-value.ts";
 
 export type KindFilter = MemoryKind | "all";
 

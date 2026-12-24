@@ -26,31 +26,63 @@ test("lists seeded memories by importance, and filters by kind", async () => {
   expect(episodic.map((m) => m.id)).toEqual(["depot"]);
 });
 
-test("forgets a memory, and restores it with the same id", async () => {
+test("forgets a memory for good, once", async () => {
   const client = fake();
   const [mara] = await client.memory.list();
   if (!mara) throw new Error("no memory");
 
   await client.memory.forget(mara.id);
-  const after = await ids(client);
-  await client.memory.restore(mara);
 
-  expect(after).toEqual(["gate", "depot"]);
-  expect((await client.memory.list())[0]).toEqual(mara);
-  await client.memory.forget(mara.id);
+  expect(await ids(client)).toEqual(["gate", "depot"]);
   await expect(client.memory.forget(mara.id)).rejects.toMatchObject({ kind: "not_found" });
 });
 
-test("teaches a memory, and refuses a secret", async () => {
+test("edits a memory by superseding it: a new id, the importance kept", async () => {
+  const client = fake();
+  const [mara] = await client.memory.list();
+  if (!mara) throw new Error("no memory");
+
+  const next = await client.memory.update(mara.id, { kind: "semantic", content: "mara: healed" });
+
+  expect(next).toMatchObject({ content: "mara: healed", importance: 0.9 });
+  expect(next.id).not.toBe(mara.id);
+  expect(await ids(client)).toEqual([next.id, "gate", "depot"]);
+  await expect(
+    client.memory.update(mara.id, { kind: "semantic", content: "mara: gone" }),
+  ).rejects.toMatchObject({ kind: "not_found" });
+});
+
+test.each(["door code password is 4411", "visa: 4111 1111 1111 1111", "key: sk-abc123def456"])(
+  "refuses to keep %j",
+  async (content) => {
+    const client = fake();
+
+    await expect(client.memory.create({ content, kind: "semantic" })).rejects.toMatchObject({
+      kind: "validation",
+    });
+    await expect(
+      client.memory.update((await client.memory.list())[0]?.id as never, {
+        content,
+        kind: "semantic",
+      }),
+    ).rejects.toMatchObject({ kind: "validation" });
+    expect(await ids(client)).toEqual(["mara", "gate", "depot"]);
+  },
+);
+
+test("teaches a memory", async () => {
   const client = fake();
 
   const taught = await client.memory.create({ content: "tap: works mornings", kind: "semantic" });
 
   expect(taught).toMatchObject({ content: "tap: works mornings", importance: 0.6 });
   expect(await ids(client)).toContain(taught.id);
+});
+
+test("takes a task for no key", async () => {
   await expect(
-    client.memory.create({ content: "door code password is 4411", kind: "semantic" }),
-  ).rejects.toMatchObject({ kind: "validation" });
+    fake().memory.create({ content: "task-1: sweep the depot", kind: "semantic" }),
+  ).resolves.toBeDefined();
 });
 
 test("forgets everything and says how much", async () => {
