@@ -31,6 +31,16 @@ export interface SpanData {
   readonly status: SpanStatus;
 }
 
+/** A span that has started and not yet ended. */
+export type OpenSpanData = Omit<SpanData, "endTimeMs" | "status">;
+
+/** The spans of a trace as they happen: what the span store cannot say until they end. */
+export interface ITraceWatcher {
+  openSpans(traceId: string): readonly OpenSpanData[];
+  /** Calls `onChange` at each start and end of a span of the trace, until the returned stop. */
+  watch(traceId: string, onChange: () => void): () => void;
+}
+
 /** Receives each span once, when it ends. Swapping the backend means swapping this. */
 export interface ISpanExporter {
   export(span: SpanData): void;

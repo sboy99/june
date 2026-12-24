@@ -228,15 +228,6 @@ test("streaming a thread nothing was sent to is not_found", async () => {
   await expect(collect(client.stream(ID))).rejects.toMatchObject({ kind: "not_found" });
 });
 
-test("the areas the server has no routes for are not implemented", async () => {
-  const { client, sent } = clientWith();
-  const calls = Object.values(client.traces as unknown as Record<string, () => Promise<unknown>>);
-
-  expect(calls).toHaveLength(2);
-  for (const call of calls) await expect(call()).rejects.toThrow("not implemented");
-  expect(sent).toEqual([]);
-});
-
 test("sends every forget as a request that outlives its page, one already in flight too", async () => {
   const sent: RequestInit[] = [];
   const client = createHttpClient({

@@ -87,6 +87,8 @@ export class ModelStreamer {
       // `for await` would do this for us; the manual loop needs it so the provider stream is released.
       if (timedOut || scope.signal.aborted) abandon(Promise.resolve(iterator.return?.(undefined)));
     }
+    // How the trace view tells which of the Loop's calls this Step's model asked for.
+    if (calls.length > 0) stepSpan.setAttribute("step.tool_calls", calls.length);
     if (scope.signal.aborted) return;
     into.outcome = {
       text,

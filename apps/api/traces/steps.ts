@@ -1,8 +1,12 @@
 import type { traceStepSchema } from "@june/contracts/traces";
-import type { SpanData, StoredTrace } from "@june/core";
+import type { OpenSpanData, SpanData, StoredTrace } from "@june/core";
 import type { z } from "zod";
 
-type Step = z.input<typeof traceStepSchema>;
+import { llmOutputs } from "./llm-output.ts";
+
+export type Step = z.input<typeof traceStepSchema>;
+/** An ended span, or one still open. */
+export type TraceSpan = SpanData | OpenSpanData;
 type Kind = Step["kind"];
 
 /** The kind of each span name; docs/architecture.md holds the same table. */
@@ -36,42 +40,73 @@ const ROW_KEYS: Readonly<Record<string, string>> = {
   "gate1.verdict": "gate 1",
   "gate2.verdict": "gate 2",
   "gate4.verdict": "gate 4",
+  "step.tool_calls": "tool calls",
 };
 
 /** Attributes that only join a span to stored data; they are not shown. */
 const JOIN_ATTRIBUTES: ReadonlySet<string> = new Set(["tool.call_id", "tool.record_id"]);
 
 /**
- * One step per span, in start order (a parent before a child that started in the same
+ * One step per span, ended or open, in start order (a parent before a child that started in the same
  * millisecond); `startMs` counts from the trace's earliest span.
  */
-export function toSteps(trace: StoredTrace): Step[] {
-  const parents = new Map(trace.spans.map((s) => [s.spanId, s.parentSpanId]));
+export function toSteps(trace: StoredTrace, open: readonly OpenSpanData[] = []): Step[] {
+  const stored = new Set(trace.spans.map((span) => span.spanId));
+  const spans: readonly TraceSpan[] = [
+    ...trace.spans,
+    ...open.filter((span) => !stored.has(span.spanId)),
+  ];
+  const parents = new Map(spans.map((s) => [s.spanId, s.parentSpanId]));
   const depth = (id: string): number => {
     const parent = parents.get(id);
     return parent === undefined ? 0 : 1 + depth(parent);
   };
-  const ordered = [...trace.spans].sort(
+  const ordered = [...spans].sort(
     (a, b) => a.startTimeMs - b.startTimeMs || depth(a.spanId) - depth(b.spanId),
   );
   const origin = ordered[0]?.startTimeMs ?? 0;
-  return ordered.map((span) => toStep(span, origin, trace));
+  const outputs = llmOutputs(ordered, trace);
+  return ordered.map((span) =>
+    "endTimeMs" in span ? toStep(span, origin, trace, outputs) : toRunningStep(span, origin),
+  );
 }
 
-function toStep(span: SpanData, originMs: number, trace: StoredTrace): Step {
-  const kind = kindOf(span.name);
-  const durationMs = Math.max(0, span.endTimeMs - span.startTimeMs);
-  const callId = span.attributes["tool.call_id"];
-  const code = codeOf(span, kind, trace);
+/** A step not yet ended says nothing of how it went. */
+function toRunningStep(span: OpenSpanData, originMs: number): Step {
   return {
-    id: span.spanId,
-    name: span.name,
-    kind,
+    ...identityOf(span),
+    startMs: span.startTimeMs - originMs,
+    durationMs: 0,
+    status: "running",
+    rows: [],
+  };
+}
+
+function identityOf({ spanId, name, attributes }: TraceSpan) {
+  const callId = attributes["tool.call_id"];
+  return {
+    id: spanId,
+    name,
+    kind: kindOf(name),
+    ...(typeof callId === "string" && callId !== "" ? { callId } : {}),
+  };
+}
+
+function toStep(
+  span: SpanData,
+  originMs: number,
+  trace: StoredTrace,
+  outputs: ReadonlyMap<string, string>,
+): Step {
+  const identity = identityOf(span);
+  const durationMs = Math.max(0, span.endTimeMs - span.startTimeMs);
+  const code = outputs.get(span.spanId) ?? codeOf(span, identity.kind, trace);
+  return {
+    ...identity,
     startMs: span.startTimeMs - originMs,
     durationMs,
     status: statusOf(span),
-    ...(typeof callId === "string" && callId !== "" ? { callId } : {}),
-    rows: rowsOf(span, kind, durationMs),
+    rows: rowsOf(span, identity.kind, durationMs),
     ...(code === undefined ? {} : { code }),
   };
 }

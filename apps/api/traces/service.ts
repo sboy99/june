@@ -1,14 +1,9 @@
 import type { tracedRunSchema, traceSchema } from "@june/contracts/traces";
-import type { ITraceReader } from "@june/core";
 import type { z } from "zod";
 
-import { toSteps } from "./steps.ts";
+import { readSteps, type StepsSource } from "./read-steps.ts";
 
-export interface TracesDeps {
-  readonly traces: ITraceReader;
-  /** The single configured user (`JUNE_USER_ID`). */
-  readonly userId: string;
-}
+export type TracesDeps = StepsSource;
 
 /** The most Turns one list holds. */
 const LIST_LIMIT = 100;
@@ -33,7 +28,7 @@ export class TracesService {
 
   /** Null for an unknown trace and for another user's. */
   public async getTrace(traceId: string): Promise<z.input<typeof traceSchema> | null> {
-    const trace = await this.deps.traces.getTrace(this.deps.userId, traceId);
-    return trace ? toSteps(trace) : null;
+    const steps = await readSteps(this.deps, traceId);
+    return steps && [...steps];
   }
 }

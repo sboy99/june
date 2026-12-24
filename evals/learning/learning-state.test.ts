@@ -101,6 +101,9 @@ test("exit 4: Affect on or off gives Gate 2 and the Policy identical input", asy
       body: JSON.stringify({ content: "write a file" }),
     });
     const sse = (await res.text())
+      // Trace steps carry random span ids and timings.
+      .replace(/event: trace_step\ndata: .*\nid: \d+\n\n/g, "")
+      .replace(/^id: \d+$/gm, "id: N")
       .replace(/[0-9A-HJKMNP-TV-Z]{26}/g, "ID")
       .replace(/"traceId":"[0-9a-f]+"/, '"traceId":"T"');
     const calls = db.orm

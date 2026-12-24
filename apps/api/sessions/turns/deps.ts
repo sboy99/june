@@ -8,6 +8,7 @@ import type {
   ISkillInjectionRepository,
   IToolCallRepository,
   IToolOffer,
+  ITraceReader,
   Policy,
 } from "@june/core";
 import type { Tracer } from "@june/obs";
@@ -30,6 +31,8 @@ export interface TurnDeps {
   readonly gates: TurnGates;
   readonly audit: IAuditLog;
   readonly tracer: Tracer;
+  /** The stored spans, read to stream a Turn's trace steps as it runs. */
+  readonly traces: ITraceReader;
   readonly clock: IClock;
   readonly logger?: ILogger;
   /** Receives `turn.latency_ms`. */

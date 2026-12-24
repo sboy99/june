@@ -1,8 +1,20 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
-import { tracedRunListSchema, traceSchema } from "@june/contracts/traces";
+import { type StreamEvent, streamEventSchema } from "@june/contracts/stream";
+import {
+  tracedRunListSchema,
+  traceSchema,
+  type TraceStep,
+  traceStepSchema,
+} from "@june/contracts/traces";
 import type { IModelGateway } from "@june/core";
-import { FakeModelGateway, type FakeStep, ModelGateway, OpenAiCompatProvider } from "@june/gateway";
+import {
+  FakeModelGateway,
+  type FakeStep,
+  ModelGateway,
+  type ModelStreamProvider,
+  OpenAiCompatProvider,
+} from "@june/gateway";
 import { Tracer } from "@june/obs";
 import { SystemClock } from "@june/platform";
 import { JuneDb, SqliteTraceStore } from "@june/store";
@@ -180,4 +192,102 @@ test("a call Gate 2 refuses is a denied tool step with its callId", async () => 
     "denied",
   ]);
   expect(steps.find((s) => s.name === "gate2")!.status).toBe("denied");
+});
+
+/** The SSE frames of a response body, as they arrive. */
+async function* framesOf(res: Response): AsyncGenerator<{ event: string; data: unknown }> {
+  let held = "";
+  for await (const chunk of res.body!.pipeThrough(new TextDecoderStream())) {
+    held += chunk;
+    const parts = held.split("\n\n");
+    held = parts.pop()!;
+    for (const part of parts) {
+      const event = /^event: (.*)$/m.exec(part)?.[1];
+      const data = /^data: (.*)$/m.exec(part)?.[1];
+      if (event && data) yield { event, data: JSON.parse(data) };
+    }
+  }
+}
+
+const eventsOf = (body: string) =>
+  body.split("\n\n").flatMap((part) => {
+    const type = /^event: (.*)$/m.exec(part)?.[1];
+    const data = /^data: (.*)$/m.exec(part)?.[1];
+    return type && data ? [streamEventSchema.parse({ type, ...JSON.parse(data) })] : [];
+  });
+
+const traceStepsOf = (events: readonly StreamEvent[]) =>
+  events.flatMap((e) => (e.type === "trace_step" ? [e] : []));
+
+test("a Turn streams its steps after meta, ending as they are stored", async () => {
+  const { send, listTraces, stepsOf } = await setup([
+    call("files.list", { path: "." }),
+    answer("done"),
+  ]);
+
+  const events = eventsOf(await send("list my files"));
+
+  const [trace] = await listTraces();
+  expect(events[0]!.type).toBe("meta");
+  expect(events.at(-1)!.type).toBe("done");
+  const streamed = traceStepsOf(events);
+  expect(new Set(streamed.map((e) => e.traceId))).toEqual(new Set([trace!.id]));
+  const latest = new Map(streamed.map((e) => [e.step.id, e.step]));
+  const stored = await stepsOf(trace!.id);
+  expect([...latest.values()].sort(byId)).toEqual([...stored].sort(byId));
+});
+
+const byId = (a: TraceStep, b: TraceStep) => a.id.localeCompare(b.id);
+
+test("mid-Turn, the run is listed and its open steps are streamed and read as running", async () => {
+  const { app, sessionId, listTraces, stepsOf } = await setup([
+    [{ delayMs: 200 }, { type: "delta", text: "slow" }],
+  ]);
+  const res = await app.request(`/sessions/${sessionId}/messages`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content: "hi" }),
+  });
+
+  const frames = framesOf(res);
+  let loop: TraceStep | undefined;
+  while (!loop) {
+    const next = await frames.next();
+    if (next.done) throw new Error("the Turn ended without a running loop step");
+    if (next.value.event !== "trace_step") continue;
+    const { step } = next.value.data as { step: unknown };
+    const parsed = traceStepSchema.parse(step);
+    if (parsed.name === "loop") loop = parsed;
+  }
+
+  expect(loop.status).toBe("running");
+  const [trace] = await listTraces();
+  const steps = await stepsOf(trace!.id);
+  expect(steps[0]).toMatchObject({ name: "turn", status: "running", startMs: 0 });
+  expect(steps.find((s) => s.name === "loop")).toMatchObject({ status: "running" });
+  for await (const _ of frames);
+  expect((await stepsOf(trace!.id)).every((s) => s.status === "ok")).toBe(true);
+});
+
+/** The production gateway, which opens `chat` spans, over scripted model Steps. */
+function scriptedGateway(steps: FakeStep[][]): IModelGateway {
+  const tracer = new Tracer(new SqliteTraceStore(db), new SystemClock());
+  return new ModelGateway(
+    FakeModelGateway.steps(steps) as unknown as ModelStreamProvider,
+    { main: "big-model", small: "tiny-model" },
+    tracer,
+    new SystemClock(),
+  );
+}
+
+test("each llm step shows what the model put out: the calls it asked for, then the reply", async () => {
+  const gateway = scriptedGateway([call("files.list", { path: "." }), answer("two files")]);
+  const { send, listTraces, stepsOf, exporter } = await setup([], USER_ID, gateway);
+
+  await send("list my files");
+
+  const [trace] = await listTraces();
+  const llm = (await stepsOf(trace!.id)).filter((s) => s.kind === "llm");
+  expect(llm.map((s) => s.code)).toEqual(['files.list {\n  "path": "."\n}', "two files"]);
+  expect(JSON.stringify(exporter.spans)).not.toContain("two files");
 });

@@ -9,6 +9,7 @@ import type {
   ISkillInjectionRepository,
   IToolCallRepository,
   IToolOffer,
+  ITraceReader,
   Policy,
   SessionPosition,
 } from "@june/core";
@@ -39,6 +40,8 @@ export interface SessionsDeps extends Pick<InboundDeps, "limiter" | "deduper"> {
   /** Queues a Session summary when a reply pushes Turns out of the window. Omit for no summaries. */
   readonly summaryTrigger?: SessionSummaryTrigger;
   readonly gates: TurnGates;
+  /** The stored spans, read to stream a Turn's trace steps as it runs. */
+  readonly traces: ITraceReader;
   /** One line per Turn start, end and failure, bound to the Turn's ids. Omit and nothing is logged. */
   readonly logger?: ILogger;
   /** Receives turn latency. Omit and nothing is measured. */
