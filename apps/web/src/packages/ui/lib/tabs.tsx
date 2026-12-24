@@ -3,8 +3,12 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { Dot, stateTones } from "./dot.tsx";
 import { focusRing, insetFocusRing } from "./recipes.ts";
 
-// The design's two tab states, in words a screen reader can say.
-const stateLabels = { live: "June is working", failed: "A job failed" } as const;
+// A tab's states, in words a screen reader can say.
+const stateLabels = {
+  busy: "June is replying",
+  live: "June is working",
+  failed: "A job failed",
+} as const;
 
 export type TabItem = {
   readonly value: string;

@@ -9,10 +9,11 @@ const tones = {
 export type DotTone = keyof typeof tones;
 
 /** A thread's states, and the tone of each one's dot. An idle thread has none. */
-export const stateTones = { live: "live", failed: "fail" } as const satisfies Record<
-  string,
-  DotTone
->;
+export const stateTones = {
+  busy: "accent",
+  live: "live",
+  failed: "fail",
+} as const satisfies Record<string, DotTone>;
 
 export type DotProps = {
   readonly tone?: DotTone;

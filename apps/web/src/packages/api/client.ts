@@ -14,6 +14,7 @@ import type {
 } from "@june/contracts/schedules";
 import type { StreamEvent } from "@june/contracts/stream";
 import {
+  type CancelTurnResponse,
   type CreateSessionResponse,
   createSessionResponseSchema,
   type MessagePage,
@@ -105,6 +106,11 @@ export interface JuneClient {
   };
   /** The events of the Turn `send` last started on the thread. */
   stream(threadId: SessionId, options?: StreamOptions): AsyncIterable<StreamEvent>;
+  /**
+   * Stops the thread's running Turns. Each stores what it had replied and ends its stream with a
+   * cancelled `done`.
+   */
+  cancel(threadId: SessionId): Promise<CancelTurnResponse>;
 }
 
 export interface HttpClientOptions {
@@ -166,5 +172,6 @@ export function createHttpClient({
     },
     traces: { list: notImplemented, get: notImplemented },
     stream: turns.stream,
+    cancel: notImplemented,
   };
 }

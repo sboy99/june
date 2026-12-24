@@ -1,5 +1,6 @@
+import type { SessionId } from "@june/contracts/ids";
 import { type StreamEvent, streamEventSchema } from "@june/contracts/stream";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { JuneClient, StreamOptions } from "../client.ts";
 import { createFakeClient, type FakeClientOptions } from "../fake.ts";
 import { manualClock, steppingClock } from "./manual-clock.ts";
@@ -100,7 +101,7 @@ test("yields only the events after lastEventId", async () => {
 });
 
 test.each(["stream", "send"] as const)(
-  "aborting the %s signal ends the Turn with a partial reply",
+  "aborting the %s signal ends the reading, and the Turn runs on",
   async (which) => {
     const client = fake();
     const controller = new AbortController();
@@ -115,10 +116,54 @@ test.each(["stream", "send"] as const)(
     }
 
     expect(types(seen)).toEqual(["meta", "thinking", "delta"]);
-    const [reply] = (await client.messages.list(sessionId)).items;
-    expect(reply).toMatchObject({ role: "assistant", content: textOf(seen), partial: true });
+    await vi.waitFor(async () => {
+      const [reply] = (await client.messages.list(sessionId)).items;
+      expect(reply).toMatchObject({ role: "assistant", partial: false });
+    });
   },
 );
+
+test("cancel ends the Turn with a cancelled done and stores what it had replied", async () => {
+  const client = fake();
+  const sessionId = await start(client, "help");
+
+  const seen: StreamEvent[] = [];
+  let answer: unknown;
+  for await (const event of client.stream(sessionId)) {
+    seen.push(event);
+    if (event.type === "delta" && !answer) answer = await client.cancel(sessionId);
+  }
+
+  expect(answer).toEqual({ cancelled: true });
+  expect(seen.at(-1)).toEqual({
+    type: "done",
+    id: seen.length,
+    partial: true,
+    stopReason: "cancelled",
+  });
+  const [reply] = (await client.messages.list(sessionId)).items;
+  expect(reply).toMatchObject({ role: "assistant", content: textOf(seen), partial: true });
+  expect(await client.cancel(sessionId)).toEqual({ cancelled: false });
+});
+
+test("cancel lets a running tool finish, and keeps its result", async () => {
+  const client = fake();
+  const sessionId = await start(client, "Route to the depot");
+
+  const seen: StreamEvent[] = [];
+  for await (const event of client.stream(sessionId)) {
+    seen.push(event);
+    if (event.type === "tool_call") await client.cancel(sessionId);
+  }
+
+  expect(types(seen)).toEqual(["meta", "thinking", "tool_call", "tool_result", "done"]);
+  const [asked] = (await client.messages.list(sessionId)).items;
+  expect(asked?.toolCalls).toMatchObject([{ ok: true }]);
+});
+
+test("cancelling a thread that is not there is not_found", async () => {
+  await expect(fake().cancel("nowhere" as SessionId)).rejects.toMatchObject({ kind: "not_found" });
+});
 
 test("abort ends a stream that is waiting for the next event", async () => {
   const controller = new AbortController();
@@ -233,12 +278,12 @@ test("speed divides the time a Turn takes", async () => {
   expect(await elapsed(Number.POSITIVE_INFINITY)).toBe(0);
 });
 
-test("a stream opened with an aborted signal aborts the Turn", async () => {
+test("a stream opened with an aborted signal yields nothing", async () => {
   const client = fake();
   const id = await start(client, "help");
 
   const seen = await collect(client.stream(id, { signal: AbortSignal.abort() }));
 
   expect(seen).toEqual([]);
-  expect(await collect(client.stream(id))).toEqual([]);
+  expect(types(await collect(client.stream(id))).at(-1)).toBe("done");
 });

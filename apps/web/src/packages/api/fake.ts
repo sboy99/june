@@ -78,5 +78,6 @@ export function createFakeClient({
     memory: memories.client,
     traces: traces.client,
     stream: turns.stream,
+    cancel: turns.cancel,
   };
 }

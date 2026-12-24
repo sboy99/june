@@ -128,15 +128,14 @@ test("a denied delete leaves everything", async () => {
   expect(await contents(client)).toHaveLength(2);
 });
 
-test("aborting while an ask is open denies it", async () => {
+test("cancelling while an ask is open denies it", async () => {
   const client = fake();
-  const controller = new AbortController();
   const sessionId = await start(client, "wipe the depot cache");
 
-  for await (const event of client.stream(sessionId, { signal: controller.signal })) {
+  for await (const event of client.stream(sessionId)) {
     if (event.type === "approval_required") {
       expect(await client.approvals.list({ status: "pending" })).toHaveLength(1);
-      controller.abort();
+      await client.cancel(sessionId);
     }
   }
 
@@ -163,18 +162,6 @@ test("an approval answers only to its own thread", async () => {
   await expect(
     client.approvals.decide(approval.id, { sessionId: approval.sessionId, decision: "approve" }),
   ).resolves.toEqual({ approvalId: "a1", decision: "approved" });
-});
-
-test("a Turn aborted during its tool writes nothing", async () => {
-  const client = fake();
-  const controller = new AbortController();
-  const sessionId = await start(client, "remember the tap is broken");
-
-  for await (const event of client.stream(sessionId, { signal: controller.signal })) {
-    if (event.type === "tool_call") controller.abort();
-  }
-
-  expect(await contents(client)).toHaveLength(2);
 });
 
 test("small talk recalls the memories it names", async () => {

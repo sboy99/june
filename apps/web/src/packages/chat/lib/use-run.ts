@@ -1,6 +1,7 @@
 import type { SessionId } from "@june/contracts/ids";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys, useJuneClient } from "../../api/react.ts";
+import { markThreadBusy } from "../../threads/index.ts";
 import { runTurn } from "./run-turn.ts";
 import { isBusy, newTurn, type Turn } from "./turns.ts";
 
@@ -20,10 +21,13 @@ export function useRun(threadId: SessionId | undefined) {
   });
 
   const start = (id: SessionId, turn: Turn) => {
-    const write = (change: (all: readonly Turn[]) => readonly Turn[]) =>
-      queryClient.setQueryData<readonly Turn[]>(queryKeys.messages.sent(id), (all = NONE) =>
-        change(all),
+    const write = (change: (all: readonly Turn[]) => readonly Turn[]) => {
+      const written = queryClient.setQueryData<readonly Turn[]>(
+        queryKeys.messages.sent(id),
+        (all = NONE) => change(all),
       );
+      markThreadBusy(id, written?.some(isBusy) ?? false);
+    };
     write((all) => [...all.filter((other) => other.id !== turn.id), turn]);
     const run = runTurn({
       client,
@@ -40,6 +44,9 @@ export function useRun(threadId: SessionId | undefined) {
   return {
     turns,
     busy: turns.some(isBusy),
+    stop: () => {
+      for (const turn of turns.filter(isBusy)) turn.stop.press();
+    },
     send: (text: string) => {
       if (threadId) start(threadId, newTurn(text));
     },

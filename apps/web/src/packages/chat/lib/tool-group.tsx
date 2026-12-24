@@ -1,4 +1,5 @@
 import type { ToolCall } from "@june/contracts/threads";
+import type { ShownCall } from "./live-calls.ts";
 import { rowClass } from "./row.tsx";
 import type { Step } from "./rows.ts";
 
@@ -7,12 +8,14 @@ export type StepRef = { readonly traceId: string; readonly callId: string };
 const MS_PER_SECOND = 1000;
 
 const marks = {
+  running: { glyph: "…", color: "text-accent" },
   ran: { glyph: "✓", color: "text-green" },
   failed: { glyph: "✕", color: "text-red" },
   skipped: { glyph: "–", color: "text-muted" },
 } as const;
 
-function markOf({ ok, verdict }: ToolCall) {
+function markOf({ ok, verdict, running }: ShownCall) {
+  if (running) return marks.running;
   if (ok === true) return marks.ran;
   return ok === false || verdict === "deny" ? marks.failed : marks.skipped;
 }
@@ -30,7 +33,7 @@ function argsText(args: ToolCall["args"]) {
 }
 
 type ToolRowProps = {
-  readonly call: ToolCall;
+  readonly call: ShownCall;
   readonly onOpen: () => void;
 };
 
