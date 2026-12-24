@@ -6,6 +6,8 @@ import type {
   IClock,
   IEmbedder,
   IMemoryRepository,
+  Memory,
+  MemoryVector,
 } from "@june/core";
 
 export const REINDEX_LOCK = "memory.reindex";
@@ -92,21 +94,41 @@ export class Reindexer {
 
   /** Embeds one batch of Memories missing `target`. Returns how many; 0 means none are missing. */
   public async embedBatch(target: EmbeddingVersion, limit = this.batchSize): Promise<number> {
-    const batch = await this.deps.repo.listMissingVectors(target, limit);
-    if (batch.length === 0) return 0;
+    const batch = await this.embedMissing(target, limit);
+    for (const { memory, vector } of batch) {
+      await this.deps.repo.putVector(memory.userId, memory.id, vector);
+    }
+    return batch.length;
+  }
+
+  /**
+   * Embeds one batch of Memories missing the active version and returns how many got a vector. It
+   * takes no lock, so a re-index may switch versions while the embedder answers; those vectors are
+   * dropped, and the next call fills the new version.
+   */
+  public async backfill(): Promise<number> {
+    const active = await this.deps.repo.getActiveVersion();
+    if (!active) return 0;
+    let stored = 0;
+    for (const { memory, vector } of await this.embedMissing(active, this.batchSize)) {
+      if (await this.deps.repo.putActiveVector(memory.userId, memory.id, vector)) stored += 1;
+    }
+    return stored;
+  }
+
+  private async embedMissing(
+    version: EmbeddingVersion,
+    limit: number,
+  ): Promise<readonly { readonly memory: Memory; readonly vector: MemoryVector }[]> {
+    const batch = await this.deps.repo.listMissingVectors(version, limit);
+    if (batch.length === 0) return [];
     const vectors = await this.deps.embedder.embed(
       batch.map((m) => m.content),
-      target,
+      version,
     );
     if (vectors.length !== batch.length)
       throw new Error("embedder returned the wrong number of vectors");
-    for (const [i, memory] of batch.entries()) {
-      await this.deps.repo.putVector(memory.userId, memory.id, {
-        version: target,
-        embedding: vectors[i]!,
-      });
-    }
-    return batch.length;
+    return batch.map((memory, i) => ({ memory, vector: { version, embedding: vectors[i]! } }));
   }
 
   /**

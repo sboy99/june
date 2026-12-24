@@ -231,6 +231,22 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     return true;
   }
 
+  public async putActiveVector(
+    userId: string,
+    memoryId: string,
+    vector: MemoryVector,
+  ): Promise<boolean> {
+    prepareVectors(this.db, [vector]);
+    if (!(await this.findById(userId, memoryId))) return false;
+    const key = embeddingVersionKey(vector.version);
+    return this.db.transaction(() => {
+      const active = this.db.orm.select().from(kv).where(eq(kv.key, ACTIVE_VERSION_KEY)).get();
+      if (active?.value !== key) return false;
+      writeVector(this.db, memoryId, vector);
+      return true;
+    });
+  }
+
   public async deleteVectorsExcept(keep: EmbeddingVersion): Promise<void> {
     const keepKey = embeddingVersionKey(keep);
     for (const table of allVecTables(this.db))
