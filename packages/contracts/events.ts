@@ -31,6 +31,9 @@ export const approvalChangedEventSchema = z.object({
 /** A Memory was added, changed or removed. */
 export const memoryChangedEventSchema = z.object({ type: z.literal("memory_changed") });
 
+/** A Schedule was created, changed or deleted, or its next run moved on. */
+export const scheduleChangedEventSchema = z.object({ type: z.literal("schedule_changed") });
+
 /** A Run started or ended. */
 export const jobChangedEventSchema = z.object({
   type: z.literal("job_changed"),
@@ -61,6 +64,7 @@ export const liveEventSchema = z.discriminatedUnion("type", [
   readyEventSchema,
   approvalChangedEventSchema,
   memoryChangedEventSchema,
+  scheduleChangedEventSchema,
   jobChangedEventSchema,
   messageChangedEventSchema,
   warnEventSchema,

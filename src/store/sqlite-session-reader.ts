@@ -11,6 +11,9 @@ import type { JuneDb } from "./june-db.ts";
 import { messages, sessions, toolCalls } from "./schema.ts";
 
 const LAST_ACTIVITY = sql<string>`coalesce((select max(m.created_at) from messages m where m.session_id = sessions.id), sessions.created_at)`;
+const LAST_MESSAGE_KIND = sql<
+  string | null
+>`(select m.kind from messages m where m.session_id = sessions.id order by m.created_at desc, m.rowid desc limit 1)`;
 const FIRST_USER_MESSAGE = sql<
   string | null
 >`(select m.content from messages m where m.session_id = sessions.id and m.role = 'user' order by m.created_at, m.rowid limit 1)`;
@@ -25,8 +28,9 @@ export class SqliteSessionReader implements ISessionReader {
     const following = after
       ? sql`(${LAST_ACTIVITY}, ${sessions.id}) < (${after.lastActivityAt}, ${after.id})`
       : undefined;
-    return this.db.orm
+    const rows = this.db.orm
       .select({
+        lastMessageKind: LAST_MESSAGE_KIND,
         id: sessions.id,
         lastActivityAt: LAST_ACTIVITY,
         firstUserMessage: FIRST_USER_MESSAGE,
@@ -36,6 +40,10 @@ export class SqliteSessionReader implements ISessionReader {
       .orderBy(desc(LAST_ACTIVITY), desc(sessions.id))
       .limit(limit)
       .all();
+    return rows.map(({ lastMessageKind, ...row }) => ({
+      ...row,
+      failed: lastMessageKind === "error",
+    }));
   }
 
   public async listMessagesNewestFirst(

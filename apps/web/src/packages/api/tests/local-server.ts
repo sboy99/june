@@ -26,7 +26,7 @@ function freePort(): Promise<number> {
   });
 }
 
-/** The real API on the offline model, with a fresh June home and one API token. Needs `bun`. */
+/** The real API and worker on the offline model, with a fresh June home and one API token. Needs `bun`. */
 export async function startLocalServer(): Promise<LocalServer> {
   const home = mkdtempSync(join(tmpdir(), "june-contract-"));
   const port = await freePort();
@@ -59,7 +59,14 @@ export async function startLocalServer(): Promise<LocalServer> {
   server.stderr.on("data", (chunk) => {
     errors += chunk;
   });
+  // The worker carries out the Runs.
+  const worker = spawn("bun", ["--no-env-file", "apps/worker/main.ts"], {
+    cwd: ROOT,
+    env,
+    stdio: "ignore",
+  });
   const stop = () => {
+    worker.kill();
     server.kill();
     rmSync(home, { recursive: true, force: true });
   };

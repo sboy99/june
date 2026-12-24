@@ -8,6 +8,7 @@ import { queryKeys, useJuneClient } from "./react.ts";
 function keysOf(event: LiveEvent): readonly QueryKey[] {
   if (event.type === "ready") return Object.values(queryKeys).map((area) => area.all);
   if (event.type === "memory_changed") return [queryKeys.memory.all];
+  if (event.type === "schedule_changed") return [queryKeys.schedules.all];
   const thread = queryKeys.messages.pages(event.sessionId);
   if (event.type === "warn") return [thread];
   // A message moves its thread up the list.

@@ -59,6 +59,24 @@ test("a Run logs its start and its end", async () => {
   ]);
 });
 
+test("a Schedule logs being created, changed and deleted, but not being written unchanged", async () => {
+  const { db, events } = setup();
+
+  db.run(
+    "INSERT INTO schedules(id, user_id, cron, timezone, prompt, origin_session_id, status, next_run_at, created_at) VALUES ('c1', 'me', '0 7 * * *', 'UTC', 'p', 's1', 'active', ?, ?)",
+    AT,
+    AT,
+  );
+  db.run("UPDATE schedules SET status = 'active' WHERE id = 'c1'");
+  for (const change of ["name = 'n'", "cron = '0 8 * * *'", "status = 'paused'"]) {
+    db.run(`UPDATE schedules SET ${change} WHERE id = 'c1'`);
+  }
+  db.run("UPDATE schedules SET next_run_at = '2026-01-02T00:00:00.000Z' WHERE id = 'c1'");
+  db.run("DELETE FROM schedules WHERE id = 'c1'");
+
+  expect(await events()).toEqual(Array.from({ length: 6 }, () => ({ type: "schedule_changed" })));
+});
+
 test("a Memory logs being added, changed and removed, but not being recalled", async () => {
   const { db, events } = setup();
 

@@ -94,12 +94,19 @@ export interface IScheduleRepository {
   listDue(now: string): Promise<readonly Schedule[]>;
 }
 
+/** Which of a user's Runs to read: all of them when nothing is named. */
+export interface RunFilter {
+  readonly scheduleId?: string | undefined;
+  readonly status?: RunStatus | undefined;
+  readonly limit?: number | undefined;
+}
+
 /** Data access for Runs, scoped by `userId`. */
 export interface IRunRepository {
   insert(run: Run): Promise<void>;
   findById(userId: string, id: string): Promise<Run | null>;
-  /** Newest first; optionally one Schedule's Runs. */
-  listByUser(userId: string, scheduleId?: string): Promise<readonly Run[]>;
+  /** Newest first. */
+  listByUser(userId: string, filter?: RunFilter): Promise<readonly Run[]>;
   /** Returns false when the Run is unknown, belongs to another user, or already finished. */
   finish(userId: string, id: string, outcome: RunOutcome): Promise<boolean>;
 }

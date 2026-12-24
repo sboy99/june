@@ -64,3 +64,25 @@ test("an invalid expression or timezone returns null", () => {
   expect(nextFireAfter("61 * * * *", "UTC", 0)).toBeNull();
   expect(nextFireAfter("* * * * *", "Mars/Olympus", 0)).toBeNull();
 });
+
+// The web app previews next runs with its own parser, which holds to these same times
+// (apps/web/src/packages/api/tests/cron-dst.test.ts).
+test.each([
+  ["30 2 * * *", "Europe/Berlin", "2027-03-27T12:00:00Z", "2027-03-29T00:30:00Z"],
+  ["30 2 * * *", "Europe/Berlin", "2027-10-30T12:00:00Z", "2027-10-31T00:30:00Z"],
+  ["30 2 * * *", "Europe/Berlin", "2027-10-31T00:30:00Z", "2027-10-31T01:30:00Z"],
+  ["*/15 * * * *", "Europe/Berlin", "2027-10-31T00:45:00Z", "2027-10-31T01:00:00Z"],
+  ["0 0 * * *", "America/Santiago", "2027-09-04T12:00:00Z", "2027-09-06T03:00:00Z"],
+])("around a clock change, %s in %s after %s fires at %s", (cron, timezone, after, next) => {
+  expect(nextFireAfter(cron, timezone, at(after))).toBe(at(next));
+});
+
+test("finds the gaps of a yearly Schedule without holding up the caller", () => {
+  const started = performance.now();
+
+  let fire = at("2026-03-01T00:00:00Z");
+  for (let n = 0; n < 61; n++) fire = nextFireAfter("0 7 1 1 *", "Europe/Berlin", fire)!;
+
+  expect(fire).toBe(at("2087-01-01T06:00:00Z"));
+  expect(performance.now() - started).toBeLessThan(2000);
+});

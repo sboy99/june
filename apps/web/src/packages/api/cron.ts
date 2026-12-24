@@ -110,13 +110,36 @@ function offsetOf(timezone: string): ((at: number) => number) | null {
   };
 }
 
-/** The first firing after `after` (epoch ms). Null when the expression or zone never fires. */
+const DAY_MS = 86_400_000;
+
+/** The instants a wall-clock time names: none when a clock change skips it, two when it repeats. */
+function instantsOf(wall: number, offset: (at: number) => number): readonly number[] {
+  return [...new Set([offset(wall - DAY_MS), offset(wall + DAY_MS)])]
+    .map((shift) => wall - shift)
+    .filter((at) => at + offset(at) === wall);
+}
+
+/**
+ * The first firing after `after` (epoch ms), as June's scheduler counts it: a time of day that a
+ * clock change skips does not fire, and one that it repeats fires twice. Null when the expression or
+ * zone never fires.
+ */
 export function nextFire(expression: string, timezone: string, after: number): number | null {
   const cron = parse(expression);
   const offset = offsetOf(timezone);
   if (!cron || !offset) return null;
-  const wall = nextWallTime(cron, after + offset(after));
-  return wall === null ? null : wall - offset(wall - offset(wall));
+  // Near a clock going back, a later wall time can come round before an earlier one: start that far
+  // back, and read on until no wall time left can beat the best found.
+  const repeated = Math.max(0, offset(after - DAY_MS) - offset(after + DAY_MS));
+  let best: number | null = null;
+  let wall = nextWallTime(cron, after + offset(after) - repeated);
+  while (wall !== null && (best === null || wall <= best + offset(best) + repeated)) {
+    for (const at of instantsOf(wall, offset)) {
+      if (at > after && (best === null || at < best)) best = at;
+    }
+    wall = nextWallTime(cron, wall);
+  }
+  return best;
 }
 
 /** Consecutive firings read for a gap that is too short; uneven crons show one within a few. */

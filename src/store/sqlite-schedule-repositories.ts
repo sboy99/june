@@ -2,6 +2,7 @@ import type {
   IRunRepository,
   IScheduleRepository,
   Run,
+  RunFilter,
   RunOutcome,
   Schedule,
   ScheduleChanges,
@@ -130,14 +131,22 @@ export class SqliteRunRepository implements IRunRepository {
     return row ?? null;
   }
 
-  public async listByUser(userId: string, scheduleId?: string): Promise<readonly Run[]> {
-    const owned = eq(runs.userId, userId);
-    return this.db.orm
+  public async listByUser(
+    userId: string,
+    { scheduleId, status, limit }: RunFilter = {},
+  ): Promise<readonly Run[]> {
+    const query = this.db.orm
       .select()
       .from(runs)
-      .where(scheduleId === undefined ? owned : and(owned, eq(runs.scheduleId, scheduleId)))
-      .orderBy(desc(runs.startedAt), sql`rowid desc`)
-      .all();
+      .where(
+        and(
+          eq(runs.userId, userId),
+          scheduleId === undefined ? undefined : eq(runs.scheduleId, scheduleId),
+          status === undefined ? undefined : eq(runs.status, status),
+        ),
+      )
+      .orderBy(desc(runs.startedAt), sql`rowid desc`);
+    return limit === undefined ? query.all() : query.limit(limit).all();
   }
 
   public async finish(userId: string, id: string, outcome: RunOutcome): Promise<boolean> {

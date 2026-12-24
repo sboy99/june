@@ -2,6 +2,7 @@ import type {
   IRunRepository,
   IScheduleRepository,
   Run,
+  RunFilter,
   RunOutcome,
   Schedule,
   ScheduleChanges,
@@ -86,13 +87,20 @@ export class InMemoryRunRepository implements IRunRepository {
     return this.records.find((r) => r.id === id && r.userId === userId) ?? null;
   }
 
-  public async listByUser(userId: string, scheduleId?: string): Promise<readonly Run[]> {
+  public async listByUser(
+    userId: string,
+    { scheduleId, status, limit }: RunFilter = {},
+  ): Promise<readonly Run[]> {
     return this.records
       .filter(
-        (r) => r.userId === userId && (scheduleId === undefined || r.scheduleId === scheduleId),
+        (r) =>
+          r.userId === userId &&
+          (scheduleId === undefined || r.scheduleId === scheduleId) &&
+          (status === undefined || r.status === status),
       )
       .toReversed()
-      .toSorted((a, b) => b.startedAt.localeCompare(a.startedAt));
+      .toSorted((a, b) => b.startedAt.localeCompare(a.startedAt))
+      .slice(0, limit);
   }
 
   public async finish(userId: string, id: string, outcome: RunOutcome): Promise<boolean> {
