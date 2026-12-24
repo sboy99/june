@@ -2,10 +2,11 @@ import { expect, test } from "bun:test";
 
 import { fakeClock } from "@june/core";
 import type { AuditEntry, Envelope, IAuditLog, IEventBus, LoopEvent, Redaction } from "@june/core";
+import { GuardDeniedError } from "@june/errors";
 import { GuardPipeline, SecretPatternCheck, StreamGuard } from "@june/guard";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { ReplyBlockedError } from "@june/turn";
 
-import { TurnFailure } from "../sessions/turns";
 import { replyGate } from "./gates.ts";
 
 const envelope: Envelope = { userId: "u", sessionId: "s", traceId: "t", principal: "user" };
@@ -49,7 +50,7 @@ test("replyGate redacts a split canary and records a gate4 span as a child of th
   expect(redactions).toEqual([{ kind: "openai_key", count: 1 }]);
 });
 
-test("replyGate turns a cut stream into TurnFailure gate4_blocked and audits it", async () => {
+test("replyGate turns a cut stream into ReplyBlockedError and audits it", async () => {
   const { gate, entries, exporter, turn } = setup();
   const drain = async () => {
     for await (const chunk of gate(deltas(PEM, 10), envelope, turn)) void chunk;
@@ -57,8 +58,8 @@ test("replyGate turns a cut stream into TurnFailure gate4_blocked and audits it"
 
   const error = await drain().catch((e: unknown) => e);
 
-  expect(error).toBeInstanceOf(TurnFailure);
-  expect((error as TurnFailure).code).toBe("gate4_blocked");
+  expect(error).toBeInstanceOf(ReplyBlockedError);
+  expect(error).toBeInstanceOf(GuardDeniedError);
   expect(entries.map((e) => e.action)).toEqual(["gate.denied"]);
   expect(exporter.spans[0]?.status.code).toBe("error");
 });

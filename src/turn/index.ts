@@ -1,3 +1,4 @@
+export { ReplyBlockedError } from "./errors.ts";
 export { TurnRunner } from "./turn-runner.ts";
 export type {
   Admission,

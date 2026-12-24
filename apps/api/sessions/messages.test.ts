@@ -20,6 +20,7 @@ import {
   SqliteSessionRepository,
   SqliteTraceStore,
 } from "@june/store";
+import { ReplyBlockedError } from "@june/turn";
 
 import { createHonoApp } from "../hono.ts";
 import { noAffect } from "../shared/empty-affect.ts";
@@ -28,7 +29,7 @@ import { emptyMemoryAdmin, noLearning, noMemoryWrites } from "../shared/empty-me
 import { emptySkills } from "../shared/empty-skills.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { contextTools, createTestLoop } from "../shared/test-loop.ts";
-import { TurnFailure, type TurnGates } from "./turns";
+import type { TurnGates } from "./turns";
 
 let dir: string;
 let db: JuneDb;
@@ -284,7 +285,7 @@ test("a guard failure maps to its own error code", async () => {
     input: passInput,
     reply: async function* (): AsyncGenerator<LoopEvent> {
       yield* [];
-      throw new TurnFailure("gate4_blocked", "blocked");
+      throw new ReplyBlockedError("blocked");
     },
   };
   const { send } = await setup(reply("x"), gates);
