@@ -27,36 +27,14 @@ export function storeOutcome(
   store: ThreadStore,
   ids: { sessionId: SessionId; turnId: string; now: number },
   { events, partial }: Outcome,
+  calls: readonly ToolCall[],
 ): void {
   const content = replyText(events);
-  const toolCalls = toolCallsOf(events);
+  const toolCalls = [...calls];
   if (content) {
     const fields = { role: "assistant", content, partial, toolCalls } as const;
     store.append(ids.sessionId, turnMessage(ids, fields));
   } else if (toolCalls.length > 0) {
     store.setToolCalls(ids.sessionId, ids.turnId, toolCalls);
   }
-}
-
-function toolCallsOf(events: Outcome["events"]): ToolCall[] {
-  return events.flatMap((event) => {
-    if (event.type !== "tool_call" && event.type !== "approval_required") return [];
-    const { callId, tool, args } = event;
-    const result = events.find((e) => e.type === "tool_result" && e.callId === callId);
-    const done = result?.type === "tool_result" ? result : undefined;
-    const asked = event.type === "approval_required";
-    // A call that was refused never ran, so it has no outcome.
-    const ran = done?.ok ? done : undefined;
-    return [
-      {
-        callId,
-        parentCallId: null,
-        tool,
-        args,
-        verdict: asked ? "ask" : done && !done.ok ? "deny" : "allow",
-        ok: ran?.ok ?? null,
-        output: ran?.output ?? null,
-      },
-    ];
-  });
 }

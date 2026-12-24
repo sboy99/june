@@ -48,12 +48,12 @@ export const inOrder = (traceSteps: PlannedTraceSteps): readonly TraceStep[] =>
     traceSteps.ask,
   ].filter((traceStep) => traceStep !== undefined);
 
-function toolDraft({ tool, args, output, durationMs, denied }: PlannedTool): Draft {
+function toolDraft({ tool, args, output, durationMs, denied, failed }: PlannedTool): Draft {
   return {
     kind: "tool",
     name: tool,
     durationMs,
-    status: denied ? "denied" : "ok",
+    status: denied ? "denied" : failed ? "fail" : "ok",
     rows: { "gate 2": denied ? "deny" : "allow", latency: `${durationMs} ms` },
     code: `${JSON.stringify(args)}\n\n${output}`,
   };

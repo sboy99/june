@@ -2,9 +2,11 @@ import type { SessionId } from "@june/contracts/ids";
 import { JuneError } from "../errors.ts";
 import { decide, TOOL_NAMES } from "./agent.ts";
 import type { createApprovals } from "./approvals.ts";
+import { createCallLog } from "./call-log.ts";
 import type { FakeClock } from "./clock.ts";
 import type { Plan, World } from "./plan.ts";
 import { liveTurn, replayedTurn, type TurnError } from "./script.ts";
+import { type FakeTurn, scriptedPlan } from "./scripted.ts";
 import type { ThreadStore } from "./store.ts";
 import { planTraceSteps } from "./trace-steps.ts";
 import type { createTraces } from "./traces.ts";
@@ -20,15 +22,17 @@ export interface BeginDeps {
   readonly traces: ReturnType<typeof createTraces>;
   readonly wait: (ms: number) => Promise<void>;
   readonly takeTurnError: () => TurnError | undefined;
+  readonly scripted: readonly FakeTurn[];
 }
 
 /** Starts live Turns: stores the message, runs June on it, and records how it ended. */
 export function createTurnStarter(deps: BeginDeps) {
-  const { store, clock, worldOf, approvals, traces, wait, takeTurnError } = deps;
+  const { store, clock, worldOf, approvals, traces, wait, takeTurnError, scripted } = deps;
   let count = 0;
 
   return (sessionId: SessionId, text: string): Turn => {
-    const plan: Plan = decide(text, worldOf(sessionId));
+    const turned = scripted.find(({ message }) => message === text);
+    const plan: Plan = turned ? scriptedPlan(turned) : decide(text, worldOf(sessionId));
     count += 1;
     const turnId = `fake-turn-${count}`;
     const traceId = `${turnId}-trace`;
@@ -40,12 +44,14 @@ export function createTurnStarter(deps: BeginDeps) {
       { id: traceId, sessionId, prompt: text },
       planTraceSteps({ ...turning, failed: error !== undefined }),
     );
+    const log = createCallLog();
     const script = liveTurn({
       ids: { sessionId, turnId, traceId },
       input: text,
       plan,
       error,
       trace,
+      record: log.record,
       wait,
       stopped: () => turn.outcome() !== undefined,
       ask: (callId, { tool, args, apply }) =>
@@ -53,7 +59,7 @@ export function createTurnStarter(deps: BeginDeps) {
     });
     const turn: Turn = createTurn(script, (outcome) => {
       approvals.closeTurn(turnId);
-      storeOutcome(store, ids(), outcome);
+      storeOutcome(store, ids(), outcome, log.calls());
       trace.close();
     });
     return turn;

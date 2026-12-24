@@ -11,6 +11,7 @@ import { expect, test, vi } from "vitest";
 import type { JuneClient } from "../client.ts";
 import { describePrivateTextContract } from "./private-text-contract.ts";
 import { describeSchedulesContract } from "./schedules-contract.ts";
+import { TOOL_TURN } from "./tool-turns.ts";
 
 async function collect(events: AsyncIterable<StreamEvent>) {
   const all: StreamEvent[] = [];
@@ -31,8 +32,9 @@ async function turn(client: JuneClient, text: string) {
 const unknown = sessionIdSchema.parse("no-such-thread");
 
 /**
- * What both adapters promise for threads, messages and memory. It assumes only what the server's offline
- * model and the fake share: a plain reply to "help", with no Tool call, ask or error.
+ * What both adapters promise for threads, messages and memory. It assumes what the server's offline
+ * model and the fake share, a plain reply to "help", and the Turns of `tool-turns.ts`, which both
+ * are scripted with.
  */
 export function describeContract(client: () => JuneClient): void {
   test("lists a new thread first, titled Untitled and without messages", async () => {
@@ -241,10 +243,40 @@ export function describeContract(client: () => JuneClient): void {
     );
   });
 
+  describeToolCallContract(client);
   describeTraceContract(client);
   describeMemoryContract(client);
   describeSchedulesContract(client);
   describePrivateTextContract(client);
+}
+
+function describeToolCallContract(client: () => JuneClient): void {
+  test("streams and stores a Tool call that succeeds and one that fails", async () => {
+    const { sessionId, events } = await turn(client(), TOOL_TURN.message);
+
+    const [reply] = (await client().messages.list(sessionId)).items;
+
+    const results = events.flatMap((event) =>
+      event.type === "tool_result" ? [{ ok: event.ok, output: event.output }] : [],
+    );
+    expect(results).toEqual(TOOL_TURN.calls.map(({ ok, output }) => ({ ok, output })));
+    expect(reply).toMatchObject({ role: "assistant", content: TOOL_TURN.reply });
+    // Both were cleared by Gate 2, so the one that failed is not a denied one.
+    expect(
+      reply?.toolCalls?.map(({ tool, args, verdict, ok, output }) => ({
+        tool,
+        args,
+        verdict,
+        ok,
+        output,
+      })),
+    ).toEqual(TOOL_TURN.calls.map(({ gate2, ...call }) => ({ ...call, verdict: gate2 })));
+    const steps = await client().traces.get(traceIdOf(events));
+    expect(steps.filter((step) => step.kind === "tool").map((step) => step.status)).toEqual([
+      "ok",
+      "fail",
+    ]);
+  });
 }
 
 /** Each step as the stream last had it. */
