@@ -25,7 +25,7 @@ const PACKAGE_INTERNALS = `^${R}/[^/]+/[^/]+/`;
 /** A test file inside a package: anything under tests/, or a *.test file at any depth. */
 const PACKAGE_TESTS = `^${R}/([^/]+)/(?:tests/|.*\\.test\\.tsx?$)`;
 /** The packages every other layer may build on. */
-const FOUNDATION = "api|theme|ui|shortcuts";
+const FOUNDATION = "api|theme|ui|shortcuts|storage";
 
 /**
  * @param {string} features pattern for the importing feature package names
@@ -107,7 +107,8 @@ module.exports = {
     // feature.
     {
       name: "foundation-imports-no-package",
-      comment: "Foundation packages (api, theme, ui, shortcuts) import no other web package.",
+      comment:
+        "Foundation packages (api, theme, ui, shortcuts, storage) import no other web package.",
       severity: "error",
       from: { path: `^${R}/(${FOUNDATION})/` },
       to: { path: `^${R}/`, pathNot: `^${R}/$1/` },

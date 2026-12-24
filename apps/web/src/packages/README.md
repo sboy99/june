@@ -43,10 +43,10 @@ Check them with `bun run lint:boundaries` in `apps/web` (`bun run check` include
 
 These say which packages may depend on which, and they apply to tests too.
 
-| Package                                       | May import, besides itself |
-| --------------------------------------------- | -------------------------- |
-| Foundation: `api`, `theme`, `ui`, `shortcuts` | no other package           |
-| Frame: `shell`                                | foundation                 |
-| Feature: every other package                  | foundation                 |
-| `chat`, `visualize`                           | also `threads`             |
-| `field-report`                                | also `schedules/status.ts` |
+| Package                                                  | May import, besides itself |
+| -------------------------------------------------------- | -------------------------- |
+| Foundation: `api`, `theme`, `ui`, `shortcuts`, `storage` | no other package           |
+| Frame: `shell`                                           | foundation                 |
+| Feature: every other package                             | foundation                 |
+| `chat`, `visualize`                                      | also `threads`             |
+| `field-report`                                           | also `schedules/status.ts` |

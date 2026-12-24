@@ -33,9 +33,11 @@ export function useThreadActions(): ThreadActions {
     const { activeId, activate, closeTab, reopenTab } = useThreadStore.getState();
     const shown = open.some((thread) => thread.id === activeId) ? activeId : open[0]?.id;
     const beside = open[at - 1] ?? open[at + 1];
-    if (shown === id && beside) activate(beside.id);
+    const wasShown = shown === id;
+    if (wasShown && beside) activate(beside.id);
     closeTab(id);
-    return () => reopenTab(id);
+    // Activating reopens the tab too.
+    return () => (wasShown ? activate(id) : reopenTab(id));
   };
 
   return { create, close, rename };

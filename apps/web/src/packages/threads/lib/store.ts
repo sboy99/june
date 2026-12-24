@@ -2,7 +2,7 @@ import type { SessionId } from "@june/contracts/ids";
 import { z } from "zod";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { safeStorage } from "./safe-storage.ts";
+import { createSafeStorage } from "../../storage/index.ts";
 
 /** What this browser remembers about threads. The server keeps none of it. */
 type Saved = {
@@ -54,7 +54,7 @@ export const useThreadStore: UseBoundStore<StoreApi<ThreadState>> = create<Threa
     }),
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => safeStorage),
+      storage: createJSONStorage(() => createSafeStorage("tabs")),
       partialize: ({ activeId, closedIds, titles }) => ({ activeId, closedIds, titles }),
       merge: (saved, current) => ({ ...current, ...savedSchema.parse(saved) }),
     },

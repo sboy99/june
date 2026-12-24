@@ -1,20 +1,17 @@
 import { Tabs as TabsPrimitive } from "radix-ui";
 import type { KeyboardEvent, ReactNode } from "react";
-import { Dot } from "./dot.tsx";
+import { Dot, stateTones } from "./dot.tsx";
 import { focusRing, insetFocusRing } from "./recipes.ts";
 
-// The design's two tab states, in words a screen reader can say. An idle tab has no dot.
-const states = {
-  live: { tone: "live", label: "June is working" },
-  failed: { tone: "fail", label: "A job failed" },
-} as const;
+// The design's two tab states, in words a screen reader can say.
+const stateLabels = { live: "June is working", failed: "A job failed" } as const;
 
 export type TabItem = {
   readonly value: string;
   /** Truncated at the tab's widest, and shown in full as the tooltip. */
   readonly label: string;
   /** Shown as a dot after the label, and read out as part of the tab's name. */
-  readonly state?: keyof typeof states;
+  readonly state?: keyof typeof stateTones;
   readonly panel?: ReactNode;
 };
 
@@ -46,44 +43,69 @@ function neighbour(tab: HTMLElement): HTMLElement | null {
   return beside?.querySelector<HTMLElement>('[role="tab"]') ?? null;
 }
 
-export function Tabs({ label, value, onValueChange, tabs, onClose, add }: TabsProps) {
-  const closeByKey = (event: KeyboardEvent<HTMLButtonElement>, closed: string) => {
+type TabProps = {
+  readonly tab: TabItem;
+  readonly onClose: TabsProps["onClose"];
+};
+
+/** One tab and, when tabs close, its ×. */
+function Tab({ tab, onClose }: TabProps) {
+  const closeByKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (!onClose || (event.key !== "Delete" && event.key !== "Backspace")) return;
     event.preventDefault();
     // Focused first: that opens it, so the tab that goes is no longer the open one.
     neighbour(event.currentTarget)?.focus();
-    onClose(closed);
+    onClose(tab.value);
   };
+  return (
+    <div role="presentation" className={frame}>
+      <TabsPrimitive.Trigger
+        value={tab.value}
+        title={tab.label}
+        aria-keyshortcuts={onClose ? "Delete" : undefined}
+        onKeyDown={closeByKey}
+        className={trigger}
+      >
+        <span className="truncate">{tab.label}</span>
+        {tab.state ? <Dot tone={stateTones[tab.state]} label={stateLabels[tab.state]} /> : null}
+      </TabsPrimitive.Trigger>
+      {onClose ? (
+        // A tab list may hold only tabs, so this one is for the pointer alone.
+        <button
+          type="button"
+          aria-hidden="true"
+          tabIndex={-1}
+          title={`Close ${tab.label}`}
+          onClick={() => onClose(tab.value)}
+          className={closer}
+        >
+          ×
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function Panel({ tab }: { readonly tab: TabItem }) {
+  return (
+    <TabsPrimitive.Content
+      value={tab.value}
+      // With nothing in it there is nothing to tab to.
+      {...(tab.panel === undefined ? { tabIndex: -1 } : {})}
+      className={focusRing}
+    >
+      {tab.panel}
+    </TabsPrimitive.Content>
+  );
+}
+
+export function Tabs({ label, value, onValueChange, tabs, onClose, add }: TabsProps) {
   return (
     <TabsPrimitive.Root value={value} onValueChange={onValueChange} className="min-w-0 text-body">
       <div className="flex h-titlebar [scrollbar-width:none] overflow-x-auto border-b border-border bg-panel">
         <TabsPrimitive.List aria-label={label} className="flex shrink-0">
           {tabs.map((tab) => (
-            <div key={tab.value} role="presentation" className={frame}>
-              <TabsPrimitive.Trigger
-                value={tab.value}
-                title={tab.label}
-                aria-keyshortcuts={onClose ? "Delete" : undefined}
-                onKeyDown={(event) => closeByKey(event, tab.value)}
-                className={trigger}
-              >
-                <span className="truncate">{tab.label}</span>
-                {tab.state ? <Dot {...states[tab.state]} /> : null}
-              </TabsPrimitive.Trigger>
-              {onClose ? (
-                // A tab list may hold only tabs, so this one is for the pointer alone.
-                <button
-                  type="button"
-                  aria-hidden="true"
-                  tabIndex={-1}
-                  title={`Close ${tab.label}`}
-                  onClick={() => onClose(tab.value)}
-                  className={closer}
-                >
-                  ×
-                </button>
-              ) : null}
-            </div>
+            <Tab key={tab.value} tab={tab} onClose={onClose} />
           ))}
         </TabsPrimitive.List>
         {add ? (
@@ -100,15 +122,7 @@ export function Tabs({ label, value, onValueChange, tabs, onClose, add }: TabsPr
       </div>
       {/* Every tab has its panel element, so no tab points at a missing one. */}
       {tabs.map((tab) => (
-        <TabsPrimitive.Content
-          key={tab.value}
-          value={tab.value}
-          // With nothing in it there is nothing to tab to.
-          {...(tab.panel === undefined ? { tabIndex: -1 } : {})}
-          className={focusRing}
-        >
-          {tab.panel}
-        </TabsPrimitive.Content>
+        <Panel key={tab.value} tab={tab} />
       ))}
     </TabsPrimitive.Root>
   );

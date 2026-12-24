@@ -39,6 +39,8 @@ export const queryKeys = {
   threads: {
     all: threads,
     list: (query: PageQuery = {}) => [...threads, "list", query] as const,
+    /** Every page of the list, read as one. */
+    every: () => [...threads, "every"] as const,
   },
   messages: {
     all: messages,

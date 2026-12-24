@@ -89,6 +89,82 @@ test("closes a tab and brings it back with Undo", async () => {
   expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
 });
 
+const undo = () => fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+test("opens the closed tab again when Undo brings back the one that was open", async () => {
+  await open();
+  click(/Depot/);
+  close("Depot audit");
+
+  undo();
+
+  expect(selectedTab()).toBe("Depot audit");
+});
+
+test("leaves the open tab alone when Undo brings back another", async () => {
+  await open();
+  click(/Depot/);
+  close("Mall to east gate");
+
+  undo();
+
+  expect(selectedTab()).toBe("Depot audit");
+});
+
+test("still undoes the first close after a second one, newest first", async () => {
+  await open();
+  close("Kessel tap");
+  close("Radio tower");
+
+  undo();
+  expect(screen.getByText("Closed Kessel tap.")).toBeDefined();
+  expect(tabNames()).toEqual(["Mall to east gate", "Depot audit", "Radio tower"]);
+
+  undo();
+  expect(tabNames()).toEqual(SORTED);
+  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+});
+
+test("keeps Undo when the last tab then refuses to close", async () => {
+  await open({
+    threads: [
+      { id: "a", title: "A" },
+      { id: "b", title: "B" },
+    ],
+  });
+  close("A");
+  close("B");
+  expect(screen.getByText("Last route stays open.")).toBeDefined();
+
+  undo();
+
+  expect(tabNames()).toHaveLength(2);
+});
+
+/** More than one page of the list, thread 1 the oldest. */
+const many = Array.from({ length: 120 }, (_, index) => ({
+  id: `t${index + 1}`,
+  title: `Thread ${index + 1}`,
+  messages: [
+    {
+      role: "user" as const,
+      content: "hello",
+      createdAt: new Date(Date.UTC(2026, 0, 1) + index * 60_000).toISOString(),
+    },
+  ],
+}));
+
+test("lists threads beyond the first page, and keeps one of them open across a reload", async () => {
+  const first = await open({ threads: many });
+  expect(tabNames()).toHaveLength(120);
+  click(/^Thread 1$/);
+  first.unmount();
+
+  await open({ threads: many });
+
+  expect(selectedTab()).toBe("Thread 1");
+});
+
 test("opens the neighbour of the open tab when it closes", async () => {
   await open();
   click(/Depot/);

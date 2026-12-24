@@ -1,5 +1,6 @@
 import { sessionIdSchema } from "@june/contracts/ids";
 import type { StreamEvent } from "@june/contracts/stream";
+import { MAX_PAGE_SIZE } from "@june/contracts/threads";
 import { expect, test, vi } from "vitest";
 import type { JuneClient } from "../client.ts";
 
@@ -67,6 +68,31 @@ export function describeContract(client: () => JuneClient): void {
     expect([...first.items, ...rest.items].map((m) => m.role)).toEqual(["assistant", "user"]);
     expect(rest.nextCursor).toBeNull();
   });
+
+  test("pages a thread longer than one page, newest first, with nothing lost", async () => {
+    const { sessionId } = await client().threads.create();
+    // Two messages a Turn: a few more than the largest page holds.
+    const turns = MAX_PAGE_SIZE / 2 + 2;
+    for (let n = 1; n <= turns; n++) {
+      await client().messages.send(sessionId, { text: `help ${n}` });
+      await collect(client().stream(sessionId));
+    }
+
+    const query = { limit: MAX_PAGE_SIZE };
+    const first = await client().messages.list(sessionId, query);
+    const rest = await client().messages.list(sessionId, {
+      ...query,
+      cursor: first.nextCursor ?? "",
+    });
+
+    const asked = [...first.items, ...rest.items].filter((message) => message.role === "user");
+    expect(first.items).toHaveLength(MAX_PAGE_SIZE);
+    expect(rest.items).toHaveLength(4);
+    expect(rest.nextCursor).toBeNull();
+    expect(asked.map((message) => message.content)).toEqual(
+      Array.from({ length: turns }, (_, index) => `help ${turns - index}`),
+    );
+  }, 60_000);
 
   test("replays the Turn of a repeated idempotency key without storing it again", async () => {
     const { sessionId } = await client().threads.create();
