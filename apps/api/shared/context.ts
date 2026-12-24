@@ -91,7 +91,7 @@ export function createContext({
 }: ContextDeps): MemoryContextParts {
   const reader = new MemoryRecall({
     repo: memories,
-    index: new MemoryIndex({ repo: memories, embedder, versions }),
+    index: new MemoryIndex({ repo: memories, embedder, versions, wantedVersion: null }),
     ranking: recall.ranking,
     tracer,
     clock,

@@ -14,6 +14,7 @@ export {
   ReindexBusy,
   ReindexLockLost,
   scheduleReindex,
+  uncachedVersions,
 } from "./memory-index";
 export type {
   ActiveVersionSource,

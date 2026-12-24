@@ -206,6 +206,7 @@ async function recallFor(evalApp: EvalApp, userId: string): Promise<readonly str
       repo: evalApp.memories,
       embedder: evalApp.embedder,
       versions: new ActiveVersionCache(evalApp.memories, { clock, ttlMs: 0 }),
+      wantedVersion: null,
     }),
     ranking: loadRecallConfig({}).ranking,
     tracer: new Tracer(new InMemorySpanExporter(), clock),

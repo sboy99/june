@@ -55,6 +55,7 @@ export function createExtractor(
     repo,
     embedder: deps.embedder,
     versions: new ActiveVersionCache(repo, { clock }),
+    wantedVersion: null,
   });
   const reader = new MemoryRecall({
     repo,

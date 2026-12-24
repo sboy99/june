@@ -60,6 +60,7 @@ function reindexer(
       repo,
       embedder: options.embedder ?? new FakeEmbedder(),
       versions: { get: async () => null },
+      wantedVersion: null,
     }),
     lock: new LeaseLock(new SqliteLockStore(db), options.owner ?? "a", {
       clock: fakeClock(),

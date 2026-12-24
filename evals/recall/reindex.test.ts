@@ -79,6 +79,7 @@ function recaller() {
       repo,
       embedder: new FakeEmbedder(),
       versions: { get: () => repo.getActiveVersion() },
+      wantedVersion: null,
     }),
     ranking: loadRecallConfig({}).ranking,
     tracer: new Tracer(new InMemorySpanExporter(), fakeClock()),
@@ -200,7 +201,12 @@ test("a cached old active version still finds vector-only matches right after th
   const cache = new ActiveVersionCache(repo, { ttlMs: 5_000, clock: fakeClock(0) });
   const recall = new MemoryRecall({
     repo,
-    index: new MemoryIndex({ repo, embedder: new FakeEmbedder(), versions: cache }),
+    index: new MemoryIndex({
+      repo,
+      embedder: new FakeEmbedder(),
+      versions: cache,
+      wantedVersion: null,
+    }),
     ranking: loadRecallConfig({}).ranking,
     tracer: new Tracer(new InMemorySpanExporter(), fakeClock()),
     clock: fakeClock("2026-01-02T00:00:00.000Z"),

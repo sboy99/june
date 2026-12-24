@@ -67,6 +67,7 @@ export async function createSeededRecall({
       repo,
       embedder,
       versions: new ActiveVersionCache(repo, { clock, ttlMs: 0 }),
+      wantedVersion: null,
     }),
     ranking: loadRecallConfig({}).ranking,
     tracer: new Tracer(new InMemorySpanExporter(), clock),

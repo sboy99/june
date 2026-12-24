@@ -35,6 +35,7 @@ beforeEach(() => {
       repo,
       embedder: new FakeEmbedder(),
       versions: { get: async () => null },
+      wantedVersion: null,
     }),
     lock: new LeaseLock(new SqliteLockStore(db), "w", { clock: fakeClock(), leaseMs: 1000 }),
     audit: { append: async () => {} },

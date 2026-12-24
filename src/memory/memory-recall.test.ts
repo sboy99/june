@@ -108,6 +108,7 @@ function setup({
       },
     },
     versions: { get: async () => active },
+    wantedVersion: null,
   });
   const recall = new MemoryRecall({
     repo,

@@ -15,10 +15,18 @@ export const REINDEX_BATCH_SIZE = 50;
 export interface ActiveVersionSource {
   get(): Promise<EmbeddingVersion | null>;
   /**
-   * Re-reads the version, bypassing any cache. A query calls it when the cached version finds no
-   * vectors: a re-index may have switched and deleted that version's vectors since the last read.
+   * Re-reads the version, bypassing any cache. A query calls it when its version finds no vectors: a
+   * re-index may have switched and deleted them since the read. An uncached source leaves it out and
+   * `get` is read again.
    */
   refresh?(): Promise<EmbeddingVersion | null>;
+}
+
+/** A source that reads the repository every time, for processes that only write, fill or re-index. */
+export function uncachedVersions(
+  repo: Pick<IMemoryRepository, "getActiveVersion">,
+): ActiveVersionSource {
+  return { get: () => repo.getActiveVersion() };
 }
 
 export interface MemoryIndexDeps {
@@ -38,9 +46,9 @@ export interface MemoryIndexDeps {
   /**
    * The wanted Embedding version (`JUNE_EMBED_MODEL` at `JUNE_EMBED_DIM`). A write embeds with the
    * active version in the database and, while a re-index runs (active differs), with this one too.
-   * With no active version yet, only this one. A caller that never writes may leave it out.
+   * With no active version yet, only this one. A caller that never writes passes null.
    */
-  readonly wantedVersion?: EmbeddingVersion;
+  readonly wantedVersion: EmbeddingVersion | null;
 }
 
 /** The vectors of one text to be stored; none while the embedder is down. */
@@ -110,10 +118,11 @@ export class MemoryIndex {
   ): Promise<MeaningMatches> {
     const version = await this.deps.versions.get();
     if (!version) return { version, memories: [], standIn: false };
-    const hits = await this.searchCurrent(userId, text, version, now, limit);
-    if (hits !== null) return { version, memories: hits, standIn: false };
+    const found = await this.searchCurrent(userId, text, version, now, limit);
+    if (found.hits !== null)
+      return { version: found.version, memories: found.hits, standIn: false };
     const recent = await this.deps.repo.listLive(userId, now, "semantic");
-    return { version, memories: recent.slice(0, limit), standIn: true };
+    return { version: found.version, memories: recent.slice(0, limit), standIn: true };
   }
 
   /**
@@ -151,8 +160,9 @@ export class MemoryIndex {
   }
 
   /**
-   * Vector search under the cached version. Empty means the cache may be stale (a re-index switched
-   * and deleted that version's vectors), so it re-reads the version and retries if it changed.
+   * Vector search under `version`. Empty means it may be stale (a re-index switched and deleted that
+   * version's vectors), so it re-reads the version and retries if it changed. Returns the version
+   * searched last.
    */
   private async searchCurrent(
     userId: string,
@@ -160,12 +170,14 @@ export class MemoryIndex {
     version: EmbeddingVersion,
     now: string,
     limit: number,
-  ): Promise<readonly Memory[] | null> {
+  ): Promise<{ readonly version: EmbeddingVersion; readonly hits: readonly Memory[] | null }> {
     const hits = await this.vectorSearch(userId, text, version, now, limit);
-    if (hits === null || hits.length > 0 || !this.deps.versions.refresh) return hits;
-    const fresh = await this.deps.versions.refresh();
-    if (!fresh || embeddingVersionKey(fresh) === embeddingVersionKey(version)) return hits;
-    return this.vectorSearch(userId, text, fresh, now, limit);
+    if (hits === null || hits.length > 0) return { version, hits };
+    const { versions } = this.deps;
+    const fresh = await (versions.refresh ? versions.refresh() : versions.get());
+    if (!fresh || embeddingVersionKey(fresh) === embeddingVersionKey(version))
+      return { version, hits };
+    return { version: fresh, hits: await this.vectorSearch(userId, text, fresh, now, limit) };
   }
 
   /** Null when the embedder fails; its `embed` span records why. */

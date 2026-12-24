@@ -1,4 +1,4 @@
-export { MemoryIndex, NOT_EMBEDDED, REINDEX_BATCH_SIZE } from "./memory-index.ts";
+export { MemoryIndex, NOT_EMBEDDED, REINDEX_BATCH_SIZE, uncachedVersions } from "./memory-index.ts";
 export type {
   ActiveVersionSource,
   DocumentEmbedding,
