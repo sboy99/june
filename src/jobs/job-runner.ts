@@ -29,6 +29,20 @@ export interface JobRunnerDeps {
 
 const SYSTEM_USER = "system";
 
+/**
+ * The trace of the Turn that queued the job, when its payload names one: the job's spans then belong
+ * to whoever owns that Turn's message, and are read and deleted with it (ADR-0017).
+ */
+function originTraceId(payload: string): string | undefined {
+  try {
+    const { traceId } = (JSON.parse(payload) ?? {}) as { readonly traceId?: unknown };
+    return typeof traceId === "string" && traceId !== "" ? traceId : undefined;
+  } catch {
+    // A payload that is not JSON fails in its handler, which reports it.
+    return undefined;
+  }
+}
+
 /** Claims due jobs and runs their handlers; reports outcomes on the bus and the audit log. */
 export class JobRunner {
   private readonly clock: IClock;
@@ -51,7 +65,7 @@ export class JobRunner {
     const envelope: Envelope = {
       userId: SYSTEM_USER,
       sessionId: `job:${job.id}`,
-      traceId: this.deps.ids.nextTraceId(),
+      traceId: originTraceId(job.payload) ?? this.deps.ids.nextTraceId(),
       principal: "scheduler",
     };
     const handler = this.deps.handlers[job.kind];
