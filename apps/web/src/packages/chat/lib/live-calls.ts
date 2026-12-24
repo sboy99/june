@@ -11,7 +11,7 @@ export type ShownCall = ToolCall & {
   readonly running?: boolean;
   /** On a live ask: what an answer names. */
   readonly approvalId?: ApprovalId;
-  /** The answer given from this page, shown before June confirms it. */
+  /** How the ask was answered, which may be known before the call has its outcome. */
   readonly answer?: Decision | undefined;
   /** When a scheduled run asked for this call: there was no one to ask, so it is denied. */
   readonly unattendedAt?: string;

@@ -1,4 +1,5 @@
-import { ChatView } from "../packages/chat/index.ts";
+import { useLiveSync } from "../packages/api/sync.ts";
+import { type AskChannel, ChatView } from "../packages/chat/index.ts";
 import { ModelChip, SettingsMenu } from "../packages/settings/index.ts";
 import { AppShell } from "../packages/shell/index.ts";
 import { RoutesList, ThreadTabs } from "../packages/threads/index.ts";
@@ -17,15 +18,27 @@ const openStep = () => {
   window.location.hash = "visualize";
 };
 
-export function App() {
+type AppProps = {
+  /** Tells the other tabs of an answered ask. */
+  readonly asks?: AskChannel;
+};
+
+export function App({ asks }: AppProps) {
   const view = useRoute();
+  useLiveSync();
   return (
     <AppShell
       breadcrumb={`/ ${view}`}
       titleActions={<SettingsMenu />}
       tabs={<ThreadTabs onOpen={openChat} />}
       viewSwitch={<ViewSwitch current={view} />}
-      view={view === "chat" ? <ChatView onOpenStep={openStep} /> : <ViewPlaceholder view={view} />}
+      view={
+        view === "chat" ? (
+          <ChatView onOpenStep={openStep} {...(asks ? { channel: asks } : {})} />
+        ) : (
+          <ViewPlaceholder view={view} />
+        )
+      }
       left={{ title: "Routes", content: <RoutesList onOpen={openChat} /> }}
       right={{ title: "Field report", content: <PanelPlaceholder /> }}
       statusLeft={

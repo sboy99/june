@@ -1,4 +1,4 @@
-import { memoryIdSchema, sessionIdSchema } from "@june/contracts/ids";
+import { approvalIdSchema, memoryIdSchema, sessionIdSchema } from "@june/contracts/ids";
 import type { StreamEvent } from "@june/contracts/stream";
 import { expect, test, vi } from "vitest";
 import { createHttpClient } from "../client.ts";
@@ -229,15 +229,13 @@ test("streaming a thread nothing was sent to is not_found", async () => {
 
 test("the areas the server has no routes for are not implemented", async () => {
   const { client, sent } = clientWith();
-  const { approvals, schedules, jobRuns, memory, traces } = client;
+  const { schedules, jobRuns, memory, traces } = client;
 
-  const rest = [schedules, jobRuns, memory, traces].flatMap((area) =>
+  const calls = [schedules, jobRuns, memory, traces].flatMap((area) =>
     Object.values(area as unknown as Record<string, () => Promise<unknown>>),
   );
-  // Asks can be listed; answering one is not wired yet.
-  const calls = [approvals.decide as () => Promise<unknown>, ...rest];
 
-  expect(calls).toHaveLength(14);
+  expect(calls).toHaveLength(13);
   for (const call of calls) await expect(call()).rejects.toThrow("not implemented");
   expect(sent).toEqual([]);
 });
@@ -378,4 +376,18 @@ test("stops at done, whatever becomes of the connection after it", async () => {
   const events = await streamed(sse([META, DONE], "break"));
 
   expect(events.map((e) => e.type)).toEqual(["meta", "done"]);
+});
+
+test("posts the answer to an ask, and reads back what June took", async () => {
+  const { client, sent } = clientWith(json({ approvalId: "a/1", decision: "denied" }));
+
+  const answered = await client.approvals.decide(approvalIdSchema.parse("a/1"), {
+    decision: "deny",
+    sessionId: ID,
+  });
+
+  expect(answered).toEqual({ approvalId: "a/1", decision: "denied" });
+  expect(sent[0]).toMatchObject({ method: "POST", url: `${BASE}/approvals/a%2F1` });
+  expect(sent[0]?.headers.get("Content-Type")).toBe("application/json");
+  expect(sent[0]?.body).toBe('{"decision":"deny","sessionId":"s1"}');
 });

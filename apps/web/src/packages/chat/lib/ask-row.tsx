@@ -1,9 +1,10 @@
+import type { ApprovalId } from "@june/contracts/ids";
 import { Button } from "../../ui/index.ts";
 import { askedOf } from "./asks.ts";
 import type { Decision, ShownCall } from "./live-calls.ts";
 import { rowClass, Who } from "./row.tsx";
 
-export type OnAnswer = (callId: string, decision: Decision) => void;
+export type OnAnswer = (approvalId: ApprovalId, decision: Decision) => void;
 
 type AskRowProps = {
   readonly call: ShownCall;
@@ -14,6 +15,8 @@ type AskRowProps = {
 export function AskRow({ call, onAnswer }: AskRowProps) {
   const { verb, target, scope } = askedOf(call);
   const rest = scope ? ` ${scope}` : "";
+  // An open ask has the id its answer names.
+  const answer = (decision: Decision) => call.approvalId && onAnswer(call.approvalId, decision);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form fields, and this is a row.
     <div
@@ -27,8 +30,8 @@ export function AskRow({ call, onAnswer }: AskRowProps) {
         {rest}?
       </p>
       <div className="flex shrink-0 gap-2 max-phone:w-full max-phone:justify-end">
-        <Button onClick={() => onAnswer(call.callId, "deny")}>Leave it</Button>
-        <Button variant="danger" onClick={() => onAnswer(call.callId, "approve")}>
+        <Button onClick={() => answer("deny")}>Leave it</Button>
+        <Button variant="danger" onClick={() => answer("approve")}>
           {verb}
         </Button>
       </div>
