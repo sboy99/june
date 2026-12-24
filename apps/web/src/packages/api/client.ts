@@ -3,6 +3,7 @@ import {
   type ApprovalRequest,
   type ApprovalResponse,
   approvalListSchema,
+  approvalResponseSchema,
 } from "@june/contracts/approvals";
 import type { LiveEvent } from "@june/contracts/events";
 import type { ApprovalId, MemoryId, ScheduleId, SessionId, TraceId } from "@june/contracts/ids";
@@ -151,7 +152,7 @@ function approvalSearch({ sessionId, status }: ApprovalQuery): string {
 /** For the areas the server has no routes for yet. */
 const notImplemented = () => Promise.reject(new JuneError("server", "not implemented"));
 
-/** A `JuneClient` over the June API. So far the server has routes for threads, messages, Turns, listing asks and events. */
+/** A `JuneClient` over the June API. So far the server has routes for threads, messages, Turns, asks and events. */
 export function createHttpClient({
   baseUrl,
   token,
@@ -177,7 +178,12 @@ export function createHttpClient({
     approvals: {
       list: async (query = {}) =>
         http.json(approvalListSchema, `/approvals${approvalSearch(query)}`),
-      decide: notImplemented,
+      decide: async (id, request) =>
+        http.json(approvalResponseSchema, `/approvals/${encodeURIComponent(id)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(request),
+        }),
     },
     schedules: {
       list: notImplemented,

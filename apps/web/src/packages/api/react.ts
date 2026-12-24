@@ -54,6 +54,9 @@ export const queryKeys = {
   approvals: {
     all: approvals,
     list: (query: ApprovalQuery = {}) => [...approvals, "list", query] as const,
+    /** A thread's answers given here or in another tab: never read from the server. */
+    answers: (threadId: SessionId | undefined) =>
+      [...approvals, "answers", threadId ?? null] as const,
   },
   schedules: { all: schedules, list: () => [...schedules, "list"] as const },
   jobRuns: {

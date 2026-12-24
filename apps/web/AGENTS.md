@@ -6,17 +6,17 @@ Repo-wide rules are in [`../../AGENTS.md`](../../AGENTS.md); its "Web app" secti
 
 Under `src/packages/`. A new behaviour goes in the package that owns it; app wiring goes in `src/app/`.
 
-| Package     | Entry points                        | Owns                                                                     |
-| ----------- | ----------------------------------- | ------------------------------------------------------------------------ |
-| `api`       | `client`, `fake`, `react`, `errors` | Talking to June: `JuneClient`, its HTTP and fake adapters, `ApiProvider` |
-| `theme`     | `index`, `boot`                     | The five themes, the chosen one, and setting it before first paint       |
-| `ui`        | `index`, `icons`                    | Design-system controls: buttons, menus, dialog, tabs, toast              |
-| `shortcuts` | `index`                             | Key combos: `useShortcut`, `formatShortcut` and the shortcut sheet       |
-| `storage`   | `index`                             | Saving in the browser without throwing: `createSafeStorage`              |
-| `shell`     | `index`, `panels`                   | The frame around every view: title bar, sidebars, status bar, slots      |
-| `settings`  | `index`                             | The gear menu (themes, reset local data) and the model chip              |
-| `threads`   | `index`                             | Thread tabs, the Routes list, the open thread and close with undo        |
-| `chat`      | `index`                             | `ChatView`: the open thread's rows, virtualized and paged, and composer  |
+| Package     | Entry points                                | Owns                                                                     |
+| ----------- | ------------------------------------------- | ------------------------------------------------------------------------ |
+| `api`       | `client`, `fake`, `react`, `errors`, `sync` | Talking to June: `JuneClient`, its HTTP and fake adapters, `ApiProvider` |
+| `theme`     | `index`, `boot`                             | The five themes, the chosen one, and setting it before first paint       |
+| `ui`        | `index`, `icons`                            | Design-system controls: buttons, menus, dialog, tabs, toast              |
+| `shortcuts` | `index`                                     | Key combos: `useShortcut`, `formatShortcut` and the shortcut sheet       |
+| `storage`   | `index`                                     | Saving in the browser without throwing: `createSafeStorage`              |
+| `shell`     | `index`, `panels`                           | The frame around every view: title bar, sidebars, status bar, slots      |
+| `settings`  | `index`                                     | The gear menu (themes, reset local data) and the model chip              |
+| `threads`   | `index`                                     | Thread tabs, the Routes list, the open thread and close with undo        |
+| `chat`      | `index`                                     | `ChatView`: the open thread's rows, virtualized and paged, and composer  |
 
 `src/app/`: `App` fills the shell's slots, `routes.ts` maps `#chat`, `#visualize`, `#schedules` and `#memory` to views, `view-switch.tsx` links them, and `placeholders.tsx` stands in for features not built yet.
 
