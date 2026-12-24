@@ -46,7 +46,7 @@ export function TeachForm() {
           required
           value={lesson.key}
           onChange={(event) => set({ key: event.target.value })}
-          className={`flex-1 font-mono text-mono ${field}`}
+          className={`flex-1 font-mono text-mono max-phone:basis-full ${field}`}
         />
         <input
           aria-label="Value"
@@ -54,7 +54,7 @@ export function TeachForm() {
           required
           value={lesson.value}
           onChange={(event) => set({ value: event.target.value })}
-          className={`flex-3 ${field}`}
+          className={`flex-3 max-phone:basis-full ${field}`}
         />
         <select
           aria-label="Kind of memory"
