@@ -128,3 +128,27 @@ export type MessagePage = z.infer<typeof messagePageSchema>;
 /** Answer of `POST /sessions/:id/cancel`: false when the Session had no running Turn. */
 export const cancelTurnResponseSchema = z.object({ cancelled: z.boolean() });
 export type CancelTurnResponse = z.infer<typeof cancelTurnResponseSchema>;
+
+/** How many of each of the infected June has counted around the route. */
+export const threatSchema = z.object({
+  choir: z.number().int().nonnegative(),
+  weepers: z.number().int().nonnegative(),
+  crowned: z.number().int().nonnegative(),
+});
+
+/** One leg of the route a thread is walking. */
+export const legSchema = z.object({
+  name: z.string().min(1),
+  status: z.enum(["done", "current", "ahead"]),
+});
+export type Leg = z.infer<typeof legSchema>;
+
+/**
+ * What June knows of the world in a thread. No route serves it yet: `threat` is null and `legs`
+ * empty when there is nothing to show.
+ */
+export const threadStateSchema = z.object({
+  threat: threatSchema.nullable(),
+  legs: z.array(legSchema),
+});
+export type ThreadState = z.infer<typeof threadStateSchema>;

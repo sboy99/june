@@ -34,6 +34,14 @@ for (const { id } of themes) {
         if (width >= 1024) {
           await expect(page.getByRole("list", { name: "What June remembers" })).toBeVisible();
         }
+        // The next run is read after the view, and the status bar drops it below 820px.
+        if (width >= 820) await expect(page.getByRole("link", { name: /^next: / })).toBeVisible();
+        // The field report starts closed below 1100px.
+        if (width > 1100) {
+          const report = page.getByRole("complementary", { name: "Field report" });
+          await expect(report.getByText("drainage line")).toBeVisible();
+          await expect(report.getByText("wind.watch")).toBeVisible();
+        }
         // A missing web font would pass for a change in the layout.
         const fonts = await page.evaluate(async () => {
           await document.fonts.ready;

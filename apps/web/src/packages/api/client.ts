@@ -29,6 +29,7 @@ import {
   type MessagePage,
   messagePageSchema,
   type ThreadPage,
+  type ThreadState,
   threadPageSchema,
 } from "@june/contracts/threads";
 import type { TracedRun, TraceStep } from "@june/contracts/traces";
@@ -82,6 +83,8 @@ export interface JuneClient {
     /** Last activity first. */
     list(query?: PageQuery): Promise<ThreadPage>;
     create(): Promise<CreateSessionResponse>;
+    /** The threat and route legs of the thread; empty while June has none. */
+    state(threadId: SessionId): Promise<ThreadState>;
   };
   readonly messages: {
     /** Newest first. */
@@ -183,6 +186,8 @@ export function createHttpClient({
     threads: {
       list: async (query = {}) => http.json(threadPageSchema, `/sessions${queryString(query)}`),
       create: () => http.json(createSessionResponseSchema, "/sessions", { method: "POST" }),
+      // The server has no source for it yet.
+      state: async () => ({ threat: null, legs: [] }),
     },
     messages: {
       list: async (threadId, query = {}) =>

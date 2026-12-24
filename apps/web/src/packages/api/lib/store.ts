@@ -1,11 +1,18 @@
 import type { SessionId } from "@june/contracts/ids";
-import { type Message, type Thread, titleOf, UNTITLED } from "@june/contracts/threads";
+import {
+  type Message,
+  type Thread,
+  type ThreadState,
+  titleOf,
+  UNTITLED,
+} from "@june/contracts/threads";
 import { JuneError } from "../errors.ts";
 import { byPosition } from "./page.ts";
 
 export interface ThreadRecord extends Thread {
   /** Oldest first. */
   readonly messages: readonly Message[];
+  readonly state?: ThreadState;
 }
 
 /** The fake's threads. Every change replaces the records it touches. */

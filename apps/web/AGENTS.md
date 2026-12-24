@@ -6,23 +6,24 @@ Repo-wide rules are in [`../../AGENTS.md`](../../AGENTS.md); its "Web app" secti
 
 Under `src/packages/`. A new behaviour goes in the package that owns it; app wiring goes in `src/app/`.
 
-| Package     | Entry points                                                         | Owns                                                                                                 |
-| ----------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `api`       | `client`, `fake`, `react`, `errors`, `sync`, `deferred`, `key-value` | Talking to June: `JuneClient`, its HTTP and fake adapters, `ApiProvider`, forgets that can be undone |
-| `theme`     | `index`, `boot`                                                      | The five themes, the chosen one, and setting it before first paint                                   |
-| `ui`        | `index`, `icons`, `age`                                              | Design-system controls: buttons, menus, dialog, tabs, toast; row ages                                |
-| `shortcuts` | `index`                                                              | Key combos: `useShortcut`, `formatShortcut` and the shortcut sheet                                   |
-| `storage`   | `index`                                                              | Saving in the browser without throwing: `createSafeStorage`                                          |
-| `shell`     | `index`, `panels`                                                    | The frame around every view: title bar, sidebars, status bar, slots                                  |
-| `settings`  | `index`                                                              | The gear menu (themes, reset local data) and the model chip                                          |
-| `threads`   | `index`                                                              | Thread tabs, the Routes list, the open thread and close with undo                                    |
-| `chat`      | `index`, `status`                                                    | `ChatView` (rows, paging, composer), `useReattach`, and `useChatStatus`                              |
-| `memory`    | `index`, `peek`                                                      | `MemoryView`, with forget and teach, and `MemoryPeek` for the left sidebar                           |
-| `schedules` | `index`                                                              | `SchedulesView`: every Schedule with its countdown, pause, run now and delete, the form, the run log               |
+| Package        | Entry points                                                         | Owns                                                                                                                               |
+| -------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `api`          | `client`, `fake`, `react`, `errors`, `sync`, `deferred`, `key-value` | Talking to June: `JuneClient`, its HTTP and fake adapters, `ApiProvider`, forgets that can be undone                               |
+| `theme`        | `index`, `boot`                                                      | The five themes, the chosen one, and setting it before first paint                                                                 |
+| `ui`           | `index`, `icons`, `age`                                              | Design-system controls: buttons, menus, dialog, tabs, toast; row ages                                                              |
+| `shortcuts`    | `index`                                                              | Key combos: `useShortcut`, `formatShortcut` and the shortcut sheet                                                                 |
+| `storage`      | `index`                                                              | Saving in the browser without throwing: `createSafeStorage`                                                                        |
+| `shell`        | `index`, `panels`                                                    | The frame around every view: title bar, sidebars, status bar, slots                                                                |
+| `settings`     | `index`                                                              | The gear menu (themes, reset local data) and the model chip                                                                        |
+| `threads`      | `index`                                                              | Thread tabs, the Routes list, the open thread and close with undo                                                                  |
+| `chat`         | `index`, `status`                                                    | `ChatView` (rows, paging, composer), `useReattach`, and `useChatStatus`                                                            |
+| `memory`       | `index`, `peek`                                                      | `MemoryView`, with forget and teach, and `MemoryPeek` for the left sidebar                                                         |
+| `schedules`    | `index`, `status`                                                    | `SchedulesView`: every Schedule with its countdown, pause, run now and delete, the form, the run log; `useNextRun`, `useJobHealth` |
+| `field-report` | `index`                                                              | `FieldReport`: the right panel's threat, route legs and job health                                                                 |
 
 `src/app/`: `App` fills the shell's slots, `routes.ts` maps `#chat`, `#visualize`, `#schedules` and `#memory` to views, `view-switch.tsx` links them, and `placeholders.tsx` stands in for features not built yet.
 
-Layering (enforced, table in [`src/packages/README.md`](src/packages/README.md#layering)): `api`, `theme`, `ui`, `shortcuts` and `storage` import no other package; `shell` and every feature package (`settings`, `threads`, `chat`, `memory`, `schedules`) import only those five, and `chat` also `threads`. So `shell` never knows a feature, and `app/` is the only place the two meet.
+Layering (enforced, table in [`src/packages/README.md`](src/packages/README.md#layering)): `api`, `theme`, `ui`, `shortcuts` and `storage` import no other package; `shell` and every feature package (`settings`, `threads`, `chat`, `memory`, `schedules`, `field-report`) import only those five, `chat` also `threads`, and `field-report` also `schedules/status`. So `shell` never knows a feature, and `app/` is the only place the two meet.
 
 ## Rules
 
