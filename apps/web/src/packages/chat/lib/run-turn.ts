@@ -80,6 +80,8 @@ type RunOptions = {
   readonly turn: Turn;
   /** Applies a change to the Turn on screen. */
   readonly update: (change: Change) => void;
+  /** Given every event of the answer, as it comes. */
+  readonly onEvent: (event: StreamEvent) => void;
   /** Called once the server has the message. */
   readonly onAccepted: () => void;
 };
@@ -145,10 +147,12 @@ async function post(options: RunOptions, signal: AbortSignal) {
 }
 
 /** Writes June's answer into the Turn, at most once a frame. */
-async function readReply({ client, threadId, turn, update }: RunOptions, signal: AbortSignal) {
+async function readReply(options: RunOptions, signal: AbortSignal) {
+  const { client, threadId, turn, update, onEvent } = options;
   const batch = createFrameBatch(update);
   try {
     for await (const event of onceEach(client.stream(threadId, { signal }))) {
+      onEvent(event);
       const change = changeFor(event, turn.stop.isPressed());
       if (change) batch.add(change);
     }

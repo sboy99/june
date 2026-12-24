@@ -22,6 +22,21 @@ const EVENTS: Record<StreamEvent["type"], { valid: object; invalid: object }> = 
   },
   approval_required: { valid: { ...call, approvalId: "a-1" }, invalid: call },
   warn: { valid: { message: "Weepers near the depot" }, invalid: { message: "" } },
+  trace_step: {
+    valid: {
+      traceId: "tr-1",
+      step: {
+        id: "s-1",
+        name: "Plan",
+        kind: "llm",
+        startMs: 0,
+        durationMs: 400,
+        status: "running",
+        rows: [],
+      },
+    },
+    invalid: { traceId: "tr-1" },
+  },
   done: {
     valid: { model: "m", usage, partial: false, stopReason: "budget_steps", steps: 8 },
     invalid: { model: "m", usage, partial: false, stopReason: "bored", steps: 8 },

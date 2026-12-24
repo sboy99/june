@@ -12,18 +12,22 @@ import { useAsks } from "./use-asks.ts";
 import { useMessages } from "./use-messages.ts";
 import { useRun } from "./use-run.ts";
 
-export type ChatViewProps = ComposerViews & {
+export type ChatViewProps = Omit<ComposerViews, "onVisualize"> & {
   /** Tells the other tabs of an answer at once. Without it, they hear of it from June. */
   readonly channel?: AskChannel;
-  /** Called when the user picks a tool row. */
-  readonly onOpenStep?: (step: StepRef) => void;
+  /**
+   * Shows Visualize: at the step of a tool row the user picked, or, with none, at the run just sent
+   * by "Visualize next send", which is disabled without this.
+   */
+  readonly openInVisualize?: (step?: StepRef) => void;
 };
 
 const note = "py-2 text-center text-muted";
 /** Where the log's column stands, when there is no log to put in it. */
 const column = "mx-auto flex max-w-chat-max flex-col items-center gap-2 px-8 pt-6 max-phone:px-3";
 
-type LogProps = Pick<ChatViewProps, "onOpenStep"> & {
+type LogProps = {
+  readonly onOpenStep: ((step: StepRef) => void) | undefined;
   /** Without the stored messages, which `shown` holds: see `ChatView`. */
   readonly log: Omit<ReturnType<typeof useMessages>, "messages">;
   readonly run: ReturnType<typeof useRun>;
@@ -68,7 +72,7 @@ function Log({ log, run, shown, asking, onAnswer, onOpenStep }: LogProps) {
 }
 
 /** The open thread as June's log, with the composer under it. */
-export function ChatView({ channel, onOpenStep, ...views }: ChatViewProps) {
+export function ChatView({ channel, openInVisualize, ...views }: ChatViewProps) {
   const log = useMessages();
   // `Log` is given one list of messages, not two: React's development build compares a component's
   // old and new props entry by entry, which on a long thread makes a long task of each older page.
@@ -86,7 +90,7 @@ export function ChatView({ channel, onOpenStep, ...views }: ChatViewProps) {
           shown={shown}
           asking={asking}
           onAnswer={asks.answer}
-          {...(onOpenStep ? { onOpenStep } : {})}
+          onOpenStep={openInVisualize}
         />
       </div>
       <Composer
@@ -96,6 +100,7 @@ export function ChatView({ channel, onOpenStep, ...views }: ChatViewProps) {
         onSend={run.send}
         onStop={run.stop}
         {...views}
+        {...(openInVisualize ? { onVisualize: () => openInVisualize() } : {})}
       />
     </section>
   );

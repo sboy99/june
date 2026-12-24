@@ -20,12 +20,11 @@ type Options = {
   readonly memories?: readonly SeedMemory[];
   /** Given when the app has a view to schedule in, or to visualize in. */
   readonly onSchedule?: (prompt: string) => void;
-  readonly onVisualize?: () => void;
   /** Puts the thread tabs above the chat, to move between threads with. */
   readonly tabs?: boolean;
   /** Puts the warning and error counts above the chat, as the app's status bar does. */
   readonly status?: boolean;
-  readonly onOpenStep?: (step: { traceId: string; callId: string }) => void;
+  readonly openInVisualize?: (step?: { traceId: string; callId: string }) => void;
   /** Changes the fake before the app sees it. */
   readonly client?: (fake: JuneClient) => JuneClient;
   /** How many times faster than the prototype the fake streams. */
@@ -40,9 +39,8 @@ export async function openChat({
   memories,
   tabs,
   status,
-  onOpenStep,
+  openInVisualize,
   onSchedule,
-  onVisualize,
   client = (fake) => fake,
   speed,
   wrap = (chat) => chat,
@@ -66,9 +64,8 @@ export async function openChat({
       {status ? <Status /> : null}
       {wrap(
         <ChatView
-          {...(onOpenStep ? { onOpenStep } : {})}
+          {...(openInVisualize ? { openInVisualize } : {})}
           {...(onSchedule ? { onSchedule } : {})}
-          {...(onVisualize ? { onVisualize } : {})}
         />,
       )}
     </ApiProvider>,

@@ -1,11 +1,12 @@
 import type { SessionId } from "@june/contracts/ids";
 import { JuneError } from "../errors.ts";
-import { decide } from "./agent.ts";
+import { decide, TOOL_NAMES } from "./agent.ts";
 import type { createApprovals } from "./approvals.ts";
 import type { FakeClock } from "./clock.ts";
 import type { Plan, World } from "./plan.ts";
 import { liveTurn, replayedTurn, type TurnError } from "./script.ts";
 import type { ThreadStore } from "./store.ts";
+import { planSteps } from "./trace-steps.ts";
 import type { createTraces } from "./traces.ts";
 import { createTurn, type Turn } from "./turn.ts";
 import { storeOutcome, turnMessage } from "./turn-record.ts";
@@ -33,11 +34,18 @@ export function createTurnStarter(deps: BeginDeps) {
     const traceId = `${turnId}-trace`;
     const ids = () => ({ sessionId, turnId, now: clock.now() });
     store.append(sessionId, turnMessage(ids(), { role: "user", content: text, partial: false }));
+    const error = takeTurnError();
+    const turning = { traceId, turnId, prompt: text, plan, offered: TOOL_NAMES };
+    const trace = traces.open(
+      { id: traceId, sessionId, prompt: text },
+      planSteps({ ...turning, failed: error !== undefined }),
+    );
     const script = liveTurn({
       ids: { sessionId, turnId, traceId },
       input: text,
       plan,
-      error: takeTurnError(),
+      error,
+      trace,
       wait,
       stopped: () => turn.outcome() !== undefined,
       ask: (callId, { tool, args, apply }) =>
@@ -46,7 +54,7 @@ export function createTurnStarter(deps: BeginDeps) {
     const turn: Turn = createTurn(script, (outcome) => {
       approvals.closeTurn(turnId);
       storeOutcome(store, ids(), outcome);
-      traces.record({ id: traceId, sessionId, prompt: text, events: outcome.events }, plan);
+      trace.close();
     });
     return turn;
   };

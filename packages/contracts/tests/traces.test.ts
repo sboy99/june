@@ -1,3 +1,5 @@
+import { expect, test } from "bun:test";
+
 import {
   tracedRunListSchema,
   tracedRunSchema,
@@ -5,6 +7,7 @@ import {
   traceStepSchema,
 } from "@june/contracts/traces";
 
+import { streamEventSchema } from "../stream.ts";
 import { checkSchema } from "./fixtures.ts";
 
 const step = {
@@ -36,3 +39,19 @@ const traced = {
 };
 checkSchema("tracedRun", tracedRunSchema, traced, { ...traced, startedAt: 0 });
 checkSchema("tracedRunList", tracedRunListSchema, [traced], traced);
+
+test("streams a trace step as an event carrying its trace id and the whole step", () => {
+  const step = {
+    id: "s1",
+    name: "route.plan",
+    kind: "tool",
+    startMs: 0,
+    durationMs: 5,
+    status: "running",
+    rows: [],
+  };
+
+  const event = streamEventSchema.parse({ type: "trace_step", id: 3, traceId: "t1", step });
+
+  expect(event).toMatchObject({ type: "trace_step", traceId: "t1", step });
+});

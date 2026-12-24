@@ -1,43 +1,72 @@
-import type { StreamEvent } from "@june/contracts/stream";
-import type { traceStepSchema } from "@june/contracts/traces";
+import { type TraceStep, traceStepSchema } from "@june/contracts/traces";
 import type { z } from "zod";
-import type { Plan } from "./plan.ts";
-import { FAKE_MODEL } from "./script.ts";
+import type { Plan, PlannedAsk, PlannedTool } from "./plan.ts";
+import { DELTA_CHARS, DELTA_MS, FAKE_MODEL, THINK_MS } from "./timing.ts";
 
-type StepInput = z.input<typeof traceStepSchema>;
-type Draft = Omit<StepInput, "id" | "startMs" | "rows"> & { rows?: Record<string, string> };
+type Draft = Omit<z.input<typeof traceStepSchema>, "id" | "startMs" | "rows"> & {
+  rows?: Record<string, string>;
+};
 
 /** How long the parts of a Turn that are not tool calls take, as in the prototype. */
-const MS = { input: 50, context: 150, plan: 900, answer: 1000, write: 100, reply: 200 };
+const INPUT_MS = 50;
+const CONTEXT_MS = 150;
+const MS = {
+  input: INPUT_MS,
+  context: CONTEXT_MS,
+  /** The rest of the time June thinks before she acts. */
+  plan: THINK_MS - INPUT_MS - CONTEXT_MS,
+  answer: 400,
+  write: 100,
+};
 
 const CHARS_PER_TOKEN = 4;
 
 const tokens = (text: string) => String(Math.ceil(text.length / CHARS_PER_TOKEN));
 
-function toolDrafts(events: readonly StreamEvent[], plan: Plan): readonly Draft[] {
-  const results = new Map(
-    events.flatMap((event) => (event.type === "tool_result" ? [[event.callId, event]] : [])),
-  );
-  const calls = events.filter(
-    (event) => event.type === "tool_call" || event.type === "approval_required",
-  );
-  return calls.map((call, index) => {
-    const result = results.get(call.callId);
-    const asked = call.type === "approval_required";
-    const denied = plan.tools[index]?.denied;
-    const durationMs = plan.tools[index]?.durationMs ?? 0;
-    const args = JSON.stringify(call.args);
-    return {
-      kind: "tool",
-      name: call.tool,
-      callId: call.callId,
-      durationMs,
-      status: result?.ok ? "ok" : asked || denied ? "denied" : "fail",
-      rows: { "gate 2": asked ? "ask" : denied ? "deny" : "allow", latency: `${durationMs} ms` },
-      code: result ? `${args}\n\n${result.output}` : args,
-    };
-  });
+/** A Turn's steps, each as it ends if all goes well. */
+export interface PlannedSteps {
+  readonly input: TraceStep;
+  readonly context: TraceStep;
+  readonly plan: TraceStep;
+  readonly tools: readonly TraceStep[];
+  readonly answer: TraceStep | undefined;
+  readonly writes: readonly TraceStep[];
+  readonly reply: TraceStep | undefined;
+  /** Last, as June asks after she has replied. Denied until the user approves. */
+  readonly ask: TraceStep | undefined;
 }
+
+export const inOrder = (steps: PlannedSteps): readonly TraceStep[] =>
+  [
+    steps.input,
+    steps.context,
+    steps.plan,
+    ...steps.tools,
+    steps.answer,
+    ...steps.writes,
+    steps.reply,
+    steps.ask,
+  ].filter((step) => step !== undefined);
+
+function toolDraft({ tool, args, output, durationMs, denied }: PlannedTool): Draft {
+  return {
+    kind: "tool",
+    name: tool,
+    durationMs,
+    status: denied ? "denied" : "ok",
+    rows: { "gate 2": denied ? "deny" : "allow", latency: `${durationMs} ms` },
+    code: `${JSON.stringify(args)}\n\n${output}`,
+  };
+}
+
+const askDraft = ({ tool, args }: PlannedAsk): Draft => ({
+  kind: "tool",
+  name: tool,
+  durationMs: 0,
+  status: "denied",
+  rows: { "gate 2": "ask" },
+  code: JSON.stringify(args),
+});
 
 type Llm = {
   readonly name: string;
@@ -64,99 +93,119 @@ function llmDraft({ name, durationMs, input, output, stopReason }: Llm): Draft {
   };
 }
 
-function openingDrafts(prompt: string, events: readonly StreamEvent[]): readonly Draft[] {
-  const offered = events.flatMap((event) => (event.type === "meta" ? (event.tools ?? []) : []));
-  return [
-    {
-      kind: "input",
-      name: "Your message",
-      durationMs: MS.input,
-      status: "ok",
-      rows: { "gate 1": "pass", chars: String(prompt.length) },
-      code: prompt,
-    },
-    {
-      kind: "context",
-      name: "Build context",
-      durationMs: MS.context,
-      status: "ok",
-      rows: { "tools offered": String(offered.length) },
-      code: offered.join("\n") || prompt,
-    },
-  ];
-}
+export type Turning = {
+  readonly traceId: string;
+  readonly turnId: string;
+  readonly prompt: string;
+  readonly plan: Plan;
+  /** Names of the tools offered to the model. */
+  readonly offered: readonly string[];
+  /** The model cannot be reached. */
+  readonly failed: boolean;
+};
 
-/** What the tools changed, then what June said. */
-function closingDrafts(tools: readonly Draft[], reply: string, plan: Plan): readonly Draft[] {
-  const ran = tools.filter((tool) => tool.status === "ok").length;
-  const writes = plan.tools.slice(0, ran).flatMap((tool) => (tool.writes ? [tool.writes] : []));
-  const states: readonly Draft[] = writes.map((write) => ({
-    kind: "state",
-    name: write,
-    durationMs: MS.write,
+function openingDrafts({ prompt, offered }: Turning) {
+  const input: Draft = {
+    kind: "input",
+    name: "Your message",
+    durationMs: MS.input,
     status: "ok",
-    rows: { "gate 3": "pass" },
-    code: write,
-  }));
-  if (!reply) return states;
-  const sent: Draft = {
-    kind: "reply",
-    name: "Reply",
-    durationMs: MS.reply,
-    status: "ok",
-    rows: { "gate 4": "pass", chars: String(reply.length) },
-    code: reply,
+    rows: { "gate 1": "pass", chars: String(prompt.length) },
+    code: prompt,
   };
-  return [...states, sent];
+  const context: Draft = {
+    kind: "context",
+    name: "Build context",
+    durationMs: MS.context,
+    status: "ok",
+    rows: { "tools offered": String(offered.length) },
+    code: offered.join("\n") || prompt,
+  };
+  return { input, context };
 }
 
-/** The steps of a Turn that has ended, one after the other. */
-export function traceSteps(
-  traceId: string,
-  prompt: string,
-  events: readonly StreamEvent[],
-  plan: Plan,
-): readonly StepInput[] {
-  const tools = toolDrafts(events, plan);
-  const reply = events.map((event) => (event.type === "delta" ? event.text : "")).join("");
-  const failed = events.some((event) => event.type === "error");
-  const calls = plan.tools.map((tool) => `${tool.tool} ${JSON.stringify(tool.args)}`).join("\n");
+function modelDrafts({ prompt, plan, failed }: Turning) {
+  const uses = plan.tools.length > 0 || plan.ask !== undefined;
+  const calls = [...plan.tools, ...(plan.ask ? [plan.ask] : [])];
+  const asked = calls.map((call) => `${call.tool} ${JSON.stringify(call.args)}`).join("\n");
   const first = llmDraft({
     name: "Plan",
     durationMs: MS.plan,
     input: prompt,
-    output: failed ? "" : tools.length ? calls : reply,
-    stopReason: failed ? "error" : tools.length ? "tool_use" : "end_turn",
+    output: failed ? "" : uses ? asked : plan.reply,
+    stopReason: failed ? "error" : uses ? "tool_use" : "end_turn",
   });
   const answer =
-    tools.length && reply
-      ? [
-          llmDraft({
-            name: "Answer",
-            durationMs: MS.answer,
-            input: [prompt, ...plan.tools.map((tool) => tool.output)].join("\n"),
-            output: reply,
-            stopReason: "end_turn",
-          }),
-        ]
-      : [];
-  const drafts = [
-    ...openingDrafts(prompt, events),
-    first,
-    ...tools,
-    ...answer,
-    ...closingDrafts(tools, reply, plan),
-  ];
+    plan.tools.length && plan.reply
+      ? llmDraft({
+          name: "Answer",
+          durationMs: MS.answer,
+          input: [prompt, ...plan.tools.map((tool) => tool.output)].join("\n"),
+          output: plan.reply,
+          stopReason: "end_turn",
+        })
+      : undefined;
+  return { first, answer };
+}
 
+/** What the tools change, then what June says. */
+function closingDrafts({ tools, reply }: Plan) {
+  const writes = tools.flatMap((tool): Draft[] =>
+    tool.writes && !tool.denied
+      ? [
+          {
+            kind: "state",
+            name: tool.writes,
+            durationMs: MS.write,
+            status: "ok",
+            rows: { "gate 3": "pass" },
+            code: tool.writes,
+          },
+        ]
+      : [],
+  );
+  const sent: Draft = {
+    kind: "reply",
+    name: "Reply",
+    durationMs: Math.ceil(reply.length / DELTA_CHARS) * DELTA_MS,
+    status: "ok",
+    rows: { "gate 4": "pass", chars: String(reply.length) },
+    code: reply,
+  };
+  return { writes, reply: reply ? sent : undefined };
+}
+
+/** Every step of a Turn, known before it runs, one after the other. */
+export function planSteps(turning: Turning): PlannedSteps {
+  const { traceId, plan } = turning;
+  let count = 0;
   let startMs = 0;
-  return drafts.map(({ rows = {}, ...draft }, index) => {
-    const step = {
+  const step = ({ rows = {}, ...draft }: Draft): TraceStep => {
+    count += 1;
+    const placed = {
       ...draft,
-      id: `${traceId}-s${index + 1}`,
+      id: `${traceId}-s${count}`,
       startMs,
       rows: Object.entries(rows).map(([key, value]) => ({ key, value })),
     };
     startMs += draft.durationMs;
-    return step;
-  });
+    return traceStepSchema.parse(placed);
+  };
+  const callStep = (draft: Draft, index: number) =>
+    step({ ...draft, callId: `${turning.turnId}-c${index + 1}` });
+
+  // In the order they run: each takes its place on the time line from those before it.
+  const { input, context } = openingDrafts(turning);
+  const { first, answer } = modelDrafts(turning);
+  const { writes, reply } = closingDrafts(plan);
+  return {
+    input: step(input),
+    context: step(context),
+    plan: step(first),
+    tools: plan.tools.map((tool, index) => callStep(toolDraft(tool), index)),
+    answer: answer && step(answer),
+    writes: writes.map(step),
+    reply: reply && step(reply),
+    ask: plan.ask && callStep(askDraft(plan.ask), plan.tools.length),
+  };
 }

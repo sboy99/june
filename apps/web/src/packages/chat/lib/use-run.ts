@@ -5,6 +5,7 @@ import type { JuneClient } from "../../api/client.ts";
 import { queryKeys, useJuneClient } from "../../api/react.ts";
 import { markThreadBusy } from "../../threads/index.ts";
 import { runTurn } from "./run-turn.ts";
+import { createTraceFeed } from "./trace-feed.ts";
 import { isBusy, newTurn, type Turn } from "./turns.ts";
 
 const NONE: readonly Turn[] = [];
@@ -30,18 +31,23 @@ type Run = {
 function start({ client, queryClient, threadId }: Run, turn: Turn) {
   const write = (change: Change) => writeTurns(queryClient, threadId, change);
   write((all) => [...all.filter((other) => other.id !== turn.id), turn]);
+  const traces = createTraceFeed(queryClient);
   const run = runTurn({
     client,
     threadId,
     turn,
     update: (change) =>
       write((all) => all.map((other) => (other.id === turn.id ? change(other) : other))),
+    onEvent: traces.add,
     // A first message names its thread, and any message moves it up the list.
     onAccepted: () => void queryClient.invalidateQueries({ queryKey: queryKeys.threads.all }),
   });
-  void run.then(() =>
-    queryClient.invalidateQueries({ queryKey: queryKeys.messages.pages(threadId) }),
-  );
+  void run.then(async () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.messages.pages(threadId) });
+    // The stream does not say which steps an ended Turn never reached.
+    await traces.written();
+    void queryClient.invalidateQueries({ queryKey: queryKeys.traces.all });
+  });
 }
 
 /**

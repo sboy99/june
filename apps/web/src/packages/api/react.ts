@@ -72,6 +72,8 @@ export const queryKeys = {
   },
   traces: {
     all: traces,
+    /** Every list, whatever its query. */
+    lists: () => [...traces, "list"] as const,
     list: (query: TraceQuery = {}) => [...traces, "list", query] as const,
     detail: (traceId: TraceId) => [...traces, "detail", traceId] as const,
   },
