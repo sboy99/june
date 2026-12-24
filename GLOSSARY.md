@@ -64,6 +64,18 @@ _Avoid_: Function call, action, command
 A person's decision to allow or deny a Tool call that Gate 2 answered with "ask". An unanswered Approval counts as denied: a timeout, a client disconnect and a process restart all deny.
 _Avoid_: Confirmation, permission
 
+**Ask**:
+An open Approval as the person sees it: a question with a verb, a target and a scope, answered in place.
+_Avoid_: Prompt (a prompt is what the model is sent), confirmation
+
+**Alert**:
+A stored `warn` or `error` Message that tells the user a Run had Tool calls denied (`warn`) or failed (`error`). The web counts these rows, and those of its own Turns, in the status bar.
+_Avoid_: Notification, warning (a `warn` is one kind of Alert)
+
+**Live event**:
+A note on `GET /events` that something the user can see has changed, so the client reads it again. It carries no content and is never replayed.
+_Avoid_: Event (a domain event is published on the bus), push, notification
+
 **Sandbox**:
 The isolated environment where a Session's Tool calls with side effects run, with no network unless the Policy allows it.
 _Avoid_: Container (an implementation), jail
