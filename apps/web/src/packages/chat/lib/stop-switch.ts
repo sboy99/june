@@ -3,6 +3,8 @@ export function createStopSwitch() {
   let pressed = false;
   let listener: (() => void) | undefined;
   return {
+    /** True once Stop has been pressed. */
+    isPressed: () => pressed,
     press() {
       pressed = true;
       listener?.();

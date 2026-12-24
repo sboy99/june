@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { JuneClient } from "../../api/client.ts";
+import { JuneError } from "../../api/errors.ts";
 import { stubLayout } from "./layout.ts";
 import { openChat, thread } from "./load.tsx";
-import { delta, input, meta, pressEnter, sendScripted, type } from "./scripted.tsx";
+import { cancelled, delta, input, meta, pressEnter, sendScripted, type } from "./scripted.tsx";
 
 let restoreLayout: () => void;
 
@@ -176,4 +177,73 @@ test("keeps what had arrived when the stream drops, under an ERROR", async () =>
   expect((await errorRow()).textContent).toContain("The line dropped");
   expect(reply()?.textContent).toContain("We go");
   expect(reply()?.querySelector("[data-caret]")).toBeNull();
+});
+
+test("shows an event once, however often it arrives", async () => {
+  const { emit, frames } = await sendScripted();
+
+  await emit({ ...meta, id: 1 }, { ...delta("We go."), id: 2 });
+  await frames.next();
+  await emit({ ...delta("We go."), id: 2 }, { ...delta(" Now."), id: 3 });
+  await frames.next();
+
+  expect(reply()?.textContent).toContain("We go. Now.");
+  expect(reply()?.textContent).not.toContain("We go.We go.");
+});
+
+test("offers Retry when June cancels a Turn nobody stopped", async () => {
+  const { emit, frames, sent } = await sendScripted();
+  await emit(meta, delta("We go"), cancelled);
+  await frames.next();
+
+  expect((await errorRow()).textContent).toContain("She was cut off before she finished.");
+  expect((await errorRow()).textContent).not.toContain("Stopped.");
+
+  await retry();
+
+  expect(sent()).toEqual(["Go.", "Go."]);
+});
+
+test("asks under a new key when June answered that the message cannot be sent", async () => {
+  const send = vi.fn<JuneClient["messages"]["send"]>();
+  await openChat({
+    threads: [thread([])],
+    client: (fake) => {
+      // The app's own class: `openChat` loads the modules afresh.
+      send.mockImplementation(async () => {
+        const { JuneError } = await import("../../api/errors.ts");
+        throw new JuneError("not_found", "no Turn to stream");
+      });
+      return { ...fake, messages: { ...fake.messages, send } };
+    },
+  });
+  await type("Go.");
+  pressEnter();
+
+  await retry();
+
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(send.mock.calls[1]?.[1].idempotencyKey).not.toBe(send.mock.calls[0]?.[1].idempotencyKey);
+});
+
+test("shows the stored reply, not an ERROR, when June finished what the line dropped", async () => {
+  await openChat({
+    threads: [thread([])],
+    speed: Number.POSITIVE_INFINITY,
+    client: (fake) => ({
+      ...fake,
+      async *stream(threadId) {
+        const events = await Array.fromAsync(fake.stream(threadId));
+        yield* events.slice(0, 1);
+        throw new JuneError("network", "the connection to June dropped");
+      },
+    }),
+  });
+  await type("Where is the depot?");
+
+  pressEnter();
+
+  await vi.waitFor(() => expect(texts()).toHaveLength(2), { timeout: 3000 });
+  await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(texts()[1]).toMatch(/^JUNE./);
 });

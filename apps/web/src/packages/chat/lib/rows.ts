@@ -14,6 +14,8 @@ export type ShownMessage = Pick<
   readonly traceId: string;
   /** Names its row, when that is not by its id. */
   readonly rowKey?: string;
+  /** On a stored reply: it was cut short. */
+  readonly partial?: boolean;
   /** June is still writing it. */
   readonly streaming?: boolean;
   /** On an error: the Turn that Retry sends again. */
