@@ -10,8 +10,7 @@ import {
   StreamBlockedError,
   StreamGuard,
 } from "@june/guard";
-
-import { TurnFailure, type TurnGates } from "../sessions/turns";
+import { ReplyBlockedError, type TurnGates } from "@june/turn";
 
 /** Adapts Gate 1 (an `IGuard`) to the Turn's `input` seam. */
 export function inputGate(guard: IGuard): TurnGates["input"] {
@@ -30,7 +29,7 @@ export function inputGate(guard: IGuard): TurnGates["input"] {
   };
 }
 
-/** Adapts Gate 4 (`StreamGuard`) to the Turn's `reply` seam: a cut stream becomes `gate4_blocked`. */
+/** Adapts Gate 4 (`StreamGuard`) to the Turn's `reply` seam: a cut stream ends the Turn with `ReplyBlockedError`. */
 export function replyGate(streamGuard: StreamGuard, tracer: ITracer): TurnGates["reply"] {
   return async function* (stream, envelope, turn) {
     const span = tracer.startSpan(SPAN_NAME.gate4, {
@@ -48,7 +47,7 @@ export function replyGate(streamGuard: StreamGuard, tracer: ITracer): TurnGates[
       span.setError(errorName(error));
       if (error instanceof StreamBlockedError) {
         span.setAttribute(SPAN_ATTRIBUTE.gate4Verdict, "deny");
-        throw new TurnFailure("gate4_blocked", error.message);
+        throw new ReplyBlockedError(error.message);
       }
       throw error;
     } finally {

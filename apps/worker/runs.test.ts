@@ -457,3 +457,25 @@ test("a Run asked for by hand runs a paused Schedule and leaves its next fire ti
     { status: "paused", next_run_at: "2026-03-02T10:00:00.000Z" },
   ]);
 });
+
+test("a Run whose reply Gate 4 cuts stores and alerts the Turn module's error", async () => {
+  const pem = `-----BEGIN PRIVATE KEY-----\n${"QUJD".repeat(60)}\n-----END PRIVATE KEY-----`;
+  // In small deltas: the guard can only cut a match that outgrows what it holds back.
+  const cut: FakeStep[] = [...pem.matchAll(/[\s\S]{1,10}/g)].map(([text]) => ({
+    type: "delta",
+    text,
+  }));
+  cut.push(USAGE);
+  const env = await setup({ gateway: FakeModelGateway.steps([cut, cut, cut]) });
+  const schedule = await addSchedule(env);
+  await env.worker.scheduler!.tick(NOW);
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await env.worker.runner.drain();
+    clock.advance(10_000);
+  }
+
+  expect(String(rowsOf(env.db, "runs")[0]!.error)).toStartWith("ReplyBlockedError: ");
+  const [alert] = await env.sessions.history(USER, schedule.originSessionId);
+  expect(alert!.content).toContain("ReplyBlockedError after 3 attempts");
+});

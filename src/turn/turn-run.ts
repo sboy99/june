@@ -1,13 +1,15 @@
 import { createToolCallRecorder, mergeRedactions, resolveTools } from "@june/core";
-import type { Message, Redaction, SkillMatch, StopReason } from "@june/core";
-
 import type {
-  TurnContextResult,
+  Message,
+  Redaction,
+  SkillMatch,
+  StopReason,
   TurnInput,
   TurnOutput,
   TurnReport,
-  TurnRunnerDeps,
-} from "./types.ts";
+} from "@june/core";
+
+import type { TurnContextResult, TurnRunnerDeps } from "./types.ts";
 
 /** One Turn: builds the context, stores the user message, then runs the Loop. */
 export class TurnRun {
@@ -17,6 +19,7 @@ export class TurnRun {
   private nextHistoryBudget = 0;
   private completed = false;
   private redactionBatches: readonly (readonly Redaction[])[] = [];
+  private deniedCountsByTool: ReadonlyMap<string, number> = new Map();
 
   constructor(
     private readonly deps: TurnRunnerDeps,
@@ -41,8 +44,13 @@ export class TurnRun {
       stopReason: this.stopReason,
       nextHistoryBudget: this.nextHistoryBudget,
       completed: this.completed,
-      aborted: this.turn.signal.aborted,
+      deniedCountsByTool: this.deniedCountsByTool,
     };
+  }
+
+  private countDenied(toolName: string): void {
+    const count = this.deniedCountsByTool.get(toolName) ?? 0;
+    this.deniedCountsByTool = new Map(this.deniedCountsByTool).set(toolName, count + 1);
   }
 
   /** Stores the user message and returns the Turn id (the message's id). */
@@ -100,7 +108,11 @@ export class TurnRun {
       if (signal.aborted && event.type !== "tool_result") break;
       if (event.type === "delta") this.content += event.text;
       else if (event.type === "done") this.stopReason = event.stopReason;
-      else await recorder.record(event);
+      else {
+        if (event.type === "tool_call" && event.verdict === "deny")
+          this.countDenied(event.call.toolName);
+        await recorder.record(event);
+      }
       yield event;
     }
     this.completed = !signal.aborted;

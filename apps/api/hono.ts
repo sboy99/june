@@ -11,7 +11,7 @@ import { type HealthDeps, healthRoutes } from "./health";
 import { type MemoriesDeps, MemoriesService, memoryRoutes } from "./memories";
 import { runRoutes, type RunsDeps, RunsService } from "./runs";
 import { scheduleRoutes, type SchedulesDeps, SchedulesService } from "./schedules";
-import { sessionRoutes, type SessionsDeps, SessionsService } from "./sessions";
+import { createTurnRunner, sessionRoutes, type SessionsDeps, SessionsService } from "./sessions";
 import { toApiError } from "./shared/error-mapper.ts";
 import { type InboundDeps, requireToken } from "./shared/inbound.ts";
 import { skillRoutes, type SkillsDeps, SkillsService } from "./skills";
@@ -65,7 +65,7 @@ export function createHonoApp(deps: HonoAppDeps): Hono {
       return c.json(mapped.body, mapped.status);
     })
     .route("/echo", echoRoutes(deps, new EchoService(deps)))
-    .route("/sessions", sessionRoutes(deps, new SessionsService(deps)))
+    .route("/sessions", sessionRoutes(deps, new SessionsService(deps, createTurnRunner(deps))))
     .route("/approvals", approvalRoutes(deps))
     .route("/memories", memoryRoutes(new MemoriesService(deps)))
     .route("/skills", skillRoutes(new SkillsService(deps)))

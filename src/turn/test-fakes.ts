@@ -8,10 +8,11 @@ import type {
   SkillInjection,
   ToolCallRecord,
   ToolSelection,
+  TurnOutput,
 } from "@june/core";
 
 import { TurnRunner } from "./turn-runner.ts";
-import type { TurnContextResult, TurnOutput, TurnRunnerDeps } from "./types.ts";
+import type { TurnContextResult, TurnRunnerDeps } from "./types.ts";
 
 export const envelope: Envelope = {
   userId: "local",
@@ -39,10 +40,10 @@ const span = {} as ITraceSpan;
 
 export const delta = (text: string): LoopEvent => ({ type: "delta", text });
 
-export const toolCall = (callId: string): LoopEvent => ({
+export const toolCall = (callId: string, verdict: "allow" | "deny" = "allow"): LoopEvent => ({
   type: "tool_call",
   call: { callId, toolName: "files.read", args: {} },
-  verdict: "allow",
+  verdict,
   recordId: `row-${callId}`,
 });
 
@@ -69,12 +70,14 @@ export interface FakeTurnOptions {
   readonly context?: Partial<TurnContextResult>;
   readonly gates?: Partial<TurnRunnerDeps["gates"]>;
   readonly signal?: AbortSignal;
+  /** Thrown instead of storing a Tool call. */
+  readonly failInsert?: Error;
 }
 
 /** A `TurnRunner` over in-memory adapters that keep what they were given. */
 export function fakeTurn(options: FakeTurnOptions = {}) {
   const messages: Message[] = [];
-  const calls: ToolCallRecord[] = [];
+  let calls: readonly ToolCallRecord[] = [];
   const injections: SkillInjection[] = [];
   const loopRuns: { policy: Policy; selection: ToolSelection | undefined }[] = [];
   const runner = new TurnRunner({
@@ -116,11 +119,14 @@ export function fakeTurn(options: FakeTurnOptions = {}) {
       },
     },
     toolCalls: {
-      insert: async (row) => void calls.push(row),
+      insert: async (row) => {
+        if (options.failInsert) throw options.failInsert;
+        calls = [...calls, row];
+      },
       recordOutcome: async (_userId, id, outcome) => {
-        const index = calls.findIndex((row) => row.id === id);
-        calls[index] = { ...calls[index]!, ...outcome };
-        return index >= 0;
+        const found = calls.some((row) => row.id === id);
+        calls = calls.map((row) => (row.id === id ? { ...row, ...outcome } : row));
+        return found;
       },
       findById: async (_userId, id) => calls.find((row) => row.id === id) ?? null,
       listBySession: async () => calls,
@@ -155,5 +161,14 @@ export function fakeTurn(options: FakeTurnOptions = {}) {
     return { admission, events, failure, report: execution.report() };
   };
 
-  return { runner, run, messages, calls, injections, loopRuns };
+  return {
+    runner,
+    run,
+    messages,
+    get calls() {
+      return calls;
+    },
+    injections,
+    loopRuns,
+  };
 }

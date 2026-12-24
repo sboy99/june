@@ -10,12 +10,16 @@ import type { Prepared } from "./preparer.ts";
 import { toTurnEvent } from "./turn-event.ts";
 
 type DoneEvent = Extract<LoopEvent, { type: "done" }>;
+type ReplyStats = Pick<DoneEvent, "model" | "usage" | "steps">;
+
+/** What the client is told when the Loop ended without a `done`. */
+const NO_STATS: ReplyStats = { model: "", usage: { inputTokens: 0, outputTokens: 0 }, steps: 0 };
 
 /** Delivers one Turn as its event stream, then stores the reply. */
 export class TurnStream {
   private readonly finalizer: TurnFinalizer;
-  /** The Loop's `done`: the model, usage, stop reason and step count of the reply. */
-  private done: DoneEvent | undefined;
+  /** The model, usage and step count of the reply, from the Loop's `done`. */
+  private stats: ReplyStats = NO_STATS;
   private failure: TurnFailure | undefined;
 
   constructor(
@@ -37,7 +41,7 @@ export class TurnStream {
     log?.info("turn.start");
     try {
       for await (const output of this.execution.events) {
-        if (output.type === "done") this.done = output;
+        if (output.type === "done") this.stats = output;
         const event = toTurnEvent(this.envelope, output);
         if (event) yield event;
       }
@@ -53,7 +57,7 @@ export class TurnStream {
     }
     log?.info("turn.end", {
       completed: this.execution.report().completed,
-      steps: this.done?.steps ?? 0,
+      steps: this.stats.steps,
     });
     yield this.closingEvent();
   }
@@ -87,16 +91,16 @@ export class TurnStream {
       const { code } = this.failure;
       return { event: "error", data: { code, message: SAFE_MESSAGES[code] } };
     }
-    if (!this.execution.report().completed)
-      return { event: "done", data: { partial: true, stopReason: "cancelled" } };
+    const { completed, stopReason } = this.execution.report();
+    if (!completed) return { event: "done", data: { partial: true, stopReason: "cancelled" } };
     return {
       event: "done",
       data: {
-        model: this.done?.model ?? "",
-        usage: this.done?.usage ?? { inputTokens: 0, outputTokens: 0 },
+        model: this.stats.model,
+        usage: this.stats.usage,
         partial: false,
-        stopReason: this.done?.stopReason ?? "end",
-        steps: this.done?.steps ?? 0,
+        stopReason,
+        steps: this.stats.steps,
       },
     };
   }

@@ -1,10 +1,11 @@
 import type { StreamEventInput } from "@june/contracts/stream";
 import { ModelError } from "@june/errors";
 import { LoopFailure } from "@june/loop";
+import { ReplyBlockedError } from "@june/turn";
 
 export type TurnErrorCode = Extract<StreamEventInput, { type: "error" }>["code"];
 
-/** Thrown by a reply guard (Gate 4) or any step to end the Turn with a chosen safe error. */
+/** How a chat Turn ended: the error code the client is told. */
 export class TurnFailure extends Error {
   constructor(
     readonly code: TurnErrorCode,
@@ -25,6 +26,7 @@ export const SAFE_MESSAGES: Record<TurnErrorCode, string> = {
 /** Maps anything thrown during a Turn to the failure the client is told about. */
 export function toFailure(error: unknown): TurnFailure {
   if (error instanceof TurnFailure) return error;
+  if (error instanceof ReplyBlockedError) return new TurnFailure("gate4_blocked", error.message);
   if (error instanceof ModelError) return new TurnFailure("model_unavailable", error.message);
   if (error instanceof LoopFailure) return new TurnFailure("tool_failed", error.message);
   return new TurnFailure("internal", "internal error");

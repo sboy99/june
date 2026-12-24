@@ -8,7 +8,7 @@ import {
   type Message,
   METRIC,
 } from "@june/core";
-import type { TurnContext, TurnContextResult } from "@june/turn";
+import type { TurnContextBuilder, TurnContextResult } from "@june/turn";
 
 import type { TurnDeps } from "./deps.ts";
 import { ToolQueryBuilder } from "./tool-query.ts";
@@ -18,7 +18,7 @@ import { traced } from "./traced.ts";
  * The context build of a chat Turn: it selects the Turn's tools, matching on the previous Turn too,
  * and reports the context budget.
  */
-export class ChatContext implements TurnContext {
+export class ChatContextBuilder implements TurnContextBuilder {
   private readonly toolQueries: ToolQueryBuilder;
 
   constructor(private readonly deps: TurnDeps) {
@@ -28,7 +28,7 @@ export class ChatContext implements TurnContext {
   public build(
     history: readonly Message[],
     userMessage: string,
-    turn: Parameters<TurnContext["build"]>[2],
+    turn: Parameters<TurnContextBuilder["build"]>[2],
   ): Promise<TurnContextResult> {
     return traced(this.deps, turn.parent, "context.build", async (span) => {
       const built: BuiltContext = await this.deps.context.build(history, userMessage, {

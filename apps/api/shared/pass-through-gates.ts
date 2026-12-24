@@ -1,4 +1,4 @@
-import type { TurnGates } from "../sessions/turns";
+import type { TurnGates } from "@june/turn";
 
 /**
  * No guardrails: content passes through untouched. For tests and evals only; production code

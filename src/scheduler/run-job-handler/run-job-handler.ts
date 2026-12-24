@@ -1,24 +1,14 @@
-import {
-  createToolCallRecorder,
-  errorName,
-  mergeRedactions,
-  resolveTools,
-  safeErrorText,
-  sha256Hex,
-  SPAN_ATTRIBUTE,
-} from "@june/core";
+import { errorName, safeErrorText, sha256Hex, SPAN_ATTRIBUTE } from "@june/core";
 import type {
   Channel,
   Envelope,
   IClock,
   ITraceSpan,
   JobRecord,
-  Redaction,
   Run,
   RunPayload,
   Schedule,
-  SkillMatch,
-  StopReason,
+  TurnExecution,
 } from "@june/core";
 
 import type { Alert, Conclusion, Outcome } from "./conclusion-builder.ts";
@@ -28,7 +18,7 @@ import type { RunJobHandlerDeps } from "./types.ts";
 const RUN_CHANNEL: Channel = "scheduler";
 
 /**
- * Runs one firing of a Schedule: a fresh Session on the `scheduler` channel, the Loop under the
+ * Runs one firing of a Schedule: a fresh Session on the `scheduler` channel, a Turn under the
  * scheduler Policy, and the result appended to the Schedule's origin Session as a scheduled result.
  */
 export class RunJobHandler {
@@ -58,12 +48,17 @@ export class RunJobHandler {
       principal: "scheduler",
     };
     span.setAttribute("run.id", run.id);
-    // Filled as the Loop runs, so a failed attempt still reports what it was denied.
-    const denied = new Map<string, number>();
+    // Kept once the Turn starts, so a failed attempt still reports what it was denied.
+    let turn: TurnExecution | undefined;
     // Set once its alert is posted, so a failure after that posts no second one.
     let announced: Conclusion | undefined;
     try {
-      const outcome = await this.execute(schedule, runEnvelope, span, denied);
+      const outcome = await this.execute(
+        schedule,
+        runEnvelope,
+        span,
+        (started) => (turn = started),
+      );
       await this.conclude(
         schedule,
         run,
@@ -87,7 +82,7 @@ export class RunJobHandler {
           runEnvelope,
           this.parts.conclusions.failureAlert(
             `${errorName(error)} after ${job.attempts} attempts`,
-            denied,
+            turn?.report().deniedCountsByTool ?? new Map(),
           ),
         );
       }
@@ -136,81 +131,31 @@ export class RunJobHandler {
     schedule: Schedule,
     envelope: Envelope,
     parent: ITraceSpan,
-    denied: Map<string, number>,
+    onStarted: (turn: TurnExecution) => void,
   ): Promise<Outcome> {
-    const verdict = await this.deps.gates.input(schedule.prompt, envelope);
+    const admission = await this.deps.turns.admit(schedule.prompt, envelope);
     // A Run has no Gate 1 span of its own; the verdict shows on the job's.
-    parent.setAttribute(SPAN_ATTRIBUTE.gate1Verdict, verdict.action);
-    if (verdict.action === "deny")
-      return { content: "", redactions: [], stopReason: "no_result", deniedCountsByTool: denied };
-    const { messages, skill } = await this.deps.context.build([], verdict.text, {
+    parent.setAttribute(SPAN_ATTRIBUTE.gate1Verdict, admission.action);
+    if (admission.action === "deny")
+      return {
+        content: "",
+        redactions: [],
+        stopReason: "no_result",
+        deniedCountsByTool: new Map(),
+      };
+    const turn = this.deps.turns.execute({
       envelope,
+      input: admission.input,
+      history: [],
+      policy: this.deps.policy,
+      signal: this.deps.signal ?? new AbortController().signal,
       parent,
     });
-    const turn = await this.deps.sessions.appendUser(envelope.userId, envelope.sessionId, {
-      content: verdict.text,
-      redactions: verdict.redactions,
-      traceId: envelope.traceId,
-    });
-    if (skill) await this.recordInjection(envelope, turn.id, skill);
-    // No tool matching for a Run: without a Skill the Loop is offered every granted tool.
-    const { policy, selection } = resolveTools(
-      this.deps.policy,
-      undefined,
-      skill,
-      this.deps.narrowToCeiling,
-    );
-    const batches: (readonly Redaction[])[] = [];
-    const events = this.deps.gates.reply(
-      this.deps.loop.run(
-        envelope,
-        messages,
-        policy,
-        this.deps.signal ?? new AbortController().signal,
-        parent,
-        selection,
-      ),
-      envelope,
-      { parent, onRedactions: (redactions) => batches.push(redactions) },
-    );
-    let content = "";
-    let stopReason: StopReason = "end";
-    const recorder = createToolCallRecorder(this.deps.toolCalls, this.deps.clock, {
-      envelope,
-      messageId: turn.id,
-      parentToolCallId: null,
-    });
-    for await (const event of events) {
-      if (event.type === "delta") content += event.text;
-      else if (event.type === "done") stopReason = event.stopReason;
-      else {
-        if (event.type === "tool_call" && event.verdict === "deny")
-          denied.set(event.call.toolName, (denied.get(event.call.toolName) ?? 0) + 1);
-        await recorder.record(event);
-      }
-    }
-    return {
-      content,
-      redactions: mergeRedactions(batches),
-      stopReason,
-      deniedCountsByTool: denied,
-    };
-  }
-
-  private async recordInjection(
-    envelope: Envelope,
-    turnId: string,
-    skill: SkillMatch,
-  ): Promise<void> {
-    await this.deps.skillInjections.record({
-      userId: envelope.userId,
-      turnId,
-      traceId: envelope.traceId,
-      skillName: skill.name,
-      version: skill.version,
-      similarity: skill.similarity,
-      injectedAt: this.clock.now().toISOString(),
-    });
+    onStarted(turn);
+    // Nothing is delivered as it happens: reading the events is what runs the Turn.
+    for await (const _ of turn.events);
+    const { content, redactions, stopReason, deniedCountsByTool } = turn.report();
+    return { content, redactions, stopReason, deniedCountsByTool };
   }
 
   /**

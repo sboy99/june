@@ -5,10 +5,10 @@ import { join } from "node:path";
 
 import { ContextBuilder, SoulProvider } from "@june/context";
 import { fakeClock, fakeIds } from "@june/core";
-import type { LoopEvent } from "@june/core";
+import type { IMetrics, LoopEvent } from "@june/core";
 import { FakeModelGateway, type FakeStep, ModelProviderError } from "@june/gateway";
 import { ArgsRedactionCheck } from "@june/guard";
-import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { InMemoryMetrics, InMemorySpanExporter, Tracer } from "@june/obs";
 import { SessionManager } from "@june/session";
 import {
   InMemoryRunRepository,
@@ -20,6 +20,7 @@ import {
   SqliteSessionRepository,
   SqliteTraceStore,
 } from "@june/store";
+import { ReplyBlockedError, type TurnGates } from "@june/turn";
 
 import { createHonoApp } from "../hono.ts";
 import { noAffect } from "../shared/empty-affect.ts";
@@ -28,7 +29,6 @@ import { emptyMemoryAdmin, noLearning, noMemoryWrites } from "../shared/empty-me
 import { emptySkills } from "../shared/empty-skills.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { contextTools, createTestLoop } from "../shared/test-loop.ts";
-import { TurnFailure, type TurnGates } from "./turns";
 
 let dir: string;
 let db: JuneDb;
@@ -50,7 +50,7 @@ const reply = (...texts: string[]): FakeStep[] => [
   { type: "usage", model: "m", usage: { inputTokens: 3, outputTokens: 2 } },
 ];
 
-async function setup(script: readonly FakeStep[], gates?: TurnGates) {
+async function setup(script: readonly FakeStep[], gates?: TurnGates, metrics?: IMetrics) {
   const gateway = new FakeModelGateway(script);
   const audit = new SqliteAuditLog(db);
   const tracer = new Tracer(exporter, fakeClock());
@@ -83,6 +83,7 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
       ...contextTools(testLoop.loop),
     }),
     gates: gates ?? passThroughGates,
+    ...(metrics ? { metrics } : {}),
   });
   const created = await app.request("/sessions", { method: "POST" });
   const { sessionId } = (await created.json()) as { sessionId: string };
@@ -279,12 +280,44 @@ test("a model failure after the first chunk ends with a safe error and a partial
   expect(audit[0]!.session_id).toBeTruthy();
 });
 
+test("a failed Turn records its latency with outcome failed", async () => {
+  const metrics = new InMemoryMetrics();
+  const { send } = await setup(
+    [{ type: "delta", text: "par" }, { fail: new ModelProviderError("down") }],
+    undefined,
+    metrics,
+  );
+
+  await (await send("hi")).text();
+
+  expect(metrics.histogramSummary("turn.latency_ms", { outcome: "failed" })?.count).toBe(1);
+});
+
+test("a cancelled Turn records its latency with outcome partial", async () => {
+  const metrics = new InMemoryMetrics();
+  const { app, send, sessionId } = await setup(
+    [{ type: "delta", text: "one " }, { delayMs: 150 }, { type: "delta", text: "two" }],
+    undefined,
+    metrics,
+  );
+  const response = await send("hi");
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let seen = "";
+  while (!seen.includes("event: delta")) seen += decoder.decode((await reader.read()).value);
+
+  await app.request(`/sessions/${sessionId}/cancel`, { method: "POST" });
+  while (!(await reader.read()).done);
+
+  expect(metrics.histogramSummary("turn.latency_ms", { outcome: "partial" })?.count).toBe(1);
+});
+
 test("a guard failure maps to its own error code", async () => {
   const gates: TurnGates = {
     input: passInput,
     reply: async function* (): AsyncGenerator<LoopEvent> {
       yield* [];
-      throw new TurnFailure("gate4_blocked", "blocked");
+      throw new ReplyBlockedError("blocked");
     },
   };
   const { send } = await setup(reply("x"), gates);
