@@ -133,6 +133,18 @@ test("with the embedder down the Turn still answers with fallback Memories and n
   expect(recall.attributes).toMatchObject({ "recall.degraded": true });
 });
 
+test("with the embedder down every recent Memory Recall returns is sent, past the relevance floor", async () => {
+  await seed(Array.from({ length: 10 }, (_, i) => memory(`m${i}`, `stored fact number ${i}`)));
+  const down: IEmbedder = {
+    embed: async () => Promise.reject(new Error("Embedding provider timed out")),
+  };
+
+  const { messages } = await chat("zzz", { embedder: down });
+
+  const block = systemTexts(messages).find((t) => t.startsWith("<memories"))!;
+  expect(block.match(/stored fact number/g)).toHaveLength(10);
+});
+
 test("with no Memories there is no block", async () => {
   const { messages } = await chat("hello");
 

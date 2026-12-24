@@ -416,3 +416,37 @@ test("Memories without a Turn id (Reflection, user-stated) are unaffected by the
     "from Reflection",
   );
 });
+
+/** Ten hits as Recall returns them in an outage: ranked like similarity, so the last fall below 0.45. */
+const standInReader = (memories: readonly Memory[]): IMemoryReader => ({
+  recall: async () =>
+    memories.map((memory, i) => ({ memory, score: 1, relevance: 0.5 - i / 100, standIn: true })),
+});
+
+const TEN = Array.from({ length: 10 }, (_, i) => memory(`fact ${i}`));
+
+test("stand-in Memories below the relevance floor are sent while the budget has room", async () => {
+  const builder = new ContextBuilder({
+    soul: await soul(),
+    window: { windowTokens: 1000, reserveTokens: 0 },
+    memory: { reader: standInReader(TEN), tokens: 800, minRelevance: 0.45 },
+  });
+
+  const block = memoryTexts((await builder.build([], "q", { envelope })).messages);
+
+  expect(lineTexts(block)).toHaveLength(10);
+});
+
+test("stand-in Memories stay within the block's token budget", async () => {
+  const tokens = 80;
+  const builder = new ContextBuilder({
+    soul: await soul(),
+    window: { windowTokens: 1000, reserveTokens: 0 },
+    memory: { reader: standInReader(TEN), tokens, minRelevance: 0.45 },
+  });
+
+  const built = await builder.build([], "q", { envelope });
+
+  expect(lineTexts(memoryTexts(built.messages)).length).toBeLessThan(10);
+  expect(built.budget.tokens.memories).toBeLessThanOrEqual(tokens);
+});

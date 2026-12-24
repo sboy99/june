@@ -28,8 +28,8 @@ export class MemoriesBlock {
   }
 
   /**
-   * The recalled Memories at or above the relevance floor, best first. A Recall failure means a
-   * Turn without Memories; the reader's `recall` span records the failure.
+   * The recalled Memories at or above the relevance floor, and every stand-in, best first. A Recall
+   * failure means a Turn without Memories; the reader's `recall` span records the failure.
    */
   public async recall(text: string, turn: ContextTurn): Promise<readonly MemoryHit[]> {
     if (!this.memory) return [];
@@ -41,7 +41,7 @@ export class MemoriesBlock {
         turn.envelope,
         options,
       );
-      return hits.filter((h) => h.relevance >= floor);
+      return hits.filter((h) => h.standIn || h.relevance >= floor);
     } catch {
       return [];
     }

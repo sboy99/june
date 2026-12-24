@@ -116,6 +116,11 @@ export interface MemoryHit {
    * searches, a hit found by one search only is at most 0.5. The Context Builder's floor compares it.
    */
   readonly relevance: number;
+  /**
+   * A recent Semantic memory standing in for vector results while the embedder is down. Its rank is
+   * not a similarity, so the relevance floor does not apply to it.
+   */
+  readonly standIn?: boolean;
 }
 
 export interface RecallOptions {

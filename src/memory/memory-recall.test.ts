@@ -288,3 +288,26 @@ test("an embedder failure falls back to keyword hits and recent Semantic memorie
   expect(hits.map((h) => h.memory.id).toSorted()).toEqual(["k", "r"]);
   expect(s.spans[0]!.attributes["recall.degraded"]).toBe(true);
 });
+
+test("only hits standing in for vector results are marked, not keyword-only or healthy ones", async () => {
+  const lists = { keyword: [memory("k")], recent: [memory("r")], vector: [memory("v")] };
+  const down = setup({
+    ...lists,
+    embedder: { embed: async () => Promise.reject(new TypeError("down")) },
+  });
+  const healthy = setup(lists);
+
+  const marked = async (s: typeof down) =>
+    (await s.recall.recall({ text: "q", limit: 5 }, envelope))
+      .map((h) => [h.memory.id, h.standIn === true] as const)
+      .toSorted(([a], [b]) => a.localeCompare(b));
+
+  expect(await marked(down)).toEqual([
+    ["k", false],
+    ["r", true],
+  ]);
+  expect(await marked(healthy)).toEqual([
+    ["k", false],
+    ["v", false],
+  ]);
+});
