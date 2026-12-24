@@ -24,6 +24,7 @@ import {
   SqliteMessageRepository,
   SqliteSessionReader,
   SqliteSessionRepository,
+  SqliteTraceStore,
 } from "@june/store";
 
 import { createHonoApp } from "../hono.ts";
@@ -79,6 +80,7 @@ async function setup() {
     tracer,
     sessions,
     userId: "local",
+    traces: new SqliteTraceStore(db),
     history: new SqliteSessionReader(db),
     admin: emptyMemoryAdmin,
     ...noMemoryWrites,

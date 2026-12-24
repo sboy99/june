@@ -1,6 +1,6 @@
 import type { IClock, IIdGenerator } from "@june/core";
 import { InProcessEventBus } from "@june/events";
-import { type FileSpanExporter, Tracer } from "@june/obs";
+import { type ISpanExporter, Tracer } from "@june/obs";
 import { type JuneDb, SqliteAuditLog } from "@june/store";
 
 import { RunLoopFactory, type RunsDeps } from "./runs.ts";
@@ -13,7 +13,7 @@ import type { WorkerModels } from "./worker-models.ts";
  */
 export function skillStagingFromEnv(
   db: JuneDb,
-  exporter: FileSpanExporter,
+  exporter: ISpanExporter,
   { gateway, prompts }: WorkerModels,
   runs: RunsDeps,
   clock: IClock,

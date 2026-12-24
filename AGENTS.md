@@ -46,6 +46,10 @@ Folder structure and design live in `docs/architecture.md`. Detailed diagram exp
 
 Request, response and stream event shapes live in `packages/contracts` (Zod). Change a schema there first, then both apps. Import one entry point per domain area (`@june/contracts/stream`); there is no barrel. `bun test` is rooted at `src/`, so run the workspace packages' tests with `bun test ./packages` (`bun run test` runs both).
 
+## Traces
+
+`GET /traces` is a read model over the stored spans: nothing writes through it, and every step is one span. A new span name goes in the kind table in `docs/architecture.md`; a span never carries message text, tool args or output (ADR-0017).
+
 ## Design tokens
 
 `packages/tokens/theme.css` and `tokens.ts` are generated: edit `docs/design-system/tokens.json` and run `bun run --cwd packages/tokens build`, never the CSS.

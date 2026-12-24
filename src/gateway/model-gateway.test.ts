@@ -169,3 +169,17 @@ test("emits one span per call with model and token attributes", async () => {
   });
   expect(span.status.code).toBe("ok");
 });
+
+test("the chat span says why the reply stopped", async () => {
+  server = startLocalLlmServer({ body: await fixture("with-usage.sse") });
+  const answered = build(server);
+  await collect(answered.gateway.stream(request, "main"));
+  server.stop();
+  server = startLocalLlmServer({ body: await fixture("tool-calls.sse") });
+  const called = build(server);
+  await collect(called.gateway.stream(request, "main"));
+
+  const reason = "gen_ai.response.finish_reason";
+  expect(answered.exporter.spans[0]!.attributes[reason]).toBe("end_turn");
+  expect(called.exporter.spans[0]!.attributes[reason]).toBe("tool_use");
+});

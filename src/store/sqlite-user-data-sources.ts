@@ -21,6 +21,7 @@ import {
   skills,
   skillVersions,
   toolCalls,
+  traceSpans,
   users,
 } from "./schema.ts";
 
@@ -75,6 +76,14 @@ class TableRowsSource implements IUserDataSource {
     return removed;
   }
 }
+
+/** Spans have no `user_id`: a user's are those of the traces their messages carry (ADR-0017). */
+const byMessageTrace = (userId: string): SQL =>
+  sql`${traceSpans.traceId} IN (SELECT ${messages.traceId} FROM ${messages} WHERE ${messages.userId} = ${userId})`;
+
+/** The stored spans of the user's Turns and Runs. It must run while their messages still exist. */
+export const traceDataSource = (db: JuneDb): IUserDataSource =>
+  new TableRowsSource("traces", db, [{ table: traceSpans, owned: byMessageTrace }]);
 
 /** Approvals, then the Tool calls they point at. */
 export const toolCallDataSource = (db: JuneDb): IUserDataSource =>

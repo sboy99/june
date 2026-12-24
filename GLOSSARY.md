@@ -88,6 +88,10 @@ _Avoid_: Agent run, cycle
 One model round trip inside a Loop.
 _Avoid_: Iteration, turn (a Turn is the whole user message and reply)
 
+**Trace step**:
+One span of a traced Turn or Run as the trace view shows it. Not a Step: one Step holds several trace steps.
+_Avoid_: Step (alone), node
+
 **Stop reason**:
 Why a Loop ended: the model finished, or a budget (steps, tokens, cost, time) ran out.
 _Avoid_: Exit code, finish reason

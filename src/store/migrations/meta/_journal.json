@@ -148,6 +148,13 @@
       "when": 1798113812690,
       "tag": "0020_live_schedule_events",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1798119170661,
+      "tag": "0021_trace_spans",
+      "breakpoints": true
     }
   ]
 }

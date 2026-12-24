@@ -35,10 +35,16 @@ export function replyGate(streamGuard: StreamGuard, tracer: ITracer): TurnGates[
   return async function* (stream, envelope, turn) {
     const span = tracer.startSpan("gate4", { traceId: envelope.traceId, parent: turn.parent });
     try {
-      yield* streamGuard.guard(stream, envelope, turn.onRedactions);
+      let verdict = "allow";
+      yield* streamGuard.guard(stream, envelope, (redactions) => {
+        if (redactions.length > 0) verdict = "redact";
+        turn.onRedactions(redactions);
+      });
+      span.setAttribute("gate4.verdict", verdict);
     } catch (error) {
       span.setError(safeErrorText(error));
       if (error instanceof StreamBlockedError) {
+        span.setAttribute("gate4.verdict", "deny");
         throw new TurnFailure("gate4_blocked", error.message);
       }
       throw error;

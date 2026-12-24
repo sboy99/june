@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { sessionIdSchema, traceIdSchema, traceStepIdSchema } from "./ids.ts";
+import { callIdSchema, sessionIdSchema, traceIdSchema, traceStepIdSchema } from "./ids.ts";
 
 const millis = z.number().nonnegative();
 
-/** One step of a traced Turn or Run. No route sends it yet. */
+/** One step of a traced Turn or Run: one span. `GET /traces/:traceId` sends them. */
 export const traceStepSchema = z.object({
   id: traceStepIdSchema,
   /** The OTel span's name. */
@@ -13,7 +13,13 @@ export const traceStepSchema = z.object({
   /** From the start of the trace. */
   startMs: millis,
   durationMs: millis,
-  status: z.enum(["running", "ok", "fail", "denied"]),
+  status: z.enum(["pending", "running", "ok", "fail", "denied"]),
+  /** The tool call a `tool` step ran: what a tool row in chat picks the step by. */
+  callId: callIdSchema.optional(),
+  /**
+   * What the inspector shows. A key is one of "model", "tokens in", "tokens out", "latency",
+   * "stop reason", "gate 1" to "gate 4" where it fits; a step may add its own.
+   */
   rows: z.array(z.object({ key: z.string(), value: z.string() })),
   code: z.string().optional(),
 });
@@ -21,7 +27,11 @@ export type TraceStep = z.infer<typeof traceStepSchema>;
 
 export const traceSchema = z.array(traceStepSchema);
 
-/** A traced Turn or Run as a list shows it. No route sends it yet. */
+/** `GET /traces`. */
+export const traceListQuerySchema = z.object({ sessionId: sessionIdSchema.optional() });
+export type TraceListQuery = z.infer<typeof traceListQuerySchema>;
+
+/** A traced Turn or Run as a list shows it. `GET /traces` sends them. */
 export const tracedRunSchema = z.object({
   id: traceIdSchema,
   sessionId: sessionIdSchema,

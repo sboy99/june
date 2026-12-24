@@ -9,7 +9,7 @@ import { SoulProvider } from "@june/context";
 import { InProcessEventBus } from "@june/events";
 import { FeedbackRecorder } from "@june/feedback";
 import { ArgsRedactionCheck } from "@june/guard";
-import { InMemorySpanExporter, Tracer } from "@june/obs";
+import { FanOutSpanExporter, InMemorySpanExporter, Tracer } from "@june/obs";
 import { SystemClock, UlidGenerator } from "@june/platform";
 import { SessionManager } from "@june/session";
 import {
@@ -23,6 +23,7 @@ import {
   SqliteSessionReader,
   SqliteSessionRepository,
   SqliteSkillRepository,
+  SqliteTraceStore,
   SqliteUserRepository,
 } from "@june/store";
 
@@ -58,7 +59,13 @@ export async function createEvalApp(options: EvalAppOptions): Promise<EvalApp> {
   const { clock = new SystemClock(), inputMaxChars = INPUT_MAX_CHARS } = options;
   const { ids = new UlidGenerator(clock), skillFiles = { read: async () => null } } = options;
   const exporter = new InMemorySpanExporter();
-  const tracer = new Tracer(exporter, clock);
+  const traces = new SqliteTraceStore(db);
+  const tracer = new Tracer(
+    new FanOutSpanExporter([exporter, traces], (error) => {
+      throw error;
+    }),
+    clock,
+  );
   const audit = new SqliteAuditLog(db);
   await new SqliteUserRepository(db).upsert(userId, clock.now().toISOString());
   const sessions = new SessionManager(
@@ -137,6 +144,7 @@ export async function createEvalApp(options: EvalAppOptions): Promise<EvalApp> {
   const app = createHonoApp({
     ...(userData ? { userData } : {}),
     jobs: new SqliteJobStore(db),
+    traces,
     skills: skillRepository,
     skillInjections: skillRepository,
     skillFiles,

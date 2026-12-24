@@ -126,14 +126,12 @@ export class TurnStream {
 
   /** Stores the user message and returns the Turn id (the message's id). */
   private async storeUserMessage(): Promise<string> {
-    this.userMessage = await this.deps.sessions.appendUser(
-      this.envelope.userId,
-      this.envelope.sessionId,
-      {
+    this.userMessage = await traced(this.deps, this.root, "message.store", () =>
+      this.deps.sessions.appendUser(this.envelope.userId, this.envelope.sessionId, {
         content: this.prepared.text,
         redactions: this.prepared.redactions,
         traceId: this.envelope.traceId,
-      },
+      }),
     );
     return this.userMessage.id;
   }

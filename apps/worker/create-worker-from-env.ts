@@ -1,6 +1,6 @@
 import { type Config, loadSkillMinerConfig } from "@june/config";
 import { type IClock, type IIdGenerator, safeErrorText } from "@june/core";
-import type { FileSpanExporter } from "@june/obs";
+import type { ISpanExporter } from "@june/obs";
 import type { JuneDb } from "@june/store";
 
 import { createWorker } from "./create-worker.ts";
@@ -18,7 +18,7 @@ import type { Worker } from "./worker-types.ts";
 export function createWorkerFromEnv(
   config: Config,
   db: JuneDb,
-  exporter: FileSpanExporter,
+  exporter: ISpanExporter,
   models: WorkerModels,
   runs: RunsDeps,
   clock: IClock,
