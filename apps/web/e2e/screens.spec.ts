@@ -21,6 +21,7 @@ for (const { id } of themes) {
         await page.goto(`/#${view}`);
         await expect(page.getByRole("navigation", { name: "View" })).toBeVisible();
         await expect(page.getByRole("tab").first()).toBeVisible();
+        if (view === "chat") await expect(page.getByRole("article").first()).toBeVisible();
         // A missing web font would pass for a change in the layout.
         const fonts = await page.evaluate(async () => {
           await document.fonts.ready;

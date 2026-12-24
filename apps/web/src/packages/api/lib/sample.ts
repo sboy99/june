@@ -2,7 +2,7 @@ import type { SeedMemory, SeedRun, SeedSchedule, SeedThread, SeedTrace } from ".
 
 const MINUTE_MS = 60_000;
 
-/** The prototype's sample threads. Its warning, error and ask rows have no stored form. */
+/** The prototype's sample threads. Its ask row has no stored form. */
 export function sampleThreads(now: number): readonly SeedThread[] {
   const ago = (minutes: number) => new Date(now - minutes * MINUTE_MS).toISOString();
   return [
@@ -23,9 +23,28 @@ export function sampleThreads(now: number): readonly SeedThread[] {
             "Limping means slow and loud. We don't take Route 9. Choir's rooted across the overpass, thirty, swaying. We go the drainage line.\n\n2.4 km. About ninety minutes at her pace. Gate opens at dusk, so we have room.",
           createdAt: ago(2),
           toolCalls: [
-            { tool: "memory.recall", args: { query: "mara, overpass, pharmacy" } },
-            { tool: "route.plan", args: { avoid: ["choir", "weepers"], pace: "slow" } },
+            {
+              tool: "memory.recall",
+              args: { query: "mara, overpass, pharmacy" },
+              durationMs: 200,
+            },
+            {
+              tool: "route.plan",
+              args: { avoid: ["choir", "weepers"], pace: "slow" },
+              durationMs: 1400,
+            },
           ],
+          diff: [
+            { kind: "did", text: "pharmacy marked no-go" },
+            { kind: "cost", text: "forty minutes" },
+          ],
+          chord: "[ Em — C — G — D ]",
+        },
+        {
+          role: "assistant",
+          kind: "warn",
+          content: "Choir ahead, twenty, swaying. Weeper scent on the wind. Long way, quiet.",
+          createdAt: ago(1),
         },
       ],
     },
@@ -54,10 +73,17 @@ export function sampleThreads(now: number): readonly SeedThread[] {
         { role: "user", content: "Anything on the radio tonight?", createdAt: ago(8600) },
         {
           role: "assistant",
+          kind: "error",
           content: "radio.scan failed. No signal on 104.7. Retrying in five minutes.",
           createdAt: ago(8600),
           toolCalls: [
-            { tool: "radio.scan", args: { frequency: "104.7" }, ok: false, output: "no signal" },
+            {
+              tool: "radio.scan",
+              args: { frequency: "104.7" },
+              ok: false,
+              output: "no signal",
+              durationMs: 5000,
+            },
           ],
         },
       ],

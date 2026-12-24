@@ -9,15 +9,23 @@ import type { ThreadRecord } from "./store.ts";
 
 export interface SeedMessage {
   readonly role: Message["role"];
+  /** `chat` when absent. */
+  readonly kind?: Message["kind"];
   readonly content: string;
   /** ISO 8601; the fake's current time when absent. */
   readonly createdAt?: string;
   readonly toolCalls?: readonly {
     readonly tool: string;
     readonly args?: Readonly<Record<string, unknown>>;
-    readonly ok?: boolean;
+    /** `allow` when absent. */
+    readonly verdict?: ToolCall["verdict"];
+    /** True when absent; null for a call that never ran. */
+    readonly ok?: boolean | null;
     readonly output?: string;
+    readonly durationMs?: number;
   }[];
+  readonly diff?: Message["diff"];
+  readonly chord?: string;
 }
 
 export interface SeedThread {
@@ -109,10 +117,11 @@ function toRecord(thread: SeedThread, now: number): ThreadRecord {
       callId: `${id}-c${n + 1}`,
       parentCallId: null,
       tool: call.tool,
-      verdict: "allow",
+      verdict: call.verdict ?? "allow",
       args: call.args ?? {},
-      ok: call.ok ?? true,
+      ok: call.ok === undefined ? true : call.ok,
       output: call.output ?? null,
+      durationMs: call.durationMs,
     })) as ToolCall[] | undefined;
     return check(
       messageSchema,
@@ -120,12 +129,14 @@ function toRecord(thread: SeedThread, now: number): ThreadRecord {
         id,
         sessionId: thread.id,
         role: message.role,
-        kind: "chat",
+        kind: message.kind ?? "chat",
         content: message.content,
         partial: false,
         traceId: `${id}-trace`,
         createdAt: message.createdAt ?? at,
         toolCalls: toolCalls ?? [],
+        diff: message.diff,
+        chord: message.chord,
       },
       "invalid seed",
     );

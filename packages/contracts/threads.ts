@@ -84,15 +84,22 @@ export const toolCallSchema = z.object({
   /** Null until the call has run, or when it never ran. */
   ok: z.boolean().nullable(),
   output: z.string().nullable(),
+  /** How long the call took. The server does not store it yet. */
+  durationMs: z.number().int().nonnegative().optional(),
 });
 export type ToolCall = z.infer<typeof toolCallSchema>;
+
+/** One thing a reply did, or what that cost. */
+export const diffLineSchema = z.object({ kind: z.enum(["did", "cost"]), text: z.string() });
+export type DiffLine = z.infer<typeof diffLineSchema>;
 
 /** One stored message. */
 export const messageSchema = z.object({
   id: messageIdSchema,
   sessionId: sessionIdSchema,
   role: z.enum(["user", "assistant"]),
-  kind: z.enum(["chat", "scheduled_result"]),
+  /** The server stores no warnings or errors yet. */
+  kind: z.enum(["chat", "scheduled_result", "warn", "error"]),
   content: z.string(),
   /** True when the reply was cut short or aborted. */
   partial: z.boolean(),
@@ -100,6 +107,10 @@ export const messageSchema = z.object({
   createdAt: z.iso.datetime(),
   /** A Turn's calls, oldest first: on its reply, or on its user message while there is no reply. */
   toolCalls: z.array(toolCallSchema).optional(),
+  /** A reply's outcome. The server does not say yet. */
+  diff: z.array(diffLineSchema).optional(),
+  /** Closes a reply after a quiet moment. The server does not say yet. */
+  chord: z.string().optional(),
 });
 export type Message = z.infer<typeof messageSchema>;
 
