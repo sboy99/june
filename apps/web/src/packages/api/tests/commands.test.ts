@@ -223,3 +223,16 @@ test("refuses a schedule that would fire within 15 minutes", async () => {
   expect(reply).toContain("at least 15 minutes apart");
   expect(await june.schedules.list()).toHaveLength(before);
 });
+
+test("schedules private text redacted, as June's cronjob Tool does", async () => {
+  const june = fake();
+
+  const { reply, stored } = await run(june, "remind me to mail ada@example.com daily at 7");
+
+  expect((await june.schedules.list()).map(({ name, prompt }) => ({ name, prompt }))).toEqual([
+    { name: "Mail [REDACTED:email]", prompt: "Mail [REDACTED:email]." },
+  ]);
+  expect(stored?.toolCalls).toMatchObject([{ tool: "cronjob", ok: true }]);
+  expect(JSON.stringify(stored?.toolCalls)).not.toContain("ada@example.com");
+  expect(reply).not.toContain("ada@example.com");
+});

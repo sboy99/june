@@ -1,6 +1,6 @@
 /** The prototype's commands that change something: remember, schedule, delete. */
 import { DEFAULT_TIMEZONE, planCron } from "@june/contracts/cron";
-import { isPrivateText } from "@june/contracts/private-text";
+import { isPrivateText, redactPrivateText } from "@june/contracts/private-text";
 import { scheduleName } from "@june/contracts/schedules";
 import { describeCron } from "../describe-cron.ts";
 
@@ -72,8 +72,8 @@ export const remember: Command = (text, world, message) => {
 export const schedule: Command = (text, world, message) => {
   if (!SCHEDULE.test(text)) return null;
   const cron = cronOf(text);
-  const task = taskOf(message);
-  if (isPrivateText(task)) return refusal("cronjob");
+  // June's cronjob Tool does not refuse private text: it stores the Schedule redacted.
+  const task = redactPrivateText(taskOf(message));
   const plan = planCron(cron, DEFAULT_TIMEZONE, world.now());
   if (!plan.ok) return { tools: [], reply: `${plan.error} Try every 15 minutes, or daily at 7.` };
   const prompt = `${task.replace(/^\w/, (first) => first.toUpperCase())}.`;

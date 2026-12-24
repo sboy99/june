@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { isPrivateText } from "@june/contracts/private-text";
+import { isPrivateText, redactPrivateText } from "@june/contracts/private-text";
 
 test.each([
   ["a private key", "-----BEGIN RSA PRIVATE KEY-----\nMIIB\n-----END RSA PRIVATE KEY-----"],
@@ -33,4 +33,14 @@ test("answers the same when asked twice", () => {
   const text = "Write to ada@example.com.";
 
   expect([isPrivateText(text), isPrivateText(text)]).toEqual([true, true]);
+});
+
+test.each([
+  ["Write to ada@example.com today.", "Write to [REDACTED:email] today."],
+  ["visa 4111 1111 1111 1111", "visa [REDACTED:card]"],
+  // Luhn-invalid: not a card, so it is left as written.
+  ["Order 4111 1111 1111 1112.", "Order 4111 1111 1111 1112."],
+  ["Authorization: Bearer abcdef0123456789abcdef", "Authorization: [REDACTED:bearer_token]"],
+])("redacts %j", (text, redacted) => {
+  expect(redactPrivateText(text)).toBe(redacted);
 });

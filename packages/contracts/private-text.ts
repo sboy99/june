@@ -1,6 +1,7 @@
 /**
- * What counts as a secret or a personal detail, written once: June's Gates redact with these rules,
- * and the API, the fake client and the web forms refuse with them.
+ * What counts as a secret or a personal detail, and how it is redacted, written once: June's Gates
+ * and the fake client redact with these rules, and the API, the fake client and the web forms refuse
+ * with them.
  */
 export interface RedactionRule {
   readonly kind: string;
@@ -67,9 +68,35 @@ export const PII_RULES: readonly RedactionRule[] = [
   },
 ];
 
-const matches = (text: string, { pattern, accept }: RedactionRule): boolean =>
-  [...text.matchAll(pattern)].some(([match]) => !accept || accept(match));
+export const redactionMarker = (kind: string): string => `[REDACTED:${kind}]`;
+
+export interface Redacted {
+  readonly text: string;
+  /** How many matches each rule replaced, in rule order; rules that replaced none are left out. */
+  readonly redactions: { readonly kind: string; readonly count: number }[];
+}
+
+/** Applies rules in order, each over the output of the previous one. */
+export function redactMatches(content: string, rules: readonly RedactionRule[]): Redacted {
+  let text = content;
+  const redactions: Redacted["redactions"] = [];
+  for (const { kind, pattern, accept } of rules) {
+    let count = 0;
+    text = text.replace(pattern, (match) => {
+      if (accept && !accept(match)) return match;
+      count += 1;
+      return redactionMarker(kind);
+    });
+    if (count > 0) redactions.push({ kind, count });
+  }
+  return { text, redactions };
+}
+
+const PRIVATE_RULES: readonly RedactionRule[] = [...SECRET_RULES, ...PII_RULES];
+
+/** The text with every secret and personal detail replaced by a marker, as June stores it. */
+export const redactPrivateText = (text: string): string => redactMatches(text, PRIVATE_RULES).text;
 
 /** Whether June's Gates would redact anything in the text. */
 export const isPrivateText = (text: string): boolean =>
-  [...SECRET_RULES, ...PII_RULES].some((rule) => matches(text, rule));
+  redactMatches(text, PRIVATE_RULES).redactions.length > 0;
