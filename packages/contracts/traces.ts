@@ -4,7 +4,7 @@ import { callIdSchema, sessionIdSchema, traceIdSchema, traceStepIdSchema } from 
 
 const millis = z.number().nonnegative();
 
-/** One step of a traced Turn or Run. No route sends it yet. */
+/** One step of a traced Turn or Run: one span. `GET /traces/:traceId` sends them. */
 export const traceStepSchema = z.object({
   id: traceStepIdSchema,
   /** The OTel span's name. */
@@ -27,7 +27,11 @@ export type TraceStep = z.infer<typeof traceStepSchema>;
 
 export const traceSchema = z.array(traceStepSchema);
 
-/** A traced Turn or Run as a list shows it. No route sends it yet. */
+/** `GET /traces`. */
+export const traceListQuerySchema = z.object({ sessionId: sessionIdSchema.optional() });
+export type TraceListQuery = z.infer<typeof traceListQuerySchema>;
+
+/** A traced Turn or Run as a list shows it. `GET /traces` sends them. */
 export const tracedRunSchema = z.object({
   id: traceIdSchema,
   sessionId: sessionIdSchema,

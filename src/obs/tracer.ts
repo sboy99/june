@@ -41,6 +41,12 @@ export class ActiveSpan {
     this.status = { code: "error", message };
   }
 
+  /** A span serialises as its own data, never its collaborators: the exporter reaches the database. */
+  public toJSON(): object {
+    const { name, traceId, spanId, parentSpanId, attributes, status } = this;
+    return { name, traceId, spanId, parentSpanId, attributes, status };
+  }
+
   public end(): void {
     if (this.ended) return;
     this.ended = true;

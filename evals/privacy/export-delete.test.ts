@@ -244,9 +244,12 @@ test("export then delete leaves only tombstoned audit rows, and Recall for the d
     "skill_files",
     "skills",
     "tool_calls",
+    "traces",
     "workspaces",
   ]);
   expect(bundle.sources.conversations?.messages?.length).toBe(2);
+  const exportedSpans = bundle.sources.traces?.trace_spans as { traceId: string }[];
+  expect(exportedSpans.length).toBeGreaterThan(0);
   expect(bundle.sources.conversations?.session_summaries).toMatchObject([
     { content: `summary of ${LEAVER}` },
   ]);
@@ -279,6 +282,9 @@ test("export then delete leaves only tombstoned audit rows, and Recall for the d
   expect(report.auditRowsTombstoned).toBeGreaterThan(0);
   // Nothing of the user is left anywhere with a user_id, in the indexes, or on disk.
   expect(total(rowsOf(LEAVER))).toBe(0);
+  const gone = new Set(exportedSpans.map((s) => s.traceId));
+  const left = db.all<{ trace_id: string }>("SELECT trace_id FROM trace_spans");
+  expect(left.filter((s) => gone.has(s.trace_id))).toEqual([]);
   expect(existsSync(join(skillsDir, LEAVER))).toBe(false);
   expect(existsSync(join(workspaceRoot, LEAVER))).toBe(false);
   expect(existsSync(join(workspaceRoot, BYSTANDER))).toBe(true);

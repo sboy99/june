@@ -15,6 +15,7 @@ import {
 import type { ActiveSpan } from "@june/obs";
 
 import type { TurnDeps } from "./deps.ts";
+import { traced } from "./traced.ts";
 
 /** The Session before this Turn, the Turn's stored user message, and the smallest summary-and-history budget the next Turn can get. */
 export interface FinishedTurn {
@@ -41,12 +42,16 @@ export class TurnFinalizer {
     try {
       const summaryJob = await this.summaryJob(turn, reply.content);
       // The reply and its Extraction, classification and summary jobs commit together, so a crash cannot lose a Turn (ADR-0005).
-      await this.deps.sessions.appendAssistant(
-        this.envelope.userId,
-        this.envelope.sessionId,
-        { ...reply, traceId: this.envelope.traceId },
-        [...this.turnJobs(turn.user.id), ...(summaryJob ? [summaryJob] : [])],
-      );
+      await traced(this.deps, this.root, "reply", async (span) => {
+        span.setAttribute("reply.partial", reply.partial);
+        span.setAttribute("gate4.verdict", reply.redactions.length > 0 ? "redact" : "allow");
+        await this.deps.sessions.appendAssistant(
+          this.envelope.userId,
+          this.envelope.sessionId,
+          { ...reply, traceId: this.envelope.traceId },
+          [...this.turnJobs(turn.user.id), ...(summaryJob ? [summaryJob] : [])],
+        );
+      });
       if (reply.partial) {
         await this.deps.audit.append({
           envelope: this.envelope,

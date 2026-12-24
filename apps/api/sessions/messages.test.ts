@@ -18,6 +18,7 @@ import {
   SqliteMessageRepository,
   SqliteSessionReader,
   SqliteSessionRepository,
+  SqliteTraceStore,
 } from "@june/store";
 
 import { createHonoApp } from "../hono.ts";
@@ -64,6 +65,7 @@ async function setup(script: readonly FakeStep[], gates?: TurnGates) {
       fakeClock(),
     ),
     userId: "local",
+    traces: new SqliteTraceStore(db),
     history: new SqliteSessionReader(db),
     admin: emptyMemoryAdmin,
     ...noMemoryWrites,

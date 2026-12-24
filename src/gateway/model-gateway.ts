@@ -173,6 +173,7 @@ export class ModelGateway implements IModelGateway {
     let started = false;
     let alive = false;
     let judged = false;
+    let calledTool = false;
     try {
       while (true) {
         const pending = Promise.race([iterator.next(), deadline.expired]);
@@ -193,7 +194,11 @@ export class ModelGateway implements IModelGateway {
           continue;
         }
         started = true;
-        if (chunk.type === "usage") this.recordUsage(span, model, chunk.usage);
+        if (chunk.type === "tool_call") calledTool = true;
+        if (chunk.type === "usage") {
+          this.recordUsage(span, model, chunk.usage);
+          span.setAttribute("gen_ai.response.finish_reason", calledTool ? "tool_use" : "end_turn");
+        }
         yield chunk;
       }
     } catch (error) {
