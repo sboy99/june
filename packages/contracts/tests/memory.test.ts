@@ -4,7 +4,7 @@ import {
   memoryListQuerySchema,
   memoryListSchema,
   memorySchema,
-  memoryUpdateRequestSchema,
+  memorySupersedeRequestSchema,
 } from "@june/contracts/memory";
 
 import { checkSchema } from "./fixtures.ts";
@@ -36,8 +36,8 @@ checkSchema(
 );
 
 checkSchema(
-  "memoryUpdateRequest",
-  memoryUpdateRequestSchema,
+  "memorySupersedeRequest",
+  memorySupersedeRequestSchema,
   { kind: "episodic", content: "tap fixed", importance: 0.4 },
   { kind: "semantic", content: "   " },
 );

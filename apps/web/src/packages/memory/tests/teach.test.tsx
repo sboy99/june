@@ -3,6 +3,7 @@ import { afterEach, expect, test } from "vitest";
 import type { JuneClient } from "../../api/client.ts";
 import { JuneError } from "../../api/errors.ts";
 import { MemoryView } from "../index.ts";
+import { ForgetNotices } from "../notices.ts";
 import { keys, renderMemory, rows } from "./load.tsx";
 
 afterEach(cleanup);
@@ -19,7 +20,7 @@ function teach(key: string, value: string, kind = "semantic") {
   fireEvent.click(screen.getByRole("button", { name: "Remember" }));
 }
 
-const HINT = "This looks like a secret. June doesn't keep those.";
+const HINT = "This looks like a secret or personal detail. June doesn't keep those.";
 
 test("teaches June a memory, and clears the form", async () => {
   const { june } = renderMemory(<MemoryView />);
@@ -36,17 +37,38 @@ test("teaches June a memory, and clears the form", async () => {
   expect(field("Value").value).toBe("");
 });
 
-test("edits the memory that has the key, rather than adding another", async () => {
+test("supersedes the memory that has the key, rather than adding another", async () => {
   const { june } = renderMemory(<MemoryView />);
   await loaded();
 
   teach("Mara", "walking again");
 
-  expect(await screen.findByText("Updated mara.")).toBeDefined();
+  expect(await screen.findByText("Superseded mara.")).toBeDefined();
   await waitFor(() => expect(rows()[0]?.slice(0, 2)).toEqual(["mara", "walking again · semantic"]));
   const memories = await june.memory.list();
   expect(memories).toHaveLength(6);
   expect(memories[0]?.id).not.toBe("mara");
+});
+
+test("sends a waiting forget before teaching its key again", async () => {
+  const { june } = renderMemory(
+    <>
+      <MemoryView />
+      <ForgetNotices />
+    </>,
+  );
+  await loaded();
+
+  fireEvent.click(screen.getByRole("button", { name: "Forget mara" }));
+  await waitFor(() => expect(keys()).not.toContain("mara"));
+  teach("mara", "walking again");
+
+  expect(await screen.findByText("Remembered mara.")).toBeDefined();
+  expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
+  const contents = (await june.memory.list()).map((memory) => memory.content);
+  expect(contents.filter((content) => content.startsWith("mara:"))).toEqual([
+    "mara: walking again",
+  ]);
 });
 
 test("hints at a secret, and shows why June refused it", async () => {
@@ -59,22 +81,27 @@ test("hints at a secret, and shows why June refused it", async () => {
   expect(screen.getByText(HINT)).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Remember" }));
 
-  expect((await screen.findByRole("alert")).textContent).toBe("June doesn't keep secrets.");
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "June doesn't keep secrets or personal details.",
+  );
   expect(await june.memory.list()).toHaveLength(6);
   expect(field("Value").value).toBe("sk-abc123def456");
 });
 
-test.each(["4111 1111 1111 1111", "4111-1111-1111-1111", "the password is owl"])(
-  "hints at %j",
-  async (value) => {
-    renderMemory(<MemoryView />);
-    await loaded();
+test.each([
+  "4111 1111 1111 1111",
+  "4111-1111-1111-1111",
+  "the password is owl",
+  "sam@june.test",
+  "+44 20 7946 0958",
+])("hints at %j", async (value) => {
+  renderMemory(<MemoryView />);
+  await loaded();
 
-    fill("Value", value);
+  fill("Value", value);
 
-    expect(screen.getByText(HINT)).toBeDefined();
-  },
-);
+  expect(screen.getByText(HINT)).toBeDefined();
+});
 
 const refusing = (error: Error) => (fake: JuneClient) => ({
   ...fake,

@@ -1,9 +1,10 @@
 import { type ForgetLearningDeps, forgetLearningState } from "@june/affect";
+import type { MemoryId } from "@june/contracts/ids";
 import type {
   forgetAllResponseSchema,
   MemoryCreateRequest,
   memorySchema,
-  MemoryUpdateRequest,
+  MemorySupersedeRequest,
 } from "@june/contracts/memory";
 import { SKILL_FORGET_JOB, skillForgetJobId } from "@june/core";
 import type {
@@ -81,9 +82,9 @@ export class MemoriesService {
   }
 
   /** Supersedes a live Memory with the user's correction: a Memory never changes. */
-  public async update(
-    memoryId: string,
-    input: MemoryUpdateRequest,
+  public async supersede(
+    memoryId: MemoryId,
+    input: MemorySupersedeRequest,
   ): Promise<WriteOutcome | { readonly status: "not_found" }> {
     const envelope = this.viewerEnvelope();
     const live = await this.deps.admin.list(envelope);
@@ -95,7 +96,7 @@ export class MemoriesService {
   }
 
   /** Forgets one Memory; an unknown id and another user's id are the same domain result. */
-  public async forget(memoryId: string): Promise<"forgotten" | "not_found"> {
+  public async forget(memoryId: MemoryId): Promise<"forgotten" | "not_found"> {
     try {
       await this.deps.admin.forget(memoryId, this.viewerEnvelope());
       return "forgotten";

@@ -12,7 +12,7 @@ import type {
   Memory,
   MemoryCreateRequest,
   MemoryListQuery,
-  MemoryUpdateRequest,
+  MemorySupersedeRequest,
 } from "@june/contracts/memory";
 import type {
   Run,
@@ -51,8 +51,10 @@ export interface PageQuery {
 export interface ForgetOptions {
   /** Aborting it inside the undo window of a deferring client keeps the Memory. */
   readonly signal?: AbortSignal;
-  /** The page is being left: the request must outlive it. */
-  readonly keepalive?: boolean;
+  /** A deferring client deletes without waiting, a forget that is already waiting too. */
+  readonly now?: boolean;
+  /** Called by a deferring client as the delete goes out: there is no undoing it after. */
+  readonly onSend?: () => void;
 }
 
 export interface ApprovalQuery {
@@ -111,8 +113,8 @@ export interface JuneClient {
     /** Importance first, then newest. */
     list(query?: MemoryListQuery): Promise<Memory[]>;
     create(input: MemoryCreateRequest): Promise<Memory>;
-    /** Supersedes the Memory with a corrected one, which has a new id. */
-    update(id: MemoryId, input: MemoryUpdateRequest): Promise<Memory>;
+    /** Replaces the Memory with a corrected one, which has a new id. */
+    supersede(id: MemoryId, input: MemorySupersedeRequest): Promise<Memory>;
     /** Deletes it for good. */
     forget(id: MemoryId, options?: ForgetOptions): Promise<void>;
     forgetAll(): Promise<ForgetAllResponse>;

@@ -10,9 +10,3 @@ export function check<Output>(schema: Schema<Output>, value: unknown, message: s
   if (!parsed.success) throw new JuneError("validation", message);
   return parsed.data;
 }
-
-// The last one is a card number: 13 to 19 digits, spaced or dashed.
-const SECRET =
-  /(password|passcode|api[ _-]?key|token|secret|pin\b|\bsk-[a-z0-9]|ssn|card number|\b(?:\d[ -]?){12,18}\d\b)/i;
-
-export const looksSecret = (text: string): boolean => SECRET.test(text);

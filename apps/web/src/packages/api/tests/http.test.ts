@@ -241,7 +241,7 @@ test("the areas the server has no routes for are not implemented", async () => {
   expect(sent).toEqual([]);
 });
 
-test("sends the forget of a page being left as a request that outlives it", async () => {
+test("sends every forget as a request that outlives its page, one already in flight too", async () => {
   const sent: RequestInit[] = [];
   const client = createHttpClient({
     baseUrl: BASE,
@@ -250,15 +250,10 @@ test("sends the forget of a page being left as a request that outlives it", asyn
       return new Response(null, { status: 204 });
     },
   });
-  const id = memoryIdSchema.parse("m/1");
 
-  await client.memory.forget(id);
-  await client.memory.forget(id, { keepalive: true });
+  await client.memory.forget(memoryIdSchema.parse("m/1"));
 
-  expect(sent.map((init) => [init.method, init.keepalive])).toEqual([
-    ["DELETE", false],
-    ["DELETE", true],
-  ]);
+  expect(sent.map((init) => [init.method, init.keepalive])).toEqual([["DELETE", true]]);
 });
 
 test("a deferred forget reaches the API with keepalive when the page is left", async () => {
