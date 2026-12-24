@@ -1,4 +1,4 @@
-import { sessionIdSchema } from "@june/contracts/ids";
+import { memoryIdSchema, sessionIdSchema } from "@june/contracts/ids";
 import type { StreamEvent } from "@june/contracts/stream";
 import { expect, test, vi } from "vitest";
 import { createHttpClient } from "../client.ts";
@@ -102,6 +102,15 @@ test("posts a message with its idempotency key", async () => {
   expect(sent[0]?.body).toBe('{"content":"hi"}');
   expect(sent[0]?.headers.get("Idempotency-Key")).toBe("k1");
   expect(sent[0]?.headers.get("Content-Type")).toBe("application/json");
+});
+
+test("posts a message's attachments beside its content", async () => {
+  const { client, sent } = clientWith(sse([META, DONE]));
+  const attachments = [{ type: "memory" as const, memoryId: memoryIdSchema.parse("m1") }];
+
+  await client.messages.send(ID, { text: "hi", attachments });
+
+  expect(sent[0]?.body).toBe('{"content":"hi","attachments":[{"type":"memory","memoryId":"m1"}]}');
 });
 
 test.each([

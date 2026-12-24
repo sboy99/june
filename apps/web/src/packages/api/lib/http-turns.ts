@@ -101,7 +101,11 @@ export function createHttpTurns(http: Http) {
       onAbort(options.signal, () => controller.abort());
       const headers = new Headers({ "Content-Type": "application/json" });
       if (input.idempotencyKey) headers.set("Idempotency-Key", input.idempotencyKey);
-      const body: SendMessageRequest = { content: input.text };
+      const { text, attachments } = input;
+      const body: SendMessageRequest = {
+        content: text,
+        ...(attachments?.length ? { attachments: [...attachments] } : {}),
+      };
       let response: Response | undefined;
       try {
         response = await http.request(`/sessions/${encodeURIComponent(threadId)}/messages`, {

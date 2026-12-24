@@ -23,9 +23,9 @@ export function createTurns({ speed, faults, ...deps }: TurnsDeps) {
   const wait = (ms: number) => clock.sleep(ms / speed);
   const begin = createTurnStarter({ ...deps, wait, takeTurnError: injected.takeTurnError });
 
-  const start = (threadId: SessionId, { text, idempotencyKey }: SendMessageInput): Turn => {
+  const start = (threadId: SessionId, { text, attachments, idempotencyKey }: SendMessageInput): Turn => {
     store.get(threadId);
-    const request = sendMessageRequestSchema.safeParse({ content: text });
+    const request = sendMessageRequestSchema.safeParse({ content: text, attachments });
     if (!request.success) throw new JuneError("validation", "a message cannot be empty");
     const key = idempotencyKey && `${threadId}:${idempotencyKey}`;
     const earlier = key ? keyed.get(key) : undefined;
