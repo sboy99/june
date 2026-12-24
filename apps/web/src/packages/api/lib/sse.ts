@@ -1,10 +1,14 @@
 export interface SseFrame {
   readonly event: string;
   readonly data: string;
+  /** The `id` field, when it is a whole number. */
+  readonly id?: number;
 }
 
 /** A line end, except a lone `\r` at the very end: its `\n` may be in the next chunk. */
 const LINE_END = /\r\n|\n|\r(?!$)/;
+
+const WHOLE_NUMBER = /^\d+$/;
 
 /** The text of the field `line` sets, or undefined when it sets another one. */
 function fieldOf(line: string, name: string): string | undefined {
@@ -22,6 +26,7 @@ export async function* sseFrames(body: ReadableStream<Uint8Array>): AsyncGenerat
   let rest = "";
   let event = "";
   let data: readonly string[] = [];
+  let id: number | undefined;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) return;
@@ -29,12 +34,18 @@ export async function* sseFrames(body: ReadableStream<Uint8Array>): AsyncGenerat
     rest = lines.pop() ?? "";
     for (const line of lines) {
       if (line === "") {
-        if (data.length > 0) yield { event: event || "message", data: data.join("\n") };
+        if (data.length > 0) {
+          const frame = { event: event || "message", data: data.join("\n") };
+          yield id === undefined ? frame : { ...frame, id };
+        }
+        id = undefined;
         event = "";
         data = [];
         continue;
       }
       event = fieldOf(line, "event") ?? event;
+      const numbered = fieldOf(line, "id");
+      if (numbered && WHOLE_NUMBER.test(numbered)) id = Number(numbered);
       const added = fieldOf(line, "data");
       if (added !== undefined) data = [...data, added];
     }

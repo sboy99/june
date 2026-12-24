@@ -251,12 +251,80 @@ test("reads out the response of the Turn a second send supersedes", async () => 
   await vi.waitFor(() => expect(first.bodyUsed).toBe(true));
 });
 
-test("throws a drop at once, as the server has nothing to reconnect to", async () => {
-  const numbered = 'event: delta\ndata: {"id":1,"text":"a"}\n\n';
-  const setTimer = vi.spyOn(globalThis, "setTimeout");
+const numbered = (id: number, text: string) =>
+  `id: ${id}\nevent: delta\ndata: ${JSON.stringify({ text })}\n\n`;
+const LIVE_META = `id: 1\n${META}`;
 
-  await expect(streamed(sse([numbered], "break"))).rejects.toMatchObject({ kind: "network" });
+test("copies the SSE id onto its event", async () => {
+  const events = await streamed(sse([LIVE_META, numbered(2, "a"), DONE]));
 
-  expect(setTimer).not.toHaveBeenCalled();
-  setTimer.mockRestore();
-}, 10_000);
+  expect(events.map((e) => e.id)).toEqual([1, 2, undefined]);
+});
+
+test("resumes a dropped stream after the last event seen, in the same Turn", async () => {
+  const { client, sent } = clientWith(
+    sse([LIVE_META, numbered(2, "a")], "break"),
+    new TypeError("fetch failed"),
+    sse([numbered(3, "b"), DONE]),
+  );
+  await client.messages.send(ID, { text: "hi" });
+
+  const events = await collect(client.stream(ID));
+
+  expect(events.map((e) => e.id)).toEqual([1, 2, 3, undefined]);
+  expect(sent[2]).toMatchObject({ method: "GET", url: `${BASE}/sessions/s1/stream?turnId=t1` });
+  expect(sent[2]?.headers.get("Last-Event-ID")).toBe("2");
+});
+
+test("gives up as not_found when June holds no log to resume", async () => {
+  const { client } = clientWith(
+    sse([LIVE_META], "break"),
+    json({ error: "no Turn to stream" }, 404),
+  );
+  await client.messages.send(ID, { text: "hi" });
+
+  await expect(collect(client.stream(ID))).rejects.toMatchObject({ kind: "not_found" });
+});
+
+test("sends a message whose response was lost again, under the same key", async () => {
+  const { client, sent } = clientWith(new TypeError("fetch failed"), sse([LIVE_META, DONE]));
+
+  await client.messages.send(ID, { text: "hi", idempotencyKey: "k1" });
+
+  expect(sent.map((s) => s.headers.get("Idempotency-Key"))).toEqual(["k1", "k1"]);
+  expect((await collect(client.stream(ID))).map((e) => e.type)).toEqual(["meta", "done"]);
+});
+
+test("does not send a message without a key twice", async () => {
+  const { client, sent } = clientWith(new TypeError("fetch failed"));
+
+  await expect(client.messages.send(ID, { text: "hi" })).rejects.toMatchObject({ kind: "network" });
+  expect(sent).toHaveLength(1);
+});
+
+const running = () => json({ error: "a request with this Idempotency-Key is still running" }, 409);
+
+test("joins the Turn that is still running under a repeated key", async () => {
+  const { client, sent } = clientWith(running(), sse([LIVE_META, DONE]));
+
+  await client.messages.send(ID, { text: "hi", idempotencyKey: "k1" });
+
+  expect((await collect(client.stream(ID))).map((e) => e.type)).toEqual(["meta", "done"]);
+  expect(sent[1]).toMatchObject({ method: "GET", url: `${BASE}/sessions/s1/stream` });
+  expect(sent[1]?.headers.has("Last-Event-ID")).toBe(false);
+});
+
+test("rejects a key that is taken by a Turn June no longer holds", async () => {
+  const { client } = clientWith(running(), json({ error: "no Turn to stream" }, 404));
+
+  await expect(
+    client.messages.send(ID, { text: "hi", idempotencyKey: "k1" }),
+  ).rejects.toMatchObject({ kind: "not_found" });
+});
+
+test("cancels the thread's running Turns", async () => {
+  const { client, sent } = clientWith(json({ cancelled: true }));
+
+  await expect(client.cancel(ID)).resolves.toEqual({ cancelled: true });
+  expect(sent[0]).toMatchObject({ method: "POST", url: `${BASE}/sessions/s1/cancel` });
+});

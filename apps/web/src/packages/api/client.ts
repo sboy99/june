@@ -16,6 +16,7 @@ import type { StreamEvent } from "@june/contracts/stream";
 import {
   type CancelTurnResponse,
   type CreateSessionResponse,
+  cancelTurnResponseSchema,
   createSessionResponseSchema,
   type MessagePage,
   messagePageSchema,
@@ -131,7 +132,7 @@ function queryString({ cursor, limit }: PageQuery): string {
 /** For the areas the server has no routes for yet. */
 const notImplemented = () => Promise.reject(new JuneError("server", "not implemented"));
 
-/** A `JuneClient` over the June API. So far the server has routes for threads and messages. */
+/** A `JuneClient` over the June API. So far the server has routes for threads, messages and Turns. */
 export function createHttpClient({
   baseUrl,
   token,
@@ -172,6 +173,9 @@ export function createHttpClient({
     },
     traces: { list: notImplemented, get: notImplemented },
     stream: turns.stream,
-    cancel: notImplemented,
+    cancel: async (threadId) =>
+      http.json(cancelTurnResponseSchema, `/sessions/${encodeURIComponent(threadId)}/cancel`, {
+        method: "POST",
+      }),
   };
 }
