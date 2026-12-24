@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { sessionIdSchema, traceIdSchema, traceStepIdSchema } from "./ids.ts";
+import { callIdSchema, sessionIdSchema, traceIdSchema, traceStepIdSchema } from "./ids.ts";
 
 const millis = z.number().nonnegative();
 
@@ -13,7 +13,13 @@ export const traceStepSchema = z.object({
   /** From the start of the trace. */
   startMs: millis,
   durationMs: millis,
-  status: z.enum(["running", "ok", "fail", "denied"]),
+  status: z.enum(["pending", "running", "ok", "fail", "denied"]),
+  /** The tool call a `tool` step ran: what a tool row in chat picks the step by. */
+  callId: callIdSchema.optional(),
+  /**
+   * What the inspector shows. A key is one of "model", "tokens in", "tokens out", "latency",
+   * "stop reason", "gate 1" to "gate 4" where it fits; a step may add its own.
+   */
   rows: z.array(z.object({ key: z.string(), value: z.string() })),
   code: z.string().optional(),
 });

@@ -21,6 +21,13 @@ const step = {
 checkSchema("traceStep", traceStepSchema, step, { ...step, kind: "network" });
 checkSchema("trace", traceSchema, [step], [{ ...step, durationMs: -1 }]);
 
+checkSchema(
+  "traceStep of a tool call",
+  traceStepSchema,
+  { ...step, kind: "tool", status: "pending", callId: "c-1" },
+  { ...step, callId: "" },
+);
+
 const traced = {
   id: "t-1",
   sessionId: "s-1",
