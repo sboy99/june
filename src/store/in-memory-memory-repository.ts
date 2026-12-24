@@ -38,7 +38,11 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
       throw new Error(`memory ${memory.id} already exists`);
     if (atomic.op) this.assertOpFree(atomic.op);
     this.memories = [...this.memories, memory];
-    for (const vector of vectors) this.storeVector(memory.id, vector);
+    const guarded = atomic.onlyWhileActive && embeddingVersionKey(atomic.onlyWhileActive);
+    const gone = guarded === this.activeVersion ? undefined : guarded;
+    for (const vector of vectors) {
+      if (embeddingVersionKey(vector.version) !== gone) this.storeVector(memory.id, vector);
+    }
     if (atomic.supersedes) await this.markSuperseded(memory.userId, atomic.supersedes, memory.id);
     if (atomic.op) await this.appendOp(atomic.op);
   }

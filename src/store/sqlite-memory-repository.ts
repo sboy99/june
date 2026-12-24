@@ -52,7 +52,8 @@ export class SqliteMemoryRepository implements IMemoryRepository {
         this.rowidOf(memory.id),
         memory.content,
       );
-      for (const vector of vectors) writeVector(this.db, memory.id, vector);
+      for (const vector of this.writable(vectors, atomic.onlyWhileActive))
+        writeVector(this.db, memory.id, vector);
       if (atomic.supersedes) {
         this.db.orm
           .update(memories)
@@ -240,8 +241,7 @@ export class SqliteMemoryRepository implements IMemoryRepository {
     if (!(await this.findById(userId, memoryId))) return false;
     const key = embeddingVersionKey(vector.version);
     return this.db.transaction(() => {
-      const active = this.db.orm.select().from(kv).where(eq(kv.key, ACTIVE_VERSION_KEY)).get();
-      if (active?.value !== key) return false;
+      if (this.activeKey() !== key) return false;
       writeVector(this.db, memoryId, vector);
       return true;
     });
@@ -254,8 +254,24 @@ export class SqliteMemoryRepository implements IMemoryRepository {
   }
 
   public async getActiveVersion(): Promise<EmbeddingVersion | null> {
+    const key = this.activeKey();
+    return key === null ? null : parseEmbeddingVersion(key);
+  }
+
+  private activeKey(): string | null {
     const row = this.db.orm.select().from(kv).where(eq(kv.key, ACTIVE_VERSION_KEY)).get();
-    return row ? parseEmbeddingVersion(row.value) : null;
+    return row?.value ?? null;
+  }
+
+  /** `vectors`, without the one of `guarded` when that version is no longer the active one. */
+  private writable(
+    vectors: readonly MemoryVector[],
+    guarded: EmbeddingVersion | undefined,
+  ): readonly MemoryVector[] {
+    if (!guarded) return vectors;
+    const key = embeddingVersionKey(guarded);
+    if (this.activeKey() === key) return vectors;
+    return vectors.filter((v) => embeddingVersionKey(v.version) !== key);
   }
 
   public async setActiveVersion(version: EmbeddingVersion): Promise<void> {

@@ -20,7 +20,8 @@ export class OpEmbedder {
     );
     if (toEmbed.length === 0) return checked;
     const texts = toEmbed.map((i) => contentOf(checked[i]!));
-    const versions = await this.writeVersions();
+    const active = await this.repo.getActiveVersion();
+    const versions = this.writeVersions(active);
     const batches = await this.tryEmbed(texts, versions);
     if (batches === null) return checked.map((c) => ({ ...c, vectors: [] }));
     return checked.map((c, i) => {
@@ -28,6 +29,7 @@ export class OpEmbedder {
       if (at < 0 || c.denied !== undefined) return c;
       return {
         ...c,
+        ...(active ? { activeAtEmbed: active } : {}),
         vectors: versions.map((version, v) => ({ version, embedding: batches[v]![at]! })),
       };
     });
@@ -45,8 +47,7 @@ export class OpEmbedder {
     }
   }
 
-  private async writeVersions(): Promise<readonly EmbeddingVersion[]> {
-    const active = await this.repo.getActiveVersion();
+  private writeVersions(active: EmbeddingVersion | null): readonly EmbeddingVersion[] {
     const wanted = this.wantedVersion;
     if (!active || embeddingVersionKey(active) === embeddingVersionKey(wanted)) return [wanted];
     return [active, wanted];

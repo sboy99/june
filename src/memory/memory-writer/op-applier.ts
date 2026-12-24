@@ -51,6 +51,7 @@ export class OpApplier {
     await this.repo.insertWithVectors(memory, item.vectors, {
       ...(op.op === "supersede" ? { supersedes: op.targetId } : {}),
       op: this.opRecord(op, outcome, envelope, now),
+      ...(item.activeAtEmbed ? { onlyWhileActive: item.activeAtEmbed } : {}),
     });
     return outcome;
   }

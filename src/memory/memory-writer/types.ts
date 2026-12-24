@@ -44,6 +44,8 @@ export type Checked =
       readonly denied?: undefined;
       readonly content: string;
       readonly vectors: readonly MemoryVector[];
+      /** The version that was active when `vectors` were embedded. */
+      readonly activeAtEmbed?: EmbeddingVersion;
     };
 
 /** What applying one op did: the result plus what its `memory_ops` and audit rows record. */
