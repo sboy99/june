@@ -36,7 +36,10 @@ export interface ActiveVersionSource {
 }
 
 export interface MemoryRecallDeps {
-  readonly repo: Pick<IMemoryRepository, "vectorSearch" | "keywordSearch" | "markRecalled">;
+  readonly repo: Pick<
+    IMemoryRepository,
+    "vectorSearch" | "keywordSearch" | "listLive" | "markRecalled"
+  >;
   readonly embedder: IEmbedder;
   readonly versions: ActiveVersionSource;
   readonly ranking: RecallRanking;
@@ -52,7 +55,9 @@ const isRecallable = (m: Memory, userId: string, now: string): boolean =>
 /**
  * Ranked Recall: embeds the query with the active Embedding version, runs the vector and keyword
  * searches, fuses them by reciprocal rank and ranks with `rankRecall`. With no active version yet,
- * it recalls by keyword only. Errors (embedder, store) reject; the caller decides what a failure means.
+ * it recalls by keyword only. When the query cannot be embedded, the newest live Semantic memories
+ * stand in for the vector results (marked `recall.degraded`), so an outage does not make june forget
+ * the user. Store errors reject; the caller decides what a failure means.
  */
 export class MemoryRecall implements IMemoryReader {
   constructor(private readonly deps: MemoryRecallDeps) {}
@@ -73,7 +78,7 @@ export class MemoryRecall implements IMemoryReader {
     return withSpan(this.deps.tracer, "recall", spanOptions, async (span) => {
       const version = await this.deps.versions.get();
       span.setAttribute("recall.version", version ? embeddingVersionKey(version) : NO_VERSION);
-      const hits = await this.search(query, envelope.userId, version, options.order);
+      const hits = await this.search(query, envelope.userId, version, options.order, span);
       span.setAttribute("recall.hits", hits.length);
       if (options.order !== "relevance") this.stampRecalled(envelope.userId, hits, span);
       return hits;
@@ -94,10 +99,11 @@ export class MemoryRecall implements IMemoryReader {
     userId: string,
     version: EmbeddingVersion | null,
     order: RecallOptions["order"],
+    span: ITraceSpan,
   ): Promise<readonly MemoryHit[]> {
     const now = this.now();
     const [vector, keyword] = await Promise.all([
-      version ? this.vectorHits(query.text, userId, version, now) : [],
+      version ? this.vectorOrRecentHits(query.text, userId, version, now, span) : [],
       this.deps.repo.keywordSearch(userId, query.text, RECALL_SEARCH_K, now),
     ]);
     const byId = new Map<string, Memory>();
@@ -111,6 +117,20 @@ export class MemoryRecall implements IMemoryReader {
       .map(({ id, score, relevance }) => ({ memory: byId.get(id)!, score, relevance }));
   }
 
+  private async vectorOrRecentHits(
+    text: string,
+    userId: string,
+    version: EmbeddingVersion,
+    now: string,
+    span: ITraceSpan,
+  ): Promise<readonly Memory[]> {
+    const hits = await this.vectorHits(text, userId, version, now);
+    if (hits !== null) return hits;
+    span.setAttribute("recall.degraded", true);
+    const recent = await this.deps.repo.listLive(userId, now, "semantic");
+    return recent.slice(0, RECALL_SEARCH_K);
+  }
+
   /**
    * Vector search under the cached version. Empty means the cache may be stale (a re-index switched
    * and deleted that version's vectors), so it re-reads the version and retries if it changed.
@@ -120,21 +140,27 @@ export class MemoryRecall implements IMemoryReader {
     userId: string,
     version: EmbeddingVersion,
     now: string,
-  ): Promise<readonly Memory[]> {
+  ): Promise<readonly Memory[] | null> {
     const hits = await this.vectorSearch(text, userId, version, now);
-    if (hits.length > 0 || !this.deps.versions.refresh) return hits;
+    if (hits === null || hits.length > 0 || !this.deps.versions.refresh) return hits;
     const fresh = await this.deps.versions.refresh();
     if (!fresh || embeddingVersionKey(fresh) === embeddingVersionKey(version)) return hits;
     return this.vectorSearch(text, userId, fresh, now);
   }
 
+  /** Null when the embedder fails; its `embed` span records why. */
   private async vectorSearch(
     text: string,
     userId: string,
     version: EmbeddingVersion,
     now: string,
-  ): Promise<readonly Memory[]> {
-    const [embedding] = await this.deps.embedder.embed([text], version, "query");
+  ): Promise<readonly Memory[] | null> {
+    let embedding: Float32Array | undefined;
+    try {
+      [embedding] = await this.deps.embedder.embed([text], version, "query");
+    } catch {
+      return null;
+    }
     if (!embedding) return [];
     return this.deps.repo.vectorSearch(userId, embedding, version, RECALL_SEARCH_K, now);
   }

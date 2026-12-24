@@ -218,3 +218,13 @@ test("marks the span failed with the error name only, never the key", async () =
   expect(spans[0]).toMatchObject({ error: "EmbedderError", ended: true });
   expect(JSON.stringify(spans)).not.toContain("CANARY");
 });
+
+test("reports a degraded hosted function as unavailable and retryable, not a bad request", async () => {
+  const detail = "Function id 'x': DEGRADED function cannot be invoked";
+  const { embedder } = build(() => Response.json({ status: 400, detail }, { status: 400 }));
+
+  const error = await embedder.embed(["a"], version).catch((e: unknown) => e);
+
+  expect((error as EmbedderError).message).toBe("Embedding provider is unavailable");
+  expect((error as EmbedderError).retryable).toBe(true);
+});

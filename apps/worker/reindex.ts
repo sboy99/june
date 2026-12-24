@@ -22,6 +22,8 @@ export interface Reindex {
   readonly reindexer: Reindexer;
   /** Worker start-up: switch at once on a fresh install, or enqueue the re-index. */
   readonly schedule: (envelope: Envelope) => Promise<ScheduleOutcome>;
+  /** Embeds one batch of Memories written while the embedder was down. Returns how many. */
+  readonly backfill: () => Promise<number>;
 }
 
 /** Builds the `Reindexer` over the real store; the worker and the evals share it. */
@@ -35,5 +37,9 @@ export function createReindex(
     reindexer,
     schedule: (envelope) =>
       scheduleReindex({ repo, queue, reindexer, clock }, deps.wantedVersion, envelope),
+    backfill: async () => {
+      const active = await repo.getActiveVersion();
+      return active ? reindexer.embedBatch(active) : 0;
+    },
   };
 }
