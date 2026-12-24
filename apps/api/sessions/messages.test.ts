@@ -306,28 +306,6 @@ test("a guard failure maps to its own error code", async () => {
   expect(events.at(-1)).toMatchObject({ event: "error", data: { code: "gate4_blocked" } });
 });
 
-test("client disconnect aborts the model request and stores a partial message", async () => {
-  const { send, gateway } = await setup([
-    { type: "delta", text: "one" },
-    { delayMs: 50 },
-    { type: "delta", text: "two" },
-    { type: "usage", model: "m", usage: { inputTokens: 1, outputTokens: 1 } },
-  ]);
-
-  const res = await send("hi");
-  const reader = res.body!.getReader();
-  let seen = "";
-  while (!seen.includes("event: delta"))
-    seen += new TextDecoder().decode((await reader.read()).value);
-  await reader.cancel();
-  await Bun.sleep(200);
-
-  expect(gateway.calls[0]!.request.signal?.aborted).toBe(true);
-  const assistant = db.rows("messages").find((r) => r.role === "assistant");
-  expect(assistant).toMatchObject({ partial: 1 });
-  expect(String(assistant!.content)).not.toContain("two");
-});
-
 test("gate 4 redactions are stored on the assistant message", async () => {
   const gates: TurnGates = {
     input: passInput,

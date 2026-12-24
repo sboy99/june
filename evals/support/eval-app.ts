@@ -40,7 +40,17 @@ export {
  * `apps/api/main.ts` uses, so the evals exercise production guard wiring.
  */
 export async function createEvalApp(options: EvalAppOptions): Promise<EvalApp> {
-  const { db, userId, gateway, guards = "real", onEcho, logger, metrics, inFlight } = options;
+  const {
+    db,
+    userId,
+    gateway,
+    guards = "real",
+    onEcho,
+    logger,
+    metrics,
+    inFlight,
+    turnTiming,
+  } = options;
   const { health, inbound, memory = {}, userData: userDataOptions } = options;
   const { clock = new SystemClock(), inputMaxChars = INPUT_MAX_CHARS } = options;
   const { ids = new UlidGenerator(clock), skillFiles = { read: async () => null } } = options;
@@ -153,6 +163,7 @@ export async function createEvalApp(options: EvalAppOptions): Promise<EvalApp> {
     ...(logger ? { logger } : {}),
     ...(metrics ? { metrics } : {}),
     ...(inFlight ? { inFlight } : {}),
+    ...(turnTiming ? { turnTiming } : {}),
     ...(health ? { health } : {}),
     ...inbound,
   });

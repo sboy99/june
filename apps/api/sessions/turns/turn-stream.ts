@@ -94,8 +94,7 @@ export class TurnStream {
       completed: this.draft.completed,
       steps: this.draft.steps,
     });
-    const closing = this.closingEvent();
-    if (closing) yield closing;
+    yield this.closingEvent();
   }
 
   private buildContext(): Promise<BuiltContext> {
@@ -178,8 +177,8 @@ export class TurnStream {
     );
   }
 
-  /** The last SSE event: `error` on failure, else `done`; nothing for a cut-short stream. */
-  private closingEvent(): TurnEvent | undefined {
+  /** The last SSE event: `error` on failure, else `done`, marked cancelled when the Turn was cut short. */
+  private closingEvent(): TurnEvent {
     const { failure } = this.draft;
     if (failure) {
       return {
@@ -188,7 +187,7 @@ export class TurnStream {
       };
     }
     if (this.draft.completed) return { event: "done", data: this.draft.doneData() };
-    return undefined;
+    return { event: "done", data: { partial: true, stopReason: "cancelled" } };
   }
 }
 

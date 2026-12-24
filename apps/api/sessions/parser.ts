@@ -29,6 +29,16 @@ export function parseLimit(limit: string | undefined): ParsedLimit {
   return { ok: true, limit: Math.min(Number(limit), MAX_PAGE_SIZE) };
 }
 
+export type ParsedEventId =
+  { readonly ok: true; readonly id: number } | { readonly ok: false; readonly error: string };
+
+/** Validates `Last-Event-ID`: the id of the last event the client saw, 0 when absent. */
+export function parseLastEventId(header: string | undefined): ParsedEventId {
+  if (header === undefined) return { ok: true, id: 0 };
+  if (!/^\d+$/.test(header)) return { ok: false, error: "Last-Event-ID must be a whole number" };
+  return { ok: true, id: Number(header) };
+}
+
 const positionSchema = z.tuple([z.iso.datetime(), z.string().min(1)]);
 
 /** The Session list's cursor: the position of a page's last Session, opaque to clients. */

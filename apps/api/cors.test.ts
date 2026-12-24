@@ -37,14 +37,14 @@ test("a preflight from the web app's origin is answered without a token", async 
     headers: {
       origin: WEB,
       "access-control-request-method": "POST",
-      "access-control-request-headers": "authorization,content-type,idempotency-key",
+      "access-control-request-headers": "authorization,content-type,idempotency-key,last-event-id",
     },
   });
 
   expect(response.status).toBe(204);
   expect(response.headers.get("access-control-allow-origin")).toBe(WEB);
   expect(response.headers.get("access-control-allow-headers")).toBe(
-    "Authorization,Content-Type,Idempotency-Key",
+    "Authorization,Content-Type,Idempotency-Key,Last-Event-ID",
   );
 });
 

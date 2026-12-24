@@ -47,3 +47,10 @@ test("an event carries the id a client resumes from", () => {
 test("an unknown type is refused", () => {
   expect(streamEventSchema.safeParse({ type: "token", text: "a" }).success).toBe(false);
 });
+
+test("a cancelled done event parses, and only as a partial one", () => {
+  const cancelled = { type: "done", id: 4, partial: true, stopReason: "cancelled" } as const;
+
+  expect(streamEventSchema.parse(cancelled)).toEqual(cancelled);
+  expect(streamEventSchema.safeParse({ ...cancelled, partial: false }).success).toBe(false);
+});
