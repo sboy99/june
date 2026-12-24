@@ -21,7 +21,7 @@ import {
 import { createHonoApp } from "../hono.ts";
 import { noAffect } from "../shared/empty-affect.ts";
 import { noFeedback } from "../shared/empty-feedback.ts";
-import { emptyMemoryAdmin, noLearning } from "../shared/empty-memory-admin.ts";
+import { emptyMemoryAdmin, noLearning, noMemoryWrites } from "../shared/empty-memory-admin.ts";
 import { emptySkills } from "../shared/empty-skills.ts";
 import { passThroughGates } from "../shared/pass-through-gates.ts";
 import { createTestLoop } from "../shared/test-loop.ts";
@@ -47,6 +47,7 @@ beforeEach(async () => {
     userId: "local",
     history: new SqliteSessionReader(db),
     admin: emptyMemoryAdmin,
+    ...noMemoryWrites,
     feedback: noFeedback,
     affect: noAffect,
     learning: noLearning,
