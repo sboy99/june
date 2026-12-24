@@ -13,10 +13,16 @@ beforeEach(() => {
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
+  // And it lays nothing out, so the chat's virtual list would hold no rows.
+  for (const size of ["clientHeight", "offsetHeight"]) {
+    Object.defineProperty(HTMLElement.prototype, size, { configurable: true, get: () => 800 });
+  }
 });
 
 afterEach(() => {
   cleanup();
+  Reflect.deleteProperty(HTMLElement.prototype, "clientHeight");
+  Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
   vi.unstubAllGlobals();
   localStorage.clear();
   window.history.replaceState(null, "", "/");

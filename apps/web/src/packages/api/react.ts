@@ -44,6 +44,8 @@ export const queryKeys = {
     all: messages,
     list: (threadId: SessionId, query: PageQuery = {}) =>
       [...messages, "list", threadId, query] as const,
+    /** Every page of a thread read so far. Its data has another shape than one page's. */
+    pages: (threadId: SessionId) => [...messages, "pages", threadId] as const,
   },
   approvals: {
     all: approvals,

@@ -15,7 +15,8 @@ export function toRows(messages: readonly Message[]): readonly Row[] {
   return messages.flatMap(partsOf).reduce<readonly Row[]>((rows, row) => {
     const last = rows.at(-1);
     if (row.type !== "tools" || last?.type !== "tools") return rows.concat(row);
-    return rows.slice(0, -1).concat({ ...last, steps: last.steps.concat(row.steps) });
+    // Named for its newest message: an older page can add calls above, never below.
+    return rows.slice(0, -1).concat({ ...row, steps: last.steps.concat(row.steps) });
   }, []);
 }
 
