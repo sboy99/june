@@ -153,3 +153,28 @@ test("keeps the last line in view as the input grows", async ({ page }) => {
 
   await expect.poll(() => fromEnd(page)).toBeLessThanOrEqual(1);
 });
+
+/** The fake thinks this long before June's first `delta`, which follows one tick later. */
+const THINK_MS = 600;
+const DELTA_MS = 16;
+const FIRST_TOKEN_BUDGET_MS = 100;
+
+// On a paused clock, so that the wait is the app's own and not the machine's.
+test("shows the first token within 100 ms of the event that carries it", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/");
+  const input = page.getByRole("textbox", { name: "Message June" });
+  await expect(input).toBeVisible();
+  await page.clock.pauseAt(Date.now() + 60_000);
+
+  // A message June answers without a tool.
+  await input.fill("help");
+  await input.press("Enter");
+  await page.clock.runFor(THINK_MS);
+  const caret = log(page).locator("[data-caret]");
+  await expect(caret).toHaveCount(0);
+
+  await page.clock.runFor(DELTA_MS + FIRST_TOKEN_BUDGET_MS);
+
+  await expect(caret).toBeVisible();
+});
