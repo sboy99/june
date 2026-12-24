@@ -11,6 +11,7 @@ import { JuneError } from "../errors.ts";
 import { looksSecret } from "../secrets.ts";
 import { check } from "./check.ts";
 import { nextFire } from "./cron.ts";
+import { nameOf } from "./fire.ts";
 import type { SeedRun, SeedSchedule } from "./seed.ts";
 
 /** A Schedule, and the Session its results are delivered into. */
@@ -33,7 +34,12 @@ export function scheduleRecord(
   fields: Record<string, unknown>,
   originSessionId: string | undefined,
 ): ScheduleRecord {
-  return { ...check(scheduleSchema, fields, "invalid schedule"), originSessionId };
+  const named = {
+    name: nameOf(String(fields.prompt)),
+    ...fields,
+    sessionId: originSessionId ?? null,
+  };
+  return { ...check(scheduleSchema, named, "invalid schedule"), originSessionId };
 }
 
 export function seededSchedule(seed: SeedSchedule, now: number): ScheduleRecord {
@@ -74,5 +80,5 @@ export function newSchedule(
     nextRunAt: nextRunAt(request.cron, timezone, now),
     createdAt: iso(now),
   };
-  return scheduleRecord(fields, originSessionId);
+  return scheduleRecord(fields, request.sessionId ?? originSessionId);
 }

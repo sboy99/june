@@ -24,7 +24,7 @@ const call = (callId: string, toolName: string, args: Record<string, unknown>): 
   args,
 });
 
-test("a risky Tool call in a Run is denied, alerts once, and the Run still finishes", async () => {
+test("a risky Tool call in a Run is denied, alerts once, and the Run ends denied", async () => {
   const gateway = FakeModelGateway.steps([
     [call("c1", "shell", { command: "rm -rf hidden-arg" }), RUN_USAGE],
     [{ type: "delta", text: "could not do it" }, RUN_USAGE],
@@ -38,7 +38,10 @@ test("a risky Tool call in a Run is denied, alerts once, and the Run still finis
 
   expect(db.rows("tool_calls").map((r) => [r.tool, r.verdict])).toEqual([["shell", "deny"]]);
   expect(db.rows("approvals")).toHaveLength(0);
-  expect(db.rows("runs")[0]).toMatchObject({ status: "succeeded" });
+  expect(db.rows("runs")[0]).toMatchObject({
+    status: "denied",
+    error: "Denied tool calls: shell x1.",
+  });
   expect(alerts()).toHaveLength(1);
   const origin = db
     .rows("messages")

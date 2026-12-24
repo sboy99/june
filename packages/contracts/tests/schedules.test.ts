@@ -3,7 +3,6 @@ import {
   runSchema,
   scheduleCreateRequestSchema,
   scheduleListSchema,
-  schedulePatchRequestSchema,
   scheduleSchema,
   scheduleUpdateRequestSchema,
 } from "@june/contracts/schedules";
@@ -14,6 +13,8 @@ const AT = "2026-12-24T10:00:00.000Z";
 
 const schedule = {
   id: "sc-1",
+  name: "Depot check",
+  sessionId: "s-1",
   cron: "0 18 * * 1-5",
   timezone: "Asia/Kolkata",
   prompt: "check the depot",
@@ -35,7 +36,6 @@ const run = {
 
 checkSchema("schedule", scheduleSchema, schedule, { ...schedule, status: "off" });
 checkSchema("scheduleList", scheduleListSchema, [schedule], schedule);
-checkSchema("schedulePatchRequest", schedulePatchRequestSchema, { status: "active" }, {});
 checkSchema("run", runSchema, run, { ...run, status: "ok" });
 checkSchema("runList", runListSchema, [run], [{ ...run, startedAt: 0 }]);
 checkSchema(

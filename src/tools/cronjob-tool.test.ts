@@ -28,6 +28,7 @@ function memoryRepo(): IScheduleRepository & { rows: Schedule[] } {
       return index >= 0;
     },
     setStatus: async () => true,
+    update: async () => "updated",
     listDue: async () => [],
   };
 }
@@ -60,6 +61,7 @@ test("create stores the Schedule with its next fire time and origin Session", as
     {
       id: "id1",
       userId: "u",
+      name: "Check the build",
       cron: "0 * * * *",
       timezone: "UTC",
       prompt: "check the build",

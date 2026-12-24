@@ -119,6 +119,7 @@ export async function seedSchedule(
   const schedule: Schedule = {
     id: "sch1",
     userId,
+    name: "Wind",
     cron: "0 10 * * *",
     timezone: "UTC",
     prompt: "summarize my inbox",

@@ -11,6 +11,7 @@ import {
   fakeIds,
   type IModelGateway,
   type ModelRequest,
+  RUN_JOB,
   type Schedule,
   type Tier,
 } from "@june/core";
@@ -20,6 +21,7 @@ import { FakeSandboxFactory } from "@june/sandbox";
 import { SessionManager } from "@june/session";
 import {
   JuneDb,
+  SqliteJobStore,
   SqliteMemoryRepository,
   SqliteMessageRepository,
   SqliteScheduleRepository,
@@ -108,6 +110,7 @@ async function addSchedule(env: Setup, overrides: Partial<Schedule> = {}): Promi
   const schedule: Schedule = {
     id: "sch1",
     userId: USER,
+    name: "Wind",
     cron: "0 10 * * *",
     timezone: "UTC",
     prompt: "summarize my inbox",
@@ -233,7 +236,7 @@ test("Recall is on and Extraction is off for a Run", async () => {
   expect(rowsOf(env.db, "jobs").filter((j) => j.kind === "memory.extract")).toHaveLength(0);
 });
 
-test("a risky Tool call is denied without an Approval and the Run still finishes", async () => {
+test("a risky Tool call is denied without an Approval and the Run ends denied", async () => {
   const gateway = FakeModelGateway.steps([
     [{ type: "tool_call", callId: "c1", toolName: "shell", args: { command: "ls" } }, USAGE],
     [{ type: "delta", text: "could not list" }, USAGE],
@@ -244,7 +247,7 @@ test("a risky Tool call is denied without an Approval and the Run still finishes
   await env.worker.scheduler!.tick(NOW);
   await env.worker.runner.drain();
 
-  expect(rowsOf(env.db, "runs")[0]).toMatchObject({ status: "succeeded" });
+  expect(rowsOf(env.db, "runs")[0]).toMatchObject({ status: "denied" });
   expect(rowsOf(env.db, "tool_calls")[0]).toMatchObject({ tool: "shell", verdict: "deny" });
   expect(rowsOf(env.db, "approvals")).toHaveLength(0);
 });
@@ -371,7 +374,7 @@ test("a budget stop alerts once in the origin Session and is not retried", async
   expect(rowsOf(env.db, "jobs")[0]).toMatchObject({ status: "done", attempts: 1 });
 });
 
-test("a denied risky Tool call alerts once with tool names and counts, and the Run still succeeds", async () => {
+test("a denied risky Tool call alerts once with tool names and counts, and the Run ends denied", async () => {
   const gateway = FakeModelGateway.steps([
     [
       { type: "tool_call", callId: "c1", toolName: "shell", args: { command: "ls hidden-arg" } },
@@ -386,7 +389,7 @@ test("a denied risky Tool call alerts once with tool names and counts, and the R
   await env.worker.scheduler!.tick(NOW);
   await env.worker.runner.drain();
 
-  expect(rowsOf(env.db, "runs")[0]).toMatchObject({ status: "succeeded" });
+  expect(rowsOf(env.db, "runs")[0]).toMatchObject({ status: "denied" });
   expect(alertsOf(env.db)).toHaveLength(1);
   const history = await env.sessions.history(USER, schedule.originSessionId);
   expect(history.map((m) => m.kind)).toEqual(["scheduled_result", "warn"]);
@@ -426,4 +429,25 @@ test("a Loop failure that a retry recovers from raises no alert", async () => {
   await env.worker.runner.drain();
 
   expect(alertsOf(env.db)).toHaveLength(0);
+});
+
+test("a Run asked for by hand runs a paused Schedule and leaves its next fire time", async () => {
+  const env = await setup();
+  await addSchedule(env, { status: "paused", nextRunAt: "2026-03-02T10:00:00.000Z" });
+  const payload = { userId: USER, scheduleId: "sch1", fireTime: FIRE, manualId: "m1" };
+  await new SqliteJobStore(env.db).insert({
+    id: "schedule.run:sch1:manual:m1",
+    kind: RUN_JOB,
+    payload: JSON.stringify(payload),
+    maxAttempts: 3,
+    runAt: NOW,
+    now: NOW,
+  });
+
+  await env.worker.runner.drain();
+
+  expect(rowsOf(env.db, "runs")).toMatchObject([{ id: "run:sch1:manual:m1", status: "succeeded" }]);
+  expect(rowsOf(env.db, "schedules")).toMatchObject([
+    { status: "paused", next_run_at: "2026-03-02T10:00:00.000Z" },
+  ]);
 });

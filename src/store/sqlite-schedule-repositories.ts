@@ -4,12 +4,21 @@ import type {
   Run,
   RunOutcome,
   Schedule,
+  ScheduleChanges,
   ScheduleStatus,
+  ScheduleUpdateResult,
 } from "@june/core";
+import { scheduleName } from "@june/core";
 import { and, desc, eq, lte, sql } from "drizzle-orm";
 
 import type { JuneDb } from "./june-db.ts";
 import { runs, schedules } from "./schema.ts";
+
+/** `name` is null on rows written before the column existed. */
+const toSchedule = (row: typeof schedules.$inferSelect): Schedule => ({
+  ...row,
+  name: row.name ?? scheduleName(row.prompt),
+});
 
 export class SqliteScheduleRepository implements IScheduleRepository {
   constructor(private readonly db: JuneDb) {}
@@ -24,7 +33,7 @@ export class SqliteScheduleRepository implements IScheduleRepository {
       .from(schedules)
       .where(and(eq(schedules.id, id), eq(schedules.userId, userId)))
       .get();
-    return row ?? null;
+    return row ? toSchedule(row) : null;
   }
 
   public async listByUser(userId: string): Promise<readonly Schedule[]> {
@@ -33,17 +42,13 @@ export class SqliteScheduleRepository implements IScheduleRepository {
       .from(schedules)
       .where(eq(schedules.userId, userId))
       .orderBy(schedules.createdAt, sql`rowid`)
-      .all();
+      .all()
+      .map(toSchedule);
   }
 
   public async insertIfUnderLimit(schedule: Schedule, maxActive: number): Promise<boolean> {
     // No await between the count and the insert: the synchronous driver makes the pair atomic.
-    const row = this.db.orm
-      .select({ count: sql<number>`count(*)` })
-      .from(schedules)
-      .where(and(eq(schedules.userId, schedule.userId), eq(schedules.status, "active")))
-      .get();
-    if ((row?.count ?? 0) >= maxActive) return false;
+    if (this.countActive(schedule.userId) >= maxActive) return false;
     this.db.orm.insert(schedules).values(schedule).run();
     return true;
   }
@@ -57,15 +62,41 @@ export class SqliteScheduleRepository implements IScheduleRepository {
     return result.length > 0;
   }
 
-  public async setStatus(
+  public async setStatus(userId: string, id: string, status: ScheduleStatus): Promise<boolean> {
+    return this.write(userId, id, { status });
+  }
+
+  public async update(
     userId: string,
     id: string,
-    status: ScheduleStatus,
-    nextRunAt?: string,
-  ): Promise<boolean> {
+    changes: ScheduleChanges,
+    maxActive: number,
+  ): Promise<ScheduleUpdateResult> {
+    // No await until the write: the synchronous driver makes the check and write atomic.
+    const current = this.db.orm
+      .select({ status: schedules.status })
+      .from(schedules)
+      .where(and(eq(schedules.id, id), eq(schedules.userId, userId)))
+      .get();
+    if (!current) return "not_found";
+    const resumes = changes.status === "active" && current.status !== "active";
+    if (resumes && this.countActive(userId) >= maxActive) return "at_limit";
+    return this.write(userId, id, changes) ? "updated" : "not_found";
+  }
+
+  private countActive(userId: string): number {
+    const row = this.db.orm
+      .select({ count: sql<number>`count(*)` })
+      .from(schedules)
+      .where(and(eq(schedules.userId, userId), eq(schedules.status, "active")))
+      .get();
+    return row?.count ?? 0;
+  }
+
+  private write(userId: string, id: string, changes: ScheduleChanges): boolean {
     const result = this.db.orm
       .update(schedules)
-      .set(nextRunAt === undefined ? { status } : { status, nextRunAt })
+      .set(changes)
       .where(and(eq(schedules.id, id), eq(schedules.userId, userId)))
       .returning({ id: schedules.id })
       .all();
@@ -78,7 +109,8 @@ export class SqliteScheduleRepository implements IScheduleRepository {
       .from(schedules)
       .where(and(eq(schedules.status, "active"), lte(schedules.nextRunAt, now)))
       .orderBy(schedules.nextRunAt, sql`rowid`)
-      .all();
+      .all()
+      .map(toSchedule);
   }
 }
 

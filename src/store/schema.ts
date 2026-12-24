@@ -240,6 +240,8 @@ export const schedules = sqliteTable(
     status: text("status", { enum: ["active", "paused"] }).notNull(),
     nextRunAt: text("next_run_at").notNull(),
     createdAt: text("created_at").notNull(),
+    /** Null on rows written before the column; read as `scheduleName(prompt)`. */
+    name: text("name"),
   },
   (t) => [
     index("schedules_user_idx").on(t.userId, t.createdAt),
@@ -258,7 +260,7 @@ export const runs = sqliteTable(
       .notNull()
       .references(() => sessions.id),
     fireTime: text("fire_time").notNull(),
-    status: text("status", { enum: ["running", "succeeded", "failed"] }).notNull(),
+    status: text("status", { enum: ["running", "succeeded", "failed", "denied"] }).notNull(),
     error: text("error"),
     startedAt: text("started_at").notNull(),
     finishedAt: text("finished_at"),

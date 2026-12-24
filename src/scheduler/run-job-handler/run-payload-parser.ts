@@ -7,19 +7,26 @@ export class RunPayloadParser {
     const value: unknown = JSON.parse(text);
     const record =
       typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-    const { userId, scheduleId, fireTime } = record;
+    const { userId, scheduleId, fireTime, manualId } = record;
     if (
       typeof userId !== "string" ||
       typeof scheduleId !== "string" ||
-      typeof fireTime !== "string"
+      typeof fireTime !== "string" ||
+      (manualId !== undefined && typeof manualId !== "string")
     ) {
       throw new Error("invalid run payload");
     }
-    return { userId, scheduleId, fireTime };
+    return { userId, scheduleId, fireTime, ...(manualId === undefined ? {} : { manualId }) };
   }
 
-  /** One Run per Schedule fire time, so a retried Job finds the Run its earlier attempt started. */
+  /**
+   * One Run per Schedule fire time (or per manual ask), so a retried Job finds the Run its earlier
+   * attempt started.
+   */
   public runIdFor(payload: RunPayload): string {
-    return `run:${payload.scheduleId}:${payload.fireTime}`;
+    const { scheduleId, fireTime, manualId } = payload;
+    return manualId === undefined
+      ? `run:${scheduleId}:${fireTime}`
+      : `run:${scheduleId}:manual:${manualId}`;
   }
 }
