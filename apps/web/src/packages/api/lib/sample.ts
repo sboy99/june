@@ -179,15 +179,93 @@ export function sampleRuns(now: number): readonly SeedRun[] {
   ];
 }
 
-const SAMPLE_STEPS = [
-  ["input", "Your message", 0, 50],
-  ["context", "Build context", 50, 150],
-  ["llm", "Plan", 200, 900],
-  ["tool", "route.plan", 1100, 1400],
-  ["llm", "Answer", 2500, 1000],
-  ["state", "UPDATE pharmacy", 3500, 100],
-  ["reply", "Reply", 3600, 200],
-] as const;
+const MODEL = "claude-sonnet-5-5";
+const PROMPT = "Need to get from the mall to the Cordwall east gate. Two of us. Mara's limping.";
+
+type SampleStep = Omit<SeedTrace["steps"][number], "id" | "status" | "rows"> & {
+  readonly rows: Readonly<Record<string, string>>;
+};
+
+const SAMPLE_STEPS: readonly SampleStep[] = [
+  {
+    kind: "input",
+    name: "Your message",
+    startMs: 0,
+    durationMs: 50,
+    rows: { "gate 1": "pass", chars: String(PROMPT.length) },
+    code: PROMPT,
+  },
+  {
+    kind: "context",
+    name: "Build context",
+    startMs: 50,
+    durationMs: 150,
+    rows: { memories: "3", history: "1 message" },
+    code: "mara: left ankle, day 3\npharmacy: no-go, weepers\noverpass: choir rooted, ~30",
+  },
+  {
+    kind: "llm",
+    name: "Plan",
+    startMs: 200,
+    durationMs: 900,
+    rows: {
+      model: MODEL,
+      "tokens in": "1240",
+      "tokens out": "64",
+      latency: "900 ms",
+      "stop reason": "tool_use",
+    },
+    code: 'memory.recall {"query":"mara, overpass, pharmacy"}\nroute.plan {"pace":"slow"}',
+  },
+  {
+    kind: "tool",
+    name: "memory.recall",
+    callId: "sample-1-m2-c1",
+    startMs: 1100,
+    durationMs: 200,
+    rows: { "gate 2": "allow", latency: "200 ms" },
+    code: '{"query":"mara, overpass, pharmacy"}\n\n3 memories',
+  },
+  {
+    kind: "tool",
+    name: "route.plan",
+    callId: "sample-1-m2-c2",
+    startMs: 1300,
+    durationMs: 1400,
+    rows: { "gate 2": "allow", latency: "1400 ms" },
+    code: '{"avoid":["choir","weepers"],"pace":"slow"}\n\ndrainage line, 2.4 km',
+  },
+  {
+    kind: "llm",
+    name: "Answer",
+    startMs: 2700,
+    durationMs: 1000,
+    rows: {
+      model: MODEL,
+      "tokens in": "1530",
+      "tokens out": "118",
+      latency: "1000 ms",
+      "stop reason": "end_turn",
+    },
+    code: "Limping means slow and loud. We don't take Route 9.",
+  },
+  {
+    kind: "state",
+    name: "UPDATE pharmacy",
+    startMs: 3700,
+    durationMs: 100,
+    rows: { "gate 3": "pass" },
+    code: "pharmacy marked no-go",
+  },
+  {
+    kind: "reply",
+    name: "Reply",
+    startMs: 3800,
+    durationMs: 200,
+    rows: { "gate 4": "pass" },
+    code: "2.4 km. About ninety minutes at her pace.",
+  },
+];
 
 /** The trace of the first sample thread's reply. */
 export function sampleTraces(now: number): readonly SeedTrace[] {
@@ -195,16 +273,13 @@ export function sampleTraces(now: number): readonly SeedTrace[] {
     {
       id: "sample-1-m2-trace",
       sessionId: "sample-1",
-      prompt: "Need to get from the mall to the Cordwall east gate. Two of us. Mara's limping.",
+      prompt: PROMPT,
       startedAt: new Date(now - 14 * MINUTE_MS).toISOString(),
-      steps: SAMPLE_STEPS.map(([kind, name, startMs, durationMs], index) => ({
+      steps: SAMPLE_STEPS.map(({ rows, ...step }, index) => ({
+        ...step,
         id: `sample-step-${index + 1}`,
-        kind,
-        name,
-        startMs,
-        durationMs,
         status: "ok",
-        rows: [],
+        rows: Object.entries(rows).map(([key, value]) => ({ key, value })),
       })),
     },
   ];

@@ -57,6 +57,9 @@ export const sizeTokens = [
   "size-tab-max",
   "size-chat-max",
   "size-label-col",
+  "size-trace-card",
+  "size-trace-name",
+  "size-inspector",
 ] as const;
 
 export const breakpointTokens = ["bp-wide", "bp-medium", "bp-phone"] as const;

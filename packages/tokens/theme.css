@@ -185,6 +185,9 @@
   --size-tab-max: 168px;
   --size-chat-max: 760px;
   --size-label-col: 44px;
+  --size-trace-card: 168px;
+  --size-trace-name: 120px;
+  --size-inspector: 300px;
   --bp-wide: 1100px;
   --bp-medium: 820px;
   --bp-phone: 600px;
@@ -288,6 +291,9 @@
   --spacing-tab-max: var(--size-tab-max);
   --spacing-chat-max: var(--size-chat-max);
   --spacing-label-col: var(--size-label-col);
+  --spacing-trace-card: var(--size-trace-card);
+  --spacing-trace-name: var(--size-trace-name);
+  --spacing-inspector: var(--size-inspector);
 }
 
 @theme inline reference {

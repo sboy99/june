@@ -1,17 +1,6 @@
 import { Dot } from "../packages/ui/index.ts";
-import type { View } from "./routes.ts";
-import { viewDetails } from "./views.ts";
 
 /** What stands in each slot until its feature stage replaces it. */
-
-export function ViewPlaceholder({ view }: { readonly view: View }) {
-  const { name } = viewDetails[view];
-  return (
-    <section aria-label={name} className="px-4 py-8 text-center text-muted">
-      {name}: nothing yet.
-    </section>
-  );
-}
 
 /** June's state, the world and the time left. The last two make room on narrow screens. */
 export function StatusPlaceholder() {

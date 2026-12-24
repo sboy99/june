@@ -22,6 +22,9 @@ for (const { id } of themes) {
         await expect(page.getByRole("navigation", { name: "View" })).toBeVisible();
         await expect(page.getByRole("tab").first()).toBeVisible();
         if (view === "chat") await expect(page.getByRole("article").first()).toBeVisible();
+        if (view === "visualize") {
+          await expect(page.getByRole("region", { name: "Step inspector" })).toBeVisible();
+        }
         if (view === "memory") {
           await expect(page.getByRole("list", { name: "Memories" })).toBeVisible();
         }

@@ -7,9 +7,10 @@ import { MemoryPeek } from "../packages/memory/peek.ts";
 import { ModelChip, SettingsMenu } from "../packages/settings/index.ts";
 import { AppShell } from "../packages/shell/index.ts";
 import { RoutesList, ThreadTabs } from "../packages/threads/index.ts";
+import { VisualizeView } from "../packages/visualize/index.ts";
 import { NextRunLink } from "./next-run-link.tsx";
 import { NoticeCounts } from "./notice-counts.tsx";
-import { StatusPlaceholder, ViewPlaceholder } from "./placeholders.tsx";
+import { StatusPlaceholder } from "./placeholders.tsx";
 import { ReportPanel } from "./report-panel.tsx";
 import { useRoute } from "./routes.ts";
 import { SchedulesSlot } from "./schedules-slot.tsx";
@@ -67,7 +68,7 @@ export function App({ asks }: AppProps) {
           ) : view === "schedules" ? (
             <SchedulesSlot {...scheduled} />
           ) : (
-            <ViewPlaceholder view={view} />
+            <VisualizeView />
           )
         }
         left={{

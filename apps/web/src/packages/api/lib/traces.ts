@@ -31,8 +31,8 @@ export function createTraces(seeds: readonly SeedTrace[], now: () => number) {
   const traces = createCollection<Trace>(seeds.map(toTrace), "trace");
 
   return {
-    record({ events, ...turn }: TracedTurn, plan: Parameters<typeof traceSteps>[2]): void {
-      traces.add(toTrace({ ...turn, steps: traceSteps(turn.id, events, plan) }));
+    record({ events, ...turn }: TracedTurn, plan: Parameters<typeof traceSteps>[3]): void {
+      traces.add(toTrace({ ...turn, steps: traceSteps(turn.id, turn.prompt, events, plan) }));
     },
     client: {
       list: async ({ sessionId }: TraceQuery = {}): Promise<TracedRun[]> =>

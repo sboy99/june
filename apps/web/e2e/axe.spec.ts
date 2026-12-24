@@ -47,6 +47,13 @@ for (const { id } of themes) {
       expect(await seriousIssues(page)).toEqual([]);
     });
 
+    test("has no serious issues on the visualize view", async ({ page }) => {
+      await page.goto("/#visualize");
+      await expect(page.getByRole("region", { name: "Step inspector" })).toBeVisible();
+
+      expect(await seriousIssues(page)).toEqual([]);
+    });
+
     test("has no serious issues on the schedules view", async ({ page }) => {
       await page.goto("/#schedules");
       await expect(page.getByRole("list", { name: "Recent runs" })).toBeVisible();

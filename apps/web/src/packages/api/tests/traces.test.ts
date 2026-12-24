@@ -75,3 +75,43 @@ test("has the prototype's trace of the sample reply when none is seeded", async 
   expect(reply?.traceId).toBe(sample.id);
   expect((await client.traces.get(sample.id)).map((s) => s.name)).toContain("route.plan");
 });
+
+test("says what each step did: rows, code, gate verdicts and the tool call it ran", async () => {
+  const client = fake();
+
+  const sessionId = await run(client, "remember the tap is broken");
+
+  const [reply] = (await client.messages.list(sessionId)).items;
+  if (!reply?.traceId) throw new Error("no reply");
+  const steps = await client.traces.get(reply.traceId);
+  const rowsOf = (kind: string) =>
+    Object.fromEntries(steps.find((s) => s.kind === kind)?.rows.map((r) => [r.key, r.value]) ?? []);
+  expect(steps.find((s) => s.kind === "tool")?.callId).toBe(reply.toolCalls?.[0]?.callId);
+  expect(rowsOf("input")).toMatchObject({ "gate 1": "pass" });
+  expect(rowsOf("llm")).toMatchObject({ model: "claude-sonnet-5-5", "stop reason": "tool_use" });
+  expect(Object.keys(rowsOf("llm"))).toEqual([
+    "model",
+    "tokens in",
+    "tokens out",
+    "latency",
+    "stop reason",
+  ]);
+  expect(rowsOf("tool")).toMatchObject({ "gate 2": "allow" });
+  expect(rowsOf("state")).toMatchObject({ "gate 3": "pass" });
+  expect(rowsOf("reply")).toMatchObject({ "gate 4": "pass" });
+  expect(steps.every((s) => s.rows.length > 0 && s.code)).toBe(true);
+});
+
+test("the sample trace can be inspected, and names the sample reply's tool call", async () => {
+  const client = createFakeClient({ clock: manualClock() });
+  const { items } = await client.messages.list((await client.traces.list())[0]?.sessionId as never);
+  const reply = items.find((message) => message.toolCalls?.length);
+  if (!reply?.traceId) throw new Error("no sample reply");
+
+  const steps = await client.traces.get(reply.traceId);
+
+  expect(reply.toolCalls?.map((c) => c.callId)).toContain(
+    steps.find((s) => s.kind === "tool")?.callId,
+  );
+  expect(steps.every((s) => s.rows.length > 0 && s.code)).toBe(true);
+});
