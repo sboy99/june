@@ -2,6 +2,7 @@ import { approvalIdSchema, memoryIdSchema, sessionIdSchema } from "@june/contrac
 import type { StreamEvent } from "@june/contracts/stream";
 import { expect, test, vi } from "vitest";
 import { createHttpClient } from "../client.ts";
+import { deferForgets } from "../deferred.ts";
 
 const ID = sessionIdSchema.parse("s1");
 const BASE = "http://june.test";
@@ -229,15 +230,59 @@ test("streaming a thread nothing was sent to is not_found", async () => {
 
 test("the areas the server has no routes for are not implemented", async () => {
   const { client, sent } = clientWith();
-  const { schedules, jobRuns, memory, traces } = client;
+  const { schedules, jobRuns, traces } = client;
 
-  const calls = [schedules, jobRuns, memory, traces].flatMap((area) =>
+  const calls = [schedules, jobRuns, traces].flatMap((area) =>
     Object.values(area as unknown as Record<string, () => Promise<unknown>>),
   );
 
-  expect(calls).toHaveLength(13);
+  expect(calls).toHaveLength(8);
   for (const call of calls) await expect(call()).rejects.toThrow("not implemented");
   expect(sent).toEqual([]);
+});
+
+test("sends the forget of a page being left as a request that outlives it", async () => {
+  const sent: RequestInit[] = [];
+  const client = createHttpClient({
+    baseUrl: BASE,
+    fetch: async (_, init = {}) => {
+      sent.push(init);
+      return new Response(null, { status: 204 });
+    },
+  });
+  const id = memoryIdSchema.parse("m/1");
+
+  await client.memory.forget(id);
+  await client.memory.forget(id, { keepalive: true });
+
+  expect(sent.map((init) => [init.method, init.keepalive])).toEqual([
+    ["DELETE", false],
+    ["DELETE", true],
+  ]);
+});
+
+test("a deferred forget reaches the API with keepalive when the page is left", async () => {
+  const page = new EventTarget();
+  const { fetch, sent } = stubFetch(new Response(null, { status: 204 }));
+  const inits: RequestInit[] = [];
+  const client = deferForgets(
+    createHttpClient({
+      baseUrl: BASE,
+      fetch: (input, init = {}) => {
+        inits.push(init);
+        return fetch(input, init);
+      },
+    }),
+    { page },
+  );
+  const done = client.memory.forget(memoryIdSchema.parse("m/1"));
+
+  page.dispatchEvent(new Event("pagehide"));
+
+  // Sent while `pagehide` is still being handled: nothing later is sure to run.
+  expect(sent.map((r) => [r.method, r.url])).toEqual([["DELETE", `${BASE}/memories/m%2F1`]]);
+  expect(inits[0]?.keepalive).toBe(true);
+  await done;
 });
 
 test("reads out the response of the Turn a second send supersedes", async () => {
