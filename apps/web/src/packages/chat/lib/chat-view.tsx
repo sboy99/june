@@ -24,7 +24,8 @@ const note = "py-2 text-center text-muted";
 const column = "mx-auto flex max-w-chat-max flex-col items-center gap-2 px-8 pt-6 max-phone:px-3";
 
 type LogProps = Pick<ChatViewProps, "onOpenStep"> & {
-  readonly log: ReturnType<typeof useMessages>;
+  /** Without the stored messages, which `shown` holds: see `ChatView`. */
+  readonly log: Omit<ReturnType<typeof useMessages>, "messages">;
   readonly run: ReturnType<typeof useRun>;
   /** The log with this page's Turns and the asks in it. */
   readonly shown: readonly ShownMessage[];
@@ -69,15 +70,18 @@ function Log({ log, run, shown, asking, onAnswer, onOpenStep }: LogProps) {
 /** The open thread as June's log, with the composer under it. */
 export function ChatView({ channel, onOpenStep, ...views }: ChatViewProps) {
   const log = useMessages();
+  // `Log` is given one list of messages, not two: React's development build compares a component's
+  // old and new props entry by entry, which on a long thread makes a long task of each older page.
+  const { messages, ...read } = log;
   const run = useRun(log.threadId);
   const asks = useAsks(log.threadId, channel);
-  const shown = shownLog(log.messages, run.turns, asks.approvals, asks.answers);
+  const shown = shownLog(messages, run.turns, asks.approvals, asks.answers);
   const asking = shown.some(({ toolCalls }) => toolCalls?.some(isOpenAsk));
   return (
     <section aria-label="Chat" className="flex h-full flex-col">
       <div className="relative min-h-0 flex-1">
         <Log
-          log={log}
+          log={read}
           run={run}
           shown={shown}
           asking={asking}

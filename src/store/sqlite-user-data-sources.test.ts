@@ -97,8 +97,9 @@ test("the conversation source deletes messages, sessions and the user row last, 
   const db = seededDb();
 
   await toolCallDataSource(db).delete("me");
-  // The seeded message, ask and its deletion are in the change log too.
-  expect(await conversationDataSource(db).delete("me")).toBe(6);
+  // The seeded message and ask are in the change log too: deleted with the user, but not counted.
+  expect(db.rows("live_events").filter((r) => r.user_id === "me")).not.toEqual([]);
+  expect(await conversationDataSource(db).delete("me")).toBe(4);
 
   expect(db.rows("messages").map((r) => r.id)).toEqual(["m-you"]);
   expect(db.rows("session_summaries").map((r) => r.user_id)).toEqual(["you"]);
