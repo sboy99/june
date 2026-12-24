@@ -371,3 +371,9 @@ test("joins by its key a Turn whose stream dropped before the first event", asyn
   expect(sent.map((s) => s.method)).toEqual(["POST", "GET"]);
   expect(sent[1]?.headers.get("Idempotency-Key")).toBe("k1");
 });
+
+test("stops at done, whatever becomes of the connection after it", async () => {
+  const events = await streamed(sse([META, DONE], "break"));
+
+  expect(events.map((e) => e.type)).toEqual(["meta", "done"]);
+});

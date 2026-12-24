@@ -27,27 +27,32 @@ export async function* sseFrames(body: ReadableStream<Uint8Array>): AsyncGenerat
   let event = "";
   let data: readonly string[] = [];
   let id: number | undefined;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    const lines = (rest + decoder.decode(value, { stream: true })).split(LINE_END);
-    rest = lines.pop() ?? "";
-    for (const line of lines) {
-      if (line === "") {
-        if (data.length > 0) {
-          const frame = { event: event || "message", data: data.join("\n") };
-          yield id === undefined ? frame : { ...frame, id };
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      const lines = (rest + decoder.decode(value, { stream: true })).split(LINE_END);
+      rest = lines.pop() ?? "";
+      for (const line of lines) {
+        if (line === "") {
+          if (data.length > 0) {
+            const frame = { event: event || "message", data: data.join("\n") };
+            yield id === undefined ? frame : { ...frame, id };
+          }
+          id = undefined;
+          event = "";
+          data = [];
+          continue;
         }
-        id = undefined;
-        event = "";
-        data = [];
-        continue;
+        event = fieldOf(line, "event") ?? event;
+        const numbered = fieldOf(line, "id");
+        if (numbered && WHOLE_NUMBER.test(numbered)) id = Number(numbered);
+        const added = fieldOf(line, "data");
+        if (added !== undefined) data = [...data, added];
       }
-      event = fieldOf(line, "event") ?? event;
-      const numbered = fieldOf(line, "id");
-      if (numbered && WHOLE_NUMBER.test(numbered)) id = Number(numbered);
-      const added = fieldOf(line, "data");
-      if (added !== undefined) data = [...data, added];
     }
+  } finally {
+    // A reader that stops early frees the connection. A body that already failed has nothing to free.
+    void reader.cancel().catch(() => undefined);
   }
 }

@@ -26,13 +26,14 @@ const dropped = (cause?: unknown) =>
 /** The events of one Turn's response. A body that stops before the Turn's last event was dropped. */
 async function* turnEvents(response: Response): AsyncGenerator<StreamEvent> {
   // The replay of a Turn that stored no reply is its `meta` alone.
-  let ended = response.headers.get("Idempotent-Replay") === "true";
+  const ended = response.headers.get("Idempotent-Replay") === "true";
   try {
     if (!response.body) throw dropped();
     for await (const frame of sseFrames(response.body)) {
       const event = eventOf(frame);
-      ended ||= event.type === "done" || event.type === "error";
       yield event;
+      // Nothing follows a Turn's last event, so what becomes of the connection after it is no drop.
+      if (event.type === "done" || event.type === "error") return;
     }
   } catch (error) {
     throw error instanceof JuneError ? error : dropped(error);
