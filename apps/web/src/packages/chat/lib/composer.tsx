@@ -18,13 +18,15 @@ export type ComposerViews = {
 type ComposerProps = ComposerViews & {
   /** Undefined when there is no thread to send to. */
   readonly threadId: string | undefined;
-  /** June is still answering: the draft waits. */
+  /** June is still answering: the draft waits, and Send becomes Stop. */
   readonly busy: boolean;
   readonly onSend: (text: string, attachments?: readonly Attachment[]) => void;
+  readonly onStop: () => void;
 };
 
 /** Where a message is written. Enter sends it, Shift+Enter starts a new line. */
-export function Composer({ threadId, busy, onSend, onSchedule, onVisualize }: ComposerProps) {
+export function Composer(props: ComposerProps) {
+  const { threadId, busy, onSend, onStop, onSchedule, onVisualize } = props;
   const draft = useDraftStore((state) => (threadId ? (state.drafts[threadId] ?? "") : ""));
   const chips = useDraftStore((state) => (threadId ? (state.chips[threadId] ?? NONE) : NONE));
   const write = useDraftStore((state) => state.write);
@@ -63,6 +65,12 @@ export function Composer({ threadId, busy, onSend, onSchedule, onVisualize }: Co
     canVisualize: Boolean(onVisualize),
   });
 
+  const stop = () => {
+    onStop();
+    // Stop goes when June does: the focus goes back to where the next message is written.
+    input.current?.focus();
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // An Enter that picks a word from an input method is part of the typing.
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -100,9 +108,16 @@ export function Composer({ threadId, busy, onSend, onSchedule, onVisualize }: Co
           onKeyDown={onKeyDown}
           className="my-0p5 max-h-[5lh] min-w-0 flex-1 resize-none field-sizing-content bg-transparent text-chat outline-none placeholder:text-subtle"
         />
-        <Button type="submit" variant="primary" disabled={!ready}>
-          Send <span aria-hidden="true">⏎</span>
-        </Button>
+        {/* Keyed, so that a click on Stop can never submit the form as Send. */}
+        {busy ? (
+          <Button key="stop" onClick={stop}>
+            Stop
+          </Button>
+        ) : (
+          <Button key="send" type="submit" variant="primary" disabled={!ready}>
+            Send <span aria-hidden="true">⏎</span>
+          </Button>
+        )}
       </form>
     </div>
   );

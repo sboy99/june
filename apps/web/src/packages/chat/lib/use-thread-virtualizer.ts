@@ -1,5 +1,5 @@
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { offsetOf, type Place, usePlaceStore } from "./places.ts";
 import type { Row } from "./rows.ts";
 
@@ -7,7 +7,9 @@ import type { Row } from "./rows.ts";
 const ESTIMATED_ROW_PX = 96;
 const ROWS_BEYOND_VIEW = 6;
 /** This close to the end still counts as reading the newest line. */
-const AT_END_PX = 48;
+const AT_END_PX = 80;
+/** The log's space above and below its rows. The virtualizer's to know, or "the end" is off by it. */
+const LOG_PADDING_PX = 16;
 
 export type ThreadVirtualizer = Virtualizer<HTMLDivElement, Element>;
 
@@ -17,7 +19,8 @@ function openingOf(threadId: string, rows: readonly Row[]) {
   if (!place) return null;
   const keys = rows.map((row) => row.key);
   const offset = offsetOf(place, keys, ESTIMATED_ROW_PX);
-  return offset === null ? null : { offset, measured: place.measured };
+  if (offset === null) return null;
+  return { offset: offset + LOG_PADDING_PX, measured: place.measured };
 }
 
 /** A virtualizer over one thread's rows, opened where the thread was left. */
@@ -40,6 +43,8 @@ export function useThreadVirtualizer(
     anchorTo: "end",
     followOnAppend: true,
     scrollEndThreshold: AT_END_PX,
+    paddingStart: LOG_PADDING_PX,
+    paddingEnd: LOG_PADDING_PX,
     ...(opening
       ? { initialOffset: opening.offset, initialMeasurementsCache: opening.measured }
       : {}),
@@ -50,6 +55,47 @@ export function useThreadVirtualizer(
   }, [virtualizer, opening]);
 
   return virtualizer;
+}
+
+const isAtEnd = ({ scrollHeight, scrollTop, clientHeight }: HTMLElement) =>
+  scrollHeight - scrollTop - clientHeight <= AT_END_PX;
+
+/**
+ * Keeps a reader of the newest line on it as the log changes size: rows that grow, or a composer
+ * that takes some of the log's height. Answers with what to call on each scroll.
+ */
+export function usePinned(
+  threadId: string,
+  scroller: RefObject<HTMLDivElement | null>,
+  /** The height of all the rows, which a streaming reply grows. */
+  contentHeight: number,
+) {
+  // A thread left further up opens there, and the rest at their end.
+  const [opensAtEnd] = useState(() => !usePlaceStore.getState().places[threadId]);
+  const pinned = useRef(opensAtEnd);
+  const pin = useCallback(() => {
+    const element = scroller.current;
+    if (element && pinned.current) element.scrollTop = element.scrollHeight;
+  }, [scroller]);
+
+  // On the render that grew the rows, so that no frame is painted short of the end.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the height is what changed, not read.
+  useLayoutEffect(pin, [contentHeight, pin]);
+
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    // As the virtualizer does: a page without one is not resized either.
+    const Watcher = element?.ownerDocument.defaultView?.ResizeObserver;
+    if (!element || !Watcher) return;
+    const watcher = new Watcher(pin);
+    watcher.observe(element);
+    return () => watcher.disconnect();
+  }, [scroller, pin]);
+
+  // Judged on a scroll alone: content that has just grown is not the reader having left.
+  return (element: HTMLElement) => {
+    pinned.current = isAtEnd(element);
+  };
 }
 
 /**
@@ -71,9 +117,9 @@ export function useKeptPlace(threadId: string, virtualizer: ThreadVirtualizer) {
   );
 
   // Reads the element: React hears a scroll before the virtualizer does.
-  return ({ scrollTop, scrollHeight, clientHeight }: HTMLElement) => {
-    const atEnd = scrollHeight - scrollTop - clientHeight <= AT_END_PX;
-    const row = atEnd ? undefined : virtualizer.getVirtualItemForOffset(scrollTop);
+  return (element: HTMLElement) => {
+    const { scrollTop } = element;
+    const row = isAtEnd(element) ? undefined : virtualizer.getVirtualItemForOffset(scrollTop);
     reading.current = row ? { key: row.key, within: scrollTop - row.start } : null;
   };
 }

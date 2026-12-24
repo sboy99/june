@@ -64,7 +64,13 @@ export function ChatView({ onOpenStep, ...views }: ChatViewProps) {
       <div className="relative min-h-0 flex-1">
         <Log log={log} run={run} {...(onOpenStep ? { onOpenStep } : {})} />
       </div>
-      <Composer threadId={log.threadId} busy={run.busy} onSend={run.send} {...views} />
+      <Composer
+        threadId={log.threadId}
+        busy={run.busy}
+        onSend={run.send}
+        onStop={run.stop}
+        {...views}
+      />
     </section>
   );
 }

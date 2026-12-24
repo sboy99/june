@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 const WIDE = { width: 1280, height: 800 };
 const PHONE = { width: 400, height: 800 };
@@ -86,4 +86,70 @@ test("hands focus to the input from the composer menu, and takes its shortcuts",
   await page.keyboard.press("Escape");
 
   await expect(more).toBeFocused();
+});
+
+const log = (page: Page) => page.getByTestId("chat-log");
+
+/** How far the log is from showing its last line. */
+const fromEnd = (page: Page) =>
+  log(page).evaluate(
+    ({ scrollHeight, scrollTop, clientHeight }) => scrollHeight - scrollTop - clientHeight,
+  );
+
+/** Sends a message with a reply of several lines, and waits for its first words. */
+async function startReply(page: Page) {
+  await page.setViewportSize(PHONE);
+  await page.goto("/?seed=long");
+  await page.getByRole("textbox", { name: "Message June" }).fill("help");
+  await page.getByRole("textbox", { name: "Message June" }).press("Enter");
+  await expect(log(page).locator("[data-caret]")).toBeInViewport();
+}
+
+const replied = (page: Page) =>
+  expect(page.getByRole("button", { name: /Send/ })).toBeVisible({ timeout: 20_000 });
+
+/** Scrolls to this far above the end, as a reader does. */
+const scrollUp = (page: Page, above: number) =>
+  log(page).evaluate((element, by) => {
+    element.scrollTop = element.scrollHeight - element.clientHeight - by;
+  }, above);
+
+test("stays at the end of a streaming reply for a reader within 80px of it", async ({ page }) => {
+  await startReply(page);
+
+  await scrollUp(page, 60);
+  await replied(page);
+
+  await expect.poll(() => fromEnd(page)).toBeLessThanOrEqual(1);
+});
+
+/** The row at the top of the log, and how far below the top it starts. */
+const atTop = (page: Page) =>
+  log(page).evaluate((element) => {
+    const { top } = element.getBoundingClientRect();
+    const rows = [...element.querySelectorAll("[data-index]")];
+    const row = rows.find((candidate) => candidate.getBoundingClientRect().bottom > top);
+    return row && { text: row.textContent, at: Math.round(row.getBoundingClientRect().top - top) };
+  });
+
+test("leaves a reader who scrolled further up where they are", async ({ page }) => {
+  await startReply(page);
+
+  await scrollUp(page, 120);
+  const left = await atTop(page);
+  await replied(page);
+  // The log is read again once June is done.
+  await page.waitForTimeout(500);
+
+  expect(await atTop(page)).toEqual(left);
+});
+
+test("keeps the last line in view as the input grows", async ({ page }) => {
+  await page.goto("/?seed=long");
+  const input = page.getByRole("textbox", { name: "Message June" });
+  await expect.poll(() => fromEnd(page)).toBeLessThanOrEqual(1);
+
+  for (let line = 1; line < 5; line++) await input.press("Shift+Enter");
+
+  await expect.poll(() => fromEnd(page)).toBeLessThanOrEqual(1);
 });

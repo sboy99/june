@@ -4,7 +4,7 @@ import type { Row } from "./rows.ts";
 import { type StepRef, ToolGroup } from "./tool-group.tsx";
 import type { OlderMessages } from "./use-messages.ts";
 import { useReadOlder } from "./use-read-older.ts";
-import { useKeptPlace, useThreadVirtualizer } from "./use-thread-virtualizer.ts";
+import { useKeptPlace, usePinned, useThreadVirtualizer } from "./use-thread-virtualizer.ts";
 
 type OnOpenStep = ((step: StepRef) => void) | undefined;
 
@@ -46,6 +46,8 @@ export function MessageLog(props: MessageLogProps) {
   const virtualizer = useThreadVirtualizer(threadId, rows, scroller);
   const noteWhereTheReaderIs = useKeptPlace(threadId, virtualizer);
   const readOlder = useReadOlder(scroller, older, rows.length);
+  const height = virtualizer.getTotalSize();
+  const notePinned = usePinned(threadId, scroller, height);
   // The one the list opened with is where the reader left it.
   const seenTurn = useRef(latestTurn);
   useLayoutEffect(() => {
@@ -60,11 +62,12 @@ export function MessageLog(props: MessageLogProps) {
       data-testid="chat-log"
       onScroll={(event) => {
         noteWhereTheReaderIs(event.currentTarget);
+        notePinned(event.currentTarget);
         readOlder();
       }}
-      className="h-full overflow-auto py-4"
+      className="h-full overflow-auto"
     >
-      <div data-sizer className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+      <div data-sizer className="relative w-full" style={{ height }}>
         {virtualizer.getVirtualItems().map(({ index, key, start }) => {
           const row = rows[index];
           if (!row) return null;

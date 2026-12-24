@@ -1,8 +1,7 @@
 import type { SessionId } from "@june/contracts/ids";
-import { sendMessageRequestSchema } from "@june/contracts/threads";
+import { type CancelTurnResponse, sendMessageRequestSchema } from "@june/contracts/threads";
 import type { SendMessageInput, SendOptions, StreamOptions } from "../client.ts";
 import { JuneError } from "../errors.ts";
-import { onAbort } from "./abort.ts";
 import { type BeginDeps, createTurnStarter, replayOf } from "./begin-turn.ts";
 import { createFaults, type FakeFaults } from "./faults.ts";
 import { resumable } from "./resume.ts";
@@ -13,11 +12,18 @@ export interface TurnsDeps extends Omit<BeginDeps, "wait" | "takeTurnError"> {
   readonly faults: FakeFaults;
 }
 
+interface Sent {
+  readonly turn: Turn;
+  readonly signal: AbortSignal | undefined;
+}
+
 /** The fake's running side: starting Turns and streaming them. */
 export function createTurns({ speed, faults, ...deps }: TurnsDeps) {
   const { store, clock } = deps;
   const injected = createFaults(faults);
-  let latest: ReadonlyMap<SessionId, Turn> = new Map();
+  /** Each thread's Turns, oldest first, with the signal of the request that sent each. */
+  let sent: ReadonlyMap<SessionId, readonly Sent[]> = new Map();
+  const sentOn = (threadId: SessionId) => sent.get(threadId) ?? [];
   let keyed: ReadonlyMap<string, Turn> = new Map();
 
   const wait = (ms: number) => clock.sleep(ms / speed);
@@ -42,18 +48,25 @@ export function createTurns({ speed, faults, ...deps }: TurnsDeps) {
     async send(threadId: SessionId, input: SendMessageInput, { signal }: SendOptions = {}) {
       // As over HTTP, where a request aborted before it leaves reaches no server.
       const turn = signal?.aborted ? unstartedTurn : start(threadId, input);
-      latest = new Map([...latest, [threadId, turn]]);
-      onAbort(signal, turn.abort);
+      sent = new Map([...sent, [threadId, [...sentOn(threadId), { turn, signal }]]]);
+    },
+
+    async cancel(threadId: SessionId): Promise<CancelTurnResponse> {
+      store.get(threadId);
+      const cancelled = sentOn(threadId).map(({ turn }) => turn.cancel());
+      return { cancelled: cancelled.includes(true) };
     },
 
     async *stream(threadId: SessionId, { lastEventId, signal }: StreamOptions = {}) {
       store.get(threadId);
-      const turn = latest.get(threadId);
-      if (!turn) throw new JuneError("not_found", "no Turn to stream");
-      onAbort(signal, turn.abort);
-      yield* resumable((after) => injected.connection(turn.read(after, signal)), {
+      const latest = sentOn(threadId).at(-1);
+      if (!latest) throw new JuneError("not_found", "no Turn to stream");
+      // Dropping the request ends the reading, as leaving the response does over HTTP.
+      const signals = [latest.signal, signal].filter((each) => each !== undefined);
+      const left = AbortSignal.any(signals);
+      yield* resumable((after) => injected.connection(latest.turn.read(after, left)), {
         lastEventId,
-        signal,
+        signal: left,
         sleep: wait,
       });
     },

@@ -1,4 +1,5 @@
 import { Tabs, Toast } from "../../ui/index.ts";
+import { useBusyStore } from "./busy-store.ts";
 import { useActiveThread } from "./use-active-thread.ts";
 import { useCloseToast } from "./use-close-toast.ts";
 import { useNewRoute } from "./use-new-route.ts";
@@ -17,6 +18,7 @@ export function ThreadTabs({ onOpen }: ThreadTabsProps) {
   const { close } = useThreadActions();
   const newRoute = useNewRoute(onOpen);
   const closeToast = useCloseToast();
+  const busyIds = useBusyStore((state) => state.busyIds);
 
   const tabOf = (value: string) => open.find(({ id }) => id === value);
   const pick = (value: string) => {
@@ -44,7 +46,8 @@ export function ThreadTabs({ onOpen }: ThreadTabsProps) {
         tabs={open.map((each) => ({
           value: each.id,
           label: each.title,
-          state: stateOf(each),
+          // What June is doing now says more than how the thread's last job went.
+          state: busyIds.includes(each.id) ? "busy" : stateOf(each),
         }))}
       />
       <Toast {...closeToast.props} />
