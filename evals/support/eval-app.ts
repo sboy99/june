@@ -67,7 +67,7 @@ export async function createEvalApp(options: EvalAppOptions): Promise<EvalApp> {
     clock,
   );
   const soul = await SoulProvider.load("soul", async () => "soul");
-  const { memories, embedder, admin, queryEmbedder, versions } = buildEvalMemory({
+  const { memories, embedder, admin, writer, gate3, queryEmbedder, versions } = buildEvalMemory({
     db,
     memory,
     audit,
@@ -152,6 +152,8 @@ export async function createEvalApp(options: EvalAppOptions): Promise<EvalApp> {
     schedules,
     runs,
     admin,
+    writer,
+    gate3,
     liveEvents: new SqliteLiveEventLog(db),
     approvalReader: new SqliteApprovalReader(db),
     ...options.events,
