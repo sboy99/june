@@ -1,9 +1,11 @@
 import type { Attachment } from "@june/contracts/threads";
+import { askedOf } from "./asks.ts";
 import type { ShownCall } from "./live-calls.ts";
 import type { ShownMessage } from "./rows.ts";
 import { createStopSwitch, type StopSwitch } from "./stop-switch.ts";
 
 const STOP_LOST = "June didn't get the Stop. Press it again.";
+const ANSWER_LOST = "June didn't get your answer. Answer again.";
 
 /** One message sent from this page and June's answer to it, as far as it has arrived. */
 export type Turn = {
@@ -26,6 +28,8 @@ export type Turn = {
   readonly stop: StopSwitch;
   /** When a Stop last failed to reach June. */
   readonly stopLostAt?: string;
+  /** When an answer to an ask last failed to reach June. */
+  readonly answerLostAt?: string;
 };
 
 export type Warning = { readonly message: string; readonly at: string };
@@ -108,21 +112,46 @@ function messagesOf(turn: Turn): readonly ShownMessage[] {
   return [asked, ...(answered ? [answer] : []), ...warningsOf(turn), ...(error ? [error] : [])];
 }
 
-function warningsOf({ id, traceId = id, warnings }: Turn): readonly ShownMessage[] {
+/** What June warned of on the stream. */
+function heardOf({ id, warnings }: Turn) {
   return warnings.map(({ message, at }, index) => ({
-    id: `${id}-warn-${index}`,
+    key: `${id}-warn-${index}`,
+    content: message,
+    at,
+  }));
+}
+
+/** A warning for each call a scheduled run was refused because it could not ask. */
+function refusedOf({ id, calls }: Turn) {
+  return calls.flatMap((call) => {
+    if (call.unattendedAt === undefined) return [];
+    const { verb, target } = askedOf(call);
+    return {
+      key: `${id}-warn-${call.callId}`,
+      content: `A scheduled run wanted to ${verb.toLowerCase()} ${target}. It can't ask you, so it was denied.`,
+      at: call.unattendedAt,
+    };
+  });
+}
+
+/** The Turn's WARN rows. */
+function warningsOf(turn: Turn): readonly ShownMessage[] {
+  const { id, traceId = id } = turn;
+  return [...heardOf(turn), ...refusedOf(turn)].map(({ key, content, at }) => ({
+    id: key,
     traceId,
     role: "assistant",
     kind: "warn",
-    content: message,
+    content,
     createdAt: at,
   }));
 }
 
 /** What the Turn's ERROR row says, if it has one. */
 function alertOf(turn: Turn) {
-  const { failure, stopLostAt } = turn;
+  const { failure, stopLostAt, answerLostAt } = turn;
   if (failure) return failure;
+  if (answerLostAt) return { message: ANSWER_LOST, at: answerLostAt };
   return stopLostAt && isBusy(turn) ? { message: STOP_LOST, at: stopLostAt } : undefined;
 }
 
@@ -140,7 +169,8 @@ function placeOf(turn: Turn, rows: readonly ShownMessage[]) {
 function withTurn(rows: readonly ShownMessage[], turn: Turn): readonly ShownMessage[] {
   // A warning the log holds stays, unless this page heard the Turn's warnings itself.
   const own = (row: ShownMessage) =>
-    row.traceId === (turn.traceId ?? turn.id) && (row.kind !== "warn" || turn.warnings.length > 0);
+    row.traceId === (turn.traceId ?? turn.id) &&
+    (row.kind !== "warn" || warningsOf(turn).length > 0);
   const stored = rows.findIndex(own);
   const others = rows.filter((row) => !own(row));
   const at = stored < 0 ? placeOf(turn, others) : stored;

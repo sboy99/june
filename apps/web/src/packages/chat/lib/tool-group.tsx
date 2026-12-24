@@ -1,4 +1,4 @@
-import type { ToolCall } from "@june/contracts/threads";
+import { argsText, askedOf } from "./asks.ts";
 import type { ShownCall } from "./live-calls.ts";
 import { rowClass } from "./row.tsx";
 import type { Step } from "./rows.ts";
@@ -20,16 +20,22 @@ function markOf({ ok, verdict, running }: ShownCall) {
   return ok === false || verdict === "deny" ? marks.failed : marks.skipped;
 }
 
-const valueText = (value: unknown): string => {
-  if (Array.isArray(value)) return value.map(valueText).join(", ");
-  return typeof value === "string" ? value : JSON.stringify(value);
-};
+/** How an ask was answered. One June gave up waiting on was left. */
+function askMarkOf({ answer, ok }: ShownCall) {
+  const approved = answer ? answer === "approve" : ok !== null;
+  if (!approved) return { glyph: "–", color: "text-muted", outcome: "left it" };
+  const mark = ok === false && answer ? marks.failed : marks.ran;
+  return { ...mark, outcome: "approved" };
+}
 
-/** A call's arguments on one line. A lone argument needs no name. */
-function argsText(args: ToolCall["args"]) {
-  const entries = Object.entries(args);
-  if (entries.length === 1) return valueText(entries[0]?.[1]);
-  return entries.map(([name, value]) => `${name}: ${valueText(value)}`).join(" · ");
+/** What a row says of its call: a tool that ran, or an ask and how it was answered. */
+function lineOf(call: ShownCall) {
+  if (call.verdict !== "ask") {
+    return { ...markOf(call), kind: "tool", name: call.tool, detail: argsText(call.args) };
+  }
+  const { verb, target } = askedOf(call);
+  const { glyph, color, outcome } = askMarkOf(call);
+  return { glyph, color, kind: "ask", name: `${verb.toLowerCase()} ${target}`, detail: outcome };
 }
 
 type ToolRowProps = {
@@ -38,8 +44,7 @@ type ToolRowProps = {
 };
 
 function ToolRow({ call, onOpen }: ToolRowProps) {
-  const { glyph, color } = markOf(call);
-  const args = argsText(call.args);
+  const { glyph, color, kind, name, detail } = lineOf(call);
   return (
     <button
       type="button"
@@ -47,10 +52,12 @@ function ToolRow({ call, onOpen }: ToolRowProps) {
       onClick={onOpen}
       className={`${rowClass} w-full cursor-pointer border-border-variant px-4 py-1p5 text-left font-mono text-mono text-muted hover:border-border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-phone:flex-nowrap`}
     >
-      <span className={`w-label-col shrink-0 max-phone:w-auto ${color}`}>{glyph} tool</span>
+      <span className={`w-label-col shrink-0 max-phone:w-auto ${color}`}>
+        {glyph} {kind}
+      </span>
       <span className="min-w-0 flex-1 wrap-anywhere">
-        {call.tool}
-        {args ? <span> {args}</span> : null}
+        {name}
+        {detail ? <span> {detail}</span> : null}
       </span>
       {call.durationMs === undefined ? null : (
         <span className="shrink-0 max-phone:hidden">

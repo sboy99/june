@@ -1,21 +1,33 @@
+import type { ApprovalRequest } from "@june/contracts/approvals";
+import type { ApprovalId } from "@june/contracts/ids";
 import type { StreamEvent } from "@june/contracts/stream";
 import type { ToolCall } from "@june/contracts/threads";
 
+/** The user's answer to an ask. */
+export type Decision = ApprovalRequest["decision"];
+
 /** A call as a row shows it: a stored one, or one that has no result yet. */
-export type ShownCall = ToolCall & { readonly running?: boolean };
+export type ShownCall = ToolCall & {
+  readonly running?: boolean;
+  /** On a live ask: what an answer names. */
+  readonly approvalId?: ApprovalId;
+  /** The answer given from this page, shown before June confirms it. */
+  readonly answer?: Decision | undefined;
+  /** When a scheduled run asked for this call: there was no one to ask, so it is denied. */
+  readonly unattendedAt?: string;
+};
 
 type CallEvent = Extract<StreamEvent, { type: "tool_call" | "approval_required" | "tool_result" }>;
 
-const started = ({ type, callId, tool, args }: Exclude<CallEvent, { type: "tool_result" }>) => ({
-  callId,
-  parentCallId: null,
-  tool,
-  args,
-  verdict: type === "approval_required" ? ("ask" as const) : ("allow" as const),
-  ok: null,
-  output: null,
-  running: true,
-});
+function started(event: Exclude<CallEvent, { type: "tool_result" }>): ShownCall {
+  const { callId, tool, args } = event;
+  const call = { callId, parentCallId: null, tool, args, ok: null, output: null, running: true };
+  if (event.type === "tool_call") return { ...call, verdict: "allow" };
+  if (event.principal === "scheduler") {
+    return { ...call, verdict: "deny", unattendedAt: new Date().toISOString() };
+  }
+  return { ...call, verdict: "ask", approvalId: event.approvalId };
+}
 
 /** The Turn's calls with this event in them. */
 export function withCall(calls: readonly ShownCall[], event: CallEvent): readonly ShownCall[] {

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { AskRow, type OnAnswer } from "./ask-row.tsx";
 import { MessageRow } from "./message-row.tsx";
 import type { Row } from "./rows.ts";
 import { type StepRef, ToolGroup } from "./tool-group.tsx";
@@ -14,19 +15,20 @@ type RowBodyProps = {
   readonly onOpenStep: OnOpenStep;
   /** Undefined while a message cannot be asked again. */
   readonly onRetry: ((turnId: string) => void) | undefined;
+  readonly onAnswer: OnAnswer;
   /** It has just been jumped to. */
   readonly flashed: boolean;
 };
 
 /** A row, in the log's column. */
-function RowBody({ row, onOpenStep, onRetry, flashed }: RowBodyProps) {
+function RowBody({ row, onOpenStep, onRetry, onAnswer, flashed }: RowBodyProps) {
   return (
     <div className="mx-auto flex max-w-chat-max flex-col gap-4 px-8 py-2 max-phone:px-3">
-      {row.type === "tools" ? (
-        <ToolGroup steps={row.steps} onOpenStep={onOpenStep} />
-      ) : (
+      {row.type === "tools" ? <ToolGroup steps={row.steps} onOpenStep={onOpenStep} /> : null}
+      {row.type === "ask" ? <AskRow call={row.step.call} onAnswer={onAnswer} /> : null}
+      {row.type === "message" ? (
         <MessageRow message={row.message} onRetry={onRetry} flashed={flashed} />
-      )}
+      ) : null}
     </div>
   );
 }
@@ -38,6 +40,7 @@ type MessageLogProps = {
   readonly onOpenStep: OnOpenStep;
   /** Undefined while a message cannot be asked again. */
   readonly onRetry: ((turnId: string) => void) | undefined;
+  readonly onAnswer: OnAnswer;
   /** The last Turn sent from this page, which the list goes to the end for. */
   readonly latestTurn: string | undefined;
 };
@@ -46,7 +49,7 @@ type MessageLogProps = {
 export function MessageLog(props: MessageLogProps) {
   // The virtualizer is one mutable object, which the React Compiler would memoize reads of.
   "use no memo";
-  const { threadId, rows, older, onOpenStep, onRetry, latestTurn } = props;
+  const { threadId, rows, older, onOpenStep, onRetry, onAnswer, latestTurn } = props;
   const scroller = useRef<HTMLDivElement>(null);
   const virtualizer = useThreadVirtualizer(threadId, rows, scroller);
   const noteWhereTheReaderIs = useKeptPlace(threadId, virtualizer);
@@ -90,6 +93,7 @@ export function MessageLog(props: MessageLogProps) {
                 row={row}
                 onOpenStep={onOpenStep}
                 onRetry={onRetry}
+                onAnswer={onAnswer}
                 flashed={row.key === flashed}
               />
             </div>
