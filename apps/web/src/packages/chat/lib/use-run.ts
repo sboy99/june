@@ -4,9 +4,6 @@ import { type QueryClient, skipToken, useQuery, useQueryClient } from "@tanstack
 import type { JuneClient } from "../../api/client.ts";
 import { queryKeys, useJuneClient } from "../../api/react.ts";
 import { markThreadBusy } from "../../threads/index.ts";
-import { answerAsk } from "./answer-ask.ts";
-import { isOpenAsk } from "./asks.ts";
-import type { Decision } from "./live-calls.ts";
 import { runTurn } from "./run-turn.ts";
 import { isBusy, newTurn, type Turn } from "./turns.ts";
 
@@ -63,21 +60,6 @@ export function useRun(threadId: SessionId | undefined) {
   return {
     turns,
     busy: turns.some(isBusy),
-    /** An ask of this thread waits for the user. */
-    asking: turns.some((turn) => turn.calls.some(isOpenAsk)),
-    answer: (callId: string, decision: Decision) => {
-      const asked = turns.find((turn) => turn.calls.some((call) => call.callId === callId));
-      const approvalId = asked?.calls.find((call) => call.callId === callId)?.approvalId;
-      if (!threadId || !asked || !approvalId) return;
-      const update = (change: (turn: Turn) => Turn) =>
-        writeTurns(queryClient, threadId, (all) =>
-          all.map((turn) => (turn.id === asked.id ? change(turn) : turn)),
-        );
-      void answerAsk({ client, threadId, approvalId, decision, update }).then((taken) => {
-        // An approved call may have forgotten something.
-        if (taken) void queryClient.invalidateQueries({ queryKey: queryKeys.memory.all });
-      });
-    },
     stop: () => {
       for (const turn of turns.filter(isBusy)) turn.stop.press();
     },

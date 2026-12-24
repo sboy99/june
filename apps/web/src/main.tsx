@@ -15,12 +15,13 @@ if (!root) throw new Error("index.html has no #root element");
 const seed = import.meta.env.DEV ? seedFromSearch(window.location.search) : undefined;
 const client = clientFromEnv(import.meta.env, seed);
 const queryClient = new QueryClient();
+const asks = new BroadcastChannel("june.asks");
 
 createRoot(root).render(
   <StrictMode>
     <ApiProvider client={client} queryClient={queryClient}>
       <ThemeProvider>
-        <App />
+        <App asks={asks} />
       </ThemeProvider>
     </ApiProvider>
   </StrictMode>,

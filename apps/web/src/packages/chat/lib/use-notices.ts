@@ -1,8 +1,10 @@
+import type { Approval } from "@june/contracts/approvals";
 import type { SessionId } from "@june/contracts/ids";
 import type { MessagePage } from "@june/contracts/threads";
 import { type InfiniteData, InfiniteQueryObserver, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { queryKeys, useJuneClient } from "../../api/react.ts";
+import { type GivenAnswers, withAsks } from "./asks-view.ts";
 import { oldestFirst, threadPages } from "./thread-pages.ts";
 import { isBusy, type Turn, withTurns } from "./turns.ts";
 
@@ -44,11 +46,12 @@ export function useNotices(threadIds: readonly SessionId[]) {
   const snapshot = useSyncExternalStore(subscribe, () =>
     JSON.stringify(
       threadIds.map((id) =>
-        read(
-          id,
-          queryClient.getQueryData(queryKeys.messages.pages(id)),
-          queryClient.getQueryData(queryKeys.messages.sent(id)),
-        ),
+        read(id, {
+          pages: queryClient.getQueryData(queryKeys.messages.pages(id)),
+          turns: queryClient.getQueryData(queryKeys.messages.sent(id)),
+          approvals: queryClient.getQueryData(queryKeys.approvals.list({ sessionId: id })),
+          answers: queryClient.getQueryData(queryKeys.approvals.answers(id)),
+        }),
       ),
     ),
   );
@@ -61,24 +64,36 @@ export function useNotices(threadIds: readonly SessionId[]) {
 
 type ThreadNotices = { readonly busy: boolean; readonly notices: readonly Notice[] };
 type Pages = InfiniteData<MessagePage> | undefined;
-type Turns = readonly Turn[] | undefined;
 
-function noticesOf(threadId: SessionId, pages: Pages, turns: Turns = []): ThreadNotices {
-  const shown = withTurns(pages ? oldestFirst(pages) : [], turns);
+/** What the query cache holds of a thread's log. */
+type Held = {
+  readonly pages: Pages;
+  readonly turns: readonly Turn[] | undefined;
+  readonly approvals: readonly Approval[] | undefined;
+  readonly answers: GivenAnswers | undefined;
+};
+
+function noticesOf(threadId: SessionId, held: Held): ThreadNotices {
+  const { pages, turns = [], approvals, answers } = held;
+  const logged = withTurns(pages ? oldestFirst(pages) : [], turns);
+  const shown = withAsks(logged, approvals, answers);
   const notices = shown.flatMap(({ kind, id, rowKey = id, createdAt }) =>
     kind === "warn" || kind === "error" ? [{ kind, threadId, rowKey, at: createdAt }] : [],
   );
   return { busy: turns.some(isBusy), notices };
 }
 
-/** `noticesOf`, worked out again only for a thread whose messages have changed. */
+/** `noticesOf`, worked out again only for a thread whose log has changed. */
 function createReader() {
-  const last = new Map<SessionId, { pages: Pages; turns: Turns; result: ThreadNotices }>();
-  return (threadId: SessionId, pages: Pages, turns: Turns) => {
+  const last = new Map<SessionId, { held: Held; result: ThreadNotices }>();
+  return (threadId: SessionId, held: Held) => {
     const seen = last.get(threadId);
-    if (seen && seen.pages === pages && seen.turns === turns) return seen.result;
-    const result = noticesOf(threadId, pages, turns);
-    last.set(threadId, { pages, turns, result });
+    const same = (key: keyof Held) => seen?.held[key] === held[key];
+    if (seen && same("pages") && same("turns") && same("approvals") && same("answers")) {
+      return seen.result;
+    }
+    const result = noticesOf(threadId, held);
+    last.set(threadId, { held, result });
     return result;
   };
 }

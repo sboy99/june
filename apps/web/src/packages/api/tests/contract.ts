@@ -1,4 +1,4 @@
-import { sessionIdSchema } from "@june/contracts/ids";
+import { approvalIdSchema, sessionIdSchema } from "@june/contracts/ids";
 import type { StreamEvent } from "@june/contracts/stream";
 import { MAX_PAGE_SIZE } from "@june/contracts/threads";
 import { expect, test, vi } from "vitest";
@@ -194,6 +194,15 @@ export function describeContract(client: () => JuneClient): void {
     const { sessionId } = await client().threads.create();
 
     await expect(client().approvals.list({ sessionId, status: "pending" })).resolves.toEqual([]);
+  });
+
+  test("rejects the answer to an ask it does not know as not_found", async () => {
+    const { sessionId } = await client().threads.create();
+    const none = approvalIdSchema.parse("no-such-ask");
+
+    const answered = client().approvals.decide(none, { decision: "deny", sessionId });
+
+    await expect(answered).rejects.toMatchObject({ kind: "not_found" });
   });
 
   test("rejects an unknown thread as not_found", async () => {

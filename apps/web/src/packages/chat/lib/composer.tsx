@@ -30,7 +30,7 @@ export function Composer(props: ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const { draft, chips, ready, write, removeChip, send, sendNow } = useComposerDraft({
     threadId,
-    busy,
+    busy: busy || asking,
     onSend,
     onVisualize,
   });
