@@ -116,3 +116,21 @@ test("puts the threads in the tab strip and the Routes panel, and opens one in C
   expect(screen.getByRole("region", { name: "Chat" })).toBeDefined();
   expect(screen.getByRole("tab", { selected: true }).textContent).toContain("Depot cache audit");
 });
+
+test("shows the open thread in Chat, and takes a tool row to Visualize", async () => {
+  open("#chat");
+  const routes = within(await screen.findByRole("list", { name: "Routes" }));
+  fireEvent.click(routes.getByRole("button", { name: /east gate/ }));
+  const chat = within(screen.getByRole("region", { name: "Chat" }));
+  const row = await chat.findByRole("button", { name: /route\.plan/ });
+
+  await act(async () => {
+    const changed = new Promise((resolve) =>
+      window.addEventListener("hashchange", resolve, { once: true }),
+    );
+    fireEvent.click(row);
+    await changed;
+  });
+
+  expect(screen.getByRole("region", { name: "Visualize" })).toBeDefined();
+});

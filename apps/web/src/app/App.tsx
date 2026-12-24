@@ -1,3 +1,4 @@
+import { ChatView } from "../packages/chat/index.ts";
 import { ModelChip, SettingsMenu } from "../packages/settings/index.ts";
 import { AppShell } from "../packages/shell/index.ts";
 import { RoutesList, ThreadTabs } from "../packages/threads/index.ts";
@@ -10,6 +11,11 @@ const openChat = () => {
   window.location.hash = "chat";
 };
 
+/** Until Visualize can show one step, a tool row only switches the view. */
+const openStep = () => {
+  window.location.hash = "visualize";
+};
+
 export function App() {
   const view = useRoute();
   return (
@@ -18,7 +24,7 @@ export function App() {
       titleActions={<SettingsMenu />}
       tabs={<ThreadTabs onOpen={openChat} />}
       viewSwitch={<ViewSwitch current={view} />}
-      view={<ViewPlaceholder view={view} />}
+      view={view === "chat" ? <ChatView onOpenStep={openStep} /> : <ViewPlaceholder view={view} />}
       left={{ title: "Routes", content: <RoutesList onOpen={openChat} /> }}
       right={{ title: "Field report", content: <PanelPlaceholder /> }}
       statusLeft={<StatusPlaceholder />}
