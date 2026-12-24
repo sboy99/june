@@ -101,6 +101,10 @@ Living document. Update it in the same change whenever the folder structure or t
     └── events/          In-process event bus
 ```
 
+## Private text
+
+`@june/contracts/private-text` is the one place the secret and personal-detail shapes are written. `src/guard`'s `SecretPatternCheck` and `PiiPatternCheck` redact with its rules, so Gates 1 to 4, the logger, the API's refusals and the `cronjob` Tool follow them; the web's Schedule and Memory forms and its fake client refuse with `isPrivateText`. They match shapes, not words: "reset my password" is kept. The API refuses a Schedule that holds private text, while the `cronjob` Tool redacts it and stores the Schedule.
+
 ## Module boundaries
 
 Enforced by `bun run depcruise` (`.dependency-cruiser.cjs`) in CI. `apps/web` is excluded: it has its own module rules (`apps/web/.dependency-cruiser.cjs`, part of its `bun run check`).

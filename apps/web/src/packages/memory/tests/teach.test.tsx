@@ -77,7 +77,7 @@ test("hints at a secret, and shows why June refused it", async () => {
   expect(screen.queryByText(HINT)).toBeNull();
 
   fill("Key", "api key");
-  fill("Value", "sk-abc123def456");
+  fill("Value", "AKIAABCDEFGHIJKLMNOP");
   expect(screen.getByText(HINT)).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Remember" }));
 
@@ -85,13 +85,13 @@ test("hints at a secret, and shows why June refused it", async () => {
     "June doesn't keep secrets or personal details.",
   );
   expect(await june.memory.list()).toHaveLength(6);
-  expect(field("Value").value).toBe("sk-abc123def456");
+  expect(field("Value").value).toBe("AKIAABCDEFGHIJKLMNOP");
 });
 
 test.each([
   "4111 1111 1111 1111",
   "4111-1111-1111-1111",
-  "the password is owl",
+  "AKIAABCDEFGHIJKLMNOP",
   "sam@june.test",
   "+44 20 7946 0958",
 ])("hints at %j", async (value) => {
@@ -101,6 +101,16 @@ test.each([
   fill("Value", value);
 
   expect(screen.getByText(HINT)).toBeDefined();
+});
+
+test("takes the word password, and gives no hint", async () => {
+  renderMemory(<MemoryView />);
+  await loaded();
+
+  fill("Key", "password");
+  fill("Value", "kept in the blue book");
+
+  expect(screen.queryByText(HINT)).toBeNull();
 });
 
 const refusing = (error: Error) => (fake: JuneClient) => ({

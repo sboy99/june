@@ -1,5 +1,6 @@
 /** Turning seeds and requests into the fake's Schedule and Run records. */
 import { DEFAULT_TIMEZONE, nextFireAfter, planCron } from "@june/contracts/cron";
+import { isPrivateText } from "@june/contracts/private-text";
 import {
   MAX_ACTIVE_SCHEDULES,
   type Run,
@@ -12,7 +13,6 @@ import {
   scheduleSchema,
 } from "@june/contracts/schedules";
 import { JuneError } from "../errors.ts";
-import { looksPrivate } from "../secrets.ts";
 import { check } from "./check.ts";
 import type { SeedRun, SeedSchedule } from "./seed.ts";
 
@@ -65,7 +65,7 @@ type ScheduleText = { readonly name?: string | undefined; readonly prompt?: stri
 export function refusePrivate(next: ScheduleText, stored?: Schedule): void {
   const brings = (field: "name" | "prompt") => {
     const text = next[field];
-    return text !== undefined && text.trim() !== stored?.[field].trim() && looksPrivate(text);
+    return text !== undefined && text.trim() !== stored?.[field].trim() && isPrivateText(text);
   };
   if (brings("name") || brings("prompt")) throw refused(SCHEDULE_PRIVATE_MESSAGE);
 }

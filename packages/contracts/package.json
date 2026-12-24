@@ -10,6 +10,7 @@
     "./events": "./events.ts",
     "./ids": "./ids.ts",
     "./memory": "./memory.ts",
+    "./private-text": "./private-text.ts",
     "./schedules": "./schedules.ts",
     "./stream": "./stream.ts",
     "./threads": "./threads.ts",
