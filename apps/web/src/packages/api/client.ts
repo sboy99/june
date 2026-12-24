@@ -33,11 +33,11 @@ import {
   threadPageSchema,
 } from "@june/contracts/threads";
 import type { TracedRun, TraceStep } from "@june/contracts/traces";
-import { JuneError } from "./errors.ts";
 import { createHttp } from "./lib/http.ts";
 import { liveEvents } from "./lib/http-events.ts";
 import { createHttpMemory } from "./lib/http-memory.ts";
 import { createHttpJobRuns, createHttpSchedules } from "./lib/http-schedules.ts";
+import { createHttpTraces } from "./lib/http-traces.ts";
 import { createHttpTurns } from "./lib/http-turns.ts";
 import type { SendMessageInput, SendOptions, StreamOptions } from "./lib/turn-options.ts";
 
@@ -170,10 +170,7 @@ function approvalSearch({ sessionId, status }: ApprovalQuery): string {
   return params.size > 0 ? `?${params}` : "";
 }
 
-/** For the areas the server has no routes for yet. */
-const notImplemented = () => Promise.reject(new JuneError("server", "not implemented"));
-
-/** A `JuneClient` over the June API. It has no routes for traces or a thread's state yet. */
+/** A `JuneClient` over the June API. It has no route for a thread's state yet. */
 export function createHttpClient({
   baseUrl,
   token,
@@ -211,7 +208,7 @@ export function createHttpClient({
     schedules: createHttpSchedules(http),
     jobRuns: createHttpJobRuns(http),
     memory: createHttpMemory(http),
-    traces: { list: notImplemented, get: notImplemented },
+    traces: createHttpTraces(http),
     stream: turns.stream,
     attach: turns.attach,
     events: (signal) => liveEvents(http, signal),

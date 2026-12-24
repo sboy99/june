@@ -81,7 +81,8 @@ test("a Session, its live and replayed streams and its Feedback match the contra
   );
 
   expectExactly(createSessionResponseSchema, createdBody);
-  expect(live.map((e) => e.type)).toEqual(["meta", "delta", "done"]);
+  const replyEvents = live.filter((e) => e.type !== "trace_step");
+  expect(replyEvents.map((e) => e.type)).toEqual(["meta", "delta", "done"]);
   expect(replayed.map((e) => e.type)).toEqual(["meta", "delta", "done"]);
   for (const event of [...live, ...replayed]) expectExactly(streamEventSchema, event);
   expectExactly(feedbackResponseSchema, await feedback.json());

@@ -64,7 +64,8 @@ async function turn(
     body: JSON.stringify({ content: "what's in notes.txt?" }),
   });
   const text = await res.text();
-  return { ...evalApp, gateway, sessionId, sse: parseSse(text), raw: text };
+  const sse = parseSse(text).filter((e) => e.event !== "trace_step");
+  return { ...evalApp, gateway, sessionId, sse, raw: text };
 }
 
 const toolMessages = (messages: readonly ModelMessage[]): string[] =>

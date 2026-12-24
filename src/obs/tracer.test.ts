@@ -64,3 +64,24 @@ test("records error status", () => {
   span.end();
   expect(exporter.spans[0]?.status).toEqual({ code: "error", message: "boom" });
 });
+
+test("a span is open, and watchers hear of it, from its start to its end", () => {
+  const tracer = new Tracer(new InMemorySpanExporter(), fakeClock());
+  let changes = 0;
+  const stop = tracer.watch("trace-1", () => (changes += 1));
+
+  const span = tracer.startSpan("turn", { traceId: "trace-1" });
+  tracer.startSpan("other", { traceId: "trace-2" }).end();
+  span.setAttribute("a", 1);
+
+  expect(tracer.openSpans("trace-1")).toMatchObject([{ name: "turn", attributes: { a: 1 } }]);
+  expect(changes).toBe(1);
+
+  span.end();
+  expect(tracer.openSpans("trace-1")).toEqual([]);
+  expect(changes).toBe(2);
+
+  stop();
+  tracer.startSpan("late", { traceId: "trace-1" }).end();
+  expect(changes).toBe(2);
+});

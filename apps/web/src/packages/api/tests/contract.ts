@@ -1,4 +1,9 @@
-import { approvalIdSchema, memoryIdSchema, sessionIdSchema } from "@june/contracts/ids";
+import {
+  approvalIdSchema,
+  memoryIdSchema,
+  sessionIdSchema,
+  traceIdSchema,
+} from "@june/contracts/ids";
 import type { Memory, MemoryCreateRequest } from "@june/contracts/memory";
 import type { StreamEvent } from "@june/contracts/stream";
 import { MAX_PAGE_SIZE } from "@june/contracts/threads";
@@ -235,8 +240,66 @@ export function describeContract(client: () => JuneClient): void {
     );
   });
 
+  describeTraceContract(client);
   describeMemoryContract(client);
   describeSchedulesContract(client);
+}
+
+/** Each step as the stream last had it. */
+function streamedSteps(events: readonly StreamEvent[]) {
+  const all = events.flatMap((event) => (event.type === "trace_step" ? [event] : []));
+  return { all, latest: new Map(all.map(({ step }) => [step.id, step])) };
+}
+
+function describeTraceContract(client: () => JuneClient): void {
+  test("lists a thread's traced Turns newest first, with their prompts", async () => {
+    const { sessionId, events } = await turn(client(), "help");
+    await client().messages.send(sessionId, { text: "help me" });
+    await collect(client().stream(sessionId));
+
+    const runs = await client().traces.list({ sessionId });
+
+    expect(runs.map((run) => run.prompt)).toEqual(["help me", "help"]);
+    expect(runs.at(-1)).toMatchObject({ sessionId, id: traceIdOf(events) });
+    expect(await client().traces.list({ sessionId: unknown })).toEqual([]);
+  });
+
+  test("streams a Turn's steps after meta, ending as the trace then reads", async () => {
+    const { events } = await turn(client(), "help");
+    const traceId = traceIdOf(events);
+
+    const { all, latest } = streamedSteps(events);
+    const steps = await client().traces.get(traceId);
+
+    expect(events[0]?.type).toBe("meta");
+    expect(new Set(all.map((event) => event.traceId))).toEqual(new Set([traceId]));
+    expect(all.some(({ step }) => step.status === "running")).toBe(true);
+    const byId = new Map(steps.map((step) => [step.id, step]));
+    expect(latest).toEqual(byId);
+  });
+
+  test("reads an answered Turn as steps from its input to its reply", async () => {
+    const { events } = await turn(client(), "help");
+
+    const steps = await client().traces.get(traceIdOf(events));
+
+    expect(steps[0]?.startMs).toBe(0);
+    expect(steps.map((step) => step.status)).toEqual(steps.map(() => "ok"));
+    expect(steps.find((step) => step.kind === "input")?.code).toBe("help");
+    expect(steps.find((step) => step.kind === "reply")?.code).toBe(textOf(events));
+  });
+
+  test("rejects a trace it does not know as not_found", async () => {
+    const none = traceIdSchema.parse("no-such-trace");
+
+    await expect(client().traces.get(none)).rejects.toMatchObject({ kind: "not_found" });
+  });
+}
+
+function traceIdOf(events: readonly StreamEvent[]) {
+  const [first] = events;
+  if (first?.type !== "meta") throw new Error("a Turn starts with meta");
+  return first.traceId;
 }
 
 /** The memories among `ids`, in the order `list` gives them. */

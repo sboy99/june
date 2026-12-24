@@ -148,6 +148,9 @@ test("Gate 2 and the Policy get identical input with Affect on or off", async ()
     const rows = db.orm.select().from(toolCalls).all();
     return {
       sse: second.text
+        // Trace steps name their spans, whose ids are random.
+        .replace(/event: trace_step\ndata: .*\nid: \d+\n\n/g, "")
+        .replace(/^id: \d+$/gm, "id: N")
         .replace(/[0-9A-HJKMNP-TV-Z]{26}/g, "ID")
         .replace(/"traceId":"[0-9a-f]+"/, '"traceId":"T"'),
       calls: rows.map((r) => ({ tool: r.tool, args: r.args, verdict: r.verdict, ok: r.ok })),

@@ -102,6 +102,9 @@ async function readUntil(response: Response, marker: string) {
   };
 }
 
+/** 1, 2, 3 and so on, one per frame. */
+const counted = (frames: readonly Frame[]) => frames.map((_, index) => index + 1);
+
 const textOf = (frames: readonly Frame[]) =>
   frames.map((frame) => (frame.event === "delta" ? (frame.data.text as string) : "")).join("");
 
@@ -145,12 +148,9 @@ test("a live Turn's events carry ids that count from 1", async () => {
 
   const frames = parse(await (await send()).text());
 
-  expect(frames.map((frame) => [frame.id, frame.event])).toEqual([
-    [1, "meta"],
-    [2, "delta"],
-    [3, "delta"],
-    [4, "done"],
-  ]);
+  expect(frames.map((frame) => frame.id)).toEqual(counted(frames));
+  const reply = frames.filter((frame) => frame.event !== "trace_step");
+  expect(reply.map((frame) => frame.event)).toEqual(["meta", "delta", "delta", "done"]);
 });
 
 test("a dropped stream resumes after Last-Event-ID, with no event repeated or lost", async () => {
@@ -162,7 +162,8 @@ test("a dropped stream resumes after Last-Event-ID, with no event repeated or lo
   const rest = parse(await (await resume(seen.at(-1)!.id)).text());
 
   expect(textOf(seen) + textOf(rest)).toBe("one two");
-  expect([...seen, ...rest].map((frame) => frame.id)).toEqual([1, 2, 3, 4]);
+  const all = [...seen, ...rest];
+  expect(all.map((frame) => frame.id)).toEqual(counted(all));
   expect(replies()).toMatchObject([{ content: "one two", partial: 0 }]);
 });
 
@@ -299,7 +300,8 @@ test("a tool already running when the Turn is cancelled has its outcome sent and
   await app.request(`/sessions/${sessionId}/cancel`, { method: "POST" });
   const frames = parse(await stream.rest());
 
-  expect(frames.map((frame) => frame.event)).toEqual(["meta", "tool_call", "tool_result", "done"]);
+  const reply = frames.filter((frame) => frame.event !== "trace_step");
+  expect(reply.map((frame) => frame.event)).toEqual(["meta", "tool_call", "tool_result", "done"]);
   expect(db.rows("tool_calls")).toMatchObject([{ tool: "slow.run", ok: 1 }]);
 });
 

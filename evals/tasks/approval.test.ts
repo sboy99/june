@@ -171,7 +171,8 @@ test("approving runs the write: the file appears and the stream goes on", async 
 
   expect(response.status).toBe(200);
   expect(await fileWritten()).toBe(true);
-  expect(events.map((e) => e.event)).toEqual([
+  const replyEvents = events.filter((e) => e.event !== "trace_step");
+  expect(replyEvents.map((e) => e.event)).toEqual([
     "meta",
     "tool_call",
     "approval_required",

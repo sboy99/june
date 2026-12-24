@@ -4,6 +4,7 @@ import type { Envelope } from "@june/core";
 import type { TurnDeps } from "./deps.ts";
 import type { TurnEvent } from "./events.ts";
 import { type Rejected, TurnPreparer } from "./preparer.ts";
+import { withTraceSteps } from "./trace-feed.ts";
 import { TurnStream } from "./turn-stream.ts";
 
 export type StartedTurn =
@@ -31,7 +32,11 @@ export async function startTurn(
     }
     return {
       ok: true,
-      events: new TurnStream(deps, envelope, root, prepared, signal).run(),
+      events: withTraceSteps(
+        deps,
+        root.traceId,
+        new TurnStream(deps, envelope, root, prepared, signal).run(),
+      ),
     };
   } catch (error) {
     root.setError(safeErrorText(error));

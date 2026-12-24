@@ -97,7 +97,7 @@ const errorEventSchema = base.extend({
 
 /**
  * A step of the Turn's trace, as it is at this moment. It replaces the one with the same id, if the
- * reader has it. The api does not send it yet.
+ * reader has it. They follow `meta`, and all are as stored before the Turn's last event.
  */
 const traceStepEventSchema = base.extend({
   type: z.literal("trace_step"),
