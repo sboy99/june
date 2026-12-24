@@ -38,7 +38,7 @@ Buttons are verbs in sentence case, two words at most: "Send", "Leave it", "Dele
 - `scrim` dims the app behind a dialog. It is the same in every theme.
 - `accent` is June. Her label, the running step, the model dot, the Send fill. Use it sparingly so it still means her.
 - Signals: `green` done or live, `yellow` warning, `red` error or destructive, `orange` cost. WARN and ERROR rows add their own fill and text pairs (`warn-bg`/`warn-text`, `error-bg`/`error-text`).
-- Known weak pairs, kept from the screens and flagged in their notes: `text-subtle` on `panel` in the dark themes (3.6:1), `red` on `panel` in the dark themes (3.8:1), `yellow` on `panel` in the light themes (3.0–3.3:1). Each is only used at 11–12px semibold labels or with a stronger colour beside it.
+- Known weak pairs, kept from the screens and flagged in their notes: `text-subtle` on `panel` in One Dark and Gruvbox Dark (3.6:1), `red` on `panel` in One Dark, Gruvbox Dark and One Light (4.0–4.2:1), `yellow` on `panel` in the light themes (3.0–3.3:1). Each is only used at 11–12px semibold labels or with a stronger colour beside it.
 
 **Type.** IBM Plex Sans for the interface and IBM Plex Mono for anything June computes (tools, memory keys, the field report, model names, code). Plex stands in for Zed's own faces and loads from Google Fonts. Six sans styles (`body`, `chat`, `strong`, `small`, `label`, `glyph`) and three mono (`mono`, `mono-strong`, `kbd`). Message text gets 22px leading; everything else stays at 20.
 
