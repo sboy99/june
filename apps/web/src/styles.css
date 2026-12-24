@@ -6,3 +6,17 @@
     @apply bg-bg font-sans text-body text-text;
   }
 }
+
+/* Marks, once, the row a status count was clicked for. */
+@theme {
+  --animate-jump-flash: jump-flash 1.2s ease-out;
+
+  @keyframes jump-flash {
+    from {
+      box-shadow: 0 0 0 var(--space-0p5) var(--accent);
+    }
+    to {
+      box-shadow: 0 0 0 var(--space-0p5) transparent;
+    }
+  }
+}

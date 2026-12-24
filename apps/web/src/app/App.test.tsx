@@ -28,10 +28,10 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-const open = (hash: string) => {
+const open = (hash: string, client = createFakeClient()) => {
   window.history.replaceState(null, "", `/${hash}`);
   return render(
-    <ApiProvider client={createFakeClient()} queryClient={new QueryClient()}>
+    <ApiProvider client={client} queryClient={new QueryClient()}>
       <ThemeProvider>
         <App />
       </ThemeProvider>
@@ -139,4 +139,32 @@ test("shows the open thread in Chat, and takes a tool row to Visualize", async (
   });
 
   expect(screen.getByRole("region", { name: "Visualize" })).toBeDefined();
+});
+
+test("counts warnings and errors in the status bar, and takes a count to its row in Chat", async () => {
+  const seeded = createFakeClient({
+    seed: {
+      threads: [
+        {
+          id: "mall",
+          title: "Mall",
+          messages: [{ role: "assistant", kind: "warn", content: "Choir ahead." }],
+        },
+      ],
+    },
+  });
+  open("#memory", seeded);
+  const statusBar = within(screen.getByRole("contentinfo"));
+  expect(await statusBar.findByRole("button", { name: "0 errors" })).toBeDefined();
+
+  await act(async () => {
+    const changed = new Promise((resolve) =>
+      window.addEventListener("hashchange", resolve, { once: true }),
+    );
+    fireEvent.click(await statusBar.findByRole("button", { name: "1 warning" }));
+    await changed;
+  });
+
+  const chat = within(screen.getByRole("region", { name: "Chat" }));
+  expect((await chat.findByRole("status")).textContent).toContain("Choir ahead.");
 });

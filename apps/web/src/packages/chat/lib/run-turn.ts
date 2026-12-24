@@ -63,6 +63,10 @@ function changeFor(event: StreamEvent, stopPressed: boolean): Change | undefined
   ) {
     return (turn) => ({ ...turn, calls: withCall(turn.calls, event) });
   }
+  if (event.type === "warn") {
+    const warning = { message: event.message, at: new Date().toISOString() };
+    return (turn) => ({ ...turn, warnings: [...turn.warnings, warning] });
+  }
   if (event.type === "error") return failed(event.message);
   // A `done` is partial when the Turn was cancelled, or a replayed one had been cut short.
   if (event.type !== "done" || !event.partial) return undefined;

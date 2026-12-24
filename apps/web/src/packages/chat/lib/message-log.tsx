@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { MessageRow } from "./message-row.tsx";
 import type { Row } from "./rows.ts";
 import { type StepRef, ToolGroup } from "./tool-group.tsx";
+import { useJump } from "./use-jump.ts";
 import type { OlderMessages } from "./use-messages.ts";
 import { useReadOlder } from "./use-read-older.ts";
 import { useKeptPlace, usePinned, useThreadVirtualizer } from "./use-thread-virtualizer.ts";
@@ -13,16 +14,18 @@ type RowBodyProps = {
   readonly onOpenStep: OnOpenStep;
   /** Undefined while a message cannot be asked again. */
   readonly onRetry: ((turnId: string) => void) | undefined;
+  /** It has just been jumped to. */
+  readonly flashed: boolean;
 };
 
 /** A row, in the log's column. */
-function RowBody({ row, onOpenStep, onRetry }: RowBodyProps) {
+function RowBody({ row, onOpenStep, onRetry, flashed }: RowBodyProps) {
   return (
     <div className="mx-auto flex max-w-chat-max flex-col gap-4 px-8 py-2 max-phone:px-3">
       {row.type === "tools" ? (
         <ToolGroup steps={row.steps} onOpenStep={onOpenStep} />
       ) : (
-        <MessageRow message={row.message} onRetry={onRetry} />
+        <MessageRow message={row.message} onRetry={onRetry} flashed={flashed} />
       )}
     </div>
   );
@@ -49,7 +52,7 @@ export function MessageLog(props: MessageLogProps) {
   const noteWhereTheReaderIs = useKeptPlace(threadId, virtualizer);
   const readOlder = useReadOlder(scroller, older, rows.length);
   const height = virtualizer.getTotalSize();
-  const notePinned = usePinned(threadId, scroller, height);
+  const { note: notePinned, unpin } = usePinned(threadId, scroller, height);
   // The one the list opened with is where the reader left it.
   const seenTurn = useRef(latestTurn);
   useLayoutEffect(() => {
@@ -57,6 +60,8 @@ export function MessageLog(props: MessageLogProps) {
     seenTurn.current = latestTurn;
     virtualizer.scrollToEnd();
   }, [latestTurn, virtualizer]);
+  // After the above, so that a row asked for wins over the place the list opens at.
+  const flashed = useJump({ threadId, rows, virtualizer, unpin });
 
   return (
     <div
@@ -81,7 +86,12 @@ export function MessageLog(props: MessageLogProps) {
               className="absolute inset-x-0 top-0"
               style={{ transform: `translateY(${start}px)` }}
             >
-              <RowBody row={row} onOpenStep={onOpenStep} onRetry={onRetry} />
+              <RowBody
+                row={row}
+                onOpenStep={onOpenStep}
+                onRetry={onRetry}
+                flashed={row.key === flashed}
+              />
             </div>
           );
         })}

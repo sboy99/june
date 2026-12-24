@@ -54,13 +54,18 @@ function Paragraphs({ text, streaming }: ParagraphsProps) {
 type NoticeRowProps = RowProps & {
   readonly kind: keyof typeof notices;
   readonly onRetry: OnRetry;
+  readonly flashed: boolean;
 };
 
-function NoticeRow({ message, kind, onRetry }: NoticeRowProps) {
+function NoticeRow({ message, kind, onRetry, flashed }: NoticeRowProps) {
   const { role, label, row, who, stamp } = notices[kind];
   const { retryTurn } = message;
   return (
-    <div role={role} className={`${rowClass} ${row} px-4 py-2p5`}>
+    <div
+      role={role}
+      data-flash={flashed || undefined}
+      className={`${rowClass} ${row} px-4 py-2p5 motion-safe:data-flash:animate-jump-flash`}
+    >
       <Who className={who}>{label}</Who>
       <div className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere">{message.content}</div>
       {retryTurn ? (
@@ -104,12 +109,16 @@ function Chord({ chord }: { readonly chord: string }) {
   );
 }
 
-export function MessageRow({ message, onRetry }: RowProps & { readonly onRetry: OnRetry }) {
+export function MessageRow({
+  message,
+  onRetry,
+  flashed,
+}: RowProps & Pick<NoticeRowProps, "onRetry" | "flashed">) {
   const { kind, chord } = message;
   return (
     <>
       {kind === "warn" || kind === "error" ? (
-        <NoticeRow message={message} kind={kind} onRetry={onRetry} />
+        <NoticeRow message={message} kind={kind} onRetry={onRetry} flashed={flashed} />
       ) : (
         <SpokenRow message={message} />
       )}

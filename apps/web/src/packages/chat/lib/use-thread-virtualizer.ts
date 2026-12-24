@@ -62,7 +62,8 @@ const isAtEnd = ({ scrollHeight, scrollTop, clientHeight }: HTMLElement) =>
 
 /**
  * Keeps a reader of the newest line on it as the log changes size: rows that grow, or a composer
- * that takes some of the log's height. Answers with what to call on each scroll.
+ * that takes some of the log's height. Answers with what to call on each scroll, and with what
+ * lets the reader be taken off the newest line.
  */
 export function usePinned(
   threadId: string,
@@ -93,9 +94,13 @@ export function usePinned(
   }, [scroller, pin]);
 
   // Judged on a scroll alone: content that has just grown is not the reader having left.
-  return (element: HTMLElement) => {
+  const note = useCallback((element: HTMLElement) => {
     pinned.current = isAtEnd(element);
-  };
+  }, []);
+  const unpin = useCallback(() => {
+    pinned.current = false;
+  }, []);
+  return { note, unpin };
 }
 
 /**
