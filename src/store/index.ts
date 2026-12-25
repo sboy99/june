@@ -47,11 +47,6 @@ export {
   SqliteFeedbackRepository,
   SqliteReflectionRunRepository,
 } from "./sqlite-learning-repositories.ts";
-export {
-  InMemoryAffectRepository,
-  InMemoryFeedbackRepository,
-  InMemoryReflectionRunRepository,
-} from "./in-memory-learning-repositories.ts";
 export { SqliteLiveEventLog } from "./sqlite-live-event-log.ts";
 export { SqliteSessionReader } from "./sqlite-session-reader.ts";
 export { SqliteJobStore } from "./sqlite-job-store.ts";
