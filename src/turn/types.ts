@@ -20,19 +20,24 @@ export type InputGateResult =
   | { readonly action: "allow"; readonly text: string; readonly redactions: readonly Redaction[] }
   | { readonly action: "deny"; readonly message: string };
 
-/** What a reply guard needs from its Turn: the span to nest under and a sink for what it redacted. */
-export interface ReplyTurn {
+/** What an input guard needs from its Turn: the span to nest under. */
+export interface InputTurn {
   readonly parent: ITraceSpan;
+}
+
+/** What a reply guard needs from its Turn: the span to nest under and a sink for what it redacted. */
+export interface ReplyTurn extends InputTurn {
   onRedactions(redactions: readonly Redaction[]): void;
 }
 
 /**
- * Seams for the guardrails. `input` is Gate 1: runs before anything is stored.
+ * Seams for the guardrails. The production Gates 1 and 4 record their own span and verdict under the
+ * Turn's parent span, so no caller does; pass-through Gates record nothing. `input` is Gate 1: runs before anything is stored.
  * `reply` is Gate 4: wraps the Turn's whole event stream, so one guard covers the text of every
  * Step in order. Non-text events pass through; text is held back and redacted.
  */
 export interface TurnGates {
-  input(content: string, envelope: Envelope): Promise<InputGateResult>;
+  input(content: string, envelope: Envelope, turn: InputTurn): Promise<InputGateResult>;
   reply(
     stream: AsyncIterable<LoopEvent>,
     envelope: Envelope,

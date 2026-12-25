@@ -1,4 +1,4 @@
-import { errorName, safeErrorText, sha256Hex, SPAN_ATTRIBUTE } from "@june/core";
+import { errorName, safeErrorText, sha256Hex } from "@june/core";
 import type {
   Channel,
   Envelope,
@@ -133,9 +133,7 @@ export class RunJobHandler {
     parent: ITraceSpan,
     onStarted: (turn: TurnExecution) => void,
   ): Promise<Outcome> {
-    const admission = await this.deps.turns.admit(schedule.prompt, envelope);
-    // A Run has no Gate 1 span of its own; the verdict shows on the job's.
-    parent.setAttribute(SPAN_ATTRIBUTE.gate1Verdict, admission.action);
+    const admission = await this.deps.turns.admit(schedule.prompt, envelope, parent);
     if (admission.action === "deny")
       return {
         content: "",

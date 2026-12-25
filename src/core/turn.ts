@@ -71,8 +71,8 @@ export interface TurnExecution {
  * the Turn on the admitted text only. The caller delivers the events and ends the Turn.
  */
 export interface ITurnRunner {
-  /** Gate 1. Nothing is stored; a caller can still reject its request. */
-  admit(content: string, envelope: Envelope): Promise<Admission>;
+  /** Gate 1, traced under `parent`. Nothing is stored; a caller can still reject its request. */
+  admit(content: string, envelope: Envelope, parent: ITraceSpan): Promise<Admission>;
   /** Nothing runs until the events are read. */
   execute(turn: TurnInput): TurnExecution;
 }

@@ -141,7 +141,7 @@ export function fakeTurn(options: FakeTurnOptions = {}) {
 
   /** Admits `content` and executes it, collecting the events and the failure that ended them. */
   const run = async (content = "hi") => {
-    const admission = await runner.admit(content, envelope);
+    const admission = await runner.admit(content, envelope, span);
     if (admission.action === "deny") throw new Error(admission.message);
     const execution = runner.execute({
       envelope,

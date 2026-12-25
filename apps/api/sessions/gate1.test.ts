@@ -97,7 +97,7 @@ async function setup() {
       window: { windowTokens: 1000, reserveTokens: 0 },
       ...contextTools(testLoop.loop),
     }),
-    gates: { ...passThroughGates, input: inputGate(gate1) },
+    gates: { ...passThroughGates, input: inputGate(gate1, tracer) },
   });
   const { sessionId } = (await (await app.request("/sessions", { method: "POST" })).json()) as {
     sessionId: string;

@@ -161,12 +161,12 @@ async function* replyEvents(script: Script): Events {
 /** The calls, then what June makes of them: her answer, what she writes down and her reply. */
 async function* actEvents(script: Script, callId: (index: number) => string): Events {
   const { plan, trace } = script;
-  const { tools, answer, writes } = trace.planned;
+  const { tools, answer, writes, gate4 } = trace.planned;
   for (const [index, tool] of plan.tools.entries()) {
     const step = tools[index];
     if (step) yield* toolEvents(step, callId(index), tool, script);
   }
-  for (const step of [answer, ...writes]) {
+  for (const step of [answer, ...writes, gate4]) {
     if (step) yield* waitStep(step, script);
   }
   yield* replyEvents(script);

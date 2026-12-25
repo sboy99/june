@@ -2,6 +2,7 @@ import type {
   Admission,
   AdmittedInput,
   Envelope,
+  ITraceSpan,
   ITurnRunner,
   TurnExecution,
   TurnInput,
@@ -14,8 +15,8 @@ import type { TurnRunnerDeps } from "./types.ts";
 export class TurnRunner implements ITurnRunner {
   constructor(private readonly deps: TurnRunnerDeps) {}
 
-  public async admit(content: string, envelope: Envelope): Promise<Admission> {
-    const verdict = await this.deps.gates.input(content, envelope);
+  public async admit(content: string, envelope: Envelope, parent: ITraceSpan): Promise<Admission> {
+    const verdict = await this.deps.gates.input(content, envelope, { parent });
     if (verdict.action === "deny") return verdict;
     // The only place an `AdmittedInput` is made: the brand exists in the types alone.
     const input = { text: verdict.text, redactions: verdict.redactions } as AdmittedInput;

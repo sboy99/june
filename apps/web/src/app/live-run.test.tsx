@@ -97,18 +97,18 @@ const progress = (done: number, count: number) =>
 test("fills Visualize in live after a next send, each step within 200 ms of its event", async () => {
   const clock = await sendAndVisualize();
   expect(screen.queryByRole("region", { name: "Chat" })).toBeNull();
-  await waitFor(() => expect(cards()).toHaveLength(7));
+  await waitFor(() => expect(cards()).toHaveLength(8));
 
-  // Input, context, plan, tool, answer and state write each take one sleep.
-  for (let done = 0; done < 6; done += 1) {
-    await drawn(progress(done, 7));
+  // Input, context, plan, tool, answer, state write and Gate 4 each take one sleep.
+  for (let done = 0; done < 7; done += 1) {
+    await drawn(progress(done, 8));
     await clock.tick();
   }
-  await drawn(progress(6, 7));
+  await drawn(progress(7, 8));
 
   // The reply takes one sleep for each piece of it.
   while (clock.waiting()) await clock.tick();
-  await drawn(Array(7).fill("done"));
+  await drawn(Array(8).fill("done"));
 });
 
 test("reads the trace again when the Turn ends, dropping the steps it never reached", async () => {

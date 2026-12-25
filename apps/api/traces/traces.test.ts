@@ -151,7 +151,7 @@ test("an answered Turn has input, state, llm and reply steps with their content"
   expect(byName.get("gate1")!.code).toBe("hi june");
   expect(byName.get("gate1")!.rows).toContainEqual({ key: "gate 1", value: "allow" });
   expect(byName.get("reply")!.code).toBe("Hello");
-  expect(byName.get("reply")!.rows).toContainEqual({ key: "gate 4", value: "allow" });
+  expect(byName.get("gate4")!.rows).toContainEqual({ key: "gate 4", value: "allow" });
   expect(byName.get("loop")!.rows).toContainEqual({ key: "stop reason", value: "end" });
   const chat = byName.get("chat")!;
   expect(chat.rows.map((r) => r.key)).toEqual(
@@ -199,6 +199,26 @@ test("a call Gate 2 refuses is a denied tool step with its callId", async () => 
     "denied",
   ]);
   expect(steps.find((s) => s.name === "gate2")!.status).toBe("denied");
+});
+
+test("a call Gate 2 allows with redacted args says redact, on its gate2 and tool steps", async () => {
+  const { send, listTraces, stepsOf } = await setup([
+    call("files.list", { path: "sam@example.com" }),
+    answer("done"),
+  ]);
+
+  await send("list it");
+
+  const [trace] = await listTraces();
+  const steps = await stepsOf(trace!.id);
+  const said = steps.flatMap((s) =>
+    s.rows.filter((row) => row.key === "gate 2").map((row) => [s.name, row.value]),
+  );
+  expect(said).toEqual([
+    ["gate2", "redact"],
+    ["tool.files.list", "redact"],
+  ]);
+  expect(JSON.stringify(steps)).not.toContain("sam@example.com");
 });
 
 /** The SSE frames of a response body, as they arrive. */
@@ -425,4 +445,91 @@ test.each([
   const [trace] = await listTraces();
   const apply = (await stepsOf(trace!.id)).find((s) => s.name === "extract.apply");
   expect(apply?.rows).toContainEqual({ key: "gate 3", value: verdict });
+});
+
+const INPUTS = [
+  ["allow", "summarize my inbox", "summarize my inbox"],
+  ["redact", "mail sam@example.com", "mail [REDACTED:email]"],
+  ["deny", "x".repeat(100_000), undefined],
+] as const;
+
+/** The one step that says what Gate 1 decided. */
+const gate1Of = (steps: readonly TraceStep[]) => {
+  const decided = steps.filter((s) => s.rows.some((row) => row.key === "gate 1"));
+  expect(decided.map((s) => [s.name, s.kind])).toEqual([["gate1", "input"]]);
+  return decided[0]!;
+};
+
+test.each(INPUTS)(
+  "a chat Turn's input Gate 1 would %s shows that on its gate1 step",
+  async (verdict, content, shown) => {
+    const { send, listTraces, stepsOf } = await setup([answer("noted")]);
+
+    await send(content);
+
+    const [trace] = await listTraces();
+    const gate = gate1Of(await stepsOf(trace!.id));
+    expect(gate.rows).toContainEqual({ key: "gate 1", value: verdict });
+    expect(gate.status).toBe(verdict === "deny" ? "denied" : "ok");
+    expect(gate.code).toBe(shown);
+  },
+);
+
+test.each(INPUTS)(
+  "a Run's prompt Gate 1 would %s shows that on its gate1 step",
+  async (verdict, prompt, shown) => {
+    const schedule = await seedSchedule(db, USER_ID, { prompt });
+    const worker = await createRunWorker({
+      db,
+      gateway: FakeModelGateway.steps(runAnswer("noted") as FakeStep[][]),
+      clock: fakeClock(FIRE_MS),
+      userId: USER_ID,
+    });
+    await worker.scheduler.tick();
+    await worker.worker.runner.drain();
+    const { get, stepsOf } = await setup([]);
+
+    const [trace] = tracedRunListSchema.parse(
+      (await get(`/traces?sessionId=${schedule.originSessionId}`)).body,
+    );
+    const gate = gate1Of(await stepsOf(trace!.id));
+    expect(gate.rows).toContainEqual({ key: "gate 1", value: verdict });
+    expect(gate.status).toBe(verdict === "deny" ? "denied" : "ok");
+    expect(gate.code).toBe(shown);
+  },
+);
+
+const LEAKY = "the key is sk-canary0123456789abcdefghijklmnop";
+
+/** Every step that says what Gate 4 decided, with what it said. */
+const gate4Of = (steps: readonly TraceStep[]) =>
+  steps.flatMap((s) =>
+    s.rows.filter((row) => row.key === "gate 4").map((row) => [s.name, row.value]),
+  );
+
+test("a chat Turn's redacted reply is said once, on its gate4 step", async () => {
+  const { send, listTraces, stepsOf } = await setup([answer(LEAKY)]);
+
+  await send("hi");
+
+  const [trace] = await listTraces();
+  expect(gate4Of(await stepsOf(trace!.id))).toEqual([["gate4", "redact"]]);
+});
+
+test("a Run's redacted reply is said once, on its gate4 step", async () => {
+  const schedule = await seedSchedule(db, USER_ID);
+  const worker = await createRunWorker({
+    db,
+    gateway: FakeModelGateway.steps(runAnswer(LEAKY) as FakeStep[][]),
+    clock: fakeClock(FIRE_MS),
+    userId: USER_ID,
+  });
+  await worker.scheduler.tick();
+  await worker.worker.runner.drain();
+  const { get, stepsOf } = await setup([]);
+
+  const [trace] = tracedRunListSchema.parse(
+    (await get(`/traces?sessionId=${schedule.originSessionId}`)).body,
+  );
+  expect(gate4Of(await stepsOf(trace!.id))).toEqual([["gate4", "redact"]]);
 });

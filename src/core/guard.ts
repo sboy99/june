@@ -11,7 +11,11 @@ export interface RedactedToolArgs {
 }
 
 export type GuardVerdict =
-  | ({ readonly action: "allow" } & RedactedToolArgs)
+  | ({
+      readonly action: "allow";
+      /** Gate 2: what was redacted from the args of an allowed call; absent when nothing was. */
+      readonly redactions?: readonly Redaction[];
+    } & RedactedToolArgs)
   | {
       readonly action: "redact";
       readonly content: string;
@@ -19,6 +23,9 @@ export type GuardVerdict =
     }
   | ({ readonly action: "ask"; readonly reason: string } & RedactedToolArgs)
   | ({ readonly action: "deny"; readonly reason: string } & RedactedToolArgs);
+
+/** A Gate's decision as a trace holds it; an allow that redacted anything is `redact`. */
+export type GateVerdict = GuardVerdict["action"];
 
 export interface GuardInput {
   readonly gate: GateId;

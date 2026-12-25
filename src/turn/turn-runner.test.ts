@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { SKILL_TOOLS } from "@june/core";
+import { type ITraceSpan, SKILL_TOOLS } from "@june/core";
 
 import { delta, done, envelope, fakeTurn, policy, toolCall, toolResult } from "./test-fakes.ts";
 import type { SelectedTools } from "./types.ts";
@@ -8,7 +8,7 @@ import type { SelectedTools } from "./types.ts";
 test("denied input is rejected and nothing is stored", async () => {
   const turn = fakeTurn({ gates: { input: async () => ({ action: "deny", message: "too big" }) } });
 
-  const admission = await turn.runner.admit("hi", envelope);
+  const admission = await turn.runner.admit("hi", envelope, {} as ITraceSpan);
 
   expect(admission).toEqual({ action: "deny", message: "too big" });
   expect(turn.messages).toEqual([]);
