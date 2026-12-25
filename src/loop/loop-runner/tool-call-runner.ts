@@ -1,3 +1,4 @@
+import { recordedVerdict } from "@june/contracts/tool-calls";
 import {
   canonicalToolCall,
   SPAN_ATTRIBUTE,
@@ -73,7 +74,7 @@ export class ToolCallRunner {
   ): AsyncGenerator<LoopEvent, CallEnd> {
     const { call } = pending;
     const verdict = await this.gate2(scope, pending);
-    const action = verdict.action === "allow" || verdict.action === "ask" ? verdict.action : "deny";
+    const action = recordedVerdict(verdict.action);
     const plan: CallPlan = {
       verdict,
       action,

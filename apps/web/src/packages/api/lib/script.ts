@@ -1,6 +1,7 @@
 import type { StreamEventInput } from "@june/contracts/stream";
 import type { TraceStep } from "@june/contracts/traces";
 import { TOOL_NAMES } from "./agent.ts";
+import type { CallEvent } from "./call-log.ts";
 import type { Plan, PlannedAsk, PlannedTool } from "./plan.ts";
 import { DELTA_CHARS, DELTA_MS, FAKE_MODEL } from "./timing.ts";
 import type { TurnTrace } from "./traces.ts";
@@ -15,6 +16,8 @@ export interface Script {
   readonly plan: Plan;
   /** The Turn's trace, moved on as the Turn goes. */
   readonly trace: TurnTrace;
+  /** Keeps what the Turn will store of its calls. */
+  readonly record: (event: CallEvent) => void;
   readonly error: TurnError | undefined;
   readonly wait: (ms: number) => Promise<void>;
   /** True once the Turn has ended: nothing more may be changed. */
@@ -46,10 +49,11 @@ async function* waitStep(step: TraceStep, script: Script): Events {
 async function* toolEvents(
   step: TraceStep,
   callId: string,
-  { tool, args, output, durationMs, denied = false, apply }: PlannedTool,
+  { tool, args, output, durationMs, denied = false, failed = false, apply }: PlannedTool,
   script: Script,
 ): Events {
-  const { wait, stopped, trace } = script;
+  const { wait, stopped, trace, record } = script;
+  record({ type: "tool_call", callId, tool, args, gate2: denied ? "deny" : "allow" });
   yield { type: "tool_call", callId, tool, args: { ...args } };
   // After the call, so that a Stop from here on lets the tool finish.
   yield moved(script, trace.run(step));
@@ -57,7 +61,9 @@ async function* toolEvents(
   if (!stopped()) apply?.();
   // Before the result, as a stopped Turn ends on it.
   const done = trace.finish(step);
-  yield { type: "tool_result", callId, ok: !denied, output };
+  const ok = !denied && !failed;
+  record({ type: "tool_result", callId, ran: !denied, ok, output });
+  yield { type: "tool_result", callId, ok, output };
   yield moved(script, done);
 }
 
@@ -77,6 +83,7 @@ async function* askEvents(
 ): AsyncGenerator<StreamEventInput, string> {
   const { approvalId, decision } = script.ask(callId, planned);
   const { tool, args } = planned;
+  script.record({ type: "tool_call", callId, tool, args, gate2: "ask" });
   yield { type: "approval_required", approvalId, callId, tool, args: { ...args }, ...args };
   yield moved(script, script.trace.run(step));
   const approved = await decision;
@@ -85,6 +92,7 @@ async function* askEvents(
     status: approved ? "ok" : "denied",
     code: `${step.code}\n\n${output}`,
   });
+  script.record({ type: "tool_result", callId, ran: approved, ok: approved, output });
   yield { type: "tool_result", callId, ok: approved, output };
   yield moved(script, done);
   const answer = `\n\n${approved ? planned.approvedReply : planned.deniedReply}`;

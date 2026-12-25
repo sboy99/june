@@ -8,6 +8,8 @@ export interface PlannedTool {
   readonly durationMs: number;
   /** A gate refused the call: it never ran. */
   readonly denied?: boolean;
+  /** The call ran and failed. */
+  readonly failed?: boolean;
   /** What the call changes, in words. */
   readonly writes?: string;
   /** Makes the change, when the call has run. */

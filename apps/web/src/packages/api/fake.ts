@@ -7,6 +7,7 @@ import { createLiveFeed, messageStored } from "./lib/live.ts";
 import { createNextId } from "./lib/next-id.ts";
 import { seededRandom } from "./lib/random.ts";
 import { sampleThreads } from "./lib/sample.ts";
+import type { FakeTurn } from "./lib/scripted.ts";
 import { type FakeSeed, seedThreads } from "./lib/seed.ts";
 import { createThreadStore } from "./lib/store.ts";
 import { threadClients } from "./lib/thread-clients.ts";
@@ -14,6 +15,7 @@ import { createTurns } from "./lib/turns.ts";
 
 export type { FakeClock } from "./lib/clock.ts";
 export type { FakeFaults } from "./lib/faults.ts";
+export type { FakeTurn } from "./lib/scripted.ts";
 export type {
   FakeSeed,
   SeedApproval,
@@ -32,6 +34,8 @@ export interface FakeClientOptions {
   /** How many times faster than the prototype it streams; `Infinity` never waits. */
   readonly speed?: number;
   readonly faults?: FakeFaults;
+  /** Turns that run as written when sent their message. */
+  readonly turns?: readonly FakeTurn[];
 }
 
 const DEFAULT_RANDOM_SEED = 1;
@@ -42,6 +46,7 @@ export function createFakeClient({
   clock = systemClock,
   speed = 1,
   faults = {},
+  turns: scripted = [],
 }: FakeClientOptions = {}): JuneClient {
   if (!(speed > 0)) throw new JuneError("validation", "speed must be above 0");
   const { now } = clock;
@@ -59,6 +64,7 @@ export function createFakeClient({
     traces,
     speed,
     faults,
+    scripted,
     worldOf: (sessionId) => ({
       random,
       now,

@@ -15,7 +15,7 @@ import { createAgent } from "./agent.ts";
 import { createApp } from "./app.ts";
 import { createLearning } from "./learning.ts";
 import { createPlatform } from "./platform.ts";
-import { createModels } from "./shared/models.ts";
+import { createModels, loadFakeModelScript } from "./shared/models.ts";
 import { registerApiShutdown } from "./shared/shutdown.ts";
 import { createSecretStore, validateStartupWithDefaults } from "./shared/startup.ts";
 
@@ -46,6 +46,10 @@ const { gateway, embedder, embedVersion } = createModels({
   audit,
   logger,
   metrics,
+  // The web app's contract suite scripts the model to make Tool calls.
+  ...(config.fakeModel && env.JUNE_FAKE_MODEL_SCRIPT
+    ? { fakeScript: await loadFakeModelScript(env.JUNE_FAKE_MODEL_SCRIPT) }
+    : {}),
 });
 const learning = createLearning({ config, platform, embedder, embedVersion });
 const agent = await createAgent({
