@@ -1,4 +1,7 @@
-/** What an ask is about, as the question a client puts: "Delete depot-cache/* (3 routes)?". */
+/**
+ * What an ask is about, as the question a client puts: "Delete depot-cache/* (3 routes)?". Said by
+ * June's API and by the web app's fake.
+ */
 export interface AskWords {
   readonly verb?: string;
   readonly target?: string;

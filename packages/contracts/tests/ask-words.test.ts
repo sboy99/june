@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { askWords } from "./ask-words.ts";
+import { askWords } from "../ask-words.ts";
 
 test.each([
   [

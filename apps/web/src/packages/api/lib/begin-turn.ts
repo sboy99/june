@@ -10,7 +10,7 @@ import { type FakeTurn, scriptedPlan } from "./scripted.ts";
 import type { ThreadStore } from "./store.ts";
 import { planTraceSteps } from "./trace-steps.ts";
 import type { createTraces } from "./traces.ts";
-import { createTurn, type Turn } from "./turn.ts";
+import { createTurn, type Outcome, type Turn } from "./turn.ts";
 import { storeOutcome, turnMessage } from "./turn-record.ts";
 
 export interface BeginDeps {
@@ -31,8 +31,8 @@ export function createTurnStarter(deps: BeginDeps) {
   let count = 0;
 
   return (sessionId: SessionId, text: string): Turn => {
-    const turned = scripted.find(({ message }) => message === text);
-    const plan: Plan = turned ? scriptedPlan(turned) : decide(text, worldOf(sessionId));
+    const scriptedTurn = scripted.find(({ message }) => message === text);
+    const plan: Plan = scriptedTurn ? scriptedPlan(scriptedTurn) : decide(text, worldOf(sessionId));
     count += 1;
     const turnId = `fake-turn-${count}`;
     const traceId = `${turnId}-trace`;
@@ -54,14 +54,14 @@ export function createTurnStarter(deps: BeginDeps) {
       record: log.record,
       wait,
       stopped: () => turn.outcome() !== undefined,
-      ask: (callId, { tool, args, apply }) =>
-        approvals.open({ sessionId, turnId, callId, tool, args, apply }),
+      ask: (callId, ask) => approvals.open({ sessionId, turnId, callId, ...ask }),
     });
-    const turn: Turn = createTurn(script, (outcome) => {
+    const end = (outcome: Outcome) => {
       approvals.closeTurn(turnId);
       storeOutcome(store, ids(), outcome, log.calls());
       trace.close();
-    });
+    };
+    const turn: Turn = createTurn(script, end, approvals.isPending);
     return turn;
   };
 }

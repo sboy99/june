@@ -38,12 +38,23 @@ function createNotifier() {
   };
 }
 
-/** True while a tool has started and not answered. An ask waiting for its answer is not one. */
-const isToolRunning = (events: readonly StreamEvent[]) =>
+/**
+ * True while a tool has started and not answered. An asked call is not one until its ask has been
+ * answered.
+ */
+const isToolRunning = (
+  events: readonly StreamEvent[],
+  isPending: (approvalId: string) => boolean,
+) =>
   events.some(
     (call) =>
       call.type === "tool_call" &&
-      !events.some((event) => event.type === "tool_result" && event.callId === call.callId),
+      !events.some(
+        (event) =>
+          (event.type === "tool_result" ||
+            (event.type === "approval_required" && isPending(event.approvalId))) &&
+          event.callId === call.callId,
+      ),
   );
 
 /**
@@ -53,6 +64,8 @@ const isToolRunning = (events: readonly StreamEvent[]) =>
 export function createTurn(
   script: AsyncIterator<StreamEventInput>,
   onEnd: (outcome: Outcome) => void,
+  /** True while an ask of this Turn waits for its answer. */
+  isPending: (approvalId: string) => boolean = () => false,
 ): Turn {
   let events: readonly StreamEvent[] = [];
   let outcome: Outcome | undefined;
@@ -74,7 +87,7 @@ export function createTurn(
 
   /** As the server does: a tool already running finishes first, and its result is kept. */
   const finishCancel = () => {
-    if (!cancelled || outcome || isToolRunning(events)) return;
+    if (!cancelled || outcome || isToolRunning(events, isPending)) return;
     emit({ type: "done", partial: true, stopReason: "cancelled" });
     end(true);
     changes.notify();

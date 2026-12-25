@@ -1,4 +1,4 @@
-import { recordedVerdict } from "@june/contracts/tool-calls";
+import { DENIED_BY_USER_TEXT, recordedVerdict } from "@june/contracts/tool-calls";
 import {
   canonicalToolCall,
   SPAN_ATTRIBUTE,
@@ -29,7 +29,6 @@ import { heldBackToolsets, loadToolset, TOOLS_LOAD } from "../tools-load.ts";
 import type { ApprovalGate } from "./approval-gate.ts";
 import type { CallEnd, CallPlan, Executed, Loads, PendingCall, RunScope } from "./types.ts";
 
-const DENIED_BY_USER_TEXT = "The user denied this call, or did not answer in time. It was not run.";
 const OUT_OF_TIME_TEXT = "The call was stopped because the turn reached its time limit.";
 
 /** Joins a call's span to its chat row and its stored `tool_calls` row. The id is the stored form. */

@@ -1,6 +1,9 @@
+import type { AskWords } from "@june/contracts/ask-words";
 import type { StreamEventInput } from "@june/contracts/stream";
+import { DENIED_BY_USER_TEXT, type ToolVerdict } from "@june/contracts/tool-calls";
 import type { TraceStep } from "@june/contracts/traces";
 import { TOOL_NAMES } from "./agent.ts";
+import type { OpenAsk } from "./approvals.ts";
 import type { CallEvent } from "./call-log.ts";
 import type { Plan, PlannedAsk, PlannedTool } from "./plan.ts";
 import { DELTA_CHARS, DELTA_MS, FAKE_MODEL } from "./timing.ts";
@@ -9,6 +12,8 @@ import type { TurnTrace } from "./traces.ts";
 const CHARS_PER_TOKEN = 4;
 
 export type TurnError = Pick<Extract<StreamEventInput, { type: "error" }>, "code" | "message">;
+
+type Question = Pick<OpenAsk, "tool" | "args" | "words" | "apply">;
 
 export interface Script {
   readonly ids: { readonly sessionId: string; readonly turnId: string; readonly traceId: string };
@@ -25,7 +30,7 @@ export interface Script {
   /** Opens an ask. `decision` resolves with whether it was approved. */
   readonly ask: (
     callId: string,
-    ask: PlannedAsk,
+    ask: Question,
   ) => { approvalId: string; decision: Promise<boolean> };
 }
 
@@ -46,25 +51,77 @@ async function* waitStep(step: TraceStep, script: Script): Events {
   yield moved(script, script.trace.finish(step));
 }
 
-async function* toolEvents(
+/** Puts the question to the user and waits, with the call's step running. True when approved. */
+async function* approvalEvents(
   step: TraceStep,
   callId: string,
-  { tool, args, output, durationMs, denied = false, failed = false, apply }: PlannedTool,
+  question: Question & { readonly words: AskWords },
   script: Script,
-): Events {
+): AsyncGenerator<StreamEventInput, boolean> {
+  const { approvalId, decision } = script.ask(callId, question);
+  const { tool, args, words } = question;
+  yield { type: "approval_required", approvalId, callId, tool, args: { ...args }, ...words };
+  yield moved(script, script.trace.run(step));
+  return await decision;
+}
+
+/** How the call's step ends when the user says no. */
+const refused = (step: TraceStep) =>
+  ({ status: "denied", code: `${step.code}\n\n${DENIED_BY_USER_TEXT}` }) as const;
+
+/** A call as it happens. */
+interface Call {
+  readonly tool: string;
+  readonly args: Readonly<Record<string, unknown>>;
+  readonly gate2: ToolVerdict;
+  /** What the call answers when it is not refused. */
+  readonly output: string;
+  readonly failed?: boolean;
+  /** Put to the user before the call runs. */
+  readonly question?: Pick<Question, "apply"> & { readonly words: AskWords };
+  /** How long the call takes, when it takes any time. */
+  readonly durationMs?: number;
+  /** Makes the change, when the call has run. */
+  readonly apply?: () => void;
+  /** How its step ends, unless the user says no; as planned when absent. */
+  readonly ended?: Partial<TraceStep>;
+}
+
+/** The call, its approval when it needs one, and its result. Returns false when the user says no. */
+async function* callEvents(
+  step: TraceStep,
+  callId: string,
+  call: Call,
+  script: Script,
+): AsyncGenerator<StreamEventInput, boolean> {
+  const { tool, args, gate2, question, durationMs } = call;
   const { wait, stopped, trace, record } = script;
-  record({ type: "tool_call", callId, tool, args, gate2: denied ? "deny" : "allow" });
+  record({ type: "tool_call", callId, tool, args, gate2 });
   yield { type: "tool_call", callId, tool, args: { ...args } };
-  // After the call, so that a Stop from here on lets the tool finish.
-  yield moved(script, trace.run(step));
-  await wait(durationMs);
-  if (!stopped()) apply?.();
+  let approved = true;
+  if (question) {
+    const asked = { tool, args: { ...args }, ...question };
+    approved = yield* approvalEvents(step, callId, asked, script);
+  } else {
+    // After the call, so that a Stop from here on lets the tool finish.
+    yield moved(script, trace.run(step));
+  }
+  if (approved && durationMs !== undefined) await wait(durationMs);
+  if (approved && !stopped()) call.apply?.();
   // Before the result, as a stopped Turn ends on it.
-  const done = trace.finish(step);
-  const ok = !denied && !failed;
-  record({ type: "tool_result", callId, ran: !denied, ok, output });
+  const done = trace.finish(step, approved ? call.ended : refused(step));
+  const ran = gate2 !== "deny" && approved;
+  const ok = ran && !call.failed;
+  const output = approved ? call.output : DENIED_BY_USER_TEXT;
+  record({ type: "tool_result", callId, ran, ok, output });
   yield { type: "tool_result", callId, ok, output };
   yield moved(script, done);
+  return approved;
+}
+
+function toolEvents(step: TraceStep, callId: string, planned: PlannedTool, script: Script) {
+  const question = planned.ask && { words: planned.ask };
+  return callEvents(step, callId, { ...planned, question }, script);
 }
 
 async function* textEvents(text: string, { wait }: Script): Events {
@@ -74,27 +131,18 @@ async function* textEvents(text: string, { wait }: Script): Events {
   }
 }
 
-/** Waits for the user's answer, and returns what June says to it. */
+/** Asks after the reply, and returns what June says to the answer. */
 async function* askEvents(
   step: TraceStep,
   callId: string,
   planned: PlannedAsk,
   script: Script,
 ): AsyncGenerator<StreamEventInput, string> {
-  const { approvalId, decision } = script.ask(callId, planned);
-  const { tool, args } = planned;
-  script.record({ type: "tool_call", callId, tool, args, gate2: "ask" });
-  yield { type: "approval_required", approvalId, callId, tool, args: { ...args }, ...args };
-  yield moved(script, script.trace.run(step));
-  const approved = await decision;
-  const output = approved ? planned.output : "denied";
-  const done = script.trace.finish(step, {
-    status: approved ? "ok" : "denied",
-    code: `${step.code}\n\n${output}`,
-  });
-  script.record({ type: "tool_result", callId, ran: approved, ok: approved, output });
-  yield { type: "tool_result", callId, ok: approved, output };
-  yield moved(script, done);
+  const { tool, args, output, apply } = planned;
+  const ended = { status: "ok", code: `${step.code}\n\n${output}` } as const;
+  const question = { words: args, apply };
+  const call = { tool, args, gate2: "ask", output, question, ended } as const;
+  const approved = yield* callEvents(step, callId, call, script);
   const answer = `\n\n${approved ? planned.approvedReply : planned.deniedReply}`;
   yield* textEvents(answer, script);
   return answer;
