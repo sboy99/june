@@ -376,7 +376,7 @@ test("one trace per turn covers the stored rows and the named spans", async () =
   const traceId = events[0]!.data.traceId;
   const names = exporter.spans.filter((s) => s.traceId === traceId).map((s) => s.name);
   expect(names).toEqual(
-    expect.arrayContaining(["session.load", "gate1", "context.build", "loop", "step", "turn"]),
+    expect.arrayContaining(["session.load", "context.build", "loop", "step", "turn"]),
   );
   for (const row of db.rows("messages")) {
     expect(row).toMatchObject({ user_id: "local", trace_id: traceId });

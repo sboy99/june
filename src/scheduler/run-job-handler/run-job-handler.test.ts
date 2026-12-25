@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { fakeClock, SPAN_ATTRIBUTE } from "@june/core";
+import { fakeClock } from "@june/core";
 import type {
   AdmittedInput,
   Envelope,
@@ -266,16 +266,11 @@ test("the admitted Schedule prompt runs as a Turn with no history under the sche
 });
 
 test("a prompt Gate 1 denies is not executed and fails the Run with one alert", async () => {
-  const verdicts: unknown[] = [];
-  const parent = {
-    setAttribute: (name: string, value: unknown) => void verdicts.push([name, value]),
-  } as unknown as ITraceSpan;
   const { handler, executed, runs, alerts } = build({ events: [done], denyInput: true });
 
-  await handler.handle(job(1), envelope, parent);
+  await handler.handle(job(1), envelope, span);
 
   expect(executed).toEqual([]);
-  expect(verdicts).toContainEqual([SPAN_ATTRIBUTE.gate1Verdict, "deny"]);
   expect(runs[0]).toMatchObject({ status: "failed", error: "run stopped: no_result" });
   expect(alerts).toHaveLength(1);
 });

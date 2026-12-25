@@ -1,5 +1,13 @@
-import type { IAuditLog, IClock, IEventBus, IGuard, IMetrics, ITracer } from "@june/core";
-import { errorName, SPAN_ATTRIBUTE, SPAN_NAME } from "@june/core";
+import type {
+  GuardVerdict,
+  IAuditLog,
+  IClock,
+  IEventBus,
+  IGuard,
+  IMetrics,
+  ITracer,
+} from "@june/core";
+import { errorName, SPAN_ATTRIBUTE, SPAN_NAME, withSpan } from "@june/core";
 import {
   EmptyMemoryCheck,
   GuardPipeline,
@@ -10,23 +18,34 @@ import {
   StreamBlockedError,
   StreamGuard,
 } from "@june/guard";
-import { ReplyBlockedError, type TurnGates } from "@june/turn";
+import { type InputGateResult, ReplyBlockedError, type TurnGates } from "@june/turn";
 
-/** Adapts Gate 1 (an `IGuard`) to the Turn's `input` seam. */
-export function inputGate(guard: IGuard): TurnGates["input"] {
-  return async (content, envelope) => {
-    const verdict = await guard.check({ gate: 1, envelope, content });
-    switch (verdict.action) {
-      case "allow":
-        return { action: "allow", text: content, redactions: [] };
-      case "redact":
-        return { action: "allow", text: verdict.content, redactions: verdict.redactions };
-      case "deny":
-        return { action: "deny", message: verdict.reason };
-      case "ask":
-        return { action: "deny", message: verdict.reason };
-    }
-  };
+function toInputResult(verdict: GuardVerdict, content: string): InputGateResult {
+  switch (verdict.action) {
+    case "allow":
+      return { action: "allow", text: content, redactions: [] };
+    case "redact":
+      return { action: "allow", text: verdict.content, redactions: verdict.redactions };
+    case "deny":
+    case "ask":
+      return { action: "deny", message: verdict.reason };
+  }
+}
+
+/** What the trace says of Gate 1's answer: an input allowed with redactions is `redact`. */
+function inputVerdict(result: InputGateResult): "allow" | "redact" | "deny" {
+  if (result.action === "deny") return "deny";
+  return result.redactions.length > 0 ? "redact" : "allow";
+}
+
+/** Adapts Gate 1 (an `IGuard`) to the Turn's `input` seam, and records its `gate1` span. */
+export function inputGate(guard: IGuard, tracer: ITracer): TurnGates["input"] {
+  return (content, envelope, { parent }) =>
+    withSpan(tracer, SPAN_NAME.gate1, { traceId: envelope.traceId, parent }, async (span) => {
+      const result = toInputResult(await guard.check({ gate: 1, envelope, content }), content);
+      span.setAttribute(SPAN_ATTRIBUTE.gate1Verdict, inputVerdict(result));
+      return result;
+    });
 }
 
 /** Adapts Gate 4 (`StreamGuard`) to the Turn's `reply` seam: a cut stream ends the Turn with `ReplyBlockedError`. */
@@ -36,21 +55,22 @@ export function replyGate(streamGuard: StreamGuard, tracer: ITracer): TurnGates[
       traceId: envelope.traceId,
       parent: turn.parent,
     });
+    let verdict = "allow";
     try {
-      let verdict = "allow";
       yield* streamGuard.guard(stream, envelope, (redactions) => {
         if (redactions.length > 0) verdict = "redact";
         turn.onRedactions(redactions);
       });
-      span.setAttribute(SPAN_ATTRIBUTE.gate4Verdict, verdict);
     } catch (error) {
       span.setError(errorName(error));
       if (error instanceof StreamBlockedError) {
-        span.setAttribute(SPAN_ATTRIBUTE.gate4Verdict, "deny");
+        verdict = "deny";
         throw new ReplyBlockedError(error.message);
       }
       throw error;
     } finally {
+      // Also reached by a cancelled Turn, whose redacted reply is still stored.
+      span.setAttribute(SPAN_ATTRIBUTE.gate4Verdict, verdict);
       span.end();
     }
   };
@@ -88,7 +108,7 @@ export function createGates({
     metrics,
   );
   const gate4 = new GuardPipeline(4, [new SecretPatternCheck()], audit, events, clock, metrics);
-  return { input: inputGate(gate1), reply: replyGate(new StreamGuard(gate4), tracer) };
+  return { input: inputGate(gate1, tracer), reply: replyGate(new StreamGuard(gate4), tracer) };
 }
 
 export interface Gate3Deps {

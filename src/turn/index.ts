@@ -10,6 +10,7 @@ export type {
 } from "@june/core";
 export type {
   InputGateResult,
+  InputTurn,
   ReplyTurn,
   SelectedTools,
   TurnContextBuilder,
