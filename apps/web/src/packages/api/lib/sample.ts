@@ -258,11 +258,18 @@ const SAMPLE_STEPS: readonly SampleStep[] = [
     code: "pharmacy marked no-go",
   },
   {
+    kind: "context",
+    name: "gate4",
+    startMs: 3800,
+    durationMs: 0,
+    rows: { "gate 4": "pass" },
+  },
+  {
     kind: "reply",
     name: "Reply",
     startMs: 3800,
     durationMs: 200,
-    rows: { "gate 4": "pass" },
+    rows: { "reply.partial": "false" },
     code: "2.4 km. About ninety minutes at her pace.",
   },
 ];

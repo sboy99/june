@@ -13,6 +13,12 @@ async function run(client: ReturnType<typeof fake>, text: string) {
   return sessionId;
 }
 
+/** Every step that says what Gate 4 decided. */
+const gate4Of = (steps: readonly TraceStep[]) =>
+  steps.flatMap((s) =>
+    s.rows.filter((r) => r.key === "gate 4").map((r) => [s.name, s.kind, r.value]),
+  );
+
 test("traces a Turn step by step, under the trace id of its messages", async () => {
   const client = fake();
 
@@ -31,6 +37,7 @@ test("traces a Turn step by step, under the trace id of its messages", async () 
     ["tool", "ok"],
     ["llm", "ok"],
     ["state", "ok"],
+    ["context", "ok"],
     ["reply", "ok"],
   ]);
   expect(steps.map((s) => s.startMs)).toEqual(
@@ -99,8 +106,9 @@ test("says what each step did: rows, code, gate verdicts and the tool call it ra
   ]);
   expect(rowsOf("tool")).toMatchObject({ "gate 2": "allow" });
   expect(rowsOf("state")).toMatchObject({ "gate 3": "pass" });
-  expect(rowsOf("reply")).toMatchObject({ "gate 4": "pass" });
-  expect(steps.every((s) => s.rows.length > 0 && s.code)).toBe(true);
+  expect(gate4Of(steps)).toEqual([["gate4", "context", "pass"]]);
+  // Gate 4's step says nothing but its verdict.
+  expect(steps.every((s) => s.rows.length > 0 && (s.name === "gate4" || s.code))).toBe(true);
 });
 
 test("the sample trace can be inspected, and names the sample reply's tool call", async () => {
@@ -114,7 +122,8 @@ test("the sample trace can be inspected, and names the sample reply's tool call"
   expect(reply.toolCalls?.map((c) => c.callId)).toContain(
     steps.find((s) => s.kind === "tool")?.callId,
   );
-  expect(steps.every((s) => s.rows.length > 0 && s.code)).toBe(true);
+  expect(gate4Of(steps)).toEqual([["gate4", "context", "pass"]]);
+  expect(steps.every((s) => s.rows.length > 0 && (s.name === "gate4" || s.code))).toBe(true);
 });
 
 /** Sends a message and reads June's answer, giving `seen` each event as it comes. */
@@ -139,7 +148,7 @@ test("streams each step as pending, then running, then done", async () => {
 
   expect([...moves.values()]).toEqual(Array(moves.size).fill(["pending", "running", "ok"]));
   expect(running).toEqual([...moves.keys()]);
-  expect(running).toHaveLength(7);
+  expect(running).toHaveLength(8);
 });
 
 test("serves a Turn's trace while it runs, and ends with what was streamed", async () => {
@@ -158,7 +167,7 @@ test("serves a Turn's trace while it runs, and ends with what was streamed", asy
     midway = (await client.traces.get(event.traceId)).map((s) => s.status);
   }
 
-  expect(midway).toEqual(["ok", "ok", "ok", "running", "pending", "pending", "pending"]);
+  expect(midway).toEqual(["ok", "ok", "ok", "running", "pending", "pending", "pending", "pending"]);
   const [run] = await client.traces.list({ sessionId });
   if (!run) throw new Error("no run");
   expect(await client.traces.get(run.id)).toEqual([...streamed.values()]);

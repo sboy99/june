@@ -31,6 +31,8 @@ export interface PlannedTraceSteps {
   readonly tools: readonly TraceStep[];
   readonly answer: TraceStep | undefined;
   readonly writes: readonly TraceStep[];
+  /** There when there is a reply for Gate 4 to read. */
+  readonly gate4: TraceStep | undefined;
   readonly reply: TraceStep | undefined;
   /** Last, as June asks after she has replied. Denied until the user approves. */
   readonly ask: TraceStep | undefined;
@@ -44,6 +46,7 @@ export const inOrder = (traceSteps: PlannedTraceSteps): readonly TraceStep[] =>
     ...traceSteps.tools,
     traceSteps.answer,
     ...traceSteps.writes,
+    traceSteps.gate4,
     traceSteps.reply,
     traceSteps.ask,
   ].filter((traceStep) => traceStep !== undefined);
@@ -169,10 +172,17 @@ function closingDrafts({ tools, reply }: Plan) {
     name: "Reply",
     durationMs: Math.ceil(reply.length / DELTA_CHARS) * DELTA_MS,
     status: "ok",
-    rows: { "gate 4": "pass", chars: String(reply.length) },
+    rows: { chars: String(reply.length) },
     code: reply,
   };
-  return { writes, reply: reply ? sent : undefined };
+  const guard: Draft = {
+    kind: "context",
+    name: "gate4",
+    durationMs: 0,
+    status: "ok",
+    rows: { "gate 4": "pass" },
+  };
+  return { writes, gate4: reply ? guard : undefined, reply: reply ? sent : undefined };
 }
 
 /** Every step of a Turn, known before it runs, one after the other. */
@@ -197,7 +207,7 @@ export function planTraceSteps(turning: Turning): PlannedTraceSteps {
   // In the order they run: each takes its place on the time line from those before it.
   const { input, context } = openingDrafts(turning);
   const { first, answer } = modelDrafts(turning);
-  const { writes, reply } = closingDrafts(plan);
+  const { writes, gate4, reply } = closingDrafts(plan);
   return {
     input: traceStep(input),
     context: traceStep(context),
@@ -205,6 +215,7 @@ export function planTraceSteps(turning: Turning): PlannedTraceSteps {
     tools: plan.tools.map((tool, index) => callStep(toolDraft(tool), index)),
     answer: answer && traceStep(answer),
     writes: writes.map(traceStep),
+    gate4: gate4 && traceStep(gate4),
     reply: reply && traceStep(reply),
     ask: plan.ask && callStep(askDraft(plan.ask), plan.tools.length),
   };
