@@ -257,7 +257,7 @@ test("a deferred forget reaches the API with keepalive when the page is left", a
     }),
     { page },
   );
-  const done = client.memory.forget(memoryIdSchema.parse("m/1"));
+  const done = client.forgets.forget({ id: memoryIdSchema.parse("m/1"), content: "m: one" });
 
   page.dispatchEvent(new Event("pagehide"));
 

@@ -1,8 +1,15 @@
 import type { SessionId, TraceId } from "@june/contracts/ids";
 import type { MemoryListQuery } from "@june/contracts/memory";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createContext, createElement, type ReactNode, useContext } from "react";
+import {
+  createContext,
+  createElement,
+  type ReactNode,
+  useContext,
+  useSyncExternalStore,
+} from "react";
 import type { ApprovalQuery, JuneClient, PageQuery, RunQuery, TraceQuery } from "./client.ts";
+import { type Forgets, type ForgetsState, isDeferring } from "./deferred.ts";
 
 const ClientContext = createContext<JuneClient | null>(null);
 
@@ -24,6 +31,18 @@ export function useJuneClient(): JuneClient {
   const client = useContext(ClientContext);
   if (!client) throw new Error("useJuneClient needs an ApiProvider above it");
   return client;
+}
+
+/** The client's forgets that can be undone; it must come from `deferForgets`. */
+export function useForgets(): Forgets {
+  const client = useJuneClient();
+  if (!isDeferring(client)) throw new Error("useForgets needs a client from deferForgets");
+  return client.forgets;
+}
+
+export function useForgetsState(): ForgetsState {
+  const { subscribe, snapshot } = useForgets();
+  return useSyncExternalStore(subscribe, snapshot);
 }
 
 const threads = ["june", "threads"] as const;
