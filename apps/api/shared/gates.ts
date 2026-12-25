@@ -1,4 +1,5 @@
 import type {
+  GateVerdict,
   GuardVerdict,
   IAuditLog,
   IClock,
@@ -33,7 +34,7 @@ function toInputResult(verdict: GuardVerdict, content: string): InputGateResult 
 }
 
 /** What the trace says of Gate 1's answer: an input allowed with redactions is `redact`. */
-function inputVerdict(result: InputGateResult): "allow" | "redact" | "deny" {
+function inputVerdict(result: InputGateResult): GateVerdict {
   if (result.action === "deny") return "deny";
   return result.redactions.length > 0 ? "redact" : "allow";
 }
@@ -55,7 +56,8 @@ export function replyGate(streamGuard: StreamGuard, tracer: ITracer): TurnGates[
       traceId: envelope.traceId,
       parent: turn.parent,
     });
-    let verdict = "allow";
+    // Unset when the reply fails: a failure is not an allow.
+    let verdict = "allow" as GateVerdict | undefined;
     try {
       yield* streamGuard.guard(stream, envelope, (redactions) => {
         if (redactions.length > 0) verdict = "redact";
@@ -67,10 +69,11 @@ export function replyGate(streamGuard: StreamGuard, tracer: ITracer): TurnGates[
         verdict = "deny";
         throw new ReplyBlockedError(error.message);
       }
+      if (verdict !== "redact") verdict = undefined;
       throw error;
     } finally {
       // Also reached by a cancelled Turn, whose redacted reply is still stored.
-      span.setAttribute(SPAN_ATTRIBUTE.gate4Verdict, verdict);
+      if (verdict) span.setAttribute(SPAN_ATTRIBUTE.gate4Verdict, verdict);
       span.end();
     }
   };
