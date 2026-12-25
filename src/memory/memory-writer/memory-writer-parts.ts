@@ -16,8 +16,8 @@ export interface MemoryWriterParts {
 export function createMemoryWriterParts(deps: MemoryWriterDeps): MemoryWriterParts {
   return {
     checker: new OpChecker(deps.gate3),
-    embedder: new OpEmbedder(deps.repo, deps.embedder, deps.wantedVersion),
-    applier: new OpApplier(deps.repo, deps.ttl, deps.ids),
+    embedder: new OpEmbedder(deps.index),
+    applier: new OpApplier(deps.repo, deps.ttl, deps.ids, deps.index),
     announcer: new OpAnnouncer(deps.audit, deps.events),
   };
 }

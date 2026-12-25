@@ -1,7 +1,7 @@
 import { loadRecallConfig } from "@june/config";
 import { RECALL_LIMIT } from "@june/context";
 import { DAY_MS, type EmbeddingVersion, type Envelope, type IEmbedder, isoAt } from "@june/core";
-import { ActiveVersionCache, MemoryRecall } from "@june/memory";
+import { ActiveVersionCache, MemoryIndex, MemoryRecall } from "@june/memory";
 import { InMemorySpanExporter, Tracer } from "@june/obs";
 import { SystemClock } from "@june/platform";
 import { JuneDb, SqliteMemoryRepository, SqliteUserRepository } from "@june/store";
@@ -63,8 +63,12 @@ export async function createSeededRecall({
   await repo.setActiveVersion(version);
   const reader = new MemoryRecall({
     repo,
-    embedder,
-    versions: new ActiveVersionCache(repo, { clock, ttlMs: 0 }),
+    index: new MemoryIndex({
+      repo,
+      embedder,
+      versions: new ActiveVersionCache(repo, { clock, ttlMs: 0 }),
+      wantedVersion: null,
+    }),
     ranking: loadRecallConfig({}).ranking,
     tracer: new Tracer(new InMemorySpanExporter(), clock),
     clock,

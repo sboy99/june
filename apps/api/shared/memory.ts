@@ -9,7 +9,7 @@ import type {
   IIdGenerator,
   IMemoryRepository,
 } from "@june/core";
-import { MemoryAdmin, MemoryWriter, TtlPolicy } from "@june/memory";
+import { MemoryAdmin, MemoryIndex, MemoryWriter, TtlPolicy, uncachedVersions } from "@june/memory";
 
 import { createGate3 } from "./gates.ts";
 
@@ -39,11 +39,12 @@ export interface MemoryWrite {
 export function createMemoryWrite(deps: MemoryWriteDeps): MemoryWrite {
   const { repo, embedder, wantedVersion, audit, events, config, clock, ids } = deps;
   const gate3 = createGate3({ audit, events, clock, maxChars: config.maxChars });
+  const versions = uncachedVersions(repo);
+  const index = new MemoryIndex({ repo, embedder, versions, wantedVersion });
   const writer = new MemoryWriter({
     repo,
     gate3,
-    embedder,
-    wantedVersion,
+    index,
     ttl: new TtlPolicy(config.episodicTtlDays),
     audit,
     events,

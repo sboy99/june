@@ -174,6 +174,11 @@ export interface MemoryWithVector {
 export interface AtomicOp {
   readonly supersedes?: string;
   readonly op?: MemoryOpRecord;
+  /**
+   * The version that was active when the vectors were embedded. Its vector is written only while it
+   * still is, checked in the same transaction (a write racing a re-index).
+   */
+  readonly onlyWhileActive?: EmbeddingVersion;
 }
 
 /**

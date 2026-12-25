@@ -11,7 +11,7 @@ import type {
   IPromptRegistry,
   ITracer,
 } from "@june/core";
-import { ActiveVersionCache, MemoryExtractor, MemoryRecall } from "@june/memory";
+import { ActiveVersionCache, MemoryExtractor, MemoryIndex, MemoryRecall } from "@june/memory";
 import { type JuneDb, SqliteMemoryRepository, SqliteMessageRepository } from "@june/store";
 
 /** What the worker needs to run Extraction. Optional: a worker without it leaves `memory.extract` jobs pending. */
@@ -51,10 +51,15 @@ export function createExtractor(
     clock,
     ids,
   });
-  const reader = new MemoryRecall({
+  const index = new MemoryIndex({
     repo,
     embedder: deps.embedder,
     versions: new ActiveVersionCache(repo, { clock }),
+    wantedVersion: null,
+  });
+  const reader = new MemoryRecall({
+    repo,
+    index,
     ranking: deps.recall.ranking,
     tracer,
     clock,

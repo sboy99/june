@@ -38,7 +38,8 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
       throw new Error(`memory ${memory.id} already exists`);
     if (atomic.op) this.assertOpFree(atomic.op);
     this.memories = [...this.memories, memory];
-    for (const vector of vectors) this.storeVector(memory.id, vector);
+    for (const vector of this.writable(vectors, atomic.onlyWhileActive))
+      this.storeVector(memory.id, vector);
     if (atomic.supersedes) await this.markSuperseded(memory.userId, atomic.supersedes, memory.id);
     if (atomic.op) await this.appendOp(atomic.op);
   }
@@ -244,6 +245,17 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
 
   private liveOf(userId: string, now: string): readonly Memory[] {
     return this.memories.filter((m) => m.userId === userId && isLive(m, now));
+  }
+
+  /** `vectors`, without the one of `guarded` when that version is no longer the active one. */
+  private writable(
+    vectors: readonly MemoryVector[],
+    guarded: EmbeddingVersion | undefined,
+  ): readonly MemoryVector[] {
+    if (!guarded) return vectors;
+    const key = embeddingVersionKey(guarded);
+    if (this.activeVersion === key) return vectors;
+    return vectors.filter((v) => embeddingVersionKey(v.version) !== key);
   }
 
   private storeVector(memoryId: string, vector: MemoryVector): void {

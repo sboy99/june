@@ -1,55 +1,21 @@
-import { embeddingVersionKey } from "@june/core";
-import type { EmbeddingVersion, IEmbedder, IMemoryRepository } from "@june/core";
-
+import type { MemoryIndex } from "../memory-index";
 import type { Checked } from "./types.ts";
 
-/**
- * Embeds the content of every allowed add and supersede, one batch per write version. When the
- * embedder fails the op keeps no vectors and is still written: the worker's backfill sweep adds them.
- */
+/** Embeds the content of every allowed add and supersede in one `MemoryIndex.embed` call. */
 export class OpEmbedder {
-  constructor(
-    private readonly repo: Pick<IMemoryRepository, "getActiveVersion">,
-    private readonly embedder: IEmbedder,
-    private readonly wantedVersion: EmbeddingVersion,
-  ) {}
+  constructor(private readonly index: Pick<MemoryIndex, "embed">) {}
 
   public async embed(checked: readonly Checked[]): Promise<readonly Checked[]> {
     const toEmbed = checked.flatMap((c, i) =>
       c.denied === undefined && c.op.op !== "forget" ? [i] : [],
     );
     if (toEmbed.length === 0) return checked;
-    const texts = toEmbed.map((i) => contentOf(checked[i]!));
-    const versions = await this.writeVersions();
-    const batches = await this.tryEmbed(texts, versions);
-    if (batches === null) return checked.map((c) => ({ ...c, vectors: [] }));
+    const embeddings = await this.index.embed(toEmbed.map((i) => contentOf(checked[i]!)));
     return checked.map((c, i) => {
       const at = toEmbed.indexOf(i);
       if (at < 0 || c.denied !== undefined) return c;
-      return {
-        ...c,
-        vectors: versions.map((version, v) => ({ version, embedding: batches[v]![at]! })),
-      };
+      return { ...c, embedding: embeddings[at]! };
     });
-  }
-
-  /** Null when the embedder fails; its `embed` span records why. */
-  private async tryEmbed(
-    texts: readonly string[],
-    versions: readonly EmbeddingVersion[],
-  ): Promise<readonly (readonly Float32Array[])[] | null> {
-    try {
-      return await Promise.all(versions.map((v) => this.embedder.embed(texts, v)));
-    } catch {
-      return null;
-    }
-  }
-
-  private async writeVersions(): Promise<readonly EmbeddingVersion[]> {
-    const active = await this.repo.getActiveVersion();
-    const wanted = this.wantedVersion;
-    if (!active || embeddingVersionKey(active) === embeddingVersionKey(wanted)) return [wanted];
-    return [active, wanted];
   }
 }
 

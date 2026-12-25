@@ -152,6 +152,14 @@ _Avoid_: Retrieval, search, lookup
 The embedding model and dimension a Memory's vector was made with. Recall only compares vectors of the same version.
 _Avoid_: Index version, model version
 
+**Memory index**:
+The one owner of the promise that a stored Memory can be found by meaning: it embeds a Memory on write, answers queries by meaning, fills missing vectors, and decides what happens while the embedder is down.
+_Avoid_: Vector store (the repository stores the vectors), search index
+
+**Stand-in**:
+A recent Semantic memory Recall returns in place of a vector result while the embedder is down. Its rank is not a similarity, so the relevance floor does not apply to it.
+_Avoid_: Fallback (the model used when a Tier's model fails), placeholder
+
 **Asymmetric embedding**:
 An embedding model that embeds a query differently from the text it is searched against, so each embed says which of the two it is for. Set by the embed type; the Embedding version does not record it.
 _Avoid_: Dual encoder, two-tower

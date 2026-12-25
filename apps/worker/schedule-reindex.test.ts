@@ -4,7 +4,7 @@ import { fakeClock, fakeIds, REINDEX_JOB } from "@june/core";
 import type { EmbeddingVersion, Memory } from "@june/core";
 import { FakeEmbedder } from "@june/gateway";
 import { JobQueue, LeaseLock } from "@june/jobs";
-import { Reindexer, scheduleReindex } from "@june/memory";
+import { MemoryIndex, Reindexer, scheduleReindex } from "@june/memory";
 import { JuneDb, SqliteJobStore, SqliteLockStore, SqliteMemoryRepository } from "@june/store";
 
 const OLD: EmbeddingVersion = { model: "old", dim: 8 };
@@ -31,7 +31,12 @@ beforeEach(() => {
   reindexer = new Reindexer({
     clock: fakeClock(),
     repo,
-    embedder: new FakeEmbedder(),
+    index: new MemoryIndex({
+      repo,
+      embedder: new FakeEmbedder(),
+      versions: { get: async () => null },
+      wantedVersion: null,
+    }),
     lock: new LeaseLock(new SqliteLockStore(db), "w", { clock: fakeClock(), leaseMs: 1000 }),
     audit: { append: async () => {} },
   });
