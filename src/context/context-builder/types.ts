@@ -25,7 +25,7 @@ export interface MemoryContext {
   readonly tokens: number;
   /**
    * Relevance floor (`JUNE_MEMORY_MIN_RELEVANCE`): a hit whose fused relevance is below it is not
-   * sent, even with budget left. 0 (the default here) sends every hit that fits.
+   * sent, even with budget left, unless it is a stand-in. 0 (the default here) sends every hit that fits.
    */
   readonly minRelevance?: number;
 }

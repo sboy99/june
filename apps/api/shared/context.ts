@@ -16,7 +16,7 @@ import type {
   ITracer,
 } from "@june/core";
 import { narrowToCeiling } from "@june/guard";
-import { ActiveVersionCache, MemoryRecall } from "@june/memory";
+import { ActiveVersionCache, MemoryIndex, MemoryRecall } from "@june/memory";
 import { SessionSummaryTrigger } from "@june/session";
 
 export interface ContextDeps {
@@ -91,8 +91,7 @@ export function createContext({
 }: ContextDeps): MemoryContextParts {
   const reader = new MemoryRecall({
     repo: memories,
-    embedder,
-    versions,
+    index: new MemoryIndex({ repo: memories, embedder, versions, wantedVersion: null }),
     ranking: recall.ranking,
     tracer,
     clock,

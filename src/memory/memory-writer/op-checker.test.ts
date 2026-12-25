@@ -30,7 +30,7 @@ test("keeps the content of an allowed op and starts it with no vectors", async (
   const seen: GuardInput[] = [];
   const checked = await new OpChecker(gate({ action: "allow" }, seen)).check(add, envelope);
 
-  expect(checked).toEqual({ op: add, content: "likes tea", vectors: [] });
+  expect(checked).toEqual({ op: add, content: "likes tea", embedding: { vectors: [] } });
   expect(seen[0]).toMatchObject({ gate: 3, content: "likes tea", memoryOp: add });
 });
 
