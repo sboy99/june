@@ -170,6 +170,15 @@ export class InMemoryMemoryRepository implements IMemoryRepository {
     return true;
   }
 
+  public async putActiveVector(
+    userId: string,
+    memoryId: string,
+    vector: MemoryVector,
+  ): Promise<boolean> {
+    if (this.activeVersion !== embeddingVersionKey(vector.version)) return false;
+    return this.putVector(userId, memoryId, vector);
+  }
+
   public async deleteVectorsExcept(keep: EmbeddingVersion): Promise<void> {
     const key = embeddingVersionKey(keep);
     this.vectors = this.vectors.filter((v) => v.versionKey === key);
