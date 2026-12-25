@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { deferForgets } from "../packages/api/deferred.ts";
 import { createFakeClient, type FakeClientOptions } from "../packages/api/fake.ts";
 import { ApiProvider } from "../packages/api/react.ts";
 import { ThemeProvider } from "../packages/theme/index.ts";
@@ -54,7 +55,7 @@ function handClock() {
 async function sendAndVisualize(options: FakeClientOptions = {}) {
   const clock = handClock();
   const seed = { threads: [{ id: "gate", title: "East gate" }] };
-  const client = createFakeClient({ seed, clock, ...options });
+  const client = deferForgets(createFakeClient({ seed, clock, ...options }));
   window.history.replaceState(null, "", "/#chat");
   render(
     <ApiProvider client={client} queryClient={new QueryClient()}>

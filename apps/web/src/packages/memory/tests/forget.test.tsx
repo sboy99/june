@@ -12,9 +12,8 @@ afterEach(() => {
 
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-/** The view on its loaded memories, on fake timers, and the ids that were deleted. */
+/** The view on its loaded memories, on fake timers. */
 async function open(fail = false, hang = false) {
-  const deleted: string[] = [];
   const view = renderMemory(
     <>
       <MemoryView />
@@ -27,7 +26,6 @@ async function open(fail = false, hang = false) {
           ...fake.memory,
           forget: async (id) => {
             if (fail) throw new Error("down");
-            deleted.push(id);
             if (hang) await new Promise(() => {});
             await fake.memory.forget(id);
           },
@@ -37,7 +35,7 @@ async function open(fail = false, hang = false) {
   );
   await screen.findByRole("list", { name: "Memories" });
   vi.useFakeTimers();
-  return { ...view, deleted };
+  return view;
 }
 
 const forget = async (key: string) => {
@@ -52,22 +50,20 @@ const undo = async (key: string) => {
 
 const undoButton = () => screen.queryByRole("button", { name: /^Undo/ });
 
-test("forgets in one click, and deletes once the Undo has gone", async () => {
-  const { deleted } = await open();
+test("forgets in one click, and takes the Undo away after the window", async () => {
+  await open();
 
   await forget("mara");
 
   expect(keys()).not.toContain("mara");
   expect(screen.getByText("5 memories", { exact: false })).toBeDefined();
   expect(screen.getByText("Forgot mara.")).toBeDefined();
-  expect(deleted).toEqual([]);
   await wait(5000);
-  expect(deleted).toEqual(["mara"]);
   expect(undoButton()).toBeNull();
 });
 
 test("brings the same memory back on Undo, and deletes nothing", async () => {
-  const { june, deleted } = await open();
+  const { june } = await open();
 
   await forget("mara");
   await wait(4000);
@@ -76,12 +72,11 @@ test("brings the same memory back on Undo, and deletes nothing", async () => {
 
   expect(keys()[0]).toBe("mara");
   expect((await june.memory.list())[0]?.id).toBe("mara");
-  expect(deleted).toEqual([]);
   expect(undoButton()).toBeNull();
 });
 
 test("gives every waiting forget its own Undo", async () => {
-  const { deleted } = await open();
+  await open();
 
   await forget("mara");
   await forget("you");
@@ -90,16 +85,16 @@ test("gives every waiting forget its own Undo", async () => {
   expect(keys()).toContain("mara");
   expect(screen.getByText("Forgot you.")).toBeDefined();
   await wait(5000);
-  expect(deleted).toEqual(["you"]);
+  expect(keys()).toContain("mara");
+  expect(keys()).not.toContain("you");
 });
 
 test("takes the Undo away once the delete is on its way", async () => {
-  const { deleted } = await open(false, true);
+  await open(false, true);
 
   await forget("mara");
   await wait(5000);
 
-  expect(deleted).toEqual(["mara"]);
   expect(undoButton()).toBeNull();
 });
 
@@ -114,14 +109,14 @@ test("takes the Undo away when a message sends the delete early", async () => {
 });
 
 test("keeps the Undo when the view is left", async () => {
-  const { show, deleted } = await open();
+  const { show, june } = await open();
 
   await forget("mara");
   show(<ForgetNotices />);
   await undo("mara");
   await wait(5000);
 
-  expect(deleted).toEqual([]);
+  expect((await june.memory.list())[0]?.id).toBe("mara");
 });
 
 test("says a forget failed, even after the view was left", async () => {

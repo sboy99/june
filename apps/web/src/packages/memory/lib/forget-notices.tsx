@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
+import { useForgets, useForgetsState } from "../../api/react.ts";
 import { Button, floating } from "../../ui/index.ts";
-import { useForget, useForgets } from "./forgets.ts";
 
 const notice = `flex items-center gap-3 py-1p5 pl-4 pr-1p5 text-body ${floating}`;
 const stack = "flex flex-col items-center gap-2";
@@ -29,8 +29,8 @@ function UndoNotice({ name, onUndo }: UndoNoticeProps) {
  * The app renders it outside its views, so both stay whichever view is open.
  */
 export function ForgetNotices() {
-  const { waiting, failed } = useForgets();
-  const { dismiss } = useForget();
+  const { pending, failed } = useForgetsState();
+  const { undo, dismiss } = useForgets();
   return (
     // Bottom centre, above the status bar.
     <div
@@ -45,10 +45,10 @@ export function ForgetNotices() {
         </div>
       ))}
       <div role="status" className={stack}>
-        {waiting
+        {pending
           .toReversed()
-          .map(({ id, name, undo }) =>
-            undo ? <UndoNotice key={id} name={name} onUndo={undo} /> : null,
+          .map(({ id, name, undoable }) =>
+            undoable ? <UndoNotice key={id} name={name} onUndo={() => undo(id)} /> : null,
           )}
       </div>
     </div>

@@ -3,11 +3,11 @@ import { useState } from "react";
 import { useNow } from "../../ui/age.ts";
 import { LoadFailed } from "../../ui/index.ts";
 import { Filters } from "./filters.tsx";
-import { useForget } from "./forgets.ts";
 import { type KindFilter, matching } from "./match.ts";
 import { MemoryRow } from "./memory-row.tsx";
 import { TeachForm } from "./teach-form.tsx";
 import { useDebounced } from "./use-debounced.ts";
+import { useForget } from "./use-forget.ts";
 import { useMemories } from "./use-memories.ts";
 
 const note = "text-small text-muted";
@@ -51,7 +51,7 @@ function Browser({ memories, onForget }: Listed) {
 /** Everything June remembers. */
 export function MemoryView() {
   const { data: memories, isError, refetch } = useMemories();
-  const { forget } = useForget();
+  const forget = useForget();
   return (
     <section
       aria-label="Memory"

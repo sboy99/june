@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { queryKeys, useJuneClient } from "../../api/react.ts";
-import { useIsForgotten } from "./forgets.ts";
+import { queryKeys, useForgetsState, useJuneClient } from "../../api/react.ts";
 
 /**
  * Every live memory, less those being forgotten: a row goes at once, and comes back on Undo, without
@@ -8,10 +7,10 @@ import { useIsForgotten } from "./forgets.ts";
  */
 export function useMemories() {
   const client = useJuneClient();
-  const isForgotten = useIsForgotten();
+  const { hidden } = useForgetsState();
   return useQuery({
     queryKey: queryKeys.memory.list(),
     queryFn: () => client.memory.list(),
-    select: (memories) => memories.filter((memory) => !isForgotten(memory.id)),
+    select: (memories) => memories.filter((memory) => !hidden.has(memory.id)),
   });
 }

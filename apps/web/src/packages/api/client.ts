@@ -50,15 +50,6 @@ export interface PageQuery {
   readonly limit?: number;
 }
 
-export interface ForgetOptions {
-  /** Aborting it inside the undo window of a deferring client keeps the Memory. */
-  readonly signal?: AbortSignal;
-  /** A deferring client deletes without waiting, a forget that is already waiting too. */
-  readonly now?: boolean;
-  /** Called by a deferring client as the delete goes out: there is no undoing it after. */
-  readonly onSend?: () => void;
-}
-
 export interface ApprovalQuery {
   readonly sessionId?: SessionId;
   readonly status?: Approval["status"];
@@ -120,7 +111,7 @@ export interface JuneClient {
     /** Replaces the Memory with a corrected one, which has a new id. */
     supersede(id: MemoryId, input: MemorySupersedeRequest): Promise<Memory>;
     /** Deletes it for good. */
-    forget(id: MemoryId, options?: ForgetOptions): Promise<void>;
+    forget(id: MemoryId): Promise<void>;
     forgetAll(): Promise<ForgetAllResponse>;
   };
   readonly traces: {

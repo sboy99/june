@@ -1,8 +1,7 @@
 import type { MemoryKind } from "@june/contracts/memory";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { keyValue } from "../../api/key-value.ts";
-import { queryKeys, useJuneClient } from "../../api/react.ts";
-import { useForget } from "./forgets.ts";
+import { queryKeys, useForgets, useJuneClient } from "../../api/react.ts";
 
 export interface TeachInput {
   readonly key: string;
@@ -20,11 +19,11 @@ export const contentOf = (key: string, value: string) => `${key}: ${value}`;
 export function useTeach() {
   const client = useJuneClient();
   const queryClient = useQueryClient();
-  const { settle } = useForget();
+  const forgets = useForgets();
   return useMutation({
     mutationFn: async ({ key, value, kind }: TeachInput) => {
       const input = { kind, content: contentOf(key, value) };
-      await settle(key);
+      await forgets.settle(key);
       const memories = await client.memory.list();
       const known = memories.find((memory) => keyValue(memory.content).key.toLowerCase() === key);
       if (known) await client.memory.supersede(known.id, input);

@@ -32,7 +32,7 @@ afterEach(() => {
 const open = (hash: string, client = createFakeClient()) => {
   window.history.replaceState(null, "", `/${hash}`);
   return render(
-    <ApiProvider client={client} queryClient={new QueryClient()}>
+    <ApiProvider client={deferForgets(client)} queryClient={new QueryClient()}>
       <ThemeProvider>
         <App />
       </ThemeProvider>
@@ -193,7 +193,7 @@ test("shows what June remembers in the left panel and on #memory, and follows wh
 });
 
 test("keeps the Undo of a forget while the view is changed", async () => {
-  open("#memory", deferForgets(createFakeClient()));
+  open("#memory");
   fireEvent.click((await screen.findAllByRole("button", { name: /^Forget / }))[0] as Element);
 
   await go("#chat");
