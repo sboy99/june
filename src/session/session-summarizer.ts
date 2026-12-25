@@ -1,6 +1,7 @@
 import {
   completeText,
   fillPrompt,
+  gate3Verdict,
   SPAN_ATTRIBUTE,
   truncateToTokens,
   turnsBetween,
@@ -103,10 +104,7 @@ export class SessionSummarizer {
   /** Gate 3 over the summary: allowed as is, or redacted; anything else is not stored. */
   private async redact(content: string, envelope: Envelope, span?: ITraceSpan): Promise<string> {
     const verdict = await this.deps.gate.check({ gate: 3, envelope, content });
-    span?.setAttribute(
-      SPAN_ATTRIBUTE.gate3Verdict,
-      verdict.action === "ask" ? "deny" : verdict.action,
-    );
+    span?.setAttribute(SPAN_ATTRIBUTE.gate3Verdict, gate3Verdict([verdict.action]));
     if (verdict.action === "allow") return content;
     if (verdict.action === "redact") return verdict.content;
     throw new Error(`Session summary: Gate 3 returned ${verdict.action}.`);

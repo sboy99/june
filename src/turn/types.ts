@@ -26,14 +26,13 @@ export interface InputTurn {
 }
 
 /** What a reply guard needs from its Turn: the span to nest under and a sink for what it redacted. */
-export interface ReplyTurn {
-  readonly parent: ITraceSpan;
+export interface ReplyTurn extends InputTurn {
   onRedactions(redactions: readonly Redaction[]): void;
 }
 
 /**
- * Seams for the guardrails. Each Gate records its own span and verdict under the Turn's parent span,
- * so no caller does. `input` is Gate 1: runs before anything is stored.
+ * Seams for the guardrails. The production Gates 1 and 4 record their own span and verdict under the
+ * Turn's parent span, so no caller does; pass-through Gates record nothing. `input` is Gate 1: runs before anything is stored.
  * `reply` is Gate 4: wraps the Turn's whole event stream, so one guard covers the text of every
  * Step in order. Non-text events pass through; text is held back and redacted.
  */

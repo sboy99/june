@@ -1,6 +1,7 @@
 export type * from "./envelope.ts";
 export type * from "./events.ts";
 export type * from "./guard.ts";
+export { gate3Verdict } from "./gate3-verdict.ts";
 export type * from "./model.ts";
 export { completeText } from "./model.ts";
 export { cosineSimilarity } from "./cosine.ts";
