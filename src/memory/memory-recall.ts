@@ -25,6 +25,13 @@ const RELEVANCE_ONLY: RecallRanking = {
   halfLifeDays: 1,
 };
 
+/** The list ranked as vector results; `standIn` when it is recent memories instead. */
+interface VectorList {
+  readonly memories: readonly Memory[];
+  readonly standIn: boolean;
+}
+const NO_VECTOR_HITS: VectorList = { memories: [], standIn: false };
+
 /** Where the active Embedding version comes from; `ActiveVersionCache` in production. */
 export interface ActiveVersionSource {
   get(): Promise<EmbeddingVersion | null>;
@@ -102,8 +109,8 @@ export class MemoryRecall implements IMemoryReader {
     span: ITraceSpan,
   ): Promise<readonly MemoryHit[]> {
     const now = this.now();
-    const [vector, keyword] = await Promise.all([
-      version ? this.vectorOrRecentHits(query.text, userId, version, now, span) : [],
+    const [{ memories: vector, standIn }, keyword] = await Promise.all([
+      version ? this.vectorOrRecentHits(query.text, userId, version, now, span) : NO_VECTOR_HITS,
       this.deps.repo.keywordSearch(userId, query.text, RECALL_SEARCH_K, now),
     ]);
     const byId = new Map<string, Memory>();
@@ -114,7 +121,12 @@ export class MemoryRecall implements IMemoryReader {
     const candidates = [...byId.values()].map((m) => toCandidate(m, vector, keyword));
     return rankRecall(candidates, now, order === "relevance" ? RELEVANCE_ONLY : this.deps.ranking)
       .slice(0, query.limit)
-      .map(({ id, score, relevance }) => ({ memory: byId.get(id)!, score, relevance }));
+      .map(({ id, score, relevance }) => ({
+        memory: byId.get(id)!,
+        score,
+        relevance,
+        standIn: standIn && vector.some((m) => m.id === id),
+      }));
   }
 
   private async vectorOrRecentHits(
@@ -123,12 +135,12 @@ export class MemoryRecall implements IMemoryReader {
     version: EmbeddingVersion,
     now: string,
     span: ITraceSpan,
-  ): Promise<readonly Memory[]> {
+  ): Promise<VectorList> {
     const hits = await this.vectorHits(text, userId, version, now);
-    if (hits !== null) return hits;
+    if (hits !== null) return { memories: hits, standIn: false };
     span.setAttribute("recall.degraded", true);
     const recent = await this.deps.repo.listLive(userId, now, "semantic");
-    return recent.slice(0, RECALL_SEARCH_K);
+    return { memories: recent.slice(0, RECALL_SEARCH_K), standIn: true };
   }
 
   /**
