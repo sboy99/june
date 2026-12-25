@@ -63,3 +63,13 @@ test("replyGate turns a cut stream into ReplyBlockedError and audits it", async 
   expect(entries.map((e) => e.action)).toEqual(["gate.denied"]);
   expect(exporter.spans[0]?.status.code).toBe("error");
 });
+
+test("a cancelled reply still says what Gate 4 redacted before the cut", async () => {
+  const { gate, exporter, turn } = setup();
+
+  for await (const chunk of gate(deltas(`${CANARY} ${"x".repeat(200)}`, 10), envelope, turn)) {
+    if (chunk.type === "delta" && chunk.text.includes("[REDACTED:")) break;
+  }
+
+  expect(exporter.spans[0]?.attributes["gate4.verdict"]).toBe("redact");
+});
