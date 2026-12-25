@@ -104,7 +104,7 @@ const without = (forgets: readonly Forgetting[], id: MemoryId) =>
 const except = (ids: ReadonlySet<MemoryId>, id: MemoryId) =>
   new Set([...ids].filter((other) => other !== id));
 
-function describe({ id, content }: Pick<Memory, "id" | "content">): Forgetting {
+function toForgetting({ id, content }: Pick<Memory, "id" | "content">): Forgetting {
   const { key } = keyValue(content);
   return { id, key: key.toLowerCase(), name: key || content, undoable: true };
 }
@@ -149,7 +149,7 @@ export function createForgetQueue(remove: (id: MemoryId) => Promise<void>) {
     forget: (memory) => {
       const known = queued.get(memory.id);
       if (known) return known.over;
-      const forgetting = describe(memory);
+      const forgetting = toForgetting(memory);
       const held = holdBack(() => remove(forgetting.id), {
         onSend: () => state.sent(forgetting.id),
         onEnd: (outcome) => {
@@ -164,7 +164,8 @@ export function createForgetQueue(remove: (id: MemoryId) => Promise<void>) {
     undo: (id) => queued.get(id)?.cancel(),
     dismiss: state.dismiss,
     settle: (key) => {
-      const due = state.snapshot().pending.filter((forget) => forget.key === key);
+      const wanted = key.toLowerCase();
+      const due = state.snapshot().pending.filter((forget) => forget.key === wanted);
       return flush(due.map((forget) => forget.id));
     },
     subscribe: state.subscribe,

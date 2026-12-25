@@ -1,3 +1,5 @@
+import type { MemoryId } from "@june/contracts/ids";
+import type { Memory } from "@june/contracts/memory";
 import type { JuneClient } from "./client.ts";
 import { createForgetQueue, type Forgets } from "./lib/forget-queue.ts";
 
@@ -18,6 +20,12 @@ export interface DeferringClient extends JuneClient {
 }
 
 export const isDeferring = (client: JuneClient): client is DeferringClient => "forgets" in client;
+
+/** The Memories to show: those of `memories` that are not in `hidden`. */
+export const withoutHidden = (
+  memories: readonly Memory[],
+  hidden: ReadonlySet<MemoryId>,
+): Memory[] => memories.filter((memory) => !hidden.has(memory.id));
 
 /**
  * `client`, with `forgets` that hold each delete back for the undo window (ADR-0016). Meanwhile
@@ -42,7 +50,7 @@ export function deferForgets(
       list: async (query) => {
         const memories = await client.memory.list(query);
         const { hidden } = forgets.snapshot();
-        return memories.filter((memory) => !hidden.has(memory.id));
+        return withoutHidden(memories, hidden);
       },
     },
     messages: {

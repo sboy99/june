@@ -196,6 +196,15 @@ test("settles a key by deleting at once what waits under it", async () => {
   expect(told(client).pending).toEqual(["the east gate"]);
 });
 
+test("settles a key however it is cased", async () => {
+  const { client, calls } = setup();
+  void client.forgets.forget(MARA);
+
+  await client.forgets.settle("MARA");
+
+  expect(calls).toEqual(["forget mara"]);
+});
+
 test("does not settle a key whose delete fails", async () => {
   const { client } = setup({ fail: new JuneError("network", "down") });
   void client.forgets.forget(MARA);

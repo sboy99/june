@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { withoutHidden } from "../../api/deferred.ts";
 import { queryKeys, useForgetsState, useJuneClient } from "../../api/react.ts";
 
 /**
@@ -11,6 +12,6 @@ export function useMemories() {
   return useQuery({
     queryKey: queryKeys.memory.list(),
     queryFn: () => client.memory.list(),
-    select: (memories) => memories.filter((memory) => !hidden.has(memory.id)),
+    select: (memories) => withoutHidden(memories, hidden),
   });
 }
