@@ -67,9 +67,12 @@ test("replyGate turns a cut stream into ReplyBlockedError and audits it", async 
 test("a cancelled reply still says what Gate 4 redacted before the cut", async () => {
   const { gate, exporter, turn } = setup();
 
+  let text = "";
   for await (const chunk of gate(deltas(`${CANARY} ${"x".repeat(200)}`, 10), envelope, turn)) {
-    if (chunk.type === "delta" && chunk.text.includes("[REDACTED:")) break;
+    if (chunk.type === "delta") text += chunk.text;
+    if (text.includes("[REDACTED:openai_key]")) break;
   }
 
+  expect(text.length).toBeLessThan(200);
   expect(exporter.spans[0]?.attributes["gate4.verdict"]).toBe("redact");
 });
