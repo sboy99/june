@@ -21,7 +21,7 @@ test("coordinates check, embed, apply and announce in order, one result per op",
     checker: {
       check: async (o) => {
         log.push("check");
-        return { op: o, content: "c", vectors: [] };
+        return { op: o, content: "c", embedding: { vectors: [] } };
       },
     },
     embedder: {
@@ -62,7 +62,7 @@ test("an embedder failure stores and announces nothing", async () => {
   const log: string[] = [];
   const deps = { clock: { now: () => new Date() } } as unknown as MemoryWriterDeps;
   const writer = new MemoryWriter(deps, {
-    checker: { check: async (o) => ({ op: o, content: "c", vectors: [] }) },
+    checker: { check: async (o) => ({ op: o, content: "c", embedding: { vectors: [] } }) },
     embedder: {
       embed: async () => {
         throw new Error("embed down");

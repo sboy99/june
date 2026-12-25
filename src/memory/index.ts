@@ -4,17 +4,29 @@ export { TtlPolicy, SEMANTIC_MAX_TTL_DAYS } from "./ttl-policy.ts";
 export { ACTIVE_VERSION_TTL_MS, ActiveVersionCache } from "./active-version-cache.ts";
 export type { ActiveVersionCacheOptions } from "./active-version-cache.ts";
 export { MemoryRecall, RECALL_SEARCH_K } from "./memory-recall.ts";
-export type { ActiveVersionSource, MemoryRecallDeps } from "./memory-recall.ts";
+export type { MemoryRecallDeps } from "./memory-recall.ts";
 export {
+  MemoryIndex,
+  NOT_EMBEDDED,
   REINDEX_BATCH_SIZE,
   REINDEX_LOCK,
   Reindexer,
   ReindexBusy,
   ReindexLockLost,
-} from "./reindexer.ts";
-export type { ReindexLock, ReindexResult, ReindexerDeps } from "./reindexer.ts";
-export { scheduleReindex } from "./schedule-reindex.ts";
-export type { ScheduleOutcome, ScheduleReindexDeps } from "./schedule-reindex.ts";
+  scheduleReindex,
+  uncachedVersions,
+} from "./memory-index";
+export type {
+  ActiveVersionSource,
+  DocumentEmbedding,
+  MeaningMatches,
+  MemoryIndexDeps,
+  ReindexLock,
+  ReindexResult,
+  ReindexerDeps,
+  ScheduleOutcome,
+  ScheduleReindexDeps,
+} from "./memory-index";
 export {
   DUPLICATE_SIMILARITY,
   LifecycleBusy,

@@ -13,7 +13,8 @@ import type { Checked, MemoryWriterDeps } from "./types.ts";
 
 /**
  * The only write path into memory. Each op passes Gate 3 alone; every op that may be written is
- * embedded before anything is stored, so an embedder failure writes and records nothing. Then each
+ * embedded (`MemoryIndex`) before anything is stored, and an embedder outage stores it without a
+ * vector. Then each
  * op is applied in order and records one `memory_ops` row, one audit row and, when written or
  * forgotten, its domain event. A denied op does not stop the others.
  */

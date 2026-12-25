@@ -307,6 +307,36 @@ export function describeMemoryRepository(
     expect(await repo.listMissingVectors(V3, 10)).toEqual([]);
   });
 
+  test(`${name}: insertWithVectors drops the guarded version's vector once it is inactive`, async () => {
+    const repo = await create();
+    const guarded = { onlyWhileActive: V3 };
+    await repo.setActiveVersion(V3);
+    await repo.insertWithVectors(memoryRecord({ id: "kept" }), [at(V3, 1, 0, 0)], guarded);
+    expect(await repo.listMissingVectors(V3, 10)).toEqual([]);
+
+    await repo.setActiveVersion(V3_NEXT);
+    const vectors = [at(V3, 1, 0, 0), at(V3_NEXT, 0, 1, 0)];
+    await repo.insertWithVectors(memoryRecord({ id: "late" }), vectors, guarded);
+
+    expect((await repo.listMissingVectors(V3, 10)).map((m) => m.id)).toEqual(["late"]);
+    expect((await repo.listMissingVectors(V3_NEXT, 10)).map((m) => m.id)).toEqual(["kept"]);
+  });
+
+  test(`${name}: putActiveVector writes only a vector of the active version, for the owner`, async () => {
+    const repo = await create();
+    await repo.insertWithVectors(memoryRecord({ id: "m1" }), []);
+
+    expect(await repo.putActiveVector("local", "m1", at(V3, 1, 0, 0))).toBe(false);
+    await repo.setActiveVersion(V3);
+    expect(await repo.putActiveVector("local", "m1", at(V3_NEXT, 1, 0, 0))).toBe(false);
+    expect(await repo.putActiveVector("other", "m1", at(V3, 1, 0, 0))).toBe(false);
+    expect(await repo.listMissingVectors(V3, 10)).toHaveLength(1);
+    expect(await repo.listMissingVectors(V3_NEXT, 10)).toHaveLength(1);
+
+    expect(await repo.putActiveVector("local", "m1", at(V3, 1, 0, 0))).toBe(true);
+    expect(await repo.listMissingVectors(V3, 10)).toEqual([]);
+  });
+
   test(`${name}: deleteVectorsExcept keeps only the vectors of the kept version`, async () => {
     const repo = await create();
     const V4: EmbeddingVersion = { model: "fake-other", dim: 4 };

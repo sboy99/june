@@ -116,6 +116,11 @@ export interface MemoryHit {
    * searches, a hit found by one search only is at most 0.5. The Context Builder's floor compares it.
    */
   readonly relevance: number;
+  /**
+   * A recent Semantic memory standing in for vector results while the embedder is down. Its rank is
+   * not a similarity, so the relevance floor does not apply to it.
+   */
+  readonly standIn?: boolean;
 }
 
 export interface RecallOptions {
@@ -169,6 +174,11 @@ export interface MemoryWithVector {
 export interface AtomicOp {
   readonly supersedes?: string;
   readonly op?: MemoryOpRecord;
+  /**
+   * The version that was active when the vectors were embedded. Its vector is written only while it
+   * still is, checked in the same transaction (a write racing a re-index).
+   */
+  readonly onlyWhileActive?: EmbeddingVersion;
 }
 
 /**
@@ -220,6 +230,11 @@ export interface IMemoryRepository {
   listMissingVectors(version: EmbeddingVersion, limit: number): Promise<readonly Memory[]>;
   /** Adds or replaces the vector of one Memory under one version. False when the row is not the user's. */
   putVector(userId: string, memoryId: string, vector: MemoryVector): Promise<boolean>;
+  /**
+   * `putVector`, only while `vector.version` is the active one, checked in the same transaction as
+   * the write. False otherwise too (backfill racing a re-index).
+   */
+  putActiveVector(userId: string, memoryId: string, vector: MemoryVector): Promise<boolean>;
   /** Removes the vectors of every version except `keep`. */
   deleteVectorsExcept(keep: EmbeddingVersion): Promise<void>;
   getActiveVersion(): Promise<EmbeddingVersion | null>;

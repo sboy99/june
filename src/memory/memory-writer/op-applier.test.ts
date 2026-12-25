@@ -55,11 +55,17 @@ function setup(found: Memory | null, deletes = true) {
     },
   } as unknown as IMemoryRepository;
   const ttl = { expiresAt: () => "later" } as unknown as TtlPolicy;
-  const sut = new OpApplier(repo, ttl, { next: () => `id${++n}` } as never);
+  const sut = new OpApplier(repo, ttl, { next: () => `id${++n}` } as never, {
+    add: async (memory, _embedding, atomic) => repo.insertWithVectors(memory, [], atomic),
+  });
   return { sut, calls };
 }
 
-const allowed = (op: MemoryOp): Checked => ({ op, content: "likes tea", vectors: [] });
+const allowed = (op: MemoryOp): Checked => ({
+  op,
+  content: "likes tea",
+  embedding: { vectors: [] },
+});
 
 test("writes an add with its op row in one insert", async () => {
   const { sut, calls } = setup(null);
