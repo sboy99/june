@@ -201,6 +201,26 @@ test("a call Gate 2 refuses is a denied tool step with its callId", async () => 
   expect(steps.find((s) => s.name === "gate2")!.status).toBe("denied");
 });
 
+test("a call Gate 2 allows with redacted args says redact, on its gate2 and tool steps", async () => {
+  const { send, listTraces, stepsOf } = await setup([
+    call("files.list", { path: "sam@example.com" }),
+    answer("done"),
+  ]);
+
+  await send("list it");
+
+  const [trace] = await listTraces();
+  const steps = await stepsOf(trace!.id);
+  const said = steps.flatMap((s) =>
+    s.rows.filter((row) => row.key === "gate 2").map((row) => [s.name, row.value]),
+  );
+  expect(said).toEqual([
+    ["gate2", "redact"],
+    ["tool.files.list", "redact"],
+  ]);
+  expect(JSON.stringify(steps)).not.toContain("sam@example.com");
+});
+
 /** The SSE frames of a response body, as they arrive. */
 async function* framesOf(res: Response): AsyncGenerator<{ event: string; data: unknown }> {
   let held = "";

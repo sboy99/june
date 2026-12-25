@@ -8,6 +8,7 @@ import {
   withSpan,
 } from "@june/core";
 import type {
+  GateVerdict,
   GuardVerdict,
   IGuard,
   IIdGenerator,
@@ -31,12 +32,18 @@ import type { CallEnd, CallPlan, Executed, Loads, PendingCall, RunScope } from "
 
 const OUT_OF_TIME_TEXT = "The call was stopped because the turn reached its time limit.";
 
+/** What the trace says of Gate 2's answer, on its own span and on the call's. */
+function gate2Verdict(verdict: GuardVerdict): GateVerdict {
+  if (verdict.action === "allow") return verdict.redactions ? "redact" : "allow";
+  return recordedVerdict(verdict.action);
+}
+
 /** Joins a call's span to its chat row and its stored `tool_calls` row. The id is the stored form. */
 function setCall(span: ITraceSpan, plan: CallPlan, toolName: string): void {
   span.setAttribute(SPAN_ATTRIBUTE.toolCallId, plan.shown.callId);
   span.setAttribute(SPAN_ATTRIBUTE.toolRecordId, plan.recordId);
   span.setAttribute(SPAN_ATTRIBUTE.toolName, toolName);
-  span.setAttribute(SPAN_ATTRIBUTE.gate2Verdict, plan.action);
+  span.setAttribute(SPAN_ATTRIBUTE.gate2Verdict, gate2Verdict(plan.verdict));
 }
 
 /** Runs one tool call: Gate 2, the Approval when asked, the tool (or `tools.load`) and the call's events. */
@@ -217,7 +224,7 @@ export class ToolCallRunner {
         grant: scope.grant,
         ...(argsError === undefined ? {} : { invalidArgs: true }),
       });
-      span.setAttribute(SPAN_ATTRIBUTE.gate2Verdict, verdict.action);
+      span.setAttribute(SPAN_ATTRIBUTE.gate2Verdict, gate2Verdict(verdict));
       return verdict;
     });
   }

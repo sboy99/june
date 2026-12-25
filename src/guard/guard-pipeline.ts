@@ -88,7 +88,11 @@ export class GuardPipeline implements IGuard {
     const redactedArgs = run.redactions.length === 0 ? call.args : parseArgs(run.content);
     const verdict: GuardVerdict = run.stop
       ? { ...run.stop, redactedArgs }
-      : { action: "allow", redactedArgs };
+      : {
+          action: "allow",
+          redactedArgs,
+          ...(run.redactions.length === 0 ? {} : { redactions: run.redactions }),
+        };
     await this.record(input, verdict);
     return verdict;
   }
